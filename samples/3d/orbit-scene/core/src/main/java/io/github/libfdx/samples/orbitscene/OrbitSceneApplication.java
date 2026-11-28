@@ -2,14 +2,31 @@ package io.github.libfdx.samples.orbitscene;
 
 import io.github.libfdx.Fdx;
 import io.github.libfdx.application.ApplicationAdapter;
+import io.github.libfdx.assets.loaders.ImageAssetLoader;
+import io.github.libfdx.assets.loaders.ImageData;
+import io.github.libfdx.core.Disposable;
 import io.github.libfdx.graphics.GraphicsContext;
+import io.github.libfdx.graphics.GraphicsDevice;
+import io.github.libfdx.graphics.GraphicsFrame;
 import io.github.libfdx.graphics.LoadOp;
+import io.github.libfdx.graphics.RenderPass;
+import io.github.libfdx.graphics.RenderPassDescriptor;
+import io.github.libfdx.graphics.StoreOp;
+import io.github.libfdx.graphics.Texture;
+import io.github.libfdx.graphics.TextureDescriptor;
+import io.github.libfdx.graphics.TextureFilter;
+import io.github.libfdx.graphics.TextureFormat;
+import io.github.libfdx.graphics.TextureMipmapFilter;
+import io.github.libfdx.graphics.TextureMipmaps;
+import io.github.libfdx.graphics.TextureWrap;
 import io.github.libfdx.graphics.camera.Camera;
 import io.github.libfdx.graphics.camera.CameraProjection;
 import io.github.libfdx.graphics.camera.controller.CameraInputBindings3D;
 import io.github.libfdx.graphics.camera.controller.OrbitCameraController3D;
+import io.github.libfdx.graphics.g3d.BillboardRenderer3D;
 import io.github.libfdx.graphics.g3d.DefaultModelInstance;
 import io.github.libfdx.graphics.g3d.DirectionalLight;
+import io.github.libfdx.graphics.g3d.DirectionalShadowMap3D;
 import io.github.libfdx.graphics.g3d.Environment;
 import io.github.libfdx.graphics.g3d.Material;
 import io.github.libfdx.graphics.g3d.MaterialAttributes;
@@ -18,24 +35,77 @@ import io.github.libfdx.graphics.g3d.ModelBatch;
 import io.github.libfdx.graphics.g3d.ModelBuilder;
 import io.github.libfdx.graphics.g3d.ModelVertexUsage;
 import io.github.libfdx.graphics.g3d.PbrAttributes;
+import io.github.libfdx.graphics.g3d.ShadingModel;
+import io.github.libfdx.input.InputAdapter;
+import io.github.libfdx.input.Key;
+import io.github.libfdx.input.KeyEvent;
 import io.github.libfdx.input.MouseButton;
 import io.github.libfdx.math.Color;
+import io.github.libfdx.math.ClipDepthRange;
+import io.github.libfdx.math.Vector3;
+import io.github.libfdx.math.Matrix4;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 
-/** A camera orbiting a tabletop sculpture built entirely from mesh primitives. */
+/** A rotating gas giant and its moons, viewed through a freely orbiting camera. */
 public final class OrbitSceneApplication extends ApplicationAdapter {
-    private static final LoadOp BACKGROUND = LoadOp.clear(0.055f, 0.075f, 0.11f, 1f);
-    private final Camera camera = new Camera().projection(CameraProjection.PERSPECTIVE)
-            .fieldOfView(42).nearFar(0.1f, 40);
+    private static final LoadOp SPACE = LoadOp.clear(.009f, .012f, .024f, 1);
+    private static final long SURFACE = ModelVertexUsage.STANDARD_PBR;
+    private static final float AXIAL_TILT = .35f;
+    private static final Vector3 POLE = new Vector3(-(float) Math.sin(AXIAL_TILT), (float) Math.cos(AXIAL_TILT), 0);
+    private static final float EQUATORIAL_RADIUS = 1.52f;
+    private static final float POLAR_RATIO = .902f;
+    private static final double HOURS_PER_SECOND = 120.0 / 3600;
+    private static final double ROTATION_HOURS = 10.7;
+    private static final double TAU = 2 * Math.PI;
+
+    private record Moon(String map, float radius, float orbitRadius, float periodHours, float phase, float inclination) {
+        void position(DefaultModelInstance body, double seconds) {
+            float angle = phase + rotation(seconds, periodHours);
+            body.transform().setToRotationZ(AXIAL_TILT).rotateX(inclination).rotateY(angle).translate(orbitRadius, 0, 0)
+                    .scale(radius, radius, radius);
+        }
+
+    }
+
+    private static final Moon[] MOONS = {
+            new Moon("dione.jpg", .185f, 4.49f, 65.7f, 3.73f, .001f),
+            new Moon("enceladus.jpg", .119f, 4.05f, 32.9f, -.70f, .001f),
+            new Moon("mimas.jpg", .088f, 3.66f, 22.6f, -1.47f, .027f)
+    };
+
+    private final Camera camera = new Camera().projection(CameraProjection.PERSPECTIVE).nearFar(.1f, 65);
+    private final ArrayList<Disposable> resources = new ArrayList<>();
+    private final DefaultModelInstance[] moons = new DefaultModelInstance[MOONS.length];
+    private final DefaultModelInstance[] casters = new DefaultModelInstance[1 + MOONS.length];
     private final long exitAfterFrames;
+    private final RenderPassDescriptor scenePass = new RenderPassDescriptor().label("Orbit Scene")
+            .colorLoadOp(SPACE).colorStoreOp(StoreOp.store());
+    private final Comet comet = new Comet();
+    private final Matrix4 skyRotation = new Matrix4().setToRotationY(.65f).rotateZ(-.22f);
+    private final InputAdapter playback = new InputAdapter() {
+        @Override
+        public boolean keyDown(KeyEvent event) {
+            if (event.key() != Key.SPACE) return false;
+            if (!event.repeat()) frozen = !frozen;
+            return true;
+        }
+
+    };
+
     private Fdx fdx;
     private OrbitCameraController3D orbit;
     private ModelBatch batch;
-    private Model baseModel;
-    private Model ringModel;
-    private Model sphereModel;
-    private DefaultModelInstance base;
-    private DefaultModelInstance ring;
-    private DefaultModelInstance sphere;
+    private DirectionalLight sun;
+    private DirectionalShadowMap3D shadows;
+    private DefaultModelInstance skyDome, planet;
+    private SaturnOptics optics;
+    private StarField starField;
+    private BillboardRenderer3D billboards;
+    private Texture glow;
+    private boolean frozen, suspended;
+    private double elapsed;
     private long frames;
 
     public OrbitSceneApplication(long exitAfterFrames) {
@@ -46,54 +116,152 @@ public final class OrbitSceneApplication extends ApplicationAdapter {
     public void create(Fdx fdx) {
         this.fdx = fdx;
         GraphicsContext graphics = fdx.graphics().main();
-        batch = new ModelBatch(graphics).environment(new Environment()
-                .ambientColor(new Color(0.30f, 0.34f, 0.40f, 1f))
-                .add(new DirectionalLight().direction(-0.5f, -0.8f, -0.4f).intensity(1.5f)));
-        orbit = new OrbitCameraController3D(fdx.input(), camera)
-                .inputBindings(CameraInputBindings3D.defaults().lookButton(MouseButton.LEFT))
-                .radiusRange(2.5f, 10f).position(2.5f, 2.0f, 4.0f, 0, 0.65f, 0);
+        try {
+            sun = new DirectionalLight().direction(.73f, -.34f, -.60f)
+                    .color(new Color(1f, .987f, .963f, 1)).intensity(3.05f);
+            shadows = own(new DirectionalShadowMap3D(graphics, 1024, 1024))
+                    .bounds(0, 0, 0, 4.8f, .1f, 19f).autoBias(true).strength(.92f).shadowFadeFraction(0);
+            batch = own(new ModelBatch(graphics)).environment(new Environment()
+                    .ambientColor(new Color(.021f, .026f, .035f, 1)).add(sun).directionalShadowMap(shadows));
+            orbit = own(new OrbitCameraController3D(fdx.input(), camera))
+                    .inputBindings(CameraInputBindings3D.defaults().lookButton(MouseButton.LEFT))
+                    .radiusRange(4.3f, 16f).position(0, 3.14f, 8.96f, 0, 0, 0);
 
-        ModelBuilder builder = new ModelBuilder(graphics);
-        baseModel = builder.material(material("Slate", 0.18f, 0.24f, 0.34f))
-                .cylinder(1.2f, 0.28f, 48, ModelVertexUsage.STANDARD_PBR);
-        ringModel = builder.material(material("Copper", 0.94f, 0.38f, 0.12f))
-                .torus(0.88f, 0.09f, 48, ModelVertexUsage.STANDARD_PBR);
-        sphereModel = builder.material(material("Jade", 0.08f, 0.56f, 0.43f))
-                .sphere(0.50f, 32, ModelVertexUsage.STANDARD_PBR);
-        base = new DefaultModelInstance(baseModel);
-        ring = new DefaultModelInstance(ringModel);
-        ring.transform().setToTranslation(0, 0.92f, 0).rotateZ(0.98f);
-        sphere = new DefaultModelInstance(sphereModel);
-        sphere.transform().setToTranslation(0, 0.92f, 0);
+            ModelBuilder builder = new ModelBuilder(graphics);
+            Material sky = surface("Milky Way", texture("star-field.jpg", TextureWrap.REPEAT), 1, 1, 1)
+                    .shadingModel(ShadingModel.UNLIT).doubleSided(true);
+            skyDome = new DefaultModelInstance(own(builder.material(sky).sphere("Sky", 1, 64, 32, SURFACE)));
+            starField = new StarField(fdx.files().internal("stars.bin").readBytes().get(), skyRotation);
+            Material clouds = surface("Cloud tops", texture("cloud-belts.jpg", TextureWrap.REPEAT), 1, 1, 1);
+            planet = new DefaultModelInstance(own(builder.material(clouds).sphere("Saturn", EQUATORIAL_RADIUS, 160, 96, SURFACE)));
+            Texture profile = texture("ring-bands.png", TextureWrap.CLAMP_TO_EDGE);
+            String scattering = fdx.files().internal("saturn-optics.wgsl").readString(StandardCharsets.UTF_8).get();
+            optics = own(new SaturnOptics(graphics, scattering, profile));
+            billboards = own(new BillboardRenderer3D(graphics, 1024));
+            glow = texture("comet-glow.png", TextureWrap.CLAMP_TO_EDGE);
+            casters[0] = planet;
+            Model moon = own(builder.material(new Material("Moon")).sphere("Moon", 1, 64, 40, SURFACE));
+            for (int i = 0; i < moons.length; i++) {
+                moons[i] = new DefaultModelInstance(moon);
+                moons[i].nodeMaterial("Moon", 0, surface(MOONS[i].map, texture(MOONS[i].map, TextureWrap.REPEAT), 1, 1, 1));
+                casters[1 + i] = moons[i];
+            }
+            fdx.input().addProcessor(playback);
+        } catch (RuntimeException | Error failure) {
+            dispose();
+            throw failure;
+        }
     }
 
-    private static Material material(String name, float red, float green, float blue) {
-        return new Material(name, MaterialAttributes.baseColor(red, green, blue, 1),
-                PbrAttributes.roughnessFactor(0.55f));
+    private static Material surface(String name, Texture texture, float r, float g, float b) {
+        return new Material(name, MaterialAttributes.baseColorTexture(texture), MaterialAttributes.baseColor(r, g, b, 1),
+                PbrAttributes.roughnessFactor(.95f));
+    }
+
+    private Texture texture(String path, TextureWrap longitude) {
+        ImageData map = ImageAssetLoader.decode(path, fdx.files().internal(path).readBytes().get());
+        GraphicsDevice device = fdx.graphics().main().device();
+        ByteBuffer[] levels = TextureMipmaps.rgba8(map.rgba(), map.width(), map.height(), true, false);
+        TextureDescriptor desc = TextureDescriptor.rgba8(path, map.width(), map.height())
+                .wrap(longitude, TextureWrap.CLAMP_TO_EDGE).mipLevelCount(levels.length)
+                .filters(TextureFilter.LINEAR, TextureFilter.LINEAR, TextureMipmapFilter.LINEAR);
+        if (device.capabilities().supportsColorFormat(TextureFormat.RGBA8_UNORM_SRGB)) {
+            desc.format(TextureFormat.RGBA8_UNORM_SRGB);
+        }
+        Texture result = own(device.createTexture(desc));
+        device.writeTextureMipLevels(result, levels);
+        return result;
+    }
+
+    private <T extends Disposable> T own(T resource) {
+        resources.add(resource);
+        return resource;
+    }
+
+    private static float rotation(double seconds, double periodHours) {
+        return (float) (TAU * ((seconds * HOURS_PER_SECOND) % periodHours) / periodHours);
     }
 
     @Override
     public void render() {
-        var display = fdx.displays().main();
-        camera.viewport(Math.max(1, display.framebufferWidth()), Math.max(1, display.framebufferHeight()));
-        orbit.update(fdx.app().deltaTime());
-        batch.begin(BACKGROUND, camera);
-        batch.render(base);
-        batch.render(ring);
-        batch.render(sphere);
-        batch.end();
-        if (exitAfterFrames > 0 && ++frames >= exitAfterFrames) {
-            fdx.app().requestExit();
+        int width = fdx.displays().main().framebufferWidth();
+        int height = fdx.displays().main().framebufferHeight();
+        if (width <= 0 || height <= 0) return;
+        float dt = Math.max(0, fdx.app().deltaTime());
+        if (!frozen && !suspended) {
+            elapsed += dt;
+        }
+        comet.update(elapsed, sun.direction());
+
+        // On a narrow display preserve the system's horizontal field of view.
+        double halfAngle = Math.tan(Math.toRadians(18)) * Math.max(1, 1.54 * height / width);
+        camera.viewport(width, height).fieldOfView((float) Math.toDegrees(2 * Math.atan(halfAngle)));
+        orbit.update(Math.min(.1f, dt));
+        skyDome.transform().setToTranslation(camera.position().x(), camera.position().y(), camera.position().z())
+                .mul(skyRotation).scale(40, 40, 40);
+        planet.transform().setToRotationZ(AXIAL_TILT).rotateY(rotation(elapsed, ROTATION_HOURS) + 2.45f)
+                .scale(1, POLAR_RATIO, 1);
+        for (int i = 0; i < moons.length; i++) MOONS[i].position(moons[i], elapsed);
+        optics.update(camera, POLE, sun.direction(), EQUATORIAL_RADIUS, POLAR_RATIO, moons);
+
+        shadows.render(sun, casters);
+        drawScene();
+        if (exitAfterFrames > 0 && ++frames >= exitAfterFrames) fdx.app().requestExit();
+    }
+
+    private void drawScene() {
+        GraphicsFrame frame = fdx.graphics().main().currentFrame();
+        RenderPass pass = frame.commandEncoder().beginRenderPass(scenePass.colorAttachment(frame.colorAttachment())
+                .depthClear(ClipDepthRange.getDefault().depthClearValue()));
+        try {
+            batch.begin(pass, camera);
+            try {
+                batch.render(skyDome);
+                batch.render(planet);
+            } finally {
+                batch.end();
+            }
+            optics.drawAtmosphere(pass);
+            batch.begin(pass, camera);
+            try {
+                for (DefaultModelInstance moon : moons) batch.render(moon);
+            } finally {
+                batch.end();
+            }
+            drawParticles(pass, true);
+            optics.drawRings(pass);
+            drawParticles(pass, false);
+        } finally {
+            pass.end();
+        }
+    }
+
+    private void drawParticles(RenderPass pass, boolean farSide) {
+        billboards.begin(pass);
+        try {
+            if (farSide) starField.draw(camera, billboards, glow);
+            comet.draw(camera, billboards, glow, POLE, farSide);
+        } finally {
+            billboards.end();
         }
     }
 
     @Override
+    public void pause() {
+        suspended = true;
+    }
+
+    @Override
+    public void resume() {
+        suspended = false;
+    }
+
+    @Override
     public void dispose() {
-        if (orbit != null) orbit.dispose();
-        if (batch != null) batch.dispose();
-        if (sphereModel != null) sphereModel.dispose();
-        if (ringModel != null) ringModel.dispose();
-        if (baseModel != null) baseModel.dispose();
+        if (fdx != null) fdx.input().removeProcessor(playback);
+        for (int i = resources.size() - 1; i >= 0; i--) resources.get(i).dispose();
+        resources.clear();
+        fdx = null;
     }
 
 }

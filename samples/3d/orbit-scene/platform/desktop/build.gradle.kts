@@ -4,6 +4,8 @@ plugins {
 
 val sampleProjectPath = project.path.substringBefore(":platform:")
 
+val sampleRoot = layout.projectDirectory.dir("../..")
+
 dependencies {
     implementation(project("$sampleProjectPath:core"))
     implementation(project(":libfdx:backends:desktop"))
@@ -11,6 +13,8 @@ dependencies {
 }
 
 libfdx {
+    assets(sampleRoot.dir("assets"))
+
     desktopJvm {
         mainClass.set("io.github.libfdx.samples.orbitscene.desktop.OrbitSceneDesktopLauncher")
         forwardSystemProperty("libfdx.sample.exitAfterFrames")

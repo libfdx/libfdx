@@ -1,0 +1,26 @@
+Orbit Scene image credits
+
+Solar System Scope
+https://www.solarsystemscope.com/textures/
+Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+
+cloud-belts.jpg uses the Saturn surface map. ring-bands.png uses the
+Saturn ring map, reduced to a radial strip with adjusted brightness.
+star-field.jpg and stars.bin derive from the Milky Way map. The sample
+adjusts its exposure and separates bright stars from the diffuse background.
+
+Cassini global color maps
+NASA/JPL-Caltech/Space Science Institute/Lunar and Planetary Institute
+
+dione.jpg
+https://science.nasa.gov/resource/color-map-of-dione-2014/
+
+enceladus.jpg
+https://science.nasa.gov/resource/color-map-of-enceladus-2014/
+
+mimas.jpg
+https://science.nasa.gov/resource/color-map-of-mimas-2014/
+
+The sample downsizes each mosaic to 1024 by 512 pixels and reduces its
+color saturation.

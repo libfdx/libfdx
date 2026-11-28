@@ -4,6 +4,8 @@ plugins {
 
 val sampleProjectPath = project.path.substringBefore(":platform:")
 
+val sampleRoot = layout.projectDirectory.dir("../..")
+
 dependencies {
     implementation(project("$sampleProjectPath:core"))
     implementation(project(":libfdx:backends:web"))
@@ -11,6 +13,8 @@ dependencies {
 }
 
 libfdx {
+    assets(sampleRoot.dir("assets"))
+
     js {
         mainClass.set("io.github.libfdx.samples.orbitscene.web.OrbitSceneWebLauncher")
         htmlTitle.set("Orbit Scene")
