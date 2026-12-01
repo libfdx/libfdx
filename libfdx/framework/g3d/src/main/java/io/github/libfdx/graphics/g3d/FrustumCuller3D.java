@@ -62,7 +62,16 @@ public final class FrustumCuller3D {
         double ex=((double)max.x()-min.x())*.5,ey=((double)max.y()-min.y())*.5,ez=((double)max.z()-min.z())*.5;
         if(ex<0||ey<0||ez<0||!Double.isFinite(cx)||!Double.isFinite(cy)||!Double.isFinite(cz)
                 ||!Double.isFinite(ex)||!Double.isFinite(ey)||!Double.isFinite(ez))return true;
-        (transform==null?Matrix4.IDENTITY:transform).copyValues(world,0);
+        if (transform == null) {
+            double x = cx - eyeX, y = cy - eyeY, z = cz - eyeZ;
+            for (int i = 0; i < planes.length; i += 4) {
+                double nx = planes[i], ny = planes[i + 1], nz = planes[i + 2];
+                double radius = Math.abs(nx) * ex + Math.abs(ny) * ey + Math.abs(nz) * ez;
+                if (outsidePlane(nx * x, ny * y, nz * z, planes[i + 3], radius)) return false;
+            }
+            return true;
+        }
+        transform.copyValues(world,0);
         for(int i=0;i<16;i++)if(!Float.isFinite(world[i]))return true;
         if(world[3]!=0||world[7]!=0||world[11]!=0||world[15]!=1)return true;
         double x=((double)world[12]-eyeX)+world[0]*cx+world[4]*cy+world[8]*cz;
@@ -73,10 +82,14 @@ public final class FrustumCuller3D {
             double radius=Math.abs(nx*world[0]+ny*world[1]+nz*world[2])*ex
                     +Math.abs(nx*world[4]+ny*world[5]+nz*world[6])*ey
                     +Math.abs(nx*world[8]+ny*world[9]+nz*world[10])*ez;
-            double signed=nx*x+ny*y+nz*z+d;
-            double slack=1e-5+1e-6*(Math.abs(nx*x)+Math.abs(ny*y)+Math.abs(nz*z)+Math.abs(d)+radius);
-            if(signed+radius < -slack)return false;
+            if (outsidePlane(nx * x, ny * y, nz * z, d, radius)) return false;
         }
         return true;
     }
+
+    private static boolean outsidePlane(double x, double y, double z, double offset, double radius) {
+        double slack = 1e-5 + 1e-6 * (Math.abs(x) + Math.abs(y) + Math.abs(z) + Math.abs(offset) + radius);
+        return x + y + z + offset + radius < -slack;
+    }
+
 }

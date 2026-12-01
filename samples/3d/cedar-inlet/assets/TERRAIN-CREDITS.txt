@@ -1,0 +1,97 @@
+Cedar Inlet terrain and aerial imagery
+
+The mountain mesh covers an 18 km square around Swiftcurrent Lake, Montana,
+centered at 48.794 N, 113.664 W. USGS 3DEP elevation courtesy of the
+U.S. Geological Survey, via Mapzen / Tilezen Terrain Tiles on AWS.
+https://registry.opendata.aws/terrain-tiles/
+https://github.com/tilezen/joerd/blob/master/docs/attribution.md
+
+terrain/elevation.bin contains a resampled 321 by 321 north-up elevation grid in
+whole metres. terrain/basin-ridges.bin refines steep dry cells with stitched triangles
+from a 7.03 m resampling of the zoom-14 terrain tiles. terrain/basin-relief.jpg stores
+the two horizontal components of the measured surface normal in red and green
+and local curvature in blue, at 8.79 m per texel.
+The scene rotates the basin in metre coordinates, sets the lake surface
+as the zero elevation, and blends its central bed into the modeled shore.
+
+terrain/basin.jpg is registered orthoimagery from USDA and the U.S. Geological
+Survey, The National Map. The image is a 3072 by 3072 pixel export of the
+matching Web Mercator bounds. terrain/basin-cover.bin gives fractional forest cover
+estimated from that same image, at 35 m per texel. Continental U.S. NAIP
+imagery is public domain.
+https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer
+https://www.usgs.gov/national-map-supporting-themes
+
+Photographic material and model sources from Poly Haven (CC0)
+https://polyhaven.com/license
+
+Kloppenheim 06 Pure Sky and Kloofendal Misty Morning Pure Sky supply the
+evening and morning lighting probes. The loading view uses a logarithmic RGB
+panorama while the cloud renderer initializes.
+The linear lighting probes use libFDX cosine and GGX convolution. Bright
+solar texels are limited for the probes and the sun is lit separately.
+https://polyhaven.com/a/kloppenheim_06_puresky
+https://polyhaven.com/a/kloofendal_misty_morning_puresky
+
+Six rocks from Rock Moss Set 01 use multiple levels of mesh detail and the original scan UVs.
+Their base color, tangent-space normals, roughness and occlusion come from the scan.
+https://polyhaven.com/a/rock_moss_set_01
+
+The fir crown colour and normal atlases are orthographic captures of the sample mesh.
+The boughs use photographed shoots from Fir Tree 01. Trunks use Pine Bark colour, normal, roughness and occlusion. Grass Medium 02 and Fern 02 supply the masked understory blades and fronds.
+Log walls and dock boards use Japanese Cedar Planks and Rough Wood. Maps are
+cropped, reoriented or packed for rendering.
+https://polyhaven.com/a/fir_tree_01
+https://polyhaven.com/a/pine_bark
+https://polyhaven.com/a/grass_medium_02
+https://polyhaven.com/a/fern_02
+https://polyhaven.com/a/japanese_cedar_planks
+https://polyhaven.com/a/rough_wood
+
+Rock Face 03, Dry River Pebbles, Forest Floor and River Small Rocks supply
+the geology atlas. Aerial Grass Rock covers meadow clearings. Sandy Gravel 02 supplies the footpath. Colour and
+material data share the same wrapped charts.
+https://polyhaven.com/a/rock_face_03
+https://polyhaven.com/a/dry_river_pebbles
+https://polyhaven.com/a/forest_floor
+https://polyhaven.com/a/river_small_rocks
+https://polyhaven.com/a/aerial_grass_rock
+https://polyhaven.com/a/sandy_gravel_02
+
+The cabin, dock, canoe, forest structure and local terrain are original
+sample geometry.
+
+Brown bear and grey wolf meshes, coats and animations are adapted from 0 A.D.
+Copyright (c) 2009 Wildfire Games. Meshes were converted for instanced rendering,
+walk and idle deformations were baked into a vertex animation texture, and coat
+textures were combined. The wolf gait was fitted to the mesh skeleton and its
+surface subdivided. wildlife/shore-mammals.bin, wildlife/mammal-gaits.png and wildlife/mammal-coats.jpg
+are distributed under Creative Commons Attribution-ShareAlike 3.0 Unported.
+https://wildfiregames.com/
+https://github.com/0ad/0ad/tree/master/binaries/data/mods/public/art
+https://creativecommons.org/licenses/by-sa/3.0/
+
+Paddler mesh and maps adapted from Male_Adult_05, Microsoft Rocketbox Avatar Library.
+https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_05
+
+MIT License
+
+Copyright (c) 2020 Microsoft
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

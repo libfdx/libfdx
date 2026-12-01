@@ -1195,7 +1195,12 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
             RenderPipelineDescriptor descriptor) {
         DepthStencilState state = descriptor.depthStencilState();
         if (state == null) {
-            return WGPUDepthStencilState.NULL;
+            var targets = descriptor.renderTargetLayout();
+            if (!targets.hasDepthStencil()) return WGPUDepthStencilState.NULL;
+            // WebGPU matches attachment formats even for draws that bypass the depth test.
+            state = DepthStencilState.builder(targets.depthStencilFormat())
+                    .depthCompare(CompareFunction.ALWAYS).depthWriteEnabled(false)
+                    .stencil(null, null, 0, 0).build();
         }
         WGPUDepthStencilState depthStencilState = inputs.own(new WGPUDepthStencilState());
         depthStencilState.setNextInChain(WGPUChainedStruct.NULL);

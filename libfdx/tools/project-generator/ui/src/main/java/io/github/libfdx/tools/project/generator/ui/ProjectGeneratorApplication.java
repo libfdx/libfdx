@@ -7,6 +7,8 @@ import io.github.libfdx.collections.ObjectIterator;
 import io.github.libfdx.collections.ObjectMapEntry;
 import io.github.libfdx.graphics.GraphicsContext;
 import io.github.libfdx.tools.project.generator.GeneratedProject;
+import io.github.libfdx.core.FdxFuture;
+import io.github.libfdx.files.FileSystem;
 import io.github.libfdx.tools.project.generator.ProjectGenerationResult;
 import io.github.libfdx.tools.project.generator.ProjectGenerationSettings;
 import io.github.libfdx.tools.project.generator.ProjectGenerator;
@@ -52,7 +54,12 @@ public final class ProjectGeneratorApplication extends ApplicationAdapter {
     private Application application;
     private GraphicsContext graphics;
     private UiRoot root;
+    private FileSystem files;
+    private PendingExport pending;
     private long renderedFrames;
+
+    private record PendingExport(ProjectGenerationSettings settings, String destination,
+                                 boolean overwrite, FdxFuture<byte[]> archive) {}
 
     /**
      * Creates a project generator application.
@@ -86,6 +93,7 @@ public final class ProjectGeneratorApplication extends ApplicationAdapter {
     @Override
     public void create(Fdx fdx) {
         application = fdx.app();
+        files = fdx.files();
         graphics = fdx.graphics().main();
         root = new UiToolkit(fdx.files())
                 .theme(generatorTheme())
@@ -112,6 +120,7 @@ public final class ProjectGeneratorApplication extends ApplicationAdapter {
      */
     @Override
     public void render() {
+        if (pending != null && pending.archive().isDone()) finishExport();
         if (graphics != null) {
             graphics.clear(0.07f, 0.08f, 0.10f, 1.0f);
         }
@@ -260,6 +269,7 @@ public final class ProjectGeneratorApplication extends ApplicationAdapter {
     }
 
     private void generate() {
+        if (pending != null) return;
         try {
             ProjectSample selected = selectedSample();
             if (selected == null) {
@@ -271,11 +281,24 @@ public final class ProjectGeneratorApplication extends ApplicationAdapter {
                     .sampleId(selected.id())
                     .platforms(selectedPlatforms(selected))
                     .build();
-            ProjectGenerationResult generation = generator.generate(settings);
-            GeneratedProject project = generation.project();
             boolean overwrite = exportTarget.supportsOverwriteExisting() && overwriteExisting.get();
+            pending = new PendingExport(settings, destination.get(), overwrite,
+                    files.internal(selected.archivePath()).readBytes());
+            status.set("Loading " + selected.displayName() + "…");
+        } catch (RuntimeException error) {
+            status.set("Error: " + error.getMessage());
+        }
+        root.requestCompose();
+    }
+
+    private void finishExport() {
+        PendingExport request = pending;
+        pending = null;
+        try {
+            ProjectGenerationResult generation = generator.generate(request.settings(), request.archive().get());
+            GeneratedProject project = generation.project();
             ProjectExportResult result = exportTarget.export(new ProjectExportRequest(
-                    project, destination.get(), overwrite));
+                    project, request.destination(), request.overwrite()));
             status.set((result.success() ? "Created " : "Could not create ")
                     + project.name() + ": " + result.message());
         } catch (RuntimeException error) {

@@ -66,8 +66,14 @@ final class WebRuntimeBootstrap {
     }
 
     @JSBody(params = "report", script = """
-            window.addEventListener('error', function(event) { report(String(event.error && event.error.stack || event.message)); });
-            window.addEventListener('unhandledrejection', function(event) { report(String(event.reason && event.reason.stack || event.reason)); });
+            function describe(error, fallback) {
+                var message = String(error && error.message || fallback);
+                var stack = error && error.stack;
+                if (!stack) return message;
+                return stack.includes(message) ? stack : message + '\\n' + stack;
+            }
+            window.addEventListener('error', function(event) { report(describe(event.error, event.message)); });
+            window.addEventListener('unhandledrejection', function(event) { report(describe(event.reason, event.reason)); });
             """)
     private static native void installErrorReporting(Failure report);
 

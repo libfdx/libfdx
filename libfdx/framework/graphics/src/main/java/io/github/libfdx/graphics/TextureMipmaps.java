@@ -5,6 +5,18 @@ import java.nio.ByteBuffer;
 
 /** CPU asset-preparation helpers. These allocate copied level data and do not belong in a frame loop. */
 public final class TextureMipmaps {
+    private static final float[] LINEAR = new float[256];
+    private static final byte[] SRGB_BIN = new byte[8193];
+    private static final float[] MIDPOINT = new float[255];
+
+    static {
+        for (int i = 0; i < LINEAR.length; i++) LINEAR[i] = ColorTransfer.srgbToLinear(i / 255f);
+        for (int i = 0; i < MIDPOINT.length; i++)
+            MIDPOINT[i] = ColorTransfer.srgbToLinear((i + .5f) / 255f);
+        for (int i = 0; i < SRGB_BIN.length; i++)
+            SRGB_BIN[i] = (byte) Math.round(255 * ColorTransfer.linearToSrgb(i / 8192f));
+    }
+
     private TextureMipmaps() { }
 
     /** Full chain length for positive dimensions, using floor-halving down to 1x1. */
@@ -85,6 +97,25 @@ public final class TextureMipmaps {
 
     private static void downsample(ByteBuffer source, int width, int height, ByteBuffer out,
             int nextWidth, int nextHeight, boolean srgb, boolean alphaWeighted, int start, int end) {
+        if (!alphaWeighted && width == nextWidth * 2 && height == nextHeight * 2) {
+            for (int pixel = start; pixel < end; pixel++) {
+                int x = pixel % nextWidth, y = pixel / nextWidth;
+                int i = (2 * y * width + 2 * x) * 4;
+                int j = i + width * 4;
+                for (int c = 0; c < 4; c++) {
+                    int topLeft = source.get(i + c) & 255, topRight = source.get(i + 4 + c) & 255;
+                    int bottomLeft = source.get(j + c) & 255, bottomRight = source.get(j + 4 + c) & 255;
+                    if (srgb && c != 3) {
+                        double sum = (double) LINEAR[topLeft] + LINEAR[topRight]
+                                + LINEAR[bottomLeft] + LINEAR[bottomRight];
+                        out.put(encode(sum * .25, true));
+                    } else {
+                        out.put((byte) ((topLeft + topRight + bottomLeft + bottomRight + 2) / 4));
+                    }
+                }
+            }
+            return;
+        }
         for (int pixel = start; pixel < end; pixel++) {
             int x = pixel % nextWidth, y = pixel / nextWidth;
             double x0 = (double)x*width/nextWidth, x1 = (double)(x+1)*width/nextWidth;
@@ -113,12 +144,18 @@ public final class TextureMipmaps {
 
     private static double decode(byte value, boolean srgb) {
         float channel = (value&255)/255f;
-        return srgb ? ColorTransfer.srgbToLinear(channel) : channel;
+        return srgb ? LINEAR[value & 255] : channel;
     }
 
     private static byte encode(double value, boolean srgb) {
         float channel = (float)Math.max(0, Math.min(1, value));
-        if (srgb) channel = ColorTransfer.linearToSrgb(channel);
-        return (byte)Math.round(channel*255);
+        if (!srgb) return (byte)Math.round(channel*255);
+        int at = SRGB_BIN[(int)(channel*8192)] & 255;
+        // Inside one bin only the nearest quantization boundary can be crossed.
+        if ((at < 255 && channel >= MIDPOINT[at] - 0.0000005f)
+                || (at > 0 && channel <= MIDPOINT[at-1] + 0.0000005f))
+            return (byte)Math.round(ColorTransfer.linearToSrgb(channel)*255);
+        return (byte)at;
     }
+
 }

@@ -1,5 +1,4 @@
 import java.io.ByteArrayOutputStream
-import java.util.Base64
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import org.gradle.api.publish.PublishingExtension
@@ -173,6 +172,8 @@ fun zipSample(sampleRoot: File, modules: Map<String, String>): ByteArray {
 val generatedBundledSamplesDirectory =
     layout.buildDirectory.dir("generated/sources/bundled-samples/java")
 
+val generatedSampleResources = layout.buildDirectory.dir("generated/resources/bundled-samples")
+
 val generateBundledSamples = tasks.register("generate_bundled_project_samples") {
     group = "build"
     description = "Embeds every repository sample and the selected libFDX version into the project generator."
@@ -182,6 +183,7 @@ val generateBundledSamples = tasks.register("generate_bundled_project_samples") 
     inputs.property("libfdxVersion", bundledLibfdxVersion)
     inputs.property("generatorChannel", bundledChannel)
     outputs.dir(generatedBundledSamplesDirectory)
+    outputs.dir(generatedSampleResources)
 
     doLast {
         val outputRoot = generatedBundledSamplesDirectory.get().asFile
@@ -237,50 +239,16 @@ val generateBundledSamples = tasks.register("generate_bundled_project_samples") 
         catalogSource.appendLine("        return \"${javaString(catalogText)}\";")
         catalogSource.appendLine("    }")
         catalogSource.appendLine()
-        catalogSource.appendLine("    static byte[] archive(String sampleId) {")
-        bundledSampleRoots.forEachIndexed { index, sampleRoot ->
-            val id = sampleId(sampleRoot)
-            catalogSource.appendLine(
-                "        if (\"${javaString(id)}\".equals(sampleId)) {")
-            catalogSource.appendLine("            return BundledSampleArchive$index.bytes();")
-            catalogSource.appendLine("        }")
-        }
-        catalogSource.appendLine(
-            "        throw new IllegalArgumentException(\"Unknown bundled sample: \" + sampleId);")
-        catalogSource.appendLine("    }")
         catalogSource.appendLine("}")
         packageDirectory.resolve("BundledSampleCatalogData.java")
             .writeText(catalogSource.toString())
 
-        bundledSampleRoots.forEachIndexed { index, sampleRoot ->
-            val encoded = Base64.getEncoder().encodeToString(zipSample(sampleRoot, modules))
-            val chunks = encoded.chunked(12_000)
-            val archiveSource = StringBuilder()
-            archiveSource.appendLine("package io.github.libfdx.tools.project.generator;")
-            archiveSource.appendLine()
-            archiveSource.appendLine("import java.util.Base64;")
-            archiveSource.appendLine()
-            archiveSource.appendLine("final class BundledSampleArchive$index {")
-            archiveSource.appendLine("    private static final String[] CHUNKS = {")
-            chunks.forEachIndexed { chunkIndex, chunk ->
-                val comma = if (chunkIndex + 1 < chunks.size) "," else ""
-                archiveSource.appendLine("        \"$chunk\"$comma")
-            }
-            archiveSource.appendLine("    };")
-            archiveSource.appendLine()
-            archiveSource.appendLine("    private BundledSampleArchive$index() {")
-            archiveSource.appendLine("    }")
-            archiveSource.appendLine()
-            archiveSource.appendLine("    static byte[] bytes() {")
-            archiveSource.appendLine("        StringBuilder encoded = new StringBuilder();")
-            archiveSource.appendLine("        for (int i = 0; i < CHUNKS.length; i++) {")
-            archiveSource.appendLine("            encoded.append(CHUNKS[i]);")
-            archiveSource.appendLine("        }")
-            archiveSource.appendLine("        return Base64.getDecoder().decode(encoded.toString());")
-            archiveSource.appendLine("    }")
-            archiveSource.appendLine("}")
-            packageDirectory.resolve("BundledSampleArchive$index.java")
-                .writeText(archiveSource.toString())
+        val resources = generatedSampleResources.get().asFile
+        delete(resources)
+        for (sample in bundledSampleRoots) {
+            val archive = resources.resolve("libfdx-assets/project-generator/${sampleId(sample)}.zip")
+            archive.parentFile.mkdirs()
+            archive.writeBytes(zipSample(sample, modules))
         }
     }
 }
@@ -288,12 +256,15 @@ val generateBundledSamples = tasks.register("generate_bundled_project_samples") 
 sourceSets {
     main {
         java.srcDir(generatedBundledSamplesDirectory)
+        resources.srcDir(generatedSampleResources)
     }
 }
 
 tasks.named<JavaCompile>("compileJava") {
     dependsOn(generateBundledSamples)
 }
+
+tasks.processResources { dependsOn(generateBundledSamples) }
 
 tasks.withType<Jar>().configureEach {
     manifest.attributes(

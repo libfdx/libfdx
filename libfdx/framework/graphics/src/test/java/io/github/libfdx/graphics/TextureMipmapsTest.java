@@ -9,6 +9,25 @@ import static org.junit.jupiter.api.Assertions.*;
 
 final class TextureMipmapsTest {
     @Test
+    void opaqueColorMipMatchesTheSrgbTransferCurve() {
+        int width = 256;
+        ByteBuffer image = ByteBuffer.allocate(width * 2 * 4);
+        new java.util.Random(6129).nextBytes(image.array());
+        ByteBuffer mip = TextureMipmaps.rgba8(image, width, 2, true, false)[1];
+        for (int x = 0; x < width / 2; x++) {
+            for (int channel = 0; channel < 3; channel++) {
+                double linear = 0;
+                for (int y = 0; y < 2; y++) for (int dx = 0; dx < 2; dx++) {
+                    float value = (image.get(4 * (y * width + 2 * x + dx) + channel) & 255) / 255f;
+                    linear += ColorTransfer.srgbToLinear(value);
+                }
+                int expected = Math.round(255 * ColorTransfer.linearToSrgb((float)(linear * .25)));
+                assertEquals(expected, mip.get(4 * x + channel) & 255);
+            }
+        }
+    }
+
+    @Test
     void incrementalMipsYieldAndRetainInputRangeAndExactOutput() {
         ByteBuffer input=ByteBuffer.allocate(5*3*4+8);
         input.position(4);
