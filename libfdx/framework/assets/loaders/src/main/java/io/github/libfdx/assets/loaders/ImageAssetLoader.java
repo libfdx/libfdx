@@ -18,7 +18,6 @@ import org.teavm.jso.typedarrays.Uint8Array;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
-import java.lang.reflect.Array;
 import java.lang.reflect.Method;
 import java.nio.ByteBuffer;
 
@@ -368,12 +367,7 @@ public final class ImageAssetLoader implements AssetLoader<ImageData> {
             int[] pixels = new int[width * height];
             Method getRgb = imageClass.getMethod("getRGB", int.class, int.class, int.class, int.class,
                     int[].class, int.class, int.class);
-            Object result = getRgb.invoke(image, 0, 0, width, height, pixels, 0, width);
-            if (result != null && result.getClass().isArray()) {
-                for (int i = 0; i < pixels.length; i++) {
-                    pixels[i] = ((Integer) Array.get(result, i)).intValue();
-                }
-            }
+            getRgb.invoke(image, 0, 0, width, height, pixels, 0, width);
             return rgba(width, height, pixels);
         } catch (ClassNotFoundException ignored) {
             return null;
@@ -407,10 +401,7 @@ public final class ImageAssetLoader implements AssetLoader<ImageData> {
         ByteBuffer rgba = ByteBuffer.allocateDirect(width * height * 4);
         for (int i = 0; i < argbPixels.length; i++) {
             int argb = argbPixels[i];
-            rgba.put((byte) ((argb >> 16) & 0xff));
-            rgba.put((byte) ((argb >> 8) & 0xff));
-            rgba.put((byte) (argb & 0xff));
-            rgba.put((byte) ((argb >> 24) & 0xff));
+            rgba.putInt(Integer.rotateLeft(argb, 8));
         }
         rgba.flip();
         return new ImageData(width, height, rgba);

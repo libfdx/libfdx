@@ -36,6 +36,8 @@ contribution deliberately to avoid lighting the same scene twice. Fog and output
 tone mapping retain the existing composition rules. Orthographic PBR uses parallel
 view rays for specular lighting; perspective PBR uses camera-to-fragment rays.
 
+Custom WGSL passes can include `PbrLighting.WGSL` to use the standard renderer’s direct GGX and split-sum environment functions. Supply scene-linear radiance and sample the prepared maps with the layout below. The caller applies shadow visibility and indirect occlusion.
+
 ## Representation and preparation
 
 The portable representation uses 2D equirectangular textures, with +Y at v=0, +X at

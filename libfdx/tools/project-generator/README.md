@@ -9,8 +9,9 @@ code and assets of their sample.
 
 When the generator core is compiled, its build discovers every directory under
 `samples/` that owns a `core/build.gradle.kts`. Each complete sample directory
-is compressed into generated Java sources, so the desktop and web generators
-can work without GitHub or another network source.
+is packaged as a ZIP resource. The desktop generator reads it locally. The web
+generator fetches the selected sample from the same deployment when you choose
+**Create project**.
 
 The development generator records the first seven hexadecimal characters of the
 checked-out libFDX commit followed by `-SNAPSHOT`, for example

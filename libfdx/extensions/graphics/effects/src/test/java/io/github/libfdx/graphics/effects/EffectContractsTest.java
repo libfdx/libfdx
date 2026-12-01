@@ -57,6 +57,34 @@ final class EffectContractsTest {
         assertFalse(scene.isDisposed());scene.dispose();
         fixture.assertClosedOnce();
     }
+
+    @Test
+    void togglingEdgeSmoothingSkipsOneDrawAndKeepsThePublishedTexture() {
+        var fixture = new Device();
+        var post = new PostProcessor(fixture.device, EffectQuality.BALANCED);
+        var scene = fixture.texture(new TextureDescriptor().size(32, 32));
+        post.resize(32, 32);
+        post.bloom(1, 0);
+        post.process(fixture.frame, scene, TextureOrigin.TOP_LEFT, ColorEncoding.LINEAR);
+        Texture output = post.color();
+        assertEquals(2, fixture.draws);
+
+        post.edgeSmoothing(false);
+        post.process(fixture.frame, scene, TextureOrigin.TOP_LEFT, ColorEncoding.LINEAR);
+        assertEquals(1, post.passCount());
+        assertEquals(3, fixture.draws);
+        assertSame(output, post.color());
+
+        post.edgeSmoothing(true);
+        post.process(fixture.frame, scene, TextureOrigin.TOP_LEFT, ColorEncoding.LINEAR);
+        assertEquals(2, post.passCount());
+        assertEquals(5, fixture.draws);
+        assertSame(output, post.color());
+        post.dispose();
+        scene.dispose();
+        fixture.assertClosedOnce();
+    }
+
     @Test
     void drawAndEndFailureLeaveNoActiveScopeAndCannotExposeIncompleteOutput() {
         var fixture=new Device();var post=new PostProcessor(fixture.device,EffectQuality.LOW);
@@ -100,7 +128,7 @@ final class EffectContractsTest {
     }
     private static final class Device {
         final ArrayList<Owned> owned=new ArrayList<>();
-        int textures,failTexture,shaders,failShader,pipelines,activePasses;
+        int textures,failTexture,shaders,failShader,pipelines,activePasses,draws;
         boolean failDraw,failEnd;
         final GraphicsDevice device=proxy(GraphicsDevice.class,(p,m,a)->switch(m.getName()) {
             case "capabilities"->caps(true);case "providerId"->ID;
@@ -122,7 +150,7 @@ final class EffectContractsTest {
             activePasses++;var descriptor=(RenderPassDescriptor)a[0];
             return proxy(RenderPass.class,(pp,mm,aa)->switch(mm.getName()) {
                 case "compatibility"->descriptor.compatibility();
-                case "draw"->{if(failDraw)throw new FdxException("draw failed");yield null;}
+                case "draw"->{if(failDraw)throw new FdxException("draw failed");draws++;yield null;}
                 case "end"->{activePasses--;if(failEnd)throw new FdxException("end failed");yield null;}
                 case "setPipeline","setVertexBuffer","setTexture","setParameterBlock"->null;
                 default->throw new AssertionError(mm);

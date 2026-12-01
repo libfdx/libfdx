@@ -3,6 +3,7 @@ package io.github.libfdx.tools.project.generator;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -76,6 +77,14 @@ public final class ProjectGenerator {
      * @return the generation result
      */
     public ProjectGenerationResult generate(ProjectGenerationSettings settings) {
+        return generate(settings, null);
+    }
+
+    /**
+     * Generates from the selected sample's ZIP bytes. Passing null reads the bundled classpath resource.
+     * Callers may release the supplied bytes once generation returns.
+     */
+    public ProjectGenerationResult generate(ProjectGenerationSettings settings, byte[] archive) {
         ProjectGenerationSettings resolved =
                 settings != null ? settings : ProjectGenerationSettings.builder().build();
         ProjectValidationResult validation = ProjectValidationResult.validate(resolved);
@@ -89,7 +98,7 @@ public final class ProjectGenerator {
         }
         validatePlatforms(sample, resolved.platforms());
 
-        LinkedHashMap<String, GeneratedFile> files = unpackSample(sample);
+        LinkedHashMap<String, GeneratedFile> files = unpackSample(sample, archive);
         files = selectPlatforms(files, resolved.platforms());
         if (STARTER_SAMPLE_ID.equals(sample.id())) {
             files = rewritePackage(files, resolved.packageName());
@@ -99,10 +108,12 @@ public final class ProjectGenerator {
                 new GeneratedProject(resolved.projectName(), new ArrayList<GeneratedFile>(files.values())));
     }
 
-    private LinkedHashMap<String, GeneratedFile> unpackSample(ProjectSample sample) {
+    private LinkedHashMap<String, GeneratedFile> unpackSample(ProjectSample sample, byte[] archive) {
         LinkedHashMap<String, GeneratedFile> files = new LinkedHashMap<String, GeneratedFile>();
-        byte[] archive = BundledSampleCatalogData.archive(sample.id());
-        try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(archive))) {
+        InputStream input = archive == null ? ProjectGenerator.class.getResourceAsStream("/" + sample.archivePath())
+                : new ByteArrayInputStream(archive);
+        if (input == null) throw new IllegalStateException("Missing bundled sample: " + sample.id());
+        try (ZipInputStream zip = new ZipInputStream(input)) {
             ZipEntry entry = zip.getNextEntry();
             while (entry != null) {
                 if (!entry.isDirectory()) {

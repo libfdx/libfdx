@@ -299,6 +299,16 @@ listOf("c", "cpp", "native").forEach { runtime ->
     }
 }
 
+data class PagesSample(val category: String, val slug: String, val title: String, val runtimeSelector: Boolean = false) {
+    val path get() = "$category/$slug"
+    val webProject get() = ":samples:$category:$slug:platform:web"
+}
+
+val pagesSamples = listOf(
+    PagesSample("2d", "sprite-movement", "Sprite Movement", runtimeSelector = true),
+    PagesSample("2d", "platformer", "Platformer", runtimeSelector = true),
+    PagesSample("3d", "cedar-inlet", "Cedar Inlet")
+)
 val pagesStagingDir = layout.buildDirectory.dir("pages")
 
 tasks.register<Sync>("stage_pages") {
@@ -329,42 +339,17 @@ tasks.register<Sync>("stage_pages") {
         webappPath = "dist/web-js/webapp",
         pagesPath = "tests/webgpu-js"
     )
-    pagesWebapp(
-        projectPath = ":samples:2d:sprite-movement:platform:web",
-        buildTaskName = "libfdx_web_js_webgl_build",
-        webappPath = "dist/web-js/webapp",
-        pagesPath = "samples/2d/sprite-movement/webgl-js"
-    )
-    pagesWebapp(
-        projectPath = ":samples:2d:sprite-movement:platform:web",
-        buildTaskName = "libfdx_web_wasm_webgl_build",
-        webappPath = "dist/web-wasm/webapp",
-        pagesPath = "samples/2d/sprite-movement/webgl-wasm"
-    )
-    pagesWebapp(
-        projectPath = ":samples:2d:sprite-movement:platform:web",
-        buildTaskName = "libfdx_web_js_webgpu_build",
-        webappPath = "dist/web-js/webapp",
-        pagesPath = "samples/2d/sprite-movement/webgpu-js"
-    )
-    pagesWebapp(
-        projectPath = ":samples:2d:platformer:platform:web",
-        buildTaskName = "libfdx_web_js_webgl_build",
-        webappPath = "dist/web-js/webapp",
-        pagesPath = "samples/2d/platformer/webgl-js"
-    )
-    pagesWebapp(
-        projectPath = ":samples:2d:platformer:platform:web",
-        buildTaskName = "libfdx_web_wasm_webgl_build",
-        webappPath = "dist/web-wasm/webapp",
-        pagesPath = "samples/2d/platformer/webgl-wasm"
-    )
-    pagesWebapp(
-        projectPath = ":samples:2d:platformer:platform:web",
-        buildTaskName = "libfdx_web_js_webgpu_build",
-        webappPath = "dist/web-js/webapp",
-        pagesPath = "samples/2d/platformer/webgpu-js"
-    )
+    for (sample in pagesSamples) {
+        val root = "samples/${sample.path}"
+        val web = sample.webProject
+        if (sample.runtimeSelector) {
+            pagesWebapp(web, "libfdx_web_js_webgl_build", "dist/web-js/webapp", "$root/webgl-js")
+            pagesWebapp(web, "libfdx_web_wasm_webgl_build", "dist/web-wasm/webapp", "$root/webgl-wasm")
+            pagesWebapp(web, "libfdx_web_js_webgpu_build", "dist/web-js/webapp", "$root/webgpu-js")
+        } else {
+            pagesWebapp(web, "libfdx_web_js_webgl_build", "dist/web-js/webapp", root)
+        }
+    }
     doLast {
         val root = pagesStagingDir.get().asFile
         writeSelectorPage(
@@ -377,31 +362,25 @@ tasks.register<Sync>("stage_pages") {
             )
         )
         writeSelectorPage(
-            root.resolve("samples/2d/index.html"),
-            "2D Samples",
-            listOf(
-                "Sprite Movement" to "sprite-movement/",
-                "Platformer" to "platformer/"
-            )
+            root.resolve("samples/index.html"), "Samples",
+            pagesSamples.map { it.title to "${it.path}/" }, "Choose a sample to play."
         )
-        writeSelectorPage(
-            root.resolve("samples/2d/sprite-movement/index.html"),
-            "2D Sprite Movement",
-            listOf(
-                "WebGL JS" to "webgl-js/",
-                "WebGL Wasm" to "webgl-wasm/",
-                "WebGPU JS" to "webgpu-js/?graphics=webgpu"
+        for ((category, samples) in pagesSamples.groupBy { it.category }) {
+            writeSelectorPage(
+                root.resolve("samples/$category/index.html"), "${category.uppercase()} Samples",
+                samples.map { it.title to "${it.slug}/" }, "Choose a sample to play."
             )
-        )
-        writeSelectorPage(
-            root.resolve("samples/2d/platformer/index.html"),
-            "Platformer",
-            listOf(
-                "WebGL JS" to "webgl-js/",
-                "WebGL Wasm" to "webgl-wasm/",
-                "WebGPU JS" to "webgpu-js/?graphics=webgpu"
+        }
+        for (sample in pagesSamples.filter { it.runtimeSelector }) {
+            writeSelectorPage(
+                root.resolve("samples/${sample.path}/index.html"), sample.title,
+                listOf(
+                    "WebGL JS" to "webgl-js/",
+                    "WebGL Wasm" to "webgl-wasm/",
+                    "WebGPU JS" to "webgpu-js/?graphics=webgpu"
+                )
             )
-        )
+        }
     }
 }
 
@@ -419,7 +398,7 @@ fun Sync.pagesWebapp(
     }
 }
 
-fun writeSelectorPage(output: File, title: String, links: List<Pair<String, String>>) {
+fun writeSelectorPage(output: File, title: String, links: List<Pair<String, String>>, prompt: String = "Select a web runtime and graphics API.") {
     output.parentFile.mkdirs()
     val linkHtml = links.joinToString("\n") { (label, href) ->
         """        <a href="$href">$label</a>"""
@@ -453,8 +432,8 @@ fun writeSelectorPage(output: File, title: String, links: List<Pair<String, Stri
           <body>
             <main>
               <h1>$title</h1>
-              <p>Select a web runtime and graphics API.</p>
-              <nav aria-label="$title modes">
+              <p>$prompt</p>
+              <nav aria-label="$title">
         $linkHtml
               </nav>
             </main>

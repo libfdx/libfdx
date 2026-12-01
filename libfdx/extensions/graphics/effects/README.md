@@ -34,10 +34,11 @@ transparent layer composition.
 1. Extract RGB above a linear per-channel bloom threshold, then blur reduced-size
    persistent targets using separable Gaussian passes.
 2. Add bloom, apply exposure once, then apply the selected tone mapping.
-   `REINHARD` uses `color / (1 + color)`; `NONE` clips output to the display range.
+   `REINHARD` uses `color / (1 + color)`. `ACES_FILMIC` applies the Narkowicz filmic curve to linear RGB before display encoding. `NONE` clips output to the display range.
 3. Optionally smooth high-contrast edges with five samples in display color.
    This can soften thin scene features; it is spatial filtering, with no geometry
-   coverage or temporal history.
+   coverage or temporal history. Call `edgeSmoothing(false)` to skip this pass
+   when you want to preserve fine detail. The setting can change between frames.
 4. Present at the caller's viewport/scissor with the correct destination transfer.
 
 | Preset | Scene size | Scene/bloom storage | Bloom size | Blur pairs | Edge filter |

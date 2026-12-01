@@ -48,6 +48,11 @@ public final class ProjectSample {
         return id;
     }
 
+    /** Returns the bundled ZIP path relative to the classpath or web asset root. */
+    public String archivePath() {
+        return "libfdx-assets/project-generator/" + id + ".zip";
+    }
+
     /**
      * Returns the user-facing sample name.
      *

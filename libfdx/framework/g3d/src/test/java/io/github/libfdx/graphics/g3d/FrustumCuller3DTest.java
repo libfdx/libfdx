@@ -12,6 +12,20 @@ import static org.junit.jupiter.api.Assertions.*;
 final class FrustumCuller3DTest {
     private static final BoundingBox POINT=BoundingBox.empty();
     private static final BoundingBox BOX=BoundingBox.of(new Vector3(-.5f,-.5f,-.5f),new Vector3(.5f,.5f,.5f));
+
+    @Test
+    void worldBoundsAgreeWithAnExplicitIdentityTransform() {
+        var random = new Random(5831);
+        var camera = new Camera().projection(CameraProjection.PERSPECTIVE).viewport(4, 3)
+                .nearFar(.2f, 80).position(-3, 5, 9).direction(.2f, -.1f, -1);
+        var culler = new FrustumCuller3D().update(camera);
+        for (int i = 0; i < 1200; i++) {
+            float x = random.nextFloat() * 120 - 60, y = random.nextFloat() * 80 - 40, z = 28 - random.nextFloat() * 140;
+            var bounds = BoundingBox.of(Vector3.of(x, y, z), Vector3.of(x + 1, y + 4, z + 2));
+            assertEquals(culler.isVisible(bounds, Matrix4.IDENTITY), culler.isVisible(bounds, null));
+        }
+    }
+
     @Test
     void allClipRangesAndProjectionPlanesIncludeTheirBoundaries() {
         ClipDepthRange saved=ClipDepthRange.getDefault();ClipDepthRange.setDefault(ClipDepthRange.ZERO_TO_ONE);

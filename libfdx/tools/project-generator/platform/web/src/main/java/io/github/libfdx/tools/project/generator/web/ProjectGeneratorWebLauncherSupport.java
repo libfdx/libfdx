@@ -3,6 +3,8 @@ package io.github.libfdx.tools.project.generator.web;
 import io.github.libfdx.backend.web.WebApplicationBackend;
 import io.github.libfdx.backend.web.WebApplicationConfig;
 import io.github.libfdx.graphics.GraphicsAttachmentProvider;
+import io.github.libfdx.tools.project.generator.ProjectGenerator;
+import io.github.libfdx.tools.project.generator.ProjectSample;
 import io.github.libfdx.tools.project.generator.ui.ProjectGeneratorApplication;
 import org.teavm.jso.JSBody;
 
@@ -24,6 +26,7 @@ final class ProjectGeneratorWebLauncherSupport {
                 .title(title)
                 .size(0, 0)
                 .canvasId(CANVAS_ID)
+                .deferAssets(new ProjectGenerator().samples().stream().map(ProjectSample::archivePath).toArray(String[]::new))
                 .graphics(graphics);
 
         new WebApplicationBackend().start(config, new ProjectGeneratorApplication(new WebProjectExportTarget()));

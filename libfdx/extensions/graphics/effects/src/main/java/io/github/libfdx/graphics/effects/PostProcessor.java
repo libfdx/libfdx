@@ -5,7 +5,7 @@ import io.github.libfdx.graphics.*;
 import io.github.libfdx.graphics.shader.reflection.ShaderParameterHandle;
 
 /**
- * Application-owned opaque-scene effects: exposure, optional Reinhard tone mapping, reduced-size bloom
+ * Application-owned opaque-scene effects: exposure, selectable tone mapping, reduced-size bloom
  * and a five-tap contrast-triggered edge smoother. This is not temporal or geometry antialiasing.
  * Borrows the device and scene texture. Confined to the graphics thread; resize/dispose outside active passes.
  * Internal targets and shaders are owned; no frame/pass is retained. Pipeline warm-up may allocate.
@@ -13,7 +13,11 @@ import io.github.libfdx.graphics.shader.reflection.ShaderParameterHandle;
  * Disable any scene renderer tone mapping/exposure when this processor owns those operations.
  */
 public final class PostProcessor implements Disposable {
-    public enum ToneMapping { NONE, REINHARD }
+    public enum ToneMapping {
+        NONE, REINHARD,
+        /** Narkowicz's five-coefficient approximation of the ACES filmic curve for linear RGB. */
+        ACES_FILMIC
+    }
     private static final String EXTRACT="""
             @fragment fn fragmentMain(input: Output) -> @location(0) vec4f {
                 var color=textureSample(source,sourceSampler,originUv(input.uv,params.values.x)).rgb;
@@ -39,7 +43,9 @@ public final class PostProcessor implements Disposable {
                 let glow=textureSample(auxiliary,auxiliarySampler,originUv(input.uv,params.inputs.y)).rgb;
                 if(params.inputs.z>0.5) { scene=decodeSrgb(scene); }
                 var color=max((scene+glow*params.values.y)*params.values.x,vec3f(0.0));
-                if(params.values.z>0.5) { color=color/(vec3f(1.0)+color); }
+                if(params.values.z>1.5) {
+                    color=color*(2.51*color+vec3f(0.03))/(color*(2.43*color+vec3f(0.59))+vec3f(0.14));
+                } else if(params.values.z>0.5) { color=color/(vec3f(1.0)+color); }
                 return vec4f(encodeSrgb(clamp(color,vec3f(0.0),vec3f(1.0))),1.0);
             }
             """;
@@ -75,6 +81,7 @@ public final class PostProcessor implements Disposable {
     private float exposure=1,threshold,strength=.35f;
     private ToneMapping toneMapping=ToneMapping.REINHARD;
     private boolean disposed,processed;
+    private boolean edgeSmoothing = true;
     private int revision;
 
     /** Creates unsized resources for the exact preset. Unsupported requests fail, without silently falling back. */
@@ -126,12 +133,21 @@ public final class PostProcessor implements Disposable {
     public PostProcessor toneMapping(ToneMapping value) {
         ensureOpen();if(value==null)throw new FdxException("Tone mapping must be explicit");toneMapping=value;return this;
     }
+
+    /** Enables the preset's contrast-edge filter on the next process call. Defaults to enabled.
+     * Presets without the filter ignore this setting. Existing targets can be reused when toggling. */
+    public PostProcessor edgeSmoothing(boolean enabled) {
+        ensureOpen();
+        edgeSmoothing = enabled;
+        return this;
+    }
+
     public EffectQuality quality(){return quality;}
     public int width(){return targets==null?0:targets.output.width();}
     public int height(){return targets==null?0:targets.output.height();}
     public int revision(){return revision;}
     /** Actual pass count for process with the current settings, excluding presentation and scene rendering. */
-    public int passCount(){return 1+(edge==null?0:1)+(extract!=null&&strength>0?1+2*quality.blurPairs():0);}
+    public int passCount(){return 1+(edge!=null && edgeSmoothing?1:0)+(extract!=null&&strength>0?1+2*quality.blurPairs():0);}
     /** Unpadded target bytes; does not include the caller-owned scene, shader/driver metadata or retired in-flight allocations. */
     public long estimatedBytes(){return targets==null?0:targets.estimatedBytes();}
     public TextureOrigin origin(){return device.capabilities().renderedTextureOrigin();}
@@ -158,9 +174,10 @@ public final class PostProcessor implements Disposable {
             glow=targets.bloomA.color();
         }
         tone.parameters.setFloat4(toneInputs,sourceFlip,bloom?ownFlip:sourceFlip,decode?1:0,0);
-        tone.parameters.setFloat4(toneValues,exposure,bloom?strength:0,toneMapping==ToneMapping.REINHARD?1:0,0);
-        tone.render(frame,edge==null?targets.output:targets.toned,scene,glow);
-        if(edge!=null) {
+        tone.parameters.setFloat4(toneValues,exposure,bloom?strength:0,toneMapping.ordinal(),0);
+        boolean smooth = edge != null && edgeSmoothing;
+        tone.render(frame,smooth?targets.toned:targets.output,scene,glow);
+        if(smooth) {
             edge.parameters.setFloat4(edgeValues,ownFlip,0,1f/width(),1f/height());
             edge.render(frame,targets.output,targets.toned.color(),null);
         }

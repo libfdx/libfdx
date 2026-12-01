@@ -175,7 +175,6 @@ public final class PbrShaderProvider implements PreparedShaderProvider3D, Dispos
             @group(0) @binding(22) var iblBrdfTexture : texture_2d<f32>;
             @group(0) @binding(23) var iblBrdfSampler : sampler;
             @group(1) @binding(0) var<uniform> uniforms : PbrUniforms;
-            const PI : f32 = 3.14159265359;
             @vertex
             fn vertexMain(input : VertexInput) -> VertexOutput {
                 var output : VertexOutput;
@@ -255,38 +254,7 @@ public final class PbrShaderProvider implements PreparedShaderProvider3D, Dispos
                         - 1.0 / (desaturation * (peak - mappedPeak) + 1.0);
                 return mix(color, vec3f(mappedPeak), vec3f(desaturationAmount));
             }
-            fn distributionGGX(n : vec3f, h : vec3f, roughness : f32) -> f32 {
-                let a = roughness * roughness;
-                let a2 = a * a;
-                let ndh = max(dot(n, h), 0.0);
-                let denom = ndh * ndh * (a2 - 1.0) + 1.0;
-                return a2 / max(PI * denom * denom, 0.000001);
-            }
-            fn geometrySchlickGGX(ndv : f32, roughness : f32) -> f32 {
-                let r = roughness + 1.0;
-                let k = (r * r) / 8.0;
-                return ndv / max(ndv * (1.0 - k) + k, 0.000001);
-            }
-            fn geometrySmith(n : vec3f, v : vec3f, l : vec3f, roughness : f32) -> f32 {
-                return geometrySchlickGGX(max(dot(n, v), 0.0), roughness)
-                        * geometrySchlickGGX(max(dot(n, l), 0.0), roughness);
-            }
-            fn fresnelSchlick(cosTheta : f32, f0 : vec3f) -> vec3f {
-                return f0 + (vec3f(1.0) - f0) * pow(clamp(1.0 - cosTheta, 0.0, 1.0), 5.0);
-            }
-            fn pbrLightContribution(n : vec3f, v : vec3f, l : vec3f, albedo : vec3f,
-                    metallic : f32, roughness : f32, radiance : vec3f) -> vec3f {
-                let h = normalize(v + l);
-                let f0 = mix(vec3f(0.04), albedo, vec3f(metallic));
-                let ndl = max(dot(n, l), 0.0);
-                let ndv = max(dot(n, v), 0.0);
-                let f = fresnelSchlick(max(dot(h, v), 0.0), f0);
-                let d = distributionGGX(n, h, roughness);
-                let g = geometrySmith(n, v, l, roughness);
-                let specular = (d * g * f) / max(4.0 * ndv * ndl, 0.000001);
-                let kd = (vec3f(1.0) - f) * (1.0 - metallic);
-                return (kd * albedo / PI + specular) * radiance * ndl;
-            }
+            """ + PbrLighting.WGSL + """
             fn skyEnvironmentColor(rayIn : vec3f) -> vec3f {
                 let ray = normalize(rayIn);
                 let below = smoothstep(-0.58, 0.02, ray.y);
@@ -334,13 +302,11 @@ public final class PbrShaderProvider implements PreparedShaderProvider3D, Dispos
                     metallic : f32, roughness : f32, ao : f32) -> vec3f {
                 if (uniforms.iblParams.x < 0.5) { return vec3f(0.0); }
                 let ndv = clamp(dot(n, v), 0.0, 1.0);
-                let f0 = mix(vec3f(0.04), albedo, vec3f(metallic));
-                let kd = (vec3f(1.0) - fresnelSchlick(ndv, f0)) * (1.0 - metallic);
                 let diffuse = textureSampleLevel(iblDiffuseTexture, iblDiffuseSampler, iblUv(n), 0.0).rgb;
                 let specular = textureSampleLevel(iblSpecularTexture, iblSpecularSampler,
                         iblUv(reflect(-v, n)), roughness * uniforms.iblParams.z).rgb;
                 let brdf = textureSampleLevel(iblBrdfTexture, iblBrdfSampler, vec2f(ndv, roughness), 0.0).rg;
-                return (kd * albedo * diffuse + specular * (f0 * brdf.x + vec3f(brdf.y)))
+                return pbrEnvironmentContribution(ndv, albedo, metallic, diffuse, specular, brdf)
                         * (ao * uniforms.iblParams.y);
             }
             fn mappedNormal(nIn : vec3f, worldPosition : vec3f, uv : vec2f, supplied : vec4f) -> vec3f {
