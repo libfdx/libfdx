@@ -22,6 +22,23 @@ imagery is public domain.
 https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer
 https://www.usgs.gov/national-map-supporting-themes
 
+The shore and basin sedges use leaf artwork generated with OpenAI image generation
+from the project's visual reference.
+The meadow grass uses procedural blade meshes. terrain/meadow-grass.bin records
+their planting sites on the surveyed basin, with two bits per candidate site.
+
+The bird models, flight poses and species markings are procedural. The grayscale
+contour feathers and flight feather in wildlife/bird-plumage.jpg were generated
+with OpenAI image generation.
+
+The alpine headwall material uses cliff artwork generated with OpenAI image
+generation. terrain/alpine-headwall.png packs the gradients and lightness of
+that artwork. The DEM supplies the mountain shape. One ridge above the western
+lake has artist-shaped rock fins, a saddle and inclined ledges on the existing
+survey vertices. terrain/basin-canopy.png
+records canopy closure from the sample's planted fir positions and heights,
+on the same survey grid as terrain/basin-relief.jpg.
+
 Photographic material and model sources from Poly Haven (CC0)
 https://polyhaven.com/license
 
@@ -51,12 +68,19 @@ https://polyhaven.com/a/rough_wood
 Rock Face 03, Dry River Pebbles, Forest Floor and River Small Rocks supply
 the geology atlas. Aerial Grass Rock covers meadow clearings. Sandy Gravel 02 supplies the footpath. Colour and
 material data share the same wrapped charts.
+terrain/surface-heights.png packs the linear displacement maps from these six
+terrain scans, Pine Bark, Japanese Cedar Planks and Rough Wood. The bark
+rotation and timber strips match their colour maps.
 https://polyhaven.com/a/rock_face_03
 https://polyhaven.com/a/dry_river_pebbles
 https://polyhaven.com/a/forest_floor
 https://polyhaven.com/a/river_small_rocks
 https://polyhaven.com/a/aerial_grass_rock
 https://polyhaven.com/a/sandy_gravel_02
+
+The sawn ends of the dock pilings, rails and cabin logs use the registered
+colour and displacement from Tree End 004, a CC0 scan by ambientCG.
+https://ambientcg.com/view?id=TreeEnd004
 
 The cabin, dock, canoe, forest structure and local terrain are original
 sample geometry.

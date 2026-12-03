@@ -8,6 +8,7 @@ import io.github.libfdx.samples.cedarinlet.world.SceneryMesh;
 
 import io.github.libfdx.core.Disposable;
 import io.github.libfdx.graphics.*;
+import io.github.libfdx.graphics.camera.Camera;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -51,6 +52,7 @@ public final class ShoreMammals implements Disposable {
                 gait;
         public Activity activity = Activity.TRAVEL;
         public boolean placed;
+        private boolean distant;
 
         Animal(boolean bear, int family, Random rng) {
             this.bear = bear;
@@ -74,11 +76,7 @@ public final class ShoreMammals implements Disposable {
     public static final int HABITAT_COUNT = HABITAT.length;
     public final Animal[] animals = new Animal[HABITAT_COUNT];
     private final Random rng = new Random(0x9ad34);
-    private final int[] visible = new int[2];
-    private final SceneryMesh.Indexed[] models = new SceneryMesh.Indexed[2];
-    private final Buffer[] transforms = new Buffer[2];
-    private final ByteBuffer staging =
-            ByteBuffer.allocateDirect(24 * HABITAT.length).order(ByteOrder.nativeOrder());
+    private final AnimalInstances[] models = new AnimalInstances[2];
     private boolean disposed;
 
     public ShoreMammals() {
@@ -110,11 +108,8 @@ public final class ShoreMammals implements Disposable {
                         44 + k,
                         data.getShort() & 65535);
             }
-            models[k] = mesh.extract(device, first);
-            transforms[k] =
-                    device.createBuffer(
-                            BufferDescriptor.vertex(
-                                    "Resident mammal transforms", staging.capacity()));
+            models[k] = new AnimalInstances(device, mesh.distanceModel(device, first, .075f, 2.5f),
+                    "Resident mammal transforms", HABITAT.length);
         }
     }
 
@@ -356,34 +351,20 @@ public final class ShoreMammals implements Disposable {
         }
     }
 
-    public void upload(GraphicsDevice device) {
-        for (int k = 0; k < 2; k++) {
-            staging.clear();
-            for (int i = 0; i < animals.length; i++) {
-                Animal a = animals[i];
-                if (!a.placed || a.bear != (k == 0)) continue;
-                double gait = Math.round(31 * a.gait);
-                double phase = 2 + gait + a.phase;
-                staging.putFloat((float) a.x)
-                        .putFloat((float) a.footY)
-                        .putFloat((float) a.z)
-                        .putFloat((float) (2 * i + a.size))
-                        .putFloat((float) (phase * Math.cos(a.heading)))
-                        .putFloat((float) (-phase * Math.sin(a.heading)));
-            }
-            visible[k] = staging.position() / 24;
-            if (visible[k] > 0) {
-                staging.flip();
-                device.writeBuffer(transforms[k], staging);
-            }
+    public void upload(GraphicsDevice device, Camera camera, float focal) {
+        for (int i = 0; i < animals.length; i++) {
+            Animal a = animals[i];
+            if (!a.placed) continue;
+            AnimalInstances batch = models[a.bear ? 0 : 1];
+            double phase = 2 + Math.round(31 * a.gait) + a.phase;
+            a.distant = batch.model.distant(camera, focal, a.x, a.footY, a.z, a.size, a.distant);
+            batch.put(a.distant, a.x, a.footY, a.z, 2 * i + a.size, phase * Math.cos(a.heading), -phase * Math.sin(a.heading));
         }
+        for (var model : models) model.upload(device);
     }
 
     public void draw(RenderPass pass) {
-        for (int k = 0; k < 2; k++)
-            if (visible[k] > 0) {
-                models[k].draw(pass, transforms[k], visible[k]);
-            }
+        for (var model : models) model.draw(pass);
     }
 
     @Override
@@ -393,8 +374,7 @@ public final class ShoreMammals implements Disposable {
 
     @Override
     public void dispose() {
-        for (SceneryMesh.Indexed model : models) if (model != null) model.dispose();
-        for (Buffer b : transforms) if (b != null) b.dispose();
+        for (var model : models) if (model != null) model.dispose();
         disposed = true;
     }
 

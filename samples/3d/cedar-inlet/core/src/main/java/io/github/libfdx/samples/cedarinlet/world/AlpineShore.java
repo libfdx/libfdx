@@ -2,6 +2,8 @@ package io.github.libfdx.samples.cedarinlet.world;
 
 import static io.github.libfdx.samples.cedarinlet.world.SceneryMesh.*;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.Random;
 
 /** Builds the local bank and vegetation. Shoreline objects share the same elevation function. */
@@ -10,8 +12,9 @@ public final class AlpineShore {
     private final SceneryMesh mesh;
     private final ShoreStones stones;
     private final Random random = new Random(94079);
+    private final HashMap<Integer, ArrayList<GrassRoot>> grassRoots = new HashMap<>();
 
-    private static final int BARK = 13;
+    private record GrassRoot(double x, double z, double inverseWidth, double inverseDepth) {}
 
     public AlpineShore(SceneryMesh mesh, ShoreStones stones) {
         this.mesh = mesh;
@@ -83,6 +86,50 @@ public final class AlpineShore {
         return Landing.grade(x, z, cx, cz, ground);
     }
 
+    // The shoreline rows move with the coast. Interpolate the same diagonal used by groundSurface.
+    static double surfaceHeight(double x, double z) {
+        double row = -49 + .5 * Math.floor((z + 49) * 2);
+        double dz = .5 / rowSteps(row);
+        double z0 = row + dz * Math.floor((z - row) / dz), z1 = z0 + dz;
+        double v = (z - z0) / dz, c0 = coast(z0), c1 = coast(z1);
+        double bank = c0 + v * (c1 - c0) - x;
+        double col = -26.1 + .5 * Math.floor((bank + 26.1) * 2);
+        double db = .5 / bankSteps(col);
+        double b0 = col + db * Math.floor((bank - col) / db), b1 = b0 + db;
+        double u = (bank - b0) / db;
+        double a = height(c0 - b0, z0), c = height(c1 - b1, z1);
+        return u <= v ? (1 - v) * a + (v - u) * height(c1 - b0, z1) + u * c
+                : (1 - u) * a + v * c + (u - v) * height(c0 - b1, z0);
+    }
+
+    static double windwardGround(double x, double z, double flex) {
+        double travel = .028 * flex;
+        double dx = VegetationWind.EAST * travel, dz = VegetationWind.NORTH * travel;
+        return Math.max(surfaceHeight(x, z), Math.max(surfaceHeight(x - dx, z - dz), surfaceHeight(x + dx, z + dz)));
+    }
+
+    /** Next row, bank column or shared diagonal crossed by a line on the detailed shore mesh. */
+    static double nextGroundEdge(Point from, Point to, double after) {
+        double dx = to.x() - from.x(), dz = to.z() - from.z();
+        double inside = Math.min(1, after + .000002), z = from.z() + inside * dz;
+        double row = -49 + .5 * Math.floor((z + 49) * 2);
+        double depth = .5 / rowSteps(row), z0 = row + depth * Math.floor((z - row) / depth);
+        double coast0 = coast(z0), coastSlope = (coast(z0 + depth) - coast0) / depth;
+        double bank0 = coast0 + (from.z() - z0) * coastSlope - from.x(), db = dz * coastSlope - dx;
+        double bank = bank0 + inside * db;
+        double col = -26.1 + .5 * Math.floor((bank + 26.1) * 2);
+        double width = .5 / bankSteps(col), b0 = col + width * Math.floor((bank - col) / width);
+        double next = 1;
+        if (Math.abs(dz) > 1e-10) next = Math.min(next, ((dz > 0 ? z0 + depth : z0) - from.z()) / dz);
+        if (Math.abs(db) > 1e-10) next = Math.min(next, ((db > 0 ? b0 + width : b0) - bank0) / db);
+        double slope = db / width - dz / depth;
+        if (Math.abs(slope) > 1e-10) {
+            double diagonal = ((from.z() - z0) / depth - (bank0 - b0) / width) / slope;
+            if (diagonal > inside) next = Math.min(next, diagonal);
+        }
+        return next > after + 1e-8 ? next : 1;
+    }
+
     public void groundSurface() {
         outerBank();
         // Adjacent triangles share their height, trail weight and finite-difference normal.
@@ -118,6 +165,11 @@ public final class AlpineShore {
     }
 
     public void plantGround() {
+        plantGround(mesh);
+    }
+
+    /** Keep the photographed sedges and ferns together for fine leaf edges near the viewer. */
+    public void plantGround(SceneryMesh foliage) {
         cobbleBeds();
         for (int i = 0; i < 320; i++) {
             double z = -29 + random.nextDouble() * 55;
@@ -128,7 +180,7 @@ public final class AlpineShore {
             if (Landing.reserved(x, z, r)) continue;
             stones.place(
                     random.nextInt(stones.count()),
-                    p(x, height(x, z) - .16 * r, z),
+                    p(x, surfaceHeight(x, z), z),
                     r,
                     random.nextDouble() * TAU);
         }
@@ -140,7 +192,7 @@ public final class AlpineShore {
             double r = .032 + .20 * Math.pow(random.nextDouble(), 2);
             stones.place(
                     random.nextInt(stones.count()),
-                    p(x, height(x, z) + r * .04, z),
+                    p(x, surfaceHeight(x, z), z),
                     r,
                     random.nextDouble() * TAU);
         }
@@ -155,14 +207,17 @@ public final class AlpineShore {
                     {-.17, -19.7, .75}
                 }) {
             double x = site[0], z = site[1];
-            stones.place(
+            stones.placeLandmark(
                     random.nextInt(stones.count()),
-                    p(x, height(x, z) - .05, z),
+                    p(x, surfaceHeight(x, z), z),
                     site[2],
                     random.nextDouble() * TAU);
         }
         // Sedges spread in colonies where the bank holds water. Broken edges and bare
         // gravel between colonies keep the path and the waterline readable.
+        boolean boulderSedgePlaced = false;
+        var terrain = stones.terrain();
+        var sedges = new SedgeTuft(foliage, terrain);
         for (int i = 0; i < 410; i++) {
             double z = -26 + random.nextDouble() * 51,
                     x = coast(z) - .35 - random.nextDouble() * 12;
@@ -170,17 +225,45 @@ public final class AlpineShore {
             for (int j = 0; j < clumps; j++) {
                 double cx = x + .95 * (random.nextDouble() - random.nextDouble());
                 double cz = z + 1.6 * (random.nextDouble() - random.nextDouble());
-                if (cx > coast(cz) - .25 || inBuilding(cx, cz) || inDock(cx, cz)
-                        || Landing.reserved(cx, cz, .12)) continue;
-                grass(cx, height(cx, cz) - .025, cz);
+                if (!canPlant(cx, cz)) continue;
+                boolean replace = !boulderSedgePlaced && SedgeTuft.atBoulder(cx, cz);
+                var site = sedges.plant(cx, cz, random, replace);
+                if (replace) boulderSedgePlaced = true;
+                if (site == null) continue;
+                shadeRoot(site.x(), site.z(), replace ? .35 : .65 * site.size(), replace ? .29 : .54 * site.size());
+                terrain.reserveGrass(site.x(), site.z(), replace ? .54 : 2.3 * site.size() + GroundCoverSite.WIND);
             }
         }
+        if (!boulderSedgePlaced && sedges.fill()) {
+            shadeRoot(SedgeTuft.X, SedgeTuft.Z, .35, .29);
+            terrain.reserveGrass(SedgeTuft.X, SedgeTuft.Z, .54);
+        }
+        record FernSite(double x, double z, ShoreFern fern) {}
+        var ferns = new ArrayList<FernSite>();
+        int specimen = -1;
+        double nearestFern = Double.POSITIVE_INFINITY;
         for (int i = 0; i < 440; i++) {
             double z = -22 + random.nextDouble() * 48,
                     x = coast(z) - .75 - 12 * random.nextDouble();
             if (inBuilding(x, z) || inDock(x, z)) continue;
-            Point base = p(x, height(x, z) - .02, z);
-            fern(base, .20 + .31 * random.nextDouble());
+            double distance = Math.hypot(x - ShoreFern.X, z - ShoreFern.Z);
+            if (distance < nearestFern) {
+                nearestFern = distance;
+                specimen = ferns.size();
+            }
+            double size = .20 + .31 * random.nextDouble();
+            ferns.add(new FernSite(x, z, ShoreFern.varied(foliage, terrain, size, random, false)));
+        }
+        if (specimen >= 0 && !new ShoreFern(foliage, terrain).plant()) specimen = -1;
+        for (int i = 0; i < ferns.size(); i++) {
+            if (i == specimen) continue;
+            var site = ferns.get(i);
+            for (int j = 0; j < 9; j++) {
+                double angle = (i + j) * 2.39996, distance = j == 0 ? 0 : .21 + .075 * j;
+                double x = site.x + Math.cos(angle) * distance, z = site.z + Math.sin(angle) * distance;
+                if (!canPlant(x, z) || j > 0 && terrain.nearGrassRoot(x, z, .18)) continue;
+                if (site.fern.plantAt(x, z, 7)) break;
+            }
         }
         for (int i = 0; i < 520; i++) {
             double z = -28 + random.nextDouble() * 54;
@@ -188,7 +271,7 @@ public final class AlpineShore {
             if (inBuilding(x, z) || inDock(x, z) || height(x, z) < .14) continue;
             double patch = .5 + .5 * Math.sin(.95 * x - .71 * z) * Math.cos(.33 * z + .7 * x);
             if (patch < .46) continue;
-            shrub(p(x, height(x, z) - .025, z), .21 + .52 * patch * random.nextDouble());
+            shrub(p(x, surfaceHeight(x, z), z), .21 + .52 * patch * random.nextDouble());
         }
     }
 
@@ -205,7 +288,7 @@ public final class AlpineShore {
                 if (inBuilding(x, z) || (inDock(x, z) && ground + r > .21)) continue;
                 stones.place(
                         gravel.nextInt(stones.count()),
-                        p(x, ground - .09 * r, z),
+                        p(x, ground, z),
                         r,
                         gravel.nextDouble() * TAU);
             }
@@ -234,6 +317,14 @@ public final class AlpineShore {
 
     private static boolean inDock(double x, double z) {
         return Landing.reserved(x, z, .30);
+    }
+
+    static boolean canPlant(double x, double z) {
+        return x <= coast(z) - .25 && !inBuilding(x, z) && !inDock(x, z) && !Landing.reserved(x, z, .12);
+    }
+
+    static double meadowWeight(double x, double z) {
+        return Math.clamp(Math.max(Math.abs(z) - 25, coast(z) - x - 11.8) / 3., 0., 1.);
     }
 
     // Continue the surveyed bank into a rounded peninsula beyond the detailed half-metre mesh.
@@ -286,7 +377,32 @@ public final class AlpineShore {
 
     private record GroundVertex(Point position, Point normal, int tint) {}
 
-    private static void sampleRow(GroundVertex[] row, double[] banks, double z) {
+    private void shadeRoot(double x, double z, double width, double depth) {
+        var root = new GrassRoot(x, z, 1 / width, 1 / depth);
+        for (int bx = (int) Math.floor(x - width); bx <= Math.floor(x + width); bx++) {
+            for (int bz = (int) Math.floor(z - depth); bz <= Math.floor(z + depth); bz++) {
+                grassRoots.computeIfAbsent(bx << 16 | (bz & 0xffff), key -> new ArrayList<>()).add(root);
+            }
+        }
+    }
+
+    public void shadeGround(int first) {
+        mesh.shadeGround(first, this);
+    }
+
+    int groundVisibility(double x, double z) {
+        var roots = grassRoots.get((int) Math.floor(x) << 16 | ((int) Math.floor(z) & 0xffff));
+        double cover = 0;
+        if (roots != null) {
+            for (var root : roots) {
+                double dx = (x - root.x) * root.inverseWidth, dz = (z - root.z) * root.inverseDepth;
+                cover = Math.max(cover, 1 - dx * dx - dz * dz);
+            }
+        }
+        return 255 - (int) Math.round(153 * cover * cover);
+    }
+
+    private void sampleRow(GroundVertex[] row, double[] banks, double z) {
         double coast = coast(z);
         for (int i = 0; i < row.length; i++) {
             double x = coast - banks[i];
@@ -295,7 +411,9 @@ public final class AlpineShore {
             Point n = p(height(sx - .1, sz) - height(sx + .1, sz), .2,
                     height(sx, sz - .1) - height(sx, sz + .1)).unit();
             int track = (int) Math.round(255 * Landing.trail(sx, sz));
-            row[i] = new GroundVertex(v, n, (track << 16) | 0xffff);
+            int meadow = (int) Math.round(255 * meadowWeight(sx, sz));
+            int visibility = grassRoots.isEmpty() ? 255 : groundVisibility(sx, sz);
+            row[i] = new GroundVertex(v, n, (track << 16) | (visibility << 8) | meadow);
         }
     }
 
@@ -342,102 +460,37 @@ public final class AlpineShore {
         }
     }
 
-    private void grass(double x, double y, double z) {
-        double azimuth = random.nextDouble() * TAU, tall = .19 + .29 * random.nextDouble();
-        boolean dry = random.nextDouble() < .28;
-        Point root = p(x, y, z);
-        for (int shoot = 0; shoot < 22; shoot++) {
-            double a = azimuth + shoot * 2.4 + .31 * random.nextDouble();
-            Point dir = p(Math.cos(a), 0, Math.sin(a));
-            double radial = Math.sqrt(random.nextDouble());
-            double h = tall * (1.34 - .61 * radial + .27 * random.nextDouble());
-            double bend = .15 + 1.26 * radial * radial;
-            Point foot = root.add(dir.times(tall * .25 * radial));
-            Point middle = foot.add(dir.times(.29 * bend * h)).add(p(0, .76 * h, 0));
-            Point tip = foot.add(dir.times(bend * h)).add(p(.09 * h, (1.18 - .56 * bend) * h, 0));
-            double left = (shoot % 4) * .125;
-            foliageStrip(foot, middle, tip, dir, .005 + .006 * random.nextDouble(),
-                    left, left + .125, 0, 1, dry && radial > .65 ? 0xc0a47c : 0x9ba382);
-        }
-    }
-
-    private void fern(Point root, double size) {
-        double azimuth = random.nextDouble() * TAU;
-        for (int frond = 0; frond < 8; frond++) {
-            double a = azimuth + 2.40 * frond + .48 * random.nextDouble();
-            double length = size * (.72 + .51 * random.nextDouble());
-            Point dir = p(Math.cos(a), 0, Math.sin(a));
-            Point middle = root.add(dir.times(.42 * length)).add(p(0, .57 * length, 0));
-            Point tip = root.add(dir.times(.99 * length)).add(p(0, .33 * length, 0));
-            double left = .5 + .25 * (frond % 2);
-            foliageStrip(root, middle, tip, dir, .14 * length, left, left + .25, 0, 1, 0xe2dfc3);
-        }
-    }
-
-    // Negative U selects the understory half of the shared texture. The two
-    // edges follow the same curved spine, including in silhouettes and shadows.
-    private void foliageStrip(Point foot, Point middle, Point tip, Point dir, double radius,
-            double left, double right, double top, double bottom, int tint) {
-        Point side = p(-dir.z(), 0, dir.x());
-        // Pick the control point so the curve passes through the authored middle.
-        Point control = middle.times(2).minus(foot.add(tip).times(.5));
-        Point firstTangent = control.minus(foot), lastTangent = tip.minus(control);
-        double u = -1 - (left + right) * .5, radiusU = (right - left) * .5;
-        double width = left < .5 ? .74 : .19;
-        double v = bottom;
-        Point a = foot.minus(side.times(radius * width)), b = foot.add(side.times(radius * width));
-        Point normal = side.cross(firstTangent).unit();
-        int color = (tint & 0xfefefe) >>> 1;
-        final int segments = 3;
-        for (int step = 1; step <= segments; step++) {
-            double t = step / (double) segments, s = 1 - t;
-            Point spine = foot.times(s * s).add(control.times(2 * s * t)).add(tip.times(t * t));
-            Point nextNormal = side.cross(firstTangent.times(s).add(lastTangent.times(t))).unit();
-            double nextWidth = t < .5 ? width + (1 - width) * Math.sin(t * Math.PI) : Math.sin(t * Math.PI);
-            Point c = spine.add(side.times(radius * nextWidth)), d = spine.minus(side.times(radius * nextWidth));
-            double nextV = bottom + t * (top - bottom);
-            mesh.vertex(a, normal, u + radiusU * width, v, GRASS, color);
-            mesh.vertex(b, normal, u - radiusU * width, v, GRASS, color);
-            mesh.vertex(c, nextNormal, u - radiusU * nextWidth, nextV, GRASS, tint);
-            if (step < segments) {
-                mesh.vertex(a, normal, u + radiusU * width, v, GRASS, color);
-                mesh.vertex(c, nextNormal, u - radiusU * nextWidth, nextV, GRASS, tint);
-                mesh.vertex(d, nextNormal, u + radiusU * nextWidth, nextV, GRASS, tint);
-            }
-            a = d;
-            b = c;
-            width = nextWidth;
-            v = nextV;
-            normal = nextNormal;
-            color = tint;
-        }
-    }
-
-    // At a few pixels in height each curved blade represents a tuft of grass or a leafy spray.
+    // At a few pixels in height each surface represents a group of leaves.
     void distantCover(boolean shrub) {
-        Random seeds = new Random(shrub ? 777 : 523);
-        for (int i = 0; i < (shrub ? 25 : 19); i++) {
+        if (!shrub) {
+            new SedgeTuft(mesh).basin(true);
+            return;
+        }
+        ShoreFern.basin(mesh, true);
+        Random seeds = new Random(777);
+        for (int i = 0; i < 25; i++) {
             double angle = TAU * (i * .61803398875),
-                    radius = seeds.nextDouble() * (shrub ? .9 : .53);
+                    radius = seeds.nextDouble() * .9;
             double dx = Math.cos(angle), dz = Math.sin(angle);
             Point foot = p(dx * radius, 0, dz * radius);
-            double h = shrub ? .32 + .67 * seeds.nextDouble() : .24 + .66 * seeds.nextDouble();
-            Point side = p(-dz, 0, dx).times(shrub ? .145 : .044);
+            double h = .32 + .67 * seeds.nextDouble();
+            Point side = p(-dz, 0, dx).times(.145);
             Point mid = foot.add(p(dx * .13, h * .65, dz * .13)),
-                    tip = foot.add(p(dx * (shrub ? .49 : .23), h, dz * (shrub ? .49 : .23)));
+                    tip = foot.add(p(dx * .49, h, dz * .49));
             mesh.quad(
                     foot,
                     mid.add(side),
                     tip,
                     mid.minus(side),
                     37,
-                    shrub ? 0x788352 : 0x85865a,
+                    0x788352,
                     1,
                     1);
         }
     }
 
-    void bankPrototype(ForestStands.Cover cover) {
+    /** Returns the number of leading brush vertices to skip when drawing translucent fern leaflets. */
+    int bankPrototype(ForestStands.Cover cover) {
         random.setSeed(913 + cover.ordinal());
         if (cover == ForestStands.Cover.SNAG) {
             // Stranded trunk with a broken root plate and bleached branch stubs.
@@ -462,22 +515,13 @@ public final class AlpineShore {
                         0xb8aea1);
             }
         } else if (cover == ForestStands.Cover.BRUSH) {
+            int start = mesh.count();
             shrub(p(0, 0, 0), 1.15);
-            fern(p(.56, 0, .31), .91);
-            fern(p(-.39, 0, .43), .64);
-        } else {
-            for (int i = 0; i < 6; i++)
-                grass(random.nextDouble() - .5, 0, random.nextDouble() - .5);
-            for (int i = 0; i < 12; i++) {
-                double z = random.nextDouble() - .5,
-                        x = random.nextDouble() - .5,
-                        h = .45 + random.nextDouble() * .51;
-                Point root = p(x, 0, z), top = p(x + .11, h, z + .07);
-                mesh.taperedTimber(root, top, .009, .004, 4, GRASS, 0x95905b);
-                mesh.taperedTimber(
-                        top, top.add(p(.022, .11, .015)), .019, .007, 5, GRASS, 0x987b4c);
-            }
-        }
+            int shrubVertices = mesh.count() - start;
+            ShoreFern.basin(mesh, false);
+            return shrubVertices;
+        } else new SedgeTuft(mesh).basin(false);
+        return 0;
     }
 
     public void forest(ForestStands forest) {
@@ -506,50 +550,76 @@ public final class AlpineShore {
     }
 
     private void tree(ForestStands forest, double x, double z, double h, boolean near) {
-        Point root = p(x, height(x, z) - .04, z);
+        Point root = p(x, surfaceHeight(x, z), z);
         if (near) {
             forest.matureTrunk(root, h);
-            tree(root, h, true, 20, true);
+            int first = mesh.count();
+            tree(root, h, true, 20, forest.terrain.perches, FirCrown.at(root));
+            mesh.shadeFirCrown(first, root, h);
+            mesh.rigTree(first, root, h);
         } else forest.plant(root, h, random);
     }
 
-    public void coniferPrototype(int tiers, boolean branchWood) {
-        // Common root and leader for all detail levels. Angular positions are drawn from the same
-        // seed.
-        random.setSeed(1729);
-        tree(p(0, 0, 0), 16, false, tiers, branchWood);
+    public void coniferPrototype(FirCrown form) {
+        random.setSeed(form.seed);
+        int first = mesh.count();
+        Point root = p(0, 0, 0);
+        tree(root, 16, false, 15, null, form);
+        mesh.shadeFirCrown(first, root, 16);
     }
 
-    private void tree(Point base, double h, boolean near, int tiers, boolean branchWood) {
+    private static Point stemAt(Point base, double height, double t, FirCrown form) {
+        double bow = height * Math.sin(Math.PI * t) * t * (.022 + .047 * form.asymmetry);
+        double turn = base.x() * .71 + base.z() * .38 + form.ordinal() * 2.4 + .55 * t;
+        return base.add(p(.12 * t + bow * Math.cos(turn), height * t, -.11 * t + bow * Math.sin(turn)));
+    }
+
+    // Hermite interpolation follows the limb through each attachment, including the fork bearing the needles.
+    private static Point limbAt(Point[] knots, int span, double t) {
+        Point a = knots[span], b = knots[span + 1];
+        double length = b.minus(a).length(), s = 1 - t;
+        Point in = b.minus(knots[Math.max(0, span - 1)]).unit();
+        Point out = knots[Math.min(knots.length - 1, span + 2)].minus(a).unit();
+        return a.add(b.minus(a).times(t * t * (3 - 2 * t)))
+                .add(in.times(length * t * s * s)).minus(out.times(length * s * t * t));
+    }
+
+    private void tree(Point base, double h, boolean near, int tiers, BirdPerches perches, FirCrown form) {
         double x = base.x(), y = base.y(), z = base.z();
         Point crown = p(x + .12, y + h, z - .11);
         boolean mature = h > 12;
-        // The trunk tapers linearly. A single frustum has the same outline as the four
-        // close-up sections, and the intermediate end caps cannot be seen from outside.
-        int sections = branchWood ? 4 : 1;
-        for (int segment = 0; segment < sections; segment++) {
-            double lo = segment / (double) sections, hi = (segment + 1.) / sections;
-            Point a = base.add(crown.minus(base).times(lo)),
-                    b = base.add(crown.minus(base).times(hi));
-            double radius = h * (mature ? .017 : .010);
-            mesh.taperedTimber(
-                    a,
-                    b,
-                    radius * (1 - lo),
-                    Math.max(.006, radius * (1 - hi)),
-                    near ? 11 : 5,
-                    BARK,
-                    0xc1aba0);
+        double[] levels = near ? new double[]{0, .025, .07, .15, .32, .51, .70, .86, 1}
+                : new double[]{0, .05, .18, .46, .73, 1};
+        Point[] centres = new Point[levels.length];
+        double[] radii = new double[levels.length];
+        for (int i = 0; i < levels.length; i++) {
+            double t = levels[i];
+            centres[i] = stemAt(base, h, t, form);
+            radii[i] = Math.max(.006, h * (mature ? .017 : .010) * Math.pow(1 - t, .80)
+                    * (.72 + .28 * Math.exp(-t * h * 1.8)));
         }
+        mesh.limb(centres, radii, near ? 18 : 9, 0xb2b6b3, true);
         if (mature) {
             for (int k = 0; k < 8; k++) {
                 double a = random.nextDouble() * TAU, level = .18 + .25 * random.nextDouble();
-                if (!branchWood)
-                    continue; // Bare 8 cm branch stubs are subpixel at this detail range.
-                Point root = base.add(p(0, h * level, 0));
-                Point elbow = root.add(p(Math.cos(a) * .7, .17, Math.sin(a) * .7));
-                mesh.branch(root, elbow, elbow.add(p(Math.cos(a) * .41, .32, Math.sin(a) * .41)),
-                        .083, .038, .007, 7, BARK, 0xbaafa0);
+                Point root = stemAt(base, h, level, form);
+                double reach = .58 + .49 * Math.sin(2.3 * a + k);
+                Point elbow = root.add(p(Math.cos(a) * reach, .08 + .21 * Math.sin(a + k), Math.sin(a) * reach));
+                Point tip = elbow.add(p(Math.cos(a + .26) * reach * .49, .12 + .23 * reach, Math.sin(a + .26) * reach * .49));
+                Point[] snag = {root, elbow, tip};
+                double heel = .036 + .042 * reach, fork = .013 + .023 * reach;
+                Point perch = root.add(elbow.minus(root).times(.90));
+                double perchRadius = .10 * heel + .90 * fork;
+                if (near) {
+                    mesh.limb(new Point[]{root, perch, elbow, limbAt(snag, 1, .45), tip},
+                            new double[]{heel, perchRadius, fork, .55 * fork, .005}, 7, 0xb3b2a8, false);
+                } else mesh.limb(snag, new double[]{heel, fork, .005}, 5, 0xb3b2a8, false);
+                if (perches != null && Math.cos(a) > .1 && reach > .47) {
+                    // The feet straddle the upward-facing side of this exposed piece of branch.
+                    Point seat = perch.add(p(0, perchRadius, 0));
+                    perches.branch(seat, Math.cos(a), Math.sin(a),
+                            VegetationWind.bend(h, seat.y() - y, Math.hypot(seat.x() - x, seat.z() - z)));
+                }
             }
         }
         // Long bare limbs on mature shoreline pines carry irregular clusters of younger shoots.
@@ -557,45 +627,75 @@ public final class AlpineShore {
         // In older pines the shaded lower crown self-prunes. Exposed shoots persist on
         // branch tips, with a different live crown length and windward side on each tree.
         boolean oldPine = near && mature;
-        double crownBase = oldPine ? .40 + .10 * Math.sin(seed) : .28;
+        double crownBase = form.crownBase + (oldPine ? .075 + .055 * Math.sin(seed) : 0);
         for (int i = 0; i < tiers; i++) {
             double level = (i + .5) / tiers;
             double start = crownBase + (.99 - crownBase) * (level + .28 / tiers * Math.sin(2.13 * i + seed));
-            int limbs = near ? 5 : 4;
+            int limbs = near ? 5 : form == FirCrown.OPEN_PINE ? 4 : form == FirCrown.WIND_PRUNED ? 5 : 6;
             for (int j = 0; j < limbs; j++) {
                 double a = seed + 2.40 * i + TAU * j / limbs + .88 * random.nextDouble();
                 // Broken lower whorls leave gaps between the live boughs of older trees.
                 if (oldPine && level < .67 && Math.sin(a * 2 + seed + .7 * i) > .60) continue;
                 double light = .5 + .5 * Math.cos(a - seed + level);
-                double len = h * (.15 + .09 * random.nextDouble()) * (.89 + .29 * light)
-                        * Math.pow(1 - level, .65);
+                double windward = Math.cos(a - seed);
+                double len = h * form.width * (.15 + .09 * random.nextDouble()) * (.92 + form.asymmetry * windward)
+                        * Math.pow(1 - level, form.taper);
                 Point dir = p(Math.cos(a), 0, Math.sin(a)), side = p(-dir.z(), 0, dir.x());
-                Point root =
-                        base.add(
-                                p(.12 * start, h * (start + .020 * Math.sin(a + i)), -.11 * start));
-                Point elbow = root.add(dir.times(len * .52)).add(p(0, len * (-.21 + .39 * level), 0));
+                Point root = stemAt(base, h, start + .020 * Math.sin(a + i), form);
+                double droop = form.droop + .12 * Math.cos(2 * a + seed);
+                double twist = Math.sin(a * 1.7 + .8 * i);
+                Point elbow = root.add(dir.times(len * .52)).add(side.times(len * .13 * twist))
+                        .add(p(0, len * (droop + .39 * level), 0));
                 Point end = elbow.add(dir.times(len * .48)).add(side.times(.11 * len * Math.sin(a + i)))
                         .add(p(0, len * (.13 + .24 * level), 0));
-                if (branchWood) {
-                    mesh.branch(root, elbow, end, Math.max(.012, len * .032), .018, .006, 5, BARK, 0xb1a995);
+                Point collar = root.add(dir.times(len * .17)).add(p(0, len * (.27 * droop + .13 * level), 0));
+                Point[] limb = {root, collar, elbow, end};
+                double heel = Math.max(.014, len * .034), neck = Math.max(.012, len * .022);
+                if (near) {
+                    mesh.limb(new Point[]{root, limbAt(limb, 0, .5), collar, limbAt(limb, 1, .5), elbow, limbAt(limb, 2, .5), end},
+                            new double[]{heel, .5 * (heel + neck), neck, .5 * (neck + .016), .016, .009, .004},
+                            6, 0x9aa296, false);
+                } else {
+                    mesh.limb(limb, new double[]{heel, neck, .016, .004}, 4, 0x9aa296, false);
                 }
-                int tint = random.nextBoolean() ? 0xc5c59d : 0xa5b298;
+                int tint = random.nextBoolean() ? form.pigment : form.pigment - 0x0c0d09;
                 double exposure = .5 + .5 * Math.cos(a - seed + .9 * i);
                 double liveFrom = oldPine ? .14 + (1 - level) * (.18 + .32 * exposure) : .09;
-                Point joint = root.add(elbow.minus(root).times(Math.min(1, 2 * liveFrom)));
-                spray(joint, dir, (.97 - liveFrom) * len,
-                        oldPine ? .29 : .37, .03 + .10 * level, -.18 + .26 * level, tint);
+                Point joint = liveFrom < .17 ? limbAt(limb, 0, liveFrom / .17) : limbAt(limb, 1, (liveFrom - .17) / .35);
+                if (near) curvedSpray(joint, dir, (.97 - liveFrom) * len,
+                        oldPine ? .29 : .37, .03 + .10 * level, droop + .24 * level, tint);
+                else spray(joint, dir, (.97 - liveFrom) * len, .43, .03 + .10 * level, droop + .24 * level, tint);
                 int forks = near ? 6 : tiers >= 12 ? 5 : 2;
                 for (int k = 0; k < forks; k++) {
                     double t = (.4 + k) / forks, sign = (k % 2 == 0 ? 1 : -1);
-                    Point fork = elbow.add(end.minus(elbow).times(t));
+                    Point fork = near ? limbAt(limb, 2, t) : elbow.add(end.minus(elbow).times(t));
                     Point axis = dir.times(.47 + .35 * t).add(side.times(sign * (.91 - .33 * t)));
                     double size = len * (.42 + .24 * random.nextDouble()) * (1 - .43 * t);
-                    spray(fork, axis, size, .44, .03 + .17 * level,
-                            -.30 + .41 * level + .16 * Math.sin(a + k), tint);
+                    double fall = droop - .12 + .38 * level + .17 * Math.sin(a + k);
+                    double arch = .03 + .17 * level;
+                    // Pendant secondary shoots give shade-grown firs foliage below the limb.
+                    // In open pines most new growth sits in upturned tufts at the ends.
+                    double curtain = form == FirCrown.SLENDER ? -.82 : form == FirCrown.BROAD ? -.59
+                            : form == FirCrown.OPEN_PINE ? .27 : -.39;
+                    if ((k & 1) == 0) {
+                        Point young = near ? shootSpine(fork, axis, size, arch, fall, .68)
+                                : fork.add(axis.times(size * .68)).add(p(0, size * (arch + (fall - arch) * (.22 / .54)), 0));
+                        Point onward = axis.times(.75).add(side.times(sign * .22));
+                        spray(young, onward, size * (.58 + .18 * light), .29, .05, curtain + .13 * twist, tint + 0x090c07);
+                        if (k == 4 && (near ? ((i + j) & 1) == 0 : i % 4 == 0 && j == 1) && size > .48)
+                            needleShoot(young, onward, Math.min(.29, size * .31), curtain, tint);
+                    }
+                    if (near) {
+                        curvedSpray(fork, axis, size, .38, arch, fall, tint);
+                        if (size > .78) {
+                            Point split = shootSpine(fork, axis, size, arch, fall, .41);
+                            Point shoot = axis.times(.46).add(dir.times(.67)).add(side.times(-sign * .23));
+                            spray(split, shoot, .59 * size, .33, .17, fall + .18, tint + 0x080905);
+                        }
+                    } else spray(fork, axis, size, .49, arch, fall, tint);
                     if (near && (!oldPine || t + .45 * level > .22 + .35 * exposure))
                         spray(
-                                fork.add(axis.times(size * .33)),
+                                shootSpine(fork, axis, size, arch, fall, .33),
                                 dir,
                                 size * .57,
                                 .46,
@@ -618,6 +718,65 @@ public final class AlpineShore {
                         -.26,
                         0xa5b28a);
             }
+    }
+
+    // Radial needles on the terminal shoots of the close mesh break up the silhouette edge-on.
+    private void needleShoot(Point root, Point along, double length, double fall, int tint) {
+        Point axis = p(along.x(), fall, along.z()).unit();
+        Point side = p(-axis.z(), 0, axis.x()).unit(), up = side.cross(axis).unit();
+        Point tip = root.add(axis.times(length));
+        mesh.limb(new Point[]{root, tip}, new double[]{.0029, .0011}, 3, 0x92977c, false);
+        for (int i = 0; i < 30; i++) {
+            double t = (i + .4) / 30., angle = 2.4 * i;
+            Point radial = side.times(Math.cos(angle)).add(up.times(Math.sin(angle)));
+            Point ridge = root.add(axis.times(length * t));
+            Point point = ridge.add(axis.times(.031 + .013 * t)).add(radial.times(.045 * (1 - .57 * t)));
+            Point edge = axis.cross(radial).times(.0017);
+            Point n = radial.add(p(0, .6, 0)).unit();
+            // Opaque needle pigment from the bough chart, sampled by both sides of the modeled needle.
+            mesh.vertex(ridge.minus(edge), n, .6089, .4499, PINE, tint);
+            mesh.vertex(ridge.add(edge), n, .6089, .4499, PINE, tint);
+            mesh.vertex(point, n, .6089, .4499, PINE, tint + 0x11140b);
+        }
+    }
+
+    private static Point shootSpine(Point root, Point axis, double length, double arch, double tipY, double t) {
+        double twist = .0946 * Math.sin(root.x() * .83 + root.y() * 1.7 + root.z() * .53);
+        return root.add(axis.times(length * t)).add(p(-axis.z() * length * twist * t * t,
+                length * (4 * arch * t * (1 - t) + tipY * t * t), axis.x() * length * twist * t * t));
+    }
+
+    // A twisted, cambered run of shoots. The thin outer sprays expose the twig and the sky between tiers.
+    private void curvedSpray(Point root, Point axis, double length, double width, double arch, double tipY, int tint) {
+        Point side = p(-axis.z(), 0, axis.x());
+        Point previous = root, left = root, right = root;
+        double lastT = 0, lastWidth = 0;
+        double roll = .22 * Math.sin(root.x() * .83 + root.y() * 1.7 + root.z() * .53);
+        for (int j = 1; j <= 4; j++) {
+            double t = j * .25, span = j == 4 ? 0 : Math.pow(Math.sin(Math.PI * t), .58);
+            Point spine = shootSpine(root, axis, length, arch, tipY, t);
+            double w = length * width * span;
+            Point l = spine.add(side.times(w)).add(p(0, w * (-.41 + roll * t), 0));
+            Point r = spine.minus(side.times(w)).add(p(0, w * (-.53 - roll * t), 0));
+            Point normal = p(axis.x() * (2 * t - 1) * arch, 1, axis.z() * (2 * t - 1) * arch).unit();
+            for (int half = -1; half <= 1; half += 2) {
+                Point oldEdge = half < 0 ? left : right, edge = half < 0 ? l : r;
+                Point edgeNormal = normal.minus(side.times(half * .54)).unit();
+                if (lastWidth > 0) {
+                    if (half < 0) mesh.vertex(oldEdge, edgeNormal, lastT, .5 - .5 * lastWidth, PINE, tint);
+                    mesh.vertex(previous, normal, lastT, .5, PINE, tint);
+                    if (half > 0) mesh.vertex(oldEdge, edgeNormal, lastT, .5 + .5 * lastWidth, PINE, tint);
+                    mesh.vertex(spine, normal, t, .5, PINE, tint);
+                }
+                if (span > 0) {
+                    if (half < 0) mesh.vertex(edge, edgeNormal, t, .5 - .5 * span, PINE, tint);
+                    mesh.vertex(lastWidth > 0 ? oldEdge : previous, edgeNormal, lastT, .5 + half * .5 * lastWidth, PINE, tint);
+                    if (half > 0) mesh.vertex(edge, edgeNormal, t, .5 + .5 * span, PINE, tint);
+                    mesh.vertex(spine, normal, t, .5, PINE, tint);
+                }
+            }
+            previous = spine; left = l; right = r; lastT = t; lastWidth = span;
+        }
     }
 
     private void spray(

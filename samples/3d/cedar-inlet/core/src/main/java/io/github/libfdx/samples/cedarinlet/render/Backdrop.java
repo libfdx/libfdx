@@ -60,9 +60,10 @@ public final class Backdrop implements Disposable {
         return dx * dx + dz * dz > radius * radius;
     }
 
-    public boolean refresh(Camera camera, OffscreenTarget output, float focal, double time, boolean morning, double strike, boolean local, double phase) {
-        guardX = local ? 0 : Math.max(2, output.width() / 50);
-        guardY = local ? 0 : Math.max(2, output.height() / 50);
+    public boolean refresh(Camera camera, OffscreenTarget output, float focal, double time, boolean morning,
+            double strike, boolean local, double phase, boolean cloudUpdated) {
+        guardX = local ? 0 : Math.max(4, output.width() / 22);
+        guardY = local ? 0 : Math.max(4, output.height() / 22);
         boolean resized = image.resize(output.width() + 2 * guardX, output.height() + 2 * guardY);
         var eye = camera.position();
         var dir = camera.direction();
@@ -71,7 +72,8 @@ public final class Backdrop implements Disposable {
         if (!local && staggerTravel) limit *= .5f;
         boolean moved = dx*dx + dy*dy + dz*dz > limit*limit;
         if (!resized && morning == this.morning && local == this.local && time >= captured
-                && time - strike >= 1 && time < nextUpdate && Math.abs(focal - capturedFocal) < .01f * focal && !moved && fov == camera.fieldOfView()
+                && time - strike >= 1 && time < nextUpdate + (cloudUpdated ? .035 : 0)
+                && Math.abs(focal - capturedFocal) < .01f * focal && !moved && fov == camera.fieldOfView()
                 && (local ? Math.abs(dir.x()-fx) + Math.abs(dir.y()-fy) + Math.abs(dir.z()-fz) < .00001f
                         : coversViewport(camera))) return false;
         this.morning = morning;
@@ -86,7 +88,9 @@ public final class Backdrop implements Disposable {
         capturedFocal = focal;
         captured = time;
         staggerTravel = false;
-        nextUpdate = (Math.floor((time - phase) / .18) + 1) * .18 + phase;
+        // An early recapture for motion also refreshes the lighting. Avoid paying for
+        // a second capture a frame later merely because its original deadline fell there.
+        nextUpdate = Math.max(time + .09, (Math.floor((time - phase) / .18) + 1) * .18 + phase);
         return true;
     }
 

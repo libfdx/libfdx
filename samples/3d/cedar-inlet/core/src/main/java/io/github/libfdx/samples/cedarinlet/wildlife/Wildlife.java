@@ -8,9 +8,8 @@ import io.github.libfdx.samples.cedarinlet.world.SceneryMesh;
 
 import io.github.libfdx.core.Disposable;
 import io.github.libfdx.graphics.*;
+import io.github.libfdx.graphics.camera.Camera;
 
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
 import java.util.Random;
 
 /**
@@ -29,11 +28,14 @@ public final class Wildlife implements Disposable {
     static final int FIRST_MATERIAL = 40;
     private static final Kind[] KINDS = Kind.values();
     private static final int[] POPULATION = {32, 12, 18, 56};
+    private static final float[] LOD_SPACING = {.032f, .022f, .0035f, .00075f};
     private static final double TAU = 2 * Math.PI;
 
     public static final class Animal {
         public double x, y, z, vx, vz, phase, size, bearing;
-        double detour, turnTime;
+        double detour, turnTime, pitch, bank, fold, beat, windBend;
+        int birdLevel=2;
+        boolean distant;
     }
 
     private static final class Habitat {
@@ -43,16 +45,16 @@ public final class Wildlife implements Disposable {
 
     private final Animal[][] animals = new Animal[KINDS.length][];
     private final Habitat[][] habitats = new Habitat[KINDS.length][];
-    private final Buffer[] buffers = new Buffer[KINDS.length];
-    private final ByteBuffer[] staging = new ByteBuffer[KINDS.length];
-    private final int[] first = new int[KINDS.length],
-            count = new int[KINDS.length],
-            visible = new int[KINDS.length];
+    private final AnimalInstances[] models = new AnimalInstances[KINDS.length];
+    private final BirdFlight[] flights = new BirdFlight[POPULATION[Kind.SWALLOW.ordinal()]];
+    private BirdRenderer birds;
+    private double sceneTime;
     private final Random rng = new Random(713411);
     public boolean airborne = true, fish = true;
     private boolean disposed;
 
     public Wildlife() {
+        for(int i=0;i<flights.length;i++) flights[i]=new BirdFlight(i);
         for (Kind kind : KINDS) {
             int k = kind.ordinal();
             animals[k] = new Animal[POPULATION[k]];
@@ -69,18 +71,19 @@ public final class Wildlife implements Disposable {
     public void prepare(GraphicsDevice device, SceneryMesh mesh) {
         for (Kind kind : KINDS) {
             int k = kind.ordinal();
-            first[k] = mesh.count();
+            if (kind == Kind.SWALLOW) {
+                birds = new BirdRenderer(device, mesh, flights.length);
+                continue;
+            }
+            int first = mesh.count();
             new WildlifeModels(mesh, FIRST_MATERIAL + k).build(kind);
-            count[k] = mesh.count() - first[k];
-            staging[k] =
-                    ByteBuffer.allocateDirect(24 * POPULATION[k]).order(ByteOrder.nativeOrder());
-            buffers[k] =
-                    device.createBuffer(
-                            BufferDescriptor.vertex(kind.name(), staging[k].capacity()));
+            models[k] = new AnimalInstances(device, mesh.distanceModel(device, first, LOD_SPACING[k], 1.7f), kind.name(), POPULATION[k]);
         }
     }
 
     public void reset() {
+        for (BirdFlight flight : flights)
+            flight.release();
         for (Habitat[] sites : habitats) for (Habitat h : sites) h.settled = false;
     }
 
@@ -133,7 +136,11 @@ public final class Wildlife implements Disposable {
         int k = kind.ordinal();
         for (int i = group; i < animals[k].length; i += habitats[k].length) {
             Animal a = animals[k][i];
-            double jitter = kind == Kind.SWALLOW ? 4.5 : kind == Kind.MOSQUITO ? .39 : 1.45;
+            if (kind == Kind.SWALLOW) {
+                flights[i].settle(a, site.x, site.z, lake);
+                continue;
+            }
+            double jitter = kind == Kind.MOSQUITO ? .39 : 1.45;
             a.x = site.x + jitter * (rng.nextDouble() - .5);
             a.z = site.z + jitter * (rng.nextDouble() - .5);
             if (kind == Kind.TROUT && lake.height(a.x, a.z) > -.75) {
@@ -144,16 +151,14 @@ public final class Wildlife implements Disposable {
             a.y =
                     kind == Kind.TROUT
                             ? -.48
-                            : site.y
-                                    + (kind == Kind.SWALLOW
-                                            ? 9
-                                            : kind == Kind.BUTTERFLY ? .65 : .88);
+                            : site.y + (kind == Kind.BUTTERFLY ? .65 : .88);
             a.vx = a.vz = 0;
             a.turnTime = 0;
         }
     }
 
     public void update(double time, double dt, Canoe boat, LakeTerrain lake) {
+        sceneTime = time;
         for (Kind kind : KINDS) {
             if (!(kind == Kind.TROUT ? fish : airborne)) continue;
             int k = kind.ordinal();
@@ -173,16 +178,17 @@ public final class Wildlife implements Disposable {
                 if (!h.active || dt == 0) continue;
                 for (int i = group; i < animals[k].length; i += groups) {
                     Animal a = animals[k][i];
-                    if (kind == Kind.TROUT || kind == Kind.SWALLOW)
-                        flock(kind, a, i, group, time, dt, h, boat, lake);
+                    if (kind == Kind.SWALLOW)
+                        flights[i].update(a, dt, lake, boat);
+                    else if (kind == Kind.TROUT)
+                        school(a, i, group, time, dt, h, boat, lake);
                     else insect(kind, a, i, time, dt, h, lake);
                 }
             }
         }
     }
 
-    private void flock(
-            Kind kind,
+    private void school(
             Animal a,
             int i,
             int group,
@@ -191,11 +197,9 @@ public final class Wildlife implements Disposable {
             Habitat h,
             Canoe boat,
             LakeTerrain lake) {
-        boolean fish = kind == Kind.TROUT;
-        int k = kind.ordinal();
-        double beat = t * (fish ? .32 : .12) + group * 2.21;
-        double gx = h.x + (fish ? 2.8 : 21) * Math.sin(beat),
-                gz = h.z + (fish ? 2.1 : 13) * Math.sin(beat * 1.35 + .81);
+        int k = Kind.TROUT.ordinal();
+        double beat = t * .32 + group * 2.21;
+        double gx = h.x + 2.8 * Math.sin(beat), gz = h.z + 2.1 * Math.sin(beat * 1.35 + .81);
         double dx = gx - a.x, dz = gz - a.z;
         // Attraction to the group, alignment and short-range separation.
         double vx = 0, vz = 0, groupX = 0, groupZ = 0;
@@ -204,15 +208,15 @@ public final class Wildlife implements Disposable {
             if (n == i) continue;
             Animal b = animals[k][n];
             double x = b.x - a.x, z = b.z - a.z, r = x * x + z * z;
-            if (r > (fish ? 9 : 144)) continue;
+            if (r > 9) continue;
             vx += b.vx;
             vz += b.vz;
             groupX += x;
             groupZ += z;
             neighbors++;
-            if (r < (fish ? .60 : 3.3)) {
-                dx -= x * (fish ? 1.8 : 3.0) / Math.max(.045, r);
-                dz -= z * (fish ? 1.8 : 3.0) / Math.max(.045, r);
+            if (r < .60) {
+                dx -= x * 1.8 / Math.max(.045, r);
+                dz -= z * 1.8 / Math.max(.045, r);
             }
         }
         if (neighbors > 0) {
@@ -220,34 +224,14 @@ public final class Wildlife implements Disposable {
             dz += (.45 * vz + .25 * groupZ) / neighbors;
         }
         double bx = a.x - boat.x, bz = a.z - boat.z, d = Math.hypot(bx, bz);
-        double scare = (fish ? 4.8 : 11) + .42 * Math.abs(boat.speed);
+        double scare = 4.8 + .42 * Math.abs(boat.speed);
         double alarm = Math.clamp(1 - d / scare, 0., 1.);
         dx += alarm * bx * 5;
         dz += alarm * bz * 5;
-        double len = Math.max(.15, Math.hypot(dx, dz)),
-                speed = fish ? .52 + 2.3 * alarm : 4.2 + alarm * 2;
-        double response = 1 - Math.exp(-(fish ? 3. : 1.8) * dt);
-        if (fish) {
-            swim(a, i, dx, dz, speed, dt, lake);
-        } else {
-            a.vx += (speed * dx / len - a.vx) * response;
-            a.vz += (speed * dz / len - a.vz) * response;
-            a.x += a.vx * dt;
-            a.z += a.vz * dt;
-            a.bearing = turnToward(a.bearing, Math.atan2(a.vx, a.vz), 3.5 * dt);
-        }
-        double y =
-                fish
-                        ? Math.max(
-                                lake.height(a.x, a.z) + .20,
-                                -.39 - .14 * (1 + Math.sin(t * .64 + i)) - .58 * alarm)
-                        : Math.max(
-                                lake.ground(a.x, a.z) + 2.8,
-                                Math.max(0, h.y) + 6.8 + 3 * Math.sin(beat + i * .35) + alarm * 3);
-        a.y += (y - a.y) * (1 - Math.exp(-dt * (fish ? 2 : 3)));
-        a.phase =
-                (a.phase + dt * (fish ? 7 + 10 * alarm : 23 * (.55 + .45 * Math.cos(t * 1.1 + i))))
-                        % TAU;
+        swim(a, i, dx, dz, .52 + 2.3 * alarm, dt, lake);
+        double y=Math.max(lake.height(a.x,a.z)+.20,-.39-.14*(1+Math.sin(t*.64+i))-.58*alarm);
+        a.y+=(y-a.y)*(1-Math.exp(-2*dt));
+        a.phase = (a.phase + dt * (7 + 10 * alarm)) % TAU;
     }
 
     private static double turnToward(double heading, double target, double limit) {
@@ -328,41 +312,40 @@ public final class Wildlife implements Disposable {
         a.phase = (a.phase + dt * (bug ? 96 : 4 + visiting * 37)) % TAU;
     }
 
-    public void upload(GraphicsDevice device) {
+    public void upload(GraphicsDevice device, Camera camera, float focal) {
         for (Kind kind : KINDS) {
             int k = kind.ordinal();
-            if (!(kind == Kind.TROUT ? fish : airborne)) {
-                visible[k] = 0;
+            if (kind == Kind.SWALLOW) {
+                if (airborne)
+                    for (int i = 0; i < flights.length; i++) {
+                        double alpha = visibility(kind, i);
+                        if (alpha > 0) birds.put(camera, focal, i, animals[k][i], alpha, sceneTime);
+                    }
+                birds.upload(device);
                 continue;
             }
-            ByteBuffer out = staging[k];
-            out.clear();
+            if (!(kind == Kind.TROUT ? fish : airborne)) {
+                models[k].upload(device);
+                continue;
+            }
             for (int i = 0; i < animals[k].length; i++) {
                 double opacity = visibility(kind, i);
                 if (opacity <= 0) continue;
                 Animal a = animals[k][i];
                 double phase = 2 + a.phase / TAU;
-                out.putFloat((float) a.x)
-                        .putFloat((float) a.y)
-                        .putFloat((float) a.z)
-                        .putFloat((float) (a.size + 2 * Math.round(63 * (1 - opacity))))
-                        .putFloat((float) (phase * Math.cos(a.bearing)))
-                        .putFloat((float) (-phase * Math.sin(a.bearing)));
+                a.distant = models[k].model.distant(camera, focal, a.x, a.y, a.z, a.size, a.distant);
+                models[k].put(a.distant, a.x, a.y, a.z, a.size + 2 * Math.round(63 * (1 - opacity)),
+                        phase * Math.cos(a.bearing), -phase * Math.sin(a.bearing));
             }
-            visible[k] = out.position() / 24;
-            if (visible[k] > 0) {
-                out.flip();
-                device.writeBuffer(buffers[k], out);
-            }
+            models[k].upload(device);
         }
     }
 
     public void draw(RenderPass pass, boolean underwater) {
         for (int k = 0; k < KINDS.length; k++) {
-            if ((k == Kind.TROUT.ordinal()) != underwater || visible[k] == 0) continue;
-            pass.setVertexBuffer(1, buffers[k]);
-            pass.draw(count[k], visible[k], first[k], 0);
+            if (models[k]!=null && (k == Kind.TROUT.ordinal()) == underwater) models[k].draw(pass);
         }
+        if (!underwater) birds.draw(pass);
     }
 
     public Animal animal(Kind kind, int i) {
@@ -386,7 +369,8 @@ public final class Wildlife implements Disposable {
 
     @Override
     public void dispose() {
-        for (Buffer buffer : buffers) if (buffer != null) buffer.dispose();
+        if (birds != null) birds.dispose();
+        for (var model : models) if (model != null) model.dispose();
         disposed = true;
     }
 

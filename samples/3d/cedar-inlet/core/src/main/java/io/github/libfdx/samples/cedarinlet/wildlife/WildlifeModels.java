@@ -4,7 +4,7 @@ import io.github.libfdx.samples.cedarinlet.world.SceneryMesh;
 
 import static io.github.libfdx.samples.cedarinlet.world.SceneryMesh.*;
 
-/** Metre-scale trout, swallows, swallowtails and mosquitoes. Local +Z points forward. */
+/** Metre-scale trout, swallowtails and mosquitoes. Local +Z points forward. */
 final class WildlifeModels {
     private final SceneryMesh m;
     private final int material;
@@ -17,7 +17,7 @@ final class WildlifeModels {
     void build(Wildlife.Kind kind) {
         switch (kind) {
             case TROUT -> trout();
-            case SWALLOW -> swallow();
+            case SWALLOW -> throw new IllegalArgumentException("Birds use the articulated bird meshes");
             case BUTTERFLY -> butterfly();
             case MOSQUITO -> mosquito();
         }
@@ -112,23 +112,6 @@ final class WildlifeModels {
                     .005,
                     0x929b78,
                     0xb2b492);
-        }
-    }
-
-    private void swallow() {
-        oval(0, 0, 0, .045, .046, .119, 0x294154, 0xe1d8bd);
-        oval(0, .030, .084, .044, .043, .050, 0x294359, 0xbe7650);
-        face(p(-.018, .031, .118), p(0, .022, .168), p(.018, .031, .118), 0x292e29);
-        for (int s : new int[] {-1, 1}) {
-            oval(.037 * s, .04, .102, .007, .007, .007, 0x121817, 0x141818);
-            Point root = p(.025 * s, .016, .055),
-                    elbow = p(.142 * s, .033, .038),
-                    tip = p(.255 * s, .015, -.108),
-                    rear = p(.117 * s, .013, -.075),
-                    inner = p(.025 * s, 0, -.073);
-            membrane(root, elbow, rear, inner, .013, 0x344d59, 0x71838a);
-            membrane(elbow, tip, p(.176 * s, .013, -.109), rear, .006, 0x223947, 0x56666d);
-            face(p(.012 * s, .003, -.075), p(.077 * s, 0, -.225), p(0, .004, -.139), 0x2c424a);
         }
     }
 

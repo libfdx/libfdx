@@ -71,7 +71,7 @@ public final class CloudVolumeBaker {
         }
         // Same world-to-volume transform as cloud-volume.wgsl. The evening layer is
         // shallow and stretched downwind; integrate its actual path to the sun.
-        byte[] warm = transmission(CloudSky.AFTERNOON, .34, .28, .58);
+        byte[] warm = transmission(CloudSky.AFTERNOON, .29, .64, .72);
         byte[] cool = transmission(CloudSky.MORNING, 0, 1, 1);
         var image = new BufferedImage(TILE * 8, TILE * (HEIGHT / 8) + 198, BufferedImage.TYPE_INT_RGB);
         for (int y = 0; y < HEIGHT; y++)
@@ -209,7 +209,7 @@ public final class CloudVolumeBaker {
     }
 
     private static double noise(double x, double y, double z, int period) {
-        int ix = (int) x, iy = (int) y, iz = (int) z;
+        int ix = (int) Math.floor(x), iy = (int) Math.floor(y), iz = (int) Math.floor(z);
         double u = x - ix, v = y - iy, w = z - iz;
         u *= u * (3 - 2*u); v *= v * (3 - 2*v); w *= w * (3 - 2*w);
         double sum = 0;

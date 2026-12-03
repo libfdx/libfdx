@@ -27,6 +27,31 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class GLPreparationTest {
     @Test
+    void matchingPackagedStagesCanLinkWithoutACompiler() throws Exception {
+        Fixture f = new Fixture();
+        f.loading = true;
+        var target = ShaderTarget.OPENGL_GLSL;
+        var packaged = io.github.libfdx.graphics.shader.ShaderModuleDescriptors.requireTarget(
+                f.request.sourceDescriptor(), target.id(), target.format(), target.environment(), f.compilers,
+                ShaderVerificationRequirement.PROVIDER_PIPELINE, "test");
+        f.loading = false;
+        var state = new RenderPipelineDescriptor().colorFormat(TextureFormat.RGBA8_UNORM);
+        var request = new ShaderPipelineRequest(packaged, state, ShaderPassId.FORWARD, 0);
+        var registry = ShaderCompilerRegistry.builder().build();
+        var operation = new GLPreparationOperation((GLGraphicsDevice) f.attachment.device(), f.attachment,
+                f.gl.api, f.provider, f.attachment.resourceDomain(), request, registry, registry, null);
+        operation.prepareAsync();
+        f.gl.runWorkers();
+        assertFalse(operation.isDone());
+        assertEquals(2, f.gl.compiles);
+        f.gl.linkComplete = true;
+        assertTrue(operation.isDone());
+        operation.finish().dispose();
+        operation.dispose();
+        f.attachment.dispose();
+    }
+
+    @Test
     void loadingBudgetYieldsBetweenContinuationsAndLaterAdvancesComplete() {
         Fixture f = new Fixture(); f.loading = true; f.gl.loadingBudget = 1;
         f.operation.prepareLoading(); f.operation.advanceLoading();

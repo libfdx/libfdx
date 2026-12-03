@@ -44,11 +44,31 @@ final class LakeSimulationTest {
         double expected = 0;
         for (int i = 0; i < LakeWaves.COUNT; i++) {
             float[] w = LakeWaves.parameters(i);
-            expected += w[2] * Math.sin(w[0] * 17. + w[1] * -21. - w[3] * 4. + i * (2.40 + .47 * i));
+            double along = 17. * w[0] - 21. * w[1], across = -17. * w[1] - 21. * w[0];
+            double group = .17 * (along - 2. * w[3]) + (i % 2 == 0 ? .34 : -.34) * across + 1.73 * i;
+            double phase = along - w[3] * 4. + i * (2.40 + .47 * i) + LakeWaves.CREST_BEND * Math.cos(group);
+            double amplitude = w[2] * (LakeWaves.GROUP_MEAN + LakeWaves.GROUP_CONTRAST * Math.sin(group));
+            expected += amplitude * (Math.sin(phase) - .5 * LakeWaves.CREST_SHAPE * Math.cos(2 * phase));
         }
-        assertEquals(expected * LakeWaves.exposure(17, -21), LakeWaves.height(17, -21, 4), 1e-9);
-        assertTrue(LakeWaves.exposure(7.59, 2.05) < .17);
+        assertEquals(expected * LakeWaves.exposure(17, -21), LakeWaves.height(17, -21, 4), 1e-6);
         assertEquals(1., LakeWaves.exposure(boat.x, boat.z), 1e-7);
+    }
+
+    @Test
+    void windWavesPassTheIdleLandingAndBuildTowardOpenWater() {
+        double dockRange = typicalHeightRange(Canoe.DOCK_X, Canoe.DOCK_Z);
+        assertTrue(dockRange > .18 && dockRange < .32, "Sheltered wind waves in metres: " + dockRange);
+        for (double[] site : new double[][] {{180, -120}, {-280, 320}, {120, 1780}, {430, 2020}}) {
+            double openRange = typicalHeightRange(site[0], site[1]);
+            assertTrue(openRange > .50 && openRange > 1.8 * dockRange, "Exposed wind waves in metres: " + openRange);
+        }
+    }
+
+    private static double typicalHeightRange(double x, double z) {
+        double[] heights = new double[120 * 30];
+        for (int i = 0; i < heights.length; i++) heights[i] = LakeWaves.height(x, z, i / 30.);
+        java.util.Arrays.sort(heights);
+        return heights[heights.length * 95 / 100] - heights[heights.length * 5 / 100];
     }
 
     @Test

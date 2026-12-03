@@ -1,0 +1,116 @@
+package io.github.libfdx.samples.cedarinlet.world;
+
+import io.github.libfdx.core.Disposable;
+import io.github.libfdx.graphics.*;
+import io.github.libfdx.graphics.camera.Camera;
+import io.github.libfdx.graphics.g3d.FrustumCuller3D;
+import io.github.libfdx.math.BoundingBox;
+import io.github.libfdx.math.Vector3;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+
+/** Conservative ray bounds for the actual shore triangles beside the dock. */
+public final class PebbleRidge implements Disposable {
+    private static final float X = 3.5f, Z = 13.5f, RX = 3.5f, RZ = 4.5f;
+    public static final int MAP_WIDTH = 1280, MAP_HEIGHT = 1600;
+    public static final String SHADER_BOUNDS = "const RIDGE_CENTER=vec2f(" + X + "," + Z
+            + "); const RIDGE_RADII=vec2f(" + RX + "," + RZ + ");\n";
+    public static final VertexLayout CORNERS = VertexLayout.of(4, VertexAttribute.of(0, VertexFormat.FLOAT32, 0));
+    public static final VertexLayout FACES = VertexLayout.instance(84,
+            VertexAttribute.of(1, VertexFormat.FLOAT32X4, 0), VertexAttribute.of(2, VertexFormat.FLOAT32X3, 16),
+            VertexAttribute.of(3, VertexFormat.FLOAT32X4, 28), VertexAttribute.of(4, VertexFormat.FLOAT32X3, 44),
+            VertexAttribute.of(5, VertexFormat.FLOAT32X4, 56), VertexAttribute.of(6, VertexFormat.FLOAT32X3, 72));
+    // Bottom, top, then the sides opposite the C, A and B barycentric coordinates.
+    private static final int[][] SHELL = {{0,2,1}, {3,4,5}, {0,1,4,0,4,3}, {1,2,5,1,5,4}, {2,0,3,2,3,5}};
+    private final FrustumCuller3D frustum = new FrustumCuller3D();
+    private final BoundingBox bounds, reflected;
+    private final Buffer corners, faces;
+    private final int count;
+
+    PebbleRidge(GraphicsDevice device, float[] vertices, int firstVertex, int endVertex) {
+        int stride = SceneryMesh.FLOATS, first = endVertex * stride, last = 0, selected = 0;
+        for (int i = firstVertex * stride; i < endVertex * stride; i += 3 * stride) {
+            if (touches(vertices, i)) {
+                first = Math.min(first, i);
+                last = i;
+                selected++;
+            }
+        }
+        if (selected == 0) throw new IllegalStateException("Pebble ridge has no shore triangles");
+        count = selected;
+        var data = ByteBuffer.allocateDirect(count * 84).order(ByteOrder.nativeOrder());
+        float low = Float.POSITIVE_INFINITY, high = Float.NEGATIVE_INFINITY;
+        for (int i = first; i <= last; i += 3 * stride) {
+            if (!touches(vertices, i)) continue;
+            for (int corner = 0; corner < 3; corner++) {
+                int p = i + corner * stride;
+                low = Math.min(low, vertices[p + 1]);
+                high = Math.max(high, vertices[p + 1]);
+                int tint = Math.round(vertices[p + 9] * 255) << 16
+                        | Math.round(vertices[p + 10] * 255) << 8 | Math.round(vertices[p + 11] * 255);
+                data.putFloat(vertices[p]).putFloat(vertices[p + 1]).putFloat(vertices[p + 2]).putFloat(tint);
+                data.putFloat(vertices[p + 3]).putFloat(vertices[p + 4]).putFloat(vertices[p + 5]);
+            }
+        }
+        bounds = BoundingBox.of(Vector3.of(X - RX, low - .07f, Z - RZ), Vector3.of(X + RX, high + .07f, Z + RZ));
+        reflected = BoundingBox.of(Vector3.of(X - RX, -high - .07f, Z - RZ), Vector3.of(X + RX, -low + .07f, Z + RZ));
+        var topology = ByteBuffer.allocateDirect(24 * 4).order(ByteOrder.nativeOrder());
+        for (int side = 0; side < SHELL.length; side++) {
+            for (int corner : SHELL[side]) topology.putFloat(6 * side + corner);
+        }
+        corners = upload(device, "Pebble displacement prism", topology.flip());
+        try {
+            faces = upload(device, "Pebble ridge faces", data.flip());
+        } catch (RuntimeException | Error failure) {
+            corners.dispose();
+            throw failure;
+        }
+    }
+
+    private static Buffer upload(GraphicsDevice device, String label, ByteBuffer data) {
+        Buffer buffer = device.createBuffer(BufferDescriptor.staticVertex(label, data.remaining()));
+        try {
+            device.writeBuffer(buffer, data);
+            return buffer;
+        } catch (RuntimeException | Error failure) {
+            buffer.dispose();
+            throw failure;
+        }
+    }
+
+    private static boolean touches(float[] v, int a) {
+        if (v[a + 8] != SceneryMesh.EARTH) return false;
+        int b = a + SceneryMesh.FLOATS, c = b + SceneryMesh.FLOATS;
+        return Math.max(v[a + 2], Math.max(v[b + 2], v[c + 2])) >= Z - RZ
+                && Math.min(v[a + 2], Math.min(v[b + 2], v[c + 2])) <= Z + RZ
+                && Math.max(v[a], Math.max(v[b], v[c])) >= X - RX
+                && Math.min(v[a], Math.min(v[b], v[c])) <= X + RX;
+    }
+
+    public boolean nearby(Camera camera) {
+        float x = camera.position().x() - X, y = camera.position().y(), z = camera.position().z() - Z;
+        return x * x + y * y + z * z < 38 * 38;
+    }
+
+    public boolean visible(Camera camera, boolean mirror) {
+        return frustum.update(camera).isVisible(mirror ? reflected : bounds, null);
+    }
+
+    public void draw(RenderPass pass) {
+        pass.setVertexBuffer(0, corners);
+        pass.setVertexBuffer(1, faces);
+        pass.draw(24, count, 0, 0);
+    }
+
+    @Override
+    public boolean isDisposed() {
+        return faces.isDisposed();
+    }
+
+    @Override
+    public void dispose() {
+        faces.dispose();
+        corners.dispose();
+    }
+
+}

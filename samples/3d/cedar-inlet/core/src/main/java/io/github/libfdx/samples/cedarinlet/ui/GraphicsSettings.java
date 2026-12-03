@@ -34,6 +34,18 @@ public final class GraphicsSettings {
 
     }
 
+    public enum Relief {
+        CURRENT("Current (original)"), SCREEN("Screen-space displacement"), PARALLAX("Material parallax"),
+        SILHOUETTE("Silhouette POM (pebble bank)");
+
+        public final String label;
+
+        Relief(String label) {
+            this.label = label;
+        }
+
+    }
+
     private static final Feature[] FEATURES = Feature.values();
     private final UiBooleanState[] switches = new UiBooleanState[FEATURES.length];
     private final UiBooleanState debugPage = Ui.state(false);
@@ -43,6 +55,8 @@ public final class GraphicsSettings {
     private int measuredFrames;
     private int disabled;
     private static final Quality[] QUALITIES = Quality.values();
+    private static final Relief[] RELIEF_MODES = Relief.values();
+    private final UiIntState relief = Ui.state(Relief.SCREEN.ordinal());
     private static final int[] SCALES = {100, 75, 50};
     private final UiIntState resolution = Ui.state(100);
     private final UiIntState detail = Ui.state(0);
@@ -50,6 +64,7 @@ public final class GraphicsSettings {
     private KeyValueStore store;
     private int savedScale;
     private Quality savedQuality;
+    private Relief savedRelief;
 
     public GraphicsSettings(Fdx fdx) {
         this.fdx = fdx;
@@ -67,6 +82,10 @@ public final class GraphicsSettings {
                 if (choice == scale) resolution.set(scale);
             }
             String name = store.getString("quality", Quality.FULL.name());
+            String surface = store.getString("relief", Relief.SCREEN.name());
+            for (Relief choice : RELIEF_MODES) {
+                if (choice.name().equals(surface)) relief.set(choice.ordinal());
+            }
             for (Quality choice : QUALITIES) {
                 if (choice.name().equals(name)) detail.set(choice.ordinal());
             }
@@ -76,6 +95,15 @@ public final class GraphicsSettings {
         }
         savedScale = resolution.get();
         savedQuality = quality();
+        savedRelief = relief();
+    }
+
+    public Relief relief() {
+        return RELIEF_MODES[relief.get()];
+    }
+
+    public void cycleRelief() {
+        relief.set((relief.get() + 1) % RELIEF_MODES.length);
     }
 
     public Quality quality() {
@@ -92,17 +120,19 @@ public final class GraphicsSettings {
             if (!switches[feature.ordinal()].get()) next |= feature.bit;
         }
         int changed = disabled ^ next;
-        if (changed == 0 && savedScale == resolution.get() && savedQuality == quality()) return;
+        if (changed == 0 && savedScale == resolution.get() && savedQuality == quality() && savedRelief == relief()) return;
         disabled = next;
         timingStart = 0;
         savedScale = resolution.get();
         savedQuality = quality();
+        savedRelief = relief();
         if (store != null) {
             try {
                 for (Feature feature : FEATURES) {
                     if ((changed & feature.bit) != 0) store.putInt(feature.name(), enabled(feature) ? 1 : 0);
                 }
-                store.putInt("resolution", savedScale).putString("quality", savedQuality.name()).flush();
+                store.putInt("resolution", savedScale).putString("quality", savedQuality.name())
+                        .putString("relief", savedRelief.name()).flush();
             } catch (RuntimeException failure) {
                 fdx.logger().warn("Could not save Cedar Inlet graphics settings: " + failure.getMessage());
             }
@@ -145,7 +175,8 @@ public final class GraphicsSettings {
         measuredFrames = 0;
     }
 
-    public void compose(UiScope ui, float availableWidth, float availableHeight, int outputWidth, int outputHeight, Runnable close) {
+    public void compose(UiScope ui, float availableWidth, float availableHeight, int outputWidth, int outputHeight,
+                        Runnable inspectPebbles, Runnable inspectDock, Runnable close) {
         if (debugPage.get()) {
             composeDebug(ui, availableWidth, availableHeight);
             return;
@@ -156,7 +187,11 @@ public final class GraphicsSettings {
         boolean vertical = inner < 280;
         int qualityRows = vertical ? 3 : inner < 370 ? 2 : 1;
         float qualityY = vertical ? 134 : 70;
-        float dimensionsY = qualityY + 37 + 32 * qualityRows;
+        float reliefY = qualityY + 33 + 32 * qualityRows;
+        float inspectY = reliefY + 25 + 32 * RELIEF_MODES.length;
+        boolean stackInspections = inner < 356;
+        float inspectionWidth = stackInspections ? inner : (inner - 8) / 2;
+        float dimensionsY = inspectY + (stackInspections ? 86 : 46);
         float contentHeight = dimensionsY + 54;
         float height = Math.min(availableHeight - 12, contentHeight + 99);
         ui.modal(Ui.modal("graphics").dismissOnEscape(false), modal ->
@@ -188,6 +223,17 @@ public final class GraphicsSettings {
                                     }
                                     options.radioButton(choice.label, Ui.modifier().offset(x, y).size(span, 32), detail, i);
                                 }
+                                options.text("Surface relief (V)", Ui.modifier().offset(0, reliefY).size(inner, 22).style("canoeText"));
+                                for (Relief choice : RELIEF_MODES) {
+                                    int i = choice.ordinal();
+                                    options.radioButton(choice.label, Ui.modifier().offset(0, reliefY + 23 + 32 * i)
+                                            .size(inner, 32), relief, i);
+                                }
+                                options.button("Inspect pebble bank", Ui.modifier().offset(0, inspectY).size(inspectionWidth, 36)
+                                        .style("inletSettings"), inspectPebbles);
+                                options.button("Inspect dock wood", Ui.modifier()
+                                        .offset(stackInspections ? 0 : inspectionWidth + 8, inspectY + (stackInspections ? 40 : 0))
+                                        .size(inspectionWidth, 36).style("inletSettings"), inspectDock);
                                 dimensions(options, 0, dimensionsY, "Output", outputWidth + " × " + outputHeight);
                                 dimensions(options, 0, dimensionsY + 24, "3D scene",
                                         scenePixels(outputWidth) + " × " + scenePixels(outputHeight));

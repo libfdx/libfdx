@@ -9,6 +9,7 @@ public final class MountainBasin {
     static final int MATERIAL = 12;
     public static final int SAMPLES = 321;
     public static final int COVER_SIDE = 512;
+    private static final int POINT_STEP = 6;
     private static final double EXTENT = 18000;
     private static final double BEARING = Math.toRadians(276);
 
@@ -29,10 +30,12 @@ public final class MountainBasin {
         }
         if (canopy.length != COVER_SIDE * COVER_SIDE)
             throw new IllegalArgumentException("Unexpected basin forest coverage grid size");
+        int first = mesh.count();
         Point[] positions = new Point[SAMPLES * SAMPLES];
+        Point[] ground = new Point[positions.length];
         Point[] normals = new Point[positions.length];
         double lakeLevel = metres(elevations, positions.length / 2);
-        BasinRidges ridges = new BasinRidges(ridgeData, lakeLevel);
+        BasinRidges ridges = new BasinRidges(ridgeData, lakeLevel, canopy);
         terrain.basinSurface(ridges, canopy);
         double cs = Math.cos(BEARING), sn = Math.sin(BEARING);
         for (int row = 0; row < SAMPLES; row++) {
@@ -46,7 +49,10 @@ public final class MountainBasin {
                                 east * cs - north * sn,
                                 surfaceHeight(east, -north, height),
                                 -east * sn - north * cs);
-                terrain.surveyPoint(index, positions[index].y());
+                var original = positions[index];
+                float offset = ridges.offset(col * 8, row * 8);
+                ground[index] = offset == 0 ? original : p(original.x(), original.y() + offset, original.z());
+                terrain.surveyPoint(index, ground[index].y());
             }
         }
         for (int row = 0; row < SAMPLES; row++) {
@@ -65,19 +71,24 @@ public final class MountainBasin {
             for (int col = 0; col < SAMPLES - 1; col++) {
                 int a = row * SAMPLES + col, b = a + 1, c = b + SAMPLES, d = a + SAMPLES;
                 int cell = row * (SAMPLES - 1) + col;
-                double low = Math.min(Math.min(positions[a].y(), positions[b].y()), Math.min(positions[c].y(), positions[d].y()));
+                double low = Math.min(Math.min(ground[a].y(), ground[b].y()), Math.min(ground[c].y(), ground[d].y()));
                 forest.basin.cell(row, col, ridges.minimum(cell, low));
                 if (ridges.emit(mesh, cell, normals[a], normals[b], normals[d], normals[c])) continue;
-                vertex(mesh, positions, normals, a);
-                vertex(mesh, positions, normals, d);
-                vertex(mesh, positions, normals, c);
-                vertex(mesh, positions, normals, a);
-                vertex(mesh, positions, normals, c);
-                vertex(mesh, positions, normals, b);
+                vertex(mesh, ground, normals, a, ridges);
+                vertex(mesh, ground, normals, d, ridges);
+                vertex(mesh, ground, normals, c, ridges);
+                vertex(mesh, ground, normals, a, ridges);
+                vertex(mesh, ground, normals, c, ridges);
+                vertex(mesh, ground, normals, b, ridges);
             }
         }
-        farForest(forest, positions, normals, terrain, ridges, canopy);
-        woodedPoint(mesh, forest, stones);
+        for (int z = -330; z < -150; z += POINT_STEP) for (int x = -130; x < 420; x += POINT_STEP) {
+            mesh.quad(spurVertex(x, z), spurVertex(x, z + POINT_STEP), spurVertex(x + POINT_STEP, z + POINT_STEP),
+                    spurVertex(x + POINT_STEP, z), FOREST_SOIL, WHITE, 1, 1);
+        }
+        mesh.survey(terrain, first, false);
+        farForest(forest, positions, ground, normals, terrain, ridges, canopy);
+        woodedPoint(forest, stones, terrain);
     }
 
     // Both survey resolutions meet the modeled inlet bed along the same surface.
@@ -99,22 +110,21 @@ public final class MountainBasin {
                 + .7 * Math.sin(.078 * z - .061 * x);
     }
 
-    private static void woodedPoint(SceneryMesh mesh, ForestStands forest, ShoreStones stones) {
+    private static Point spurVertex(int x, int z) {
+        return p(x, spur(x, z), z);
+    }
+
+    private static void woodedPoint(ForestStands forest, ShoreStones stones, LakeTerrain terrain) {
         Random seeds = new Random(701);
-        int step = 6;
+        int step = POINT_STEP;
         for (int z = -330; z < -150; z += step) {
             for (int x = -130; x < 420; x += step) {
-                Point a = p(x, spur(x, z), z), b = p(x + step, spur(x + step, z), z);
-                Point c = p(x + step, spur(x + step, z + step), z + step);
-                Point d = p(x, spur(x, z + step), z + step);
-                mesh.quad(a, d, c, b, FOREST_SOIL, WHITE, 1, 1);
-
-                Point root = surfacePoint(a, b, c, d, seeds);
+                Point root = pointOnSpur(x, z, step, seeds, terrain);
                 if (root.y() > .40 && seeds.nextDouble() > .16)
                     forest.plant(root, 10 + 13 * seeds.nextDouble(), seeds);
                 if (root.y() > -.85 && root.y() < 8) {
                     for (int n = 0; n < 5; n++) {
-                        Point patch = surfacePoint(a, b, c, d, seeds);
+                        Point patch = pointOnSpur(x, z, step, seeds, terrain);
                         dressBank(
                                 forest,
                                 seeds,
@@ -136,16 +146,15 @@ public final class MountainBasin {
         }
     }
 
-    private static Point surfacePoint(Point a, Point b, Point c, Point d, Random seeds) {
-        double u = seeds.nextDouble(), v = seeds.nextDouble();
-        return u > v
-                ? a.add(b.minus(a).times(u - v)).add(c.minus(a).times(v))
-                : a.add(d.minus(a).times(v - u)).add(c.minus(a).times(u));
+    private static Point pointOnSpur(int x, int z, int step, Random seeds, LakeTerrain terrain) {
+        float px = (float) (x + seeds.nextDouble() * step), pz = (float) (z + seeds.nextDouble() * step);
+        return p(px, terrain.plantingHeight(px, pz), pz);
     }
 
     private static void farForest(
             ForestStands forest,
             Point[] positions,
+            Point[] ground,
             Point[] normals,
             LakeTerrain terrain,
             BasinRidges ridges, byte[] canopy) {
@@ -166,6 +175,7 @@ public final class MountainBasin {
                 }
                 if (low > 730 || high < .25) continue;
                 Random seeds = distance <= 6900 ? inlet : outer;
+                boolean altered = ridges.alteredCell(col, row);
                 double far = Math.clamp((6800 - distance) / 3800., 0., 1.);
                 // The registered forest colour continues beyond the last resolved crowns.
                 int candidates = (int) (Math.clamp((high + 20) / 25., 0., 1.)
@@ -174,8 +184,7 @@ public final class MountainBasin {
                     double u = seeds.nextDouble(), v = seeds.nextDouble();
                     double x = a.x() + u * (b.x() - a.x()) + v * (d.x() - a.x());
                     double z = a.z() + u * (b.z() - a.z()) + v * (d.z() - a.z());
-                    double y = u > v ? a.y() + u * (b.y()-a.y()) + v * (c.y()-b.y())
-                            : a.y() + v * (d.y()-a.y()) + u * (c.y()-d.y());
+                    double y = triangleHeight(positions, i, u, v);
                     double grade = (1-v) * ((1-u)*normals[i].y() + u*normals[i+1].y())
                             + v * ((1-u)*normals[i+SAMPLES].y() + u*normals[i+SAMPLES+1].y());
                     double habitat = canopyCover(canopy, col + u, row + v);
@@ -184,10 +193,13 @@ public final class MountainBasin {
                     double vigor = Math.clamp((grade - .50) * 2.8, 0., 1.)
                             * Math.clamp((735 - y) / 285., 0., 1.);
                     if (y < -.9 || seeds.nextDouble() > (.03 + .97*habitat) * (.28 + .72*grove) * vigor) continue;
-                    Point root = ridges.root(row * (SAMPLES - 1) + col, p(x, y, z));
+                    // Habitat uses the original survey. Roots use the rendered rock surface.
+                    Point root = ridges.root(row * (SAMPLES - 1) + col, p(x, triangleHeight(ground, i, u, v), z));
                     if (root.y() > .55) {
                         double height = 6 + (6 + 15*habitat) * (.43 + .57*seeds.nextDouble()) * vigor;
-                        forest.plant(root, height, seeds);
+                        double yaw = seeds.nextDouble() * 2 * Math.PI;
+                        if (!altered || supportsFir(terrain, root))
+                            forest.plant(root, height, yaw);
                     }
                     if (root.y() > .22 && root.y() < 21) {
                         var kind =
@@ -199,6 +211,18 @@ public final class MountainBasin {
                 }
             }
         }
+    }
+
+    private static double triangleHeight(Point[] points, int i, double u, double v) {
+        double a = points[i].y(), b = points[i + 1].y(), c = points[i + SAMPLES + 1].y(), d = points[i + SAMPLES].y();
+        return u > v ? a + u * (b - a) + v * (c - b) : a + v * (d - a) + u * (c - d);
+    }
+
+    private static boolean supportsFir(LakeTerrain terrain, Point root) {
+        double x = root.x(), z = root.z();
+        double dx = terrain.floorHeight(x + 1, z) - terrain.floorHeight(x - 1, z);
+        double dz = terrain.floorHeight(x, z + 1) - terrain.floorHeight(x, z - 1);
+        return root.y() < 735 && dx * dx + dz * dz <= 2.1 * 2.1;
     }
 
     static double canopyCover(byte[] cover, double col, double row) {
@@ -230,7 +254,7 @@ public final class MountainBasin {
             double side = (seed.nextDouble() - .43) * 11;
             double x = from.x() + (dx * at - dz * side) / len,
                     z = from.z() + (dz * at + dx * side) / len;
-            double y = lake.basinHeight(x, z),
+            double y = lake.plantingHeight(x, z),
                     patch = .5 + .5 * Math.sin(x * .15 + .8 * Math.sin(z * .29));
             dressBank(forest, seed, x, y, z, patch);
         }
@@ -255,14 +279,20 @@ public final class MountainBasin {
         forest.place(kind, p(x, y, z), scale, seed);
     }
 
-    private static void vertex(SceneryMesh mesh, Point[] positions, Point[] normals, int index) {
+    static double meadowSoil(double cover, double height) {
+        double upland = Math.clamp((height - 120) / 300, 0., 1.);
+        double green = Math.clamp((cover - .018) * 2.6, 0., 1.);
+        return 1 - upland * upland * (3 - 2 * upland) * (1 - green * green * (3 - 2 * green));
+    }
+
+    private static void vertex(SceneryMesh mesh, Point[] positions, Point[] normals, int index, BasinRidges ridges) {
         mesh.vertex(
                 positions[index],
                 normals[index],
                 (index % SAMPLES) / (SAMPLES - 1.),
                 (index / SAMPLES) / (SAMPLES - 1.),
                 MATERIAL,
-                WHITE);
+                ridges.groundColor(index % SAMPLES * 8, index / SAMPLES * 8, positions[index].y()));
     }
 
     private static int metres(byte[] data, int index) {

@@ -12,9 +12,15 @@ public final class Boathouse {
     private static final double HULL_THICKNESS = .035;
     public static final Point FLUE_MOUTH = world(FLUE_X, CAP_BASE + CAP_HEIGHT, FLUE_Z);
     private final SceneryMesh mesh;
+    private final BirdPerches perches;
 
     public Boathouse(SceneryMesh mesh) {
+        this(mesh, null);
+    }
+
+    public Boathouse(SceneryMesh mesh, BirdPerches perches) {
         this.mesh = mesh;
+        this.perches = perches;
     }
 
     public void cabin() {
@@ -63,6 +69,10 @@ public final class Boathouse {
             beam(eaveA, eaveB, .09, DARK);
         }
         beam(p(-7, peak + .12, back - .55), p(-7, peak + .12, front + .56), .10, DARK);
+        if (perches != null) {
+            for (double z : new double[] {back + .25, back + 2.1, front - 1.75, front + .12})
+                perches.add(BirdPerches.Kind.ROOF, world(-7, peak + .22, z), Math.sin(YAW), Math.cos(YAW));
+        }
         mesh.box(-7.44, base, front - .08, .94, 2.18, .15, CEDAR, 0x785e48);
         for (int i = 0; i < 6; i++)
             mesh.box(-7.425 + i * .15, base + .05, front + .075, .142, 2.02, .045, CEDAR, WOOD);
@@ -87,7 +97,7 @@ public final class Boathouse {
         window(-7, eave + .73, front + .14, false, .69, .75);
         double porchZ = Landing.PORCH_Z;
         for (int i = 0; i < 10; i++)
-            mesh.box(left + .02, base - .09, front + i * .158, 5.95, .10, .15, CEDAR, TRIM);
+            mesh.box(left + .02, base - .09, front + i * .158, 5.95, .10, .15, CEDAR_PLANK, TRIM);
         for (double x : new double[] {left + .13, -7.95, right - .12}) {
             beam(p(x, base, porchZ), p(x, base + 2.26, porchZ), .085, TRIM);
             beam(p(x, base + 1.83, porchZ), p(x + .35, base + 2.24, porchZ), .05, TRIM);
@@ -128,7 +138,7 @@ public final class Boathouse {
                     1.58,
                     .054,
                     Landing.STAIR_RUN - .008,
-                    CEDAR,
+                    CEDAR_PLANK,
                     TRIM);
         }
         for (double sx : new double[] {-7.82, -6.53}) {
@@ -364,6 +374,9 @@ public final class Boathouse {
             for (int k = 0; k < 4; k++) {
                 double z = back + .18 + k * (Landing.PIER_LENGTH - .36) / 3;
                 double bottom = AlpineShore.height(x, z) - .35;
+                if (perches != null)
+                    perches.add(BirdPerches.Kind.POST, p(x, top + (k % 3 == 0 ? .36 : .18), z), .82,
+                            k < 2 ? -.57 : .57);
                 mesh.taperedTimber(
                         p(x, bottom, z),
                         p(x, top + (k % 3 == 0 ? .36 : .18), z),
@@ -376,7 +389,7 @@ public final class Boathouse {
         }
         for (int i = 0; i < 40; i++) {
             double z = back + i * .2;
-            mesh.box(left, top - .053, z, right - left, .053, .194, DOCK_WOOD, 0xe3dbcd);
+            mesh.box(left, top - .053, z, right - left, .053, .194, DOCK_PLANK, 0xe3dbcd);
         }
         double z0 = Landing.WALK_Z - Landing.WALK_WIDTH * .5, z1 = z0 + Landing.WALK_WIDTH;
         double land = Landing.SILL_X;

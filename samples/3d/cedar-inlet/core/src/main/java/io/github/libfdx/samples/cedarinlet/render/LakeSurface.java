@@ -9,6 +9,7 @@ import io.github.libfdx.graphics.g3d.FrustumCuller3D;
 import io.github.libfdx.math.BoundingBox;
 import io.github.libfdx.math.Matrix4;
 import io.github.libfdx.math.Vector3;
+import io.github.libfdx.samples.cedarinlet.boating.LakeWaves;
 import io.github.libfdx.samples.cedarinlet.world.SceneryMesh;
 import io.github.libfdx.samples.cedarinlet.world.SceneryMesh.Point;
 import java.util.ArrayList;
@@ -23,6 +24,7 @@ public final class LakeSurface implements Disposable {
     private final SceneryMesh.Indexed mesh;
     private final FrustumCuller3D frustum = new FrustumCuller3D();
     private final Matrix4 translation = new Matrix4();
+    private final float[] basis = new float[16];
 
     public LakeSurface(GraphicsDevice device, SceneryMesh builder) {
         int start = builder.count();
@@ -30,8 +32,17 @@ public final class LakeSurface implements Disposable {
         double radius = 0;
         radii.add(radius);
         while (radius < 31500) {
-            radius = radius > 220 ? radius * 1.48 : radius + Math.max(.30, radius * .029);
+            radius = radius > 520 ? radius * 1.48 : radius + Math.max(.30, radius * .029);
             radii.add(radius);
+        }
+        // Pitch of the longest radial or circumferential edge touching this ring.
+        // The shader uses it both to filter displacement and to guard clipping at tile edges.
+        var pitch = new float[radii.size()];
+        double sectorWidth = 2 * Math.sin(Math.PI / SECTORS);
+        for (int i = 0; i < pitch.length; i++) {
+            double inner = radii.get(Math.max(0, i - 1)), outer = radii.get(Math.min(i + 1, pitch.length - 1));
+            double r = radii.get(i);
+            pitch[i] = (float) Math.max(outer * sectorWidth, Math.max(r - inner, outer - r));
         }
         var rings = new Point[radii.size()][SECTORS];
         for (int sector = 0; sector < SECTORS; sector++) {
@@ -54,30 +65,40 @@ public final class LakeSurface implements Disposable {
                         if (ring == last || i == sector + SECTORS_PER_TILE) continue;
                         Point r = rings[ring][(i + 1) % SECTORS];
                         Point u = rings[ring + 1][i % SECTORS], v = rings[ring + 1][(i + 1) % SECTORS];
-                        builder.vertex(l, up, 0, 0, WATER, WHITE);
-                        builder.vertex(v, up, 0, 0, WATER, WHITE);
-                        builder.vertex(u, up, 0, 0, WATER, WHITE);
+                        builder.vertex(l, up, pitch[ring], 0, WATER, WHITE);
+                        builder.vertex(v, up, pitch[ring + 1], 0, WATER, WHITE);
+                        builder.vertex(u, up, pitch[ring + 1], 0, WATER, WHITE);
                         if (ring > 0) {
-                            builder.vertex(l, up, 0, 0, WATER, WHITE);
-                            builder.vertex(r, up, 0, 0, WATER, WHITE);
-                            builder.vertex(v, up, 0, 0, WATER, WHITE);
+                            builder.vertex(l, up, pitch[ring], 0, WATER, WHITE);
+                            builder.vertex(r, up, pitch[ring], 0, WATER, WHITE);
+                            builder.vertex(v, up, pitch[ring + 1], 0, WATER, WHITE);
                         }
                     }
                 }
-                // The signed wake texture displaces at most one metre. The sum
-                // of all wind-wave amplitudes is under 0.4 m, even on open water.
+                float height = LakeWaves.SURFACE_BOUND;
                 tiles.add(new Tile(first, builder.count() - start,
-                        BoundingBox.of(Vector3.of(x0, -1.6f, z0), Vector3.of(x1, 1.6f, z1))));
+                        BoundingBox.of(Vector3.of(x0, -height, z0), Vector3.of(x1, height, z1))));
             }
         }
         mesh = builder.extract(device, start);
     }
 
-    public void draw(RenderPass pass, Buffer identity, Camera camera) {
+    /** Conservatively test the wave envelope against the vertical extent of the camera frustum. */
+    public boolean inView(Camera camera) {
+        float eye = camera.position().y();
+        if (Math.abs(eye) <= LakeWaves.SURFACE_BOUND) return true;
+        camera.inverseViewMatrix().copyValues(basis, 0);
+        double half = Math.tan(Math.toRadians(camera.fieldOfView()) * .5);
+        double spread = half * (Math.abs(basis[5]) + Math.abs(basis[1]) * camera.viewportWidth() / camera.viewportHeight());
+        double toward = (eye > 0 ? basis[9] : -basis[9]) + spread;
+        return toward * camera.far() >= Math.abs(eye) - LakeWaves.SURFACE_BOUND;
+    }
+
+    public void draw(RenderPass pass, Buffer capture, Camera camera) {
         translation.setToTranslation(camera.position().x(), 0, camera.position().z());
         frustum.update(camera);
         pass.setVertexBuffer(mesh.vertices());
-        pass.setVertexBuffer(1, identity);
+        pass.setVertexBuffer(1, capture);
         pass.setIndexBuffer(mesh.indices());
         int first = 0, end = 0;
         for (Tile tile : tiles) {

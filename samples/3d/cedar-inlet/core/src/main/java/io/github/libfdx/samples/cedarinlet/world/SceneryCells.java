@@ -16,6 +16,10 @@ public final class SceneryCells implements Disposable {
     // A whole number of triangles, addressable by unsigned 16-bit indices on every provider.
     private static final int PAGE_VERTICES = 65535;
     private SceneryMesh.Indexed[] pages;
+    private SceneryLod[] reduced;
+    private float[] errors;
+    private boolean[][] distantCells;
+    private float nearRange;
     private int origin;
     public BasinVisibility basin;
     private boolean disposed;
@@ -32,6 +36,26 @@ public final class SceneryCells implements Disposable {
     private final ArrayList<Cell> cells = new ArrayList<>();
     private final ArrayList<Cell> strips = new ArrayList<>();
     private final FrustumCuller3D view = new FrustumCuller3D();
+
+    /** Upper bound on the elevation of sight lines to ground or scenery entering the cloud layer. */
+    public float cloudSilhouette(float x, float y, float z) {
+        if (y > 700) return 1;
+        double maxSlope = 0;
+        for (int i = 0; i < cells.size(); i++) {
+            var box = cells.get(i).bounds;
+            // Includes crowns, perched or flying birds, rock envelopes and chart reprojection.
+            double top = box.max().y() + 140;
+            if (top < 940) continue;
+            double dx = Math.max(0, Math.max(box.min().x() - x, x - box.max().x()) - 140);
+            double dz = Math.max(0, Math.max(box.min().z() - z, z - box.max().z()) - 140);
+            double run = dx * dx + dz * dz;
+            if (run < 1) return 1;
+            double rise = top - y;
+            maxSlope = Math.max(maxSlope, rise * rise / run);
+        }
+        // Extra angular space for filtering the small partial-depth charts.
+        return (float) Math.min(1, .08 + Math.sqrt(maxSlope / (1 + maxSlope)));
+    }
 
     SceneryCells(float[] data, int begin, int end, int metres) {
         if (end == begin) return;
@@ -118,15 +142,39 @@ public final class SceneryCells implements Disposable {
     }
 
     public void extract(GraphicsDevice device, SceneryMesh mesh, int begin) {
+        extract(device, mesh, begin, 0);
+    }
+
+    public void extract(GraphicsDevice device, SceneryMesh mesh, int begin, float spacing) {
+        extract(device, mesh, begin, spacing, 18);
+    }
+
+    public void extract(GraphicsDevice device, SceneryMesh mesh, int begin, float spacing, float minDistance) {
+        extract(device, mesh, begin, spacing, minDistance, null);
+    }
+
+    public void extract(GraphicsDevice device, SceneryMesh mesh, int begin, float spacing, float minDistance, LakeTerrain terrain) {
         origin = begin;
         int length = mesh.count() - begin;
         pages = new SceneryMesh.Indexed[(length + PAGE_VERTICES - 1) / PAGE_VERTICES];
+        int[] ends = new int[cells.size()];
+        if (spacing > 0) {
+            for (int i = 0; i < ends.length; i++) ends[i] = cells.get(i).end;
+            errors = new float[ends.length];
+            distantCells = new boolean[2][ends.length];
+            reduced = new SceneryLod[pages.length];
+            nearRange = minDistance;
+        }
         // Extracting a suffix releases its slots in the builder for the next part of the scene.
-        for (int i = pages.length - 1; i >= 0; i--)
-            pages[i] = mesh.extract(device, begin + i * PAGE_VERTICES);
+        for (int i = pages.length - 1; i >= 0; i--) {
+            SceneryLod lod = reduced == null ? null : new SceneryLod(spacing, ends, errors);
+            if (lod != null) lod.terrain = terrain;
+            pages[i] = mesh.extract(device, begin + i * PAGE_VERTICES, lod);
+            if (reduced != null) reduced[i] = lod;
+        }
     }
 
-    private void drawRange(RenderPass pass, int begin, int end) {
+    private void drawRange(RenderPass pass, int begin, int end, boolean distant) {
         if (pages == null) {
             pass.draw(end - begin, 1, begin, 0);
             return;
@@ -136,9 +184,19 @@ public final class SceneryCells implements Disposable {
             int offset = (begin - origin) % PAGE_VERTICES;
             var page = pages[index];
             int count = Math.min(end - begin, page.count() - offset);
-            pass.setVertexBuffer(page.vertices());
-            pass.setIndexBuffer(page.indices());
-            pass.drawIndexed(count, 1, offset, 0, 0);
+            int start = offset, elements = count;
+            var indices = page.indices();
+            if (distant) {
+                var lod = reduced[index];
+                start = lod.offsets[offset / 3];
+                elements = lod.offsets[(offset + count) / 3] - start;
+                indices = lod.indices;
+            }
+            if (elements > 0) {
+                pass.setVertexBuffer(page.vertices());
+                pass.setIndexBuffer(indices);
+                pass.drawIndexed(elements, 1, start, 0, 0);
+            }
             begin += count;
         }
     }
@@ -151,6 +209,7 @@ public final class SceneryCells implements Disposable {
     @Override
     public void dispose() {
         if (disposed) return;
+        if (reduced != null) for (var lod : reduced) if (lod != null && lod.indices != null) lod.indices.dispose();
         if (pages != null)
             for (var page : pages)
                 if (page != null) page.dispose();
@@ -172,10 +231,26 @@ public final class SceneryCells implements Disposable {
         draw(pass, camera, reflection, false, x, z, 0, layer, liveRadius);
     }
 
+    public boolean hasSurfaceWithin(Camera camera, boolean reflected, float range) {
+        view.update(camera);
+        for (int i = 0; i < strips.size(); i++) {
+            Cell strip = strips.get(i);
+            if (distant(strip.bounds, camera, reflected, range) || !visible(strip, reflected, false, 0, 0, 0)) continue;
+            for (int j = strip.start; j < strip.end; j++) {
+                Cell cell = cells.get(j);
+                if (!distant(cell.bounds, camera, reflected, range) && visible(cell, reflected, false, 0, 0, 0)) return true;
+            }
+        }
+        return false;
+    }
+
     private void draw(RenderPass pass, Camera camera, boolean reflection, boolean shadow,
             float x, float z, float range, int layer, float liveRadius) {
         if (cells.isEmpty() || layer < 0 && liveRadius == 0) return;
         if (!shadow) view.update(camera);
+        boolean useLod = !shadow && reduced != null;
+        double focal = useLod ? camera.viewportHeight() * .5 / Math.tan(Math.toRadians(camera.fieldOfView()) * .5) : 0;
+        boolean distant = false;
         int first = 0, last = 0;
         for (Cell strip : strips) {
             if (layer < 0 && Backdrop.distant(strip.bounds, x, z, liveRadius)) continue;
@@ -184,14 +259,32 @@ public final class SceneryCells implements Disposable {
                 Cell cell = cells.get(i);
                 if (layer != 0 && (liveRadius == 0 || Backdrop.distant(cell.bounds, x, z, liveRadius)) != (layer > 0)) continue;
                 if (!visible(cell, reflection, shadow, x, z, range)) continue;
-                if (cell.start != last) {
-                    if (last > first) drawRange(pass, first, last);
+                boolean low = false;
+                if (useLod) {
+                    var levels = distantCells[reflection ? 1 : 0];
+                    double pixels = levels[i] ? 1.65 : 1.35;
+                    low = distant(cell.bounds, camera, reflection, Math.max(nearRange, errors[i] * focal / pixels));
+                    levels[i] = low;
+                }
+                if (cell.start != last || low != distant) {
+                    if (last > first) drawRange(pass, first, last, distant);
                     first = cell.start;
                 }
+                distant = low;
                 last = cell.end;
             }
         }
-        if (last > first) drawRange(pass, first, last);
+        if (last > first) drawRange(pass, first, last, distant);
+    }
+
+    private static boolean distant(BoundingBox bounds, Camera camera, boolean reflected, double range) {
+        var p = camera.position();
+        double y = reflected ? -p.y() : p.y();
+        var lo = bounds.min(); var hi = bounds.max();
+        double dx = Math.max(0, Math.max(lo.x() - p.x(), p.x() - hi.x()));
+        double dy = Math.max(0, Math.max(lo.y() - y, y - hi.y()));
+        double dz = Math.max(0, Math.max(lo.z() - p.z(), p.z() - hi.z()));
+        return dx * dx + dy * dy + dz * dz > range * range;
     }
 
     private boolean visible(Cell cell, boolean reflection, boolean shadow, float x, float z, float range) {

@@ -7,6 +7,7 @@ import io.github.libfdx.graphics.shader.ShaderModule;
 import io.github.libfdx.graphics.shader.ShaderModuleDescriptor;
 import io.github.libfdx.graphics.shader.reflection.ShaderParameterHandle;
 import io.github.libfdx.graphics.shader.runtime.ShaderParameterBlock;
+import io.github.libfdx.samples.cedarinlet.world.SceneryCells;
 
 /**
  * Integrates the main and reflected cloud views and maintains a lower-frequency lighting environment.
@@ -113,23 +114,34 @@ public final class CloudSky implements Disposable {
         }
     }
 
-    // The density's finest cells are five metres wide. Integrate at a matching angular
-    // footprint; the sky pass reconstructs radiance and resolves the solar disc at native pixels.
-    public void updateView(GraphicsFrame frame, Camera camera, Texture density, boolean reflected,
-                    boolean morning, boolean sunlight, double time, OffscreenTarget target, int width, int height) {
+    // The full ray and fifteen shorter integrals share one viewport and one draw per eye.
+    // Keep the full ray at the higher resolution for sky and surfaces behind the bank.
+    public boolean updateView(GraphicsFrame frame, Camera camera, Texture density, boolean reflected,
+                    boolean morning, boolean sunlight, double time, OffscreenTarget target, int width, int height,
+                    int atlasRow, SceneryCells terrain) {
         View view = views[reflected ? 1 : 0];
         var eye = camera.position();
-        var facing = camera.direction();
+        float aspect = camera.viewportWidth() / camera.viewportHeight();
+        float sign = reflected ? -1 : 1;
+        float sy = (float) Math.tan(Math.toRadians(camera.fieldOfView()) * .5);
+        float sx = sy * aspect;
+        camera.inverseViewMatrix().copyValues(basis, 0);
         // Offset the two expensive integrations so a steady view and its reflection
         // do not both ray march on the same frame. Fast camera changes refresh immediately.
-        double interval = eye.y() > 850 ? .018 : .12;
+        float signedHeight = reflected ? -eye.y() : eye.y();
+        float separation = Math.max(0, Math.max(940 - signedHeight, signedHeight - (morning ? 2090 : 1676)));
+        double interval = separation < 120 ? .08 : .12;
+        float travel = 1.6f + .003f * separation;
         double phase = reflected ? .5 : 0.;
-        if (view.revision == target.revision() && view.width == width && view.height == height
+        // A turn can force a fresh chart just before the wind's next scheduled tick.
+        // Keep that chart through the tick while its rays and origin still cover the eye.
+        double age = time - view.time;
+        if (view.target == target && view.revision == target.revision() && view.width == width && view.height == height
                 && view.morning == morning && view.solar == sunlight
-                && time >= view.time && Math.floor(time / interval + phase) == Math.floor(view.time / interval + phase)
-                && Math.abs(eye.x()-view.x) + Math.abs(eye.y()-view.y) + Math.abs(eye.z()-view.z) < .40
-                && Math.abs(facing.x()-view.fx) + Math.abs(facing.y()-view.fy) + Math.abs(facing.z()-view.fz) < .012
-                && camera.fieldOfView() == view.fov) return;
+                && age >= 0 && (age < .65 * interval || Math.floor(time / interval + phase) == Math.floor(view.time / interval + phase))
+                && Math.abs(eye.x()-view.x) + Math.abs(eye.y()-view.y) + Math.abs(eye.z()-view.z) < travel
+                && coversView(view, sx, sy, sign)) return false;
+        view.target = target;
         view.revision = target.revision();
         view.width = width;
         view.height = height;
@@ -137,19 +149,20 @@ public final class CloudSky implements Disposable {
         view.morning = morning;
         view.solar = sunlight;
         view.x = eye.x(); view.y = eye.y(); view.z = eye.z();
-        view.fx = facing.x(); view.fy = facing.y(); view.fz = facing.z();
-        view.fov = camera.fieldOfView();
-        float sign = reflected ? -1 : 1;
-        camera.inverseViewMatrix().copyValues(basis, 0);
-        float sy = 1.04f * (float) Math.tan(Math.toRadians(camera.fieldOfView()) * .5);
-        float sx = sy * camera.viewportWidth() / camera.viewportHeight();
-        view.projection[0] = (float) Math.atan2(facing.x(), facing.z());
-        view.projection[1] = (float) Math.asin(Math.clamp(facing.y(), -1f, 1f));
-        view.projection[2] = (float) time;
-        view.projection[3] = 1 / sy;
-        parameters.setFloat4(right, basis[0]*sx, sign*basis[1]*sx, basis[2]*sx, 1);
-        parameters.setFloat4(up, basis[4]*sy, sign*basis[5]*sy, basis[6]*sy, 0);
-        parameters.setFloat4(forward, -basis[8], -sign*basis[9], -basis[10], 0);
+        sy *= 1.16f;
+        sx *= 1.16f;
+        // Invert the actual capture axes, including roll and the mirrored eye.
+        // At zenith and nadir the horizontal projection of the forward axis can vanish.
+        float[] p = view.projection;
+        p[0] = basis[0] / sx; p[1] = sign * basis[1] / sx; p[2] = basis[2] / sx;
+        p[4] = basis[4] / sy; p[5] = sign * basis[5] / sy; p[6] = basis[6] / sy;
+        p[8] = -basis[8]; p[9] = -sign * basis[9]; p[10] = -basis[10];
+        p[3] = eye.x(); p[7] = sign * eye.y(); p[11] = eye.z(); p[12] = (float) time;
+        parameters.setFloat4(right, basis[0]*sx, sign*basis[1]*sx, basis[2]*sx, width);
+        parameters.setFloat4(up, basis[4]*sy, sign*basis[5]*sy, basis[6]*sy, height);
+        float horizon = width >= 128 && height >= 90 && sy < 2
+                ? terrain.cloudSilhouette(eye.x(), signedHeight, eye.z()) : 1;
+        parameters.setFloat4(forward, -basis[8], -sign*basis[9], -basis[10], horizon);
         parameters.setFloat4(eyeTime, eye.x(), sign*eye.y(), eye.z(), (float) time);
         sunlight(parameters, sun, morning);
         parameters.setFloat4(source, environmentRotation(morning),
@@ -163,7 +176,7 @@ public final class CloudSky implements Disposable {
                         .colorTargets(ColorTargetState.opaque(layout.colorFormat(0)))
                         .depthTestEnabled(false).depthWriteEnabled(false));
             }
-            setAtlasViewport(pass, target, 512 + (reflected ? height : 0), width, height);
+            setAtlasViewport(pass, target, atlasRow, chartWidth(width), height);
             pass.setPipeline(viewPipeline);
             pass.setParameterBlock(0, 0, parameters);
             pass.setTexture(0, density);
@@ -171,6 +184,28 @@ public final class CloudSky implements Disposable {
         } finally {
             pass.end();
         }
+        return true;
+    }
+
+    public static int chartWidth(int fullWidth) {
+        return fullWidth + 5 * ((fullWidth + 2) / 3);
+    }
+
+    // The chart is indexed by world rays. Its four projected corners also bound
+    // the interior of a perspective viewport while all four depths are positive.
+    private boolean coversView(View view, float sx, float sy, float sign) {
+        float[] p = view.projection;
+        // Leave space for filtering and for the wind and eye offsets in cloudViewUv.
+        float limitX = .98f - 2f / view.width, limitY = .98f - 2f / view.height;
+        for (int v = -1; v <= 1; v += 2) for (int u = -1; u <= 1; u += 2) {
+            float x = u * sx * basis[0] + v * sy * basis[4] - basis[8];
+            float y = sign * (u * sx * basis[1] + v * sy * basis[5] - basis[9]);
+            float z = u * sx * basis[2] + v * sy * basis[6] - basis[10];
+            float w = x * p[8] + y * p[9] + z * p[10];
+            if (w <= 0 || Math.abs(x * p[0] + y * p[1] + z * p[2]) > w * limitX
+                    || Math.abs(x * p[4] + y * p[5] + z * p[6]) > w * limitY) return false;
+        }
+        return true;
     }
 
     /** Atlas rows follow texture coordinates. RenderPass viewports always start at the bottom. */
@@ -180,11 +215,12 @@ public final class CloudSky implements Disposable {
     }
 
     private static final class View {
-        final float[] projection = new float[4];
+        OffscreenTarget target;
+        final float[] projection = new float[16];
         int revision = -1, width, height;
         double time;
         boolean morning, solar;
-        float x, y, z, fx, fy, fz, fov;
+        float x, y, z;
     }
 
     public float[] projection(boolean reflected) {

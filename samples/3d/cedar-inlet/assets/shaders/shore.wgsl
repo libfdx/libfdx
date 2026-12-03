@@ -23,12 +23,13 @@ struct Scene {
     capWrist : vec4f,
     debugLight : vec4f, // Sky, cloud attenuation, shadows, light shafts.
     atmosphere : vec4f, // Low lake mist and diffuse bounce.
-    cloudProjection : vec4f, // Capture yaw, pitch, time and vertical focal scale.
+    cloudProjection : mat4x4f, // Capture axes, eye and time for the current cloud view.
     debugLake : vec4f,  // Fish, scene reflections, wake and spray, lakebed.
     surveyHeights : vec4f, // Near, basin and overhead ground elevations; trees enabled.
     shaftElbow : vec4f,
     capElbow : vec4f,
     bladeTwist : vec2f,
+    surfaceRelief : vec4f, // Field size (xy), material relief (z), active pebble ridge and clip depth convention (w).
 };
 @group(0) @binding(0) var<uniform> scene : Scene;
 @group(1) @binding(0) var cedar : texture_2d<f32>;
@@ -128,23 +129,6 @@ fn canoeLocal(world:vec2f)->vec2f {
     let d=world-scene.boatPose.xy; let axis=scene.boatPose.zw;
     return vec2f(dot(d,vec2f(axis.y,-axis.x)),dot(d,axis));
 }
-// Height, spatial gradient and vertical velocity. Close frequencies beat into travelling groups.
-fn fetchExposure(p:vec2f)->vec3f {
-    let uv=p/COVE_EXTENT;let t=min(1.,dot(uv,uv));
-    return vec3f(mix(LEE_SWELL,1.,t*t*(3.-2.*t)),(1.-LEE_SWELL)*12.*t*(1.-t)*uv/COVE_EXTENT);
-}
-fn swell(p:vec2f,t:f32,spacing:f32)->vec4f {
-    var result=vec4f(0.);
-    for(var i=0;i<WAVE_COUNT;i++){
-        let band=WAVE_BANDS[i];
-        let phase=dot(band.xy,p)-band.w*t+f32(i)*(2.40+.47*f32(i));
-        let amplitude=band.z*(1.-smoothstep(.76,2.8,length(band.xy)*spacing));
-        let crest=amplitude*cos(phase);
-        result+=vec4f(amplitude*sin(phase),band.xy*crest,-band.w*crest);
-    }
-    let fetch=fetchExposure(p);
-    return result*fetch.x+vec4f(0.,result.x*fetch.yz,0.);
-}
 fn hullWave(p:vec2f)->vec3f {
     let uv=(p-scene.wakeDomain.xy)*scene.wakeDomain.z;
     if(scene.wakeDomain.w<.5 || any(abs(uv-.5)>=vec2f(.5))){return vec3f(0.);}
@@ -220,55 +204,206 @@ fn sampleGait(index:u32,phase:f32,bank:u32)->MammalPose{
 
 @vertex fn sceneryVertex(v:Input)->Surface { return transformSurface(v, false); }
 fn plantTexel(uv:vec2f,dx:vec2f,dy:vec2f)->vec4f {
-    let understory=uv.x<-.5;
-    let scale=vec2f(select(1.,-1.,understory),.5);
-    let chart=uv*scale+select(vec2f(0.),vec2f(-1.,.5),understory);
+    // Boughs, understory, individual sedge sprays, and grouped fans share one atlas.
+    let understory=uv.x<-.5;let sedge=uv.x < -2.5;let grouped=uv.x < -4.5;
+    let rows=select(select(768.,512.,sedge),256.,grouped);
+    let top=select(select(select(0.,768.,understory),1536.,sedge),2048.,grouped);
+    let u=select(select(select(0.,-1.,understory),-3.,sedge),-5.,grouped);
+    let scale=vec2f(select(1.,-1.,understory),rows/2304.);
+    let chart=uv*scale+vec2f(u,top/2304.);
     return textureSampleGrad(needles,leafSampler,chart,dx*scale,dy*scale);
 }
-fn foliageSway(p:vec3f,uv:vec2f,mat:f32)->f32 {
-    if(mat==4. || mat==31.){return .021*uv.x*sin(scene.eyeTime.w*.86+p.z*.63+p.y*.31);}
-    if(mat==9.){return .028*(1.-uv.y)*sin(scene.eyeTime.w*1.3+p.z*1.8+p.x*.6);}
-    return 0.;
+fn fernChart(u:f32)->bool {
+    return u>=-2. && u<=-1.5;
 }
+fn windVisibility(p:vec2f)->f32 {
+    return 1.-smoothstep(70.,155.,distance(p,scene.eyeTime.xz));
+}
+struct PlantBend { delta:vec3f, tilt:vec2f };
+fn vegetationPose(p:vec3f,uv:vec2f,mat:f32,wood:f32)->PlantBend {
+    var pose=PlantBend(vec3f(0.),vec2f(0.));
+    let needle=mat==4. || mat==31.;
+    let leaf=mat==9. || ((mat==37. || mat==38.) && (uv.x < -2.5 || fernChart(uv.x)));
+    if(!needle && !leaf && wood<=0.){return pose;}
+    // The light and bed surveys retain a stable mean silhouette. The two eye views
+    // evaluate the same world-space wind before reflection.
+    let visibility=windVisibility(p.xz);
+    if(visibility<=0. || scene.passInfo.x>=2.){return pose;}
+    let t=scene.eyeTime.w;let pressure=windPressure(p.xz,t)*visibility;
+    if(leaf){
+        var flex=clamp(1.-uv.y,0.,1.);
+        if(uv.x < -2.5 && uv.x > -4.5){flex=clamp((.988-fract(2.*uv.y))/.976,0.,1.);}
+        let bow=flex*(.28+.72*flex);
+        let breeze=WIND_AXIS*(.028*pressure*bow);
+        pose.delta=vec3f(breeze.x,0.,breeze.y);
+        pose.tilt=WIND_AXIS*(.31*pressure*flex);
+    }else{
+        let bend=WIND_AXIS*(wood*pressure);
+        let flutter=select(0.,.065*visibility*uv.x*uv.x*(.34+.66*abs(pressure))
+                *sin(3.85*t+dot(p,vec3f(.78,.81,-.40))),needle);
+        pose.delta=vec3f(bend.x-.34*flutter,flutter*.63,bend.y+.94*flutter);
+        pose.tilt=WIND_AXIS*(min(wood,.8)*.13*pressure)+vec2f(-.34,.94)*(flutter*2.);
+    }
+    return pose;
+}
+fn birdRotate(v:vec2f,a:f32)->vec2f {
+    let c=cos(a);let s=sin(a);return vec2f(c*v.x-s*v.y,s*v.x+c*v.y);
+}
+struct BirdVertex { p:vec3f, n:vec3f, uv:vec2f, part:f32, opacity:f32 };
+fn poseBird(v:Input, normal:vec3f)->BirdVertex {
+    let code=vec2u(v.uv);
+    let part=code.y>>20u;
+    let uv=vec2f(code&vec2u(255u))/255.;
+    let folded=vec3f(f32((code.x>>8u)&511u)*(2./511.)-1.,
+        f32((code.x>>17u)|(((code.y>>18u)&3u)<<7u))/511.-.18,
+        f32((code.y>>8u)&1023u)*(3./1023.)-1.5);
+    let pose=vec2u(v.rotation);
+    let poseBits=u32(floor(v.placement.w*.5));
+    let scale=(v.placement.w-2.*f32(poseBits))*.125;
+    let heading=f32(pose.x&4095u)*(6.2831853/4096.);
+    let pitch=f32(pose.x>>12u)*(2.6/1023.)-1.3;
+    let bank=f32(poseBits>>6u)*(2.4/255.)-1.2;
+    let phase=f32(pose.y&1023u)*(6.2831853/1024.);
+    let fold=f32((pose.y>>10u)&127u)/127.;
+    let beat=f32(pose.y>>17u)/63.;
+    var p=v.position;var n=normal;
+    if(part==1u || part==7u){
+        let side=sign(p.x);let span=max(0.,abs(p.x)-.11);
+        let inner=side*(.10+beat*(.19+.85*sin(phase)))*(1.-fold);
+        let outer=side*beat*(.13+.45*sin(phase-.92))*(1.-fold);
+        // The wrist lags the powered inner wing; fold the primaries together along the flank.
+        let wrist=vec2f(side*.62,.36);
+        let weight=smoothstep(.32,.83,span);
+        let hand=wrist+birdRotate(p.xy-wrist,outer*weight);
+        let shoulder=vec2f(side*.11,.32);
+        let flap=shoulder+birdRotate(hand-shoulder,inner);
+        p=mix(vec3f(flap,p.z),folded,fold);
+        let wingNormal=birdRotate(n.xy,inner+outer*weight-side*1.16*fold);
+        n=vec3f(wingNormal,n.z);
+    }else if(part==2u || part==5u){
+        p=mix(p,folded,select(fold,smoothstep(.03,.35,fold),part==5u));
+    }
+    if(part!=5u && fold>0.){
+        // Lift the breast around the hip, leaving the weight on the planted feet.
+        let hip=vec2f(-.015,.163);
+        let seated=hip+birdRotate(p.zy-hip,.34*fold);
+        p=vec3f(p.x,seated.y,seated.x);
+        let tilted=birdRotate(n.zy,.34*fold);
+        n=vec3f(n.x,tilted.y,tilted.x);
+        if(part==0u || part==3u || part==4u || part==6u){
+            let watch=scene.eyeTime.w+dot(v.placement.xz,vec2f(.67,1.12));
+            let neck=smoothstep(.14,.32,v.position.z);
+            let angle=.18*fold*neck*(sin(.93*watch)+.41*sin(1.7*watch));
+            let head=vec2f(0.,.22)+birdRotate(p.xz-vec2f(0.,.22),angle);
+            let headNormal=birdRotate(n.xz,angle);
+            p=vec3f(head.x,p.y,head.y);n=vec3f(headNormal.x,n.y,headNormal.y);
+        }
+    }
+    let right=vec3f(cos(heading),0.,-sin(heading));
+    let forward=vec3f(sin(heading)*cos(pitch),sin(pitch),cos(heading)*cos(pitch));
+    let up=cross(forward,right);
+    let basis=mat3x3f(right*cos(bank)+up*sin(bank),up*cos(bank)-right*sin(bank),forward);
+    return BirdVertex(v.placement.xyz+basis*p*scale,basis*n,uv,f32(part),1.-f32(poseBits&63u)/63.);
+}
+
 fn transformSurface(v : Input, animated:bool) -> Surface {
     var o : Surface;
-    let uvMaterial=vec3f(v.uv,round(255.*v.paint.a));
+    let surfaceCode=round(255.*v.paint.a);
+    var uvMaterial=vec3f(v.uv,timberMaterial(surfaceCode));
     let xy=(v.packedNormal.xz*65280.+v.packedNormal.yw*255.)/65535.*2.-1.;
     var authoredNormal=vec3f(xy,1.-abs(xy.x)-abs(xy.y));
     if(authoredNormal.z<0.){authoredNormal=vec3f((1.-abs(xy.yx))*select(vec2f(-1.),vec2f(1.),xy>=vec2f(0.)),authoredNormal.z);}
     authoredNormal=normalize(authoredNormal);
     let species=floor(uvMaterial.z+.5);
+    var woodBend=0.;
+    if((species==4. || species==13. || species==31. || species==32.) && uvMaterial.x>12.){
+        let band=floor((uvMaterial.x+2.)/16.);
+        woodBend=(band-1.)/128.;
+        uvMaterial.x-=band*16.;
+    }
+    var tint=v.paint.rgb;
+    o.inclination=2.;
+    o.lodPlane=vec3f(0.,0.,1.);
+    if(surfaceCode>=64. && surfaceCode<72.){
+        let corner=(surfaceCode-64.)%4.;
+        o.lodPlane=vec3f(corner%2.,floor(corner*.5),-1.);
+    }else if(surfaceCode==72.){o.lodPlane.z=-2.;}
+    if(species==12.){
+        let soilAndShade=round(tint.b*255.);
+        tint.b=floor(soilAndShade/8.)/31.;
+        o.inclination=(soilAndShade%8.)/7.;
+    }
     if(!animated && species<30. && all(v.placement==vec4f(0.,0.,0.,1.)) && all(v.rotation==vec2f(1.,0.))){
         // These vertices were baked into world space. Scenery passes only draw
         // them to the main or mirrored camera and require no instance or rig math.
-        o.world=v.position+vec3f(foliageSway(v.position,v.uv,species),0.,0.);
+        let wind=vegetationPose(v.position,uvMaterial.xy,species,woodBend);
+        o.world=v.position+wind.delta;
         let renderY=select(o.world.y,-o.world.y,scene.passInfo.x==1.);
         o.clip=scene.viewProjection*vec4f(o.world.x,renderY,o.world.z,1.);
-        o.normal=authoredNormal;o.uvMaterial=uvMaterial;o.tint=v.paint.rgb;
-        o.inclination=2.;o.lodPlane=vec3f(0.,0.,1.);
+        o.normal=vec3f(authoredNormal.x,authoredNormal.y-dot(authoredNormal.xz,wind.tilt),authoredNormal.z);
+        o.uvMaterial=uvMaterial;o.tint=tint;
         return o;
     }
-    let floorInstance=species>=35. && species<=39. && dot(v.rotation,v.rotation)>2.;
-    let rotation=select(select(v.rotation,v.rotation*.5,floorInstance),normalize(v.rotation),animated && species>=40.);
-    let c=rotation.x; let s=rotation.y;
+    let fittedCover=species>=37. && species<=39. && v.rotation.y>2048.;
+    let fittedStone=(species==35. || species==36.) && v.rotation.y>2048.;
+    let shoreProp=(fittedStone || species==13. || species==16.) && v.rotation.y>2048. && v.rotation.x<0.;
+    let looseStone=fittedStone && v.rotation.x>=8.;
+    let beddedStone=fittedStone && !shoreProp && !looseStone;
+    let fittedFern=fittedCover && fernChart(v.uv.x);
+    let meadow=fittedCover && v.rotation.x>12.5;
+    let floorInstance=looseStone || (fittedCover && v.rotation.x>4.);
+    var rotation=select(v.rotation,normalize(v.rotation),animated && species>=40.);
+    var grade=vec2f(0.);
+    if(fittedCover || fittedStone || shoreProp){
+        let angle=v.rotation.x-select(select(0.,-8.,shoreProp),select(8.,16.,meadow),floorInstance);
+        rotation=vec2f(cos(angle),sin(angle));
+        grade=(vec2f(v.rotation.y%2048.,floor(v.rotation.y/2048.))-1024.)/512.;
+    }
     let firInstance=species>=30. && species<=32.;
+    let form=select(0.,floor((rotation.x+1.5)*.25),firInstance);
+    let c=rotation.x-4.*form; let s=rotation.y;
+    let position=v.position;
     var stand=0.;var crownWidth=1.;
     if(firInstance){
         stand=.5+.5*sin(dot(v.placement.xz,vec2f(.012,.016))+.7*sin(v.placement.z*.027));
         crownWidth=.78+.27*stand+.17*c*c;
+        if(species!=30.){
+            authoredNormal=normalize(authoredNormal/vec3f(crownWidth,1.,crownWidth));
+        }
     }
-    let local=vec3f(c*v.position.x-s*v.position.z,v.position.y,s*v.position.x+c*v.position.z)*vec3f(crownWidth,1.,crownWidth);
+    let local=vec3f(c*position.x-s*position.z,position.y,s*position.x+c*position.z)*vec3f(crownWidth,1.,crownWidth);
     let wildlife=species>=40. && species<=43.;
     let hiddenSteps=select(0.,floor(v.placement.w*.5),wildlife);
     let bodyScale=v.placement.w-2.*hiddenSteps;
     var p = v.placement.xyz+local*bodyScale;
     var normal=vec3f(c*authoredNormal.x-s*authoredNormal.z,authoredNormal.y,s*authoredNormal.x+c*authoredNormal.z);
+    if(beddedStone){
+        o.inclination=-1.;
+        let up=normalize(vec3f(-grade.x,1.,-grade.y));
+        let axis=vec3f(up.z,0.,-up.x);
+        p=v.placement.xyz+bodyScale*(local+cross(axis,local)+cross(axis,cross(axis,local))/(1.+up.y));
+        normal+=cross(axis,normal)+cross(axis,cross(axis,normal))/(1.+up.y);
+    }
+    if(fittedCover || shoreProp || looseStone){
+        if(fittedFern){
+            // V follows the midrib from root to tip on both meshes. Change the arch
+            // per placement while the stem stays rooted in the same soil plane.
+            let arch=1.+.23*(c*c-s*s)*(1.-v.uv.y);
+            p.y+=local.y*(arch-1.)*bodyScale;
+            normal.y/=arch;
+        }
+        p.y+=dot(local.xz,grade)*bodyScale;
+        normal=normalize(normal-vec3f(grade.x,0.,grade.y)*normal.y);
+    }
     let mat = floor(uvMaterial.z+.5);
     let t = scene.eyeTime.w;
     let isCrew=mat>=24. && mat<=26.;
     let onBoat=animated && (mat==7 || mat==11 || mat==23 || isCrew);
-    o.tree=vec4f(0.);o.inclination=2.;
-    if(floorInstance){o.tree.w=smoothstep(29.,43.,distance(v.placement.xyz,scene.eyeTime.xyz));}
+    o.tree=vec4f(0.);
+    if(floorInstance){
+        let range=distance(v.placement.xyz,scene.eyeTime.xyz);
+        o.tree.w=select(smoothstep(29.,43.,range),smoothstep(40.,62.,range),meadow);
+    }
     if(animated && mat==34){
         let centre=v.placement.xyz;
         let eye=vec3f(scene.eyeTime.x,select(scene.eyeTime.y,-scene.eyeTime.y,scene.passInfo.x==1.),scene.eyeTime.z);
@@ -291,6 +426,7 @@ fn transformSurface(v : Input, animated:bool) -> Surface {
         let fade=select(select(1.-smoothstep(110.,245.,pixels),0.,scene.passInfo.x>=2.),1.,staticCard);
         o.tree=vec4f(fade,0.,c,s);
         if(mat==30){
+            if(scene.passInfo.x<1.5){o.tree.x*=smoothstep(1.6,4.6,pixels);}
             var eye=scene.eyeTime.xyz;
             if(scene.passInfo.x==1.){eye.y=-eye.y;}
             var ray=normalize(eye-center);
@@ -299,22 +435,31 @@ fn transformSurface(v : Input, animated:bool) -> Surface {
             let right=vec3f(face.y,0.,-face.x);
             let up=cross(ray,right);
             normal=ray*v.placement.w;
-            p=center+v.placement.w*(right*(crownWidth*v.position.x)+up*(v.position.y-8.));
+            let cardUv=firCardUv(v.uv,form);
+            uvMaterial.x=cardUv.x;uvMaterial.y=cardUv.y;
+            let frame=(cardUv-.5)*FIR_FRAME;
+            p=center+v.placement.w*(right*(crownWidth*frame.x)+up*frame.y);
             o.inclination=clamp(2.+asin(clamp(ray.y,-1.,1.))/.65449847,0.,4.);
             let theta=atan2(face.x*c+face.y*s,-face.x*s+face.y*c);
-            o.tree.y=fract(theta/6.283185+1.)*12.;
+            o.tree.y=(form+fract(theta/6.283185+1.))*FIR_ANGLES;
+            let h=clamp((p.y-v.placement.y)/(16.*v.placement.w),0.,1.);
+            woodBend=.704*h*h;
         }
+        let lean=vec2f(.048*c+.018*stand,.040*s-.015*stand);
+        p+=vec3f(lean.x,0.,lean.y)*(p.y-v.placement.y);
+        if(mat!=30.){normal.y-=dot(normal.xz,lean);}
     }
     if(mat>=37 && mat<=39){
         let pixels=v.placement.w*scene.hullState.w/max(.05,distance(v.placement.xyz,scene.eyeTime.xyz));
-        o.tree.x=select(smoothstep(12.,25.,pixels),select(0.,1.,scene.passInfo.x==3. || scene.passInfo.x==9.),scene.passInfo.x>1.5);
+        let detail=select(smoothstep(12.,25.,pixels),smoothstep(36.,66.,pixels),meadow);
+        o.tree.x=select(detail,select(0.,1.,scene.passInfo.x==3. || scene.passInfo.x==9.),scene.passInfo.x>1.5);
     }
     if(mat==35 || mat==36){
         let projected=v.placement.w*scene.hullState.w/max(.05,distance(v.placement.xyz,scene.eyeTime.xyz));
         o.tree.x=select(smoothstep(46.,96.,projected),select(0.,1.,scene.passInfo.x==3. || scene.passInfo.x==4. || scene.passInfo.x==9.),scene.passInfo.x>1.5);
     }
     // The static shadow and overhead maps use the reduced ground-cover meshes.
-    if(floorInstance && scene.passInfo.x>1.5){o.tree.x=0.;}
+    if((floorInstance || beddedStone) && scene.passInfo.x>1.5){o.tree.x=0.;}
     // Coverage is constant across a placement at either end of the LOD blend.
     // Clip these triangles before the vertex projection and the alpha-tested fragment pass.
     if ((mat==30. && o.tree.x<=0.) || ((mat==31. || mat==32.) && o.tree.x>=1.)
@@ -323,7 +468,11 @@ fn transformSurface(v : Input, animated:bool) -> Surface {
         || (floorInstance && scene.passInfo.x<1.5 && o.tree.w>=1.)) {
         o.clip=vec4f(2.,2.,2.,1.);return o;
     }
-    if(animated && mat>=40 && mat<=43){
+    if(animated && mat==41.){
+        let bird=poseBird(v,authoredNormal);
+        p=bird.p;normal=bird.n;uvMaterial=vec3f(bird.uv,mat);
+        o.tree=vec4f(bird.opacity,bird.part,0.,0.);
+    }else if(animated && mat>=40 && mat<=43){
         let phase=(length(v.rotation)-2.)*6.283185;
         var body=v.position;var bn=authoredNormal;
         if(mat==40){
@@ -334,10 +483,10 @@ fn transformSurface(v : Input, animated:bool) -> Surface {
             body=vec3f(pivot.x+cos(bend)*tail.x+sin(bend)*tail.y,body.y,pivot.y-sin(bend)*tail.x+cos(bend)*tail.y);
             bn=vec3f(cos(bend)*bn.x+sin(bend)*bn.z,bn.y,-sin(bend)*bn.x+cos(bend)*bn.z);
         }else{
-            let hinge=select(select(.0018,.0006,mat==43),.029,mat==41);
+            let hinge=select(.0018,.0006,mat==43);
             let wing=max(0.,abs(body.x)-hinge);let side=sign(body.x);
             if(wing>0. && (mat!=43 || body.y>=.0004)){
-                let angle=select(select(.68+.83*sin(phase),.21+.54*sin(phase),mat==43),.05+.64*sin(phase),mat==41)*side;
+                let angle=select(.68+.83*sin(phase),.21+.54*sin(phase),mat==43)*side;
                 let dx=side*wing;
                 body=vec3f(side*hinge+dx*cos(angle)-body.y*sin(angle),dx*sin(angle)+body.y*cos(angle),body.z);
                 bn=vec3f(bn.x*cos(angle)-bn.y*sin(angle),bn.x*sin(angle)+bn.y*cos(angle),bn.z);
@@ -428,13 +577,16 @@ fn transformSurface(v : Input, animated:bool) -> Surface {
         normal=fromCanoe(basis*normal);
         p=fromCanoe(basis*p)+vec3f(scene.boatPose.x,scene.hullState.x,scene.boatPose.y);
     }
-    p.x+=foliageSway(p,uvMaterial.xy,mat);
+    let wind=vegetationPose(p,uvMaterial.xy,mat,woodBend*bodyScale);
+    p+=wind.delta;
+    if(fittedCover){p.y+=dot(grade,wind.delta.xz);}
+    if(mat!=30.){normal.y-=dot(normal.xz,wind.tilt);}
     var renderPosition = p;
     if (scene.passInfo.x>.5 && scene.passInfo.x<1.5) { renderPosition.y = -p.y; }
     if(animated && scene.passInfo.x<-.5 && mat==40){
         // Solve the air/water crossing for a horizontal interface (Snell's law).
         // Project fish onto that interface; the surface shader adds the wave-normal perturbation.
-        let level=swell(p.xz,t,0.).x;
+        let level=windSurface(p.xz,t,fetchExposure(p.xz),0.,vec2f(0.),vec2f(0.)).height;
         let waterDepth=max(.015,level-p.y);let airHeight=max(.03,scene.eyeTime.y-level);
         let rel=scene.eyeTime.xz-p.xz;let span=length(rel);var waterRun=0.;
         for(var iter=0;iter<4;iter++){
@@ -456,7 +608,6 @@ fn transformSurface(v : Input, animated:bool) -> Surface {
         o.clip=vec4f(2.,2.,2.,1.); // Static canopy and far shadow maps exclude the moving hull.
     }
     if(mat==5) {o.clip=scene.viewProjection*vec4f(renderPosition+scene.eyeTime.xyz,1.);}
-    o.lodPlane=vec3f(0.,0.,1.);
     let fir=mat>=30. && mat<=32.;
     if((fir || (mat>=35. && mat<=39.)) && o.tree.x>0. && o.tree.x<1.){
         // A shared plane gives both meshes complementary coverage in object space.
@@ -468,11 +619,11 @@ fn transformSurface(v : Input, animated:bool) -> Surface {
         let xy=vec2f(dot(offset,right),dot(offset,cross(facing,right)));
         o.lodPlane=vec3f(xy*(select(32.,8.,fir)/v.placement.w),1.-dot(offset,facing)/range);
     }
-    o.world=p; o.normal=normal; o.uvMaterial=uvMaterial; o.tint=v.paint.rgb;
+    o.world=p; o.normal=normal; o.uvMaterial=uvMaterial; o.tint=tint;
     if(firInstance){
-        let needlesTint=mix(vec3f(.65,.82,.89),vec3f(.89,.90,.75),.66*stand+.34*s*s);
+        let needlesTint=mix(vec3f(.67,.81,.81),vec3f(.91,.90,.74),.53*stand+.47*s*s);
         let height=clamp(v.position.y/16.,0.,1.);
-        o.tint*=needlesTint*(.76+.24*smoothstep(.08,.85,height));
+        o.tint*=needlesTint*(.86+.14*smoothstep(.08,.85,height));
     }
     return o;
 }
@@ -709,9 +860,12 @@ fn integrateAir(eye:vec3f,end:vec3f)->vec4f{
 }
 // Twelve logarithmic distance slices for each eye (direct and lake reflection). The gutters
 // wrap azimuth, and the elevation grid favours shallow rays near the horizon.
+fn airAtlasSize()->vec2f {
+    return vec2f(max(1024.,cloudChartWidth(scene.atmosphere.zw)),512.+2.*scene.atmosphere.w);
+}
 fn airTile(index:f32,st:vec2f)->vec2f {
     let corner=vec2f(index%8.,floor(index/8.))*vec2f(128.,64.);
-    return (corner+vec2f(1.5+126.*st.x,.5+63.*st.y))/vec2f(max(1024.,scene.atmosphere.z),512.+2.*scene.atmosphere.w);
+    return (corner+vec2f(1.5+126.*st.x,.5+63.*st.y))/airAtlasSize();
 }
 fn columnAt(p:vec2f,atlasSize:vec2f)->vec2f {
     let extent=max(abs(p.x),abs(p.y));
@@ -746,7 +900,7 @@ fn lakeMist(eye:vec3f,ray:vec3f,range:f32)->f32 {
         entry=max(entry,min(water,ceiling));exit=min(exit,max(water,ceiling));
     }else if(eye.y<0. || eye.y>=12.){return 1.;}
     if(exit<=entry){return 1.;}
-    let size=vec2f(max(1024.,scene.atmosphere.z),512.+2.*scene.atmosphere.w);
+    let size=airAtlasSize();
     let start=eye+entry*ray;
     let reach=exit-entry;
     var travel=0.;var tau=0.;
@@ -780,7 +934,7 @@ fn lakeMist(eye:vec3f,ray:vec3f,range:f32)->f32 {
     return exp(-tau);
 }
 fn mappedAir(end:vec3f)->vec4f {
-    if(scene.debugLight.w<.5 && (scene.debugLight.y<.5 || max(eyePosition().y,end.y)<940.)){return vec4f(0.,0.,0.,1.);}
+    if(scene.debugLight.w<.5){return vec4f(0.,0.,0.,1.);}
     let delta=end-eyePosition();let distance=max(.001,length(delta));let ray=delta/distance;
     let pitch=asin(clamp(ray.y,-1.,1.))*(2./3.141593);
     let u=fract(.5+atan2(ray.x,select(-ray.z,1.,dot(ray.xz,ray.xz)<1e-10))/6.283185);
@@ -830,65 +984,82 @@ struct AirPixel { @builtin(position) clip:vec4f, @location(0) uv:vec2f };
     let eye=vec3f(scene.eyeTime.x,select(scene.eyeTime.y,-scene.eyeTime.y,layer>=12.),scene.eyeTime.z);
     let range=2.*(exp2(1.12*(layer%12.))-1.);
     let end=eye+ray*range;
-    let air=integrateAir(eye,end);
-    if(scene.debugLight.y>.5 && max(eye.y,end.y)>940.){
-        // The distance slices clip the volume against mountains and crowns using their
-        // own endpoints, even when the observer is inside or above the cloud deck.
-        let cloud=traceCloud(eye,ray,range,scene.eyeTime.w,sunlight(),scene.sunDirection.w>.25,
-                             select(0.,1.,scene.sunRadiance.r>0.));
-        return vec4f(air.rgb+air.a*cloud.rgb,air.a*cloud.a);
-    }
-    return air;
+    return integrateAir(eye,end);
 }
-fn viewCloud(ray:vec3f)->vec4f {
-    let reflected=scene.passInfo.x==1.;
+fn cloudViewUv(ray:vec3f,entry:f32,exit:f32)->vec2f {
     let cp=scene.cloudProjection;
-    // Advect the cached ray between integrations. The representative depth only
-    // corrects sub-texel motion; the captured radiance itself comes from the full volume.
-    let age=clamp(scene.eyeTime.w-cp.z,0.,.12);
-    let drift=age*abs(ray.y)/max(220.,abs(1450.-eyePosition().y));
-    let advected=ray-vec3f(8.,0.,3.2)*drift;
-    let dir=vec3f(advected.x,select(advected.y,-advected.y,reflected),advected.z);
-    let flat=vec3f(sin(cp.x),0.,cos(cp.x));
-    let right=vec3f(-flat.z,0.,flat.x);
-    let forward=vec3f(flat.x*cos(cp.y),sin(cp.y),flat.z*cos(cp.y));
-    let up=cross(right,forward);
-    let size=scene.atmosphere.zw;
-    let focus=cp.w*vec2f(size.y/size.x,scene.passInfo.y);
-    let uv=.5+vec2f(dot(dir,right),dot(dir,up))*focus*(.5/max(.00001,dot(dir,forward)));
-    let offset=vec2f(0.,512.+select(0.,size.y,reflected));
-    let texel=offset+clamp(uv*size,vec2f(.5),size-.5);
-    let bank=textureSampleLevel(brdfMap,brdfSampler,texel/vec2f(max(1024.,scene.atmosphere.z),512.+2.*scene.atmosphere.w),0.);
+    let eye=eyePosition();
+    let capture=vec3f(cp[0].w,cp[1].w,cp[2].w);
+    let wind=vec3f(8.,0.,3.2)/cloudScale(scene.sunDirection.w>.25);
+    let age=clamp(scene.eyeTime.w-cp[3].x,0.,.12);
+    let depth=entry+clamp(.35*(exit-entry),80.,900.);
+    let direction=ray+(eye-capture-wind*age)/depth;
+    let plane=vec2f(dot(direction,cp[0].xyz),scene.passInfo.y*dot(direction,cp[1].xyz));
+    return .5+.5*plane/max(.00001,dot(direction,cp[2].xyz));
+}
+// Each texel records premultiplied in-scattered light and remaining transmittance.
+fn cloudSample(uv:vec2f,index:f32)->vec4f {
+    if(index<.5){return vec4f(0.,0.,0.,1.);}
+    let full=scene.atmosphere.zw;
+    var size=full;var origin=vec2f(0.,512.+select(0.,full.y,scene.passInfo.x==1.));
+    if(index<CLOUD_DEPTHS){
+        size=cloudSliceSize(full);
+        let tile=index-1.;
+        origin+=vec2f(full.x,0.)+size*vec2f(tile%5.,floor(tile/5.));
+    }
+    let texel=origin+clamp(uv*size,vec2f(.5),size-.5);
+    let bank=textureSampleLevel(brdfMap,brdfSampler,texel/airAtlasSize(),0.);
     return vec4f(exp2(4.*bank.rgb)-1.,bank.a);
 }
-fn aerial(color:vec3f,end:vec3f)->vec3f {
-    let eye=eyePosition();
-    var radiance=color;
-    var endpoint=end;
-    let top=cloudTop(scene.sunDirection.w>.25);
-    if(scene.debugLight.y>.5 && ((eye.y>=940. && end.y<940.) || (eye.y<=top && end.y>top))){
-        let ray=normalize(end-eye);
-        let bank=viewCloud(ray);
-        let entry=max(0.,select((top-eye.y)/ray.y,(940.-eye.y)/ray.y,ray.y>0.));
-        endpoint=eye+ray*entry*.91;
-        radiance=color*bank.a+bank.rgb;
-    }
-    let air=lakeAir(endpoint);
-    return radiance*air.a+air.rgb;
+fn cloudToSurface(ray:vec3f,range:f32,hit:vec2f)->vec4f {
+    let uv=cloudViewUv(ray,hit.x,hit.y);
+    if(range>=hit.y){return cloudSample(uv,CLOUD_DEPTHS);}
+    let span=hit.y-hit.x;
+    let slice=CLOUD_DEPTHS*clamp(cloudDepthFraction(span,ray.y,range-hit.x),0.,1.);
+    let i=min(CLOUD_DEPTHS-1.,floor(slice));let f=slice-i;
+    let a=cloudSample(uv,i);let b=cloudSample(uv,i+1.);
+    // Interpolate transmission in optical depth. Convert the same fraction of
+    // extinction to in-scattered radiance, including an optically thin interval.
+    let ratio=clamp(b.a/max(.00001,a.a),.00001,1.);
+    var weight=f;
+    if(ratio<.995){weight=(1.-pow(ratio,f))/(1.-ratio);}
+    return mix(a,b,weight);
 }
-fn indirect(n:vec3f,view:vec3f,albedo:vec3f,metallic:f32,rough:f32)->vec3f {
+fn withViewCloud(clear:vec3f,end:vec3f)->vec3f {
+    let eye=eyePosition();let morning=scene.sunDirection.w>.25;
+    if(scene.debugLight.y<.5 || max(eye.y,end.y)<=CLOUD_BASE || min(eye.y,end.y)>=cloudTop(morning)){return clear;}
+    let delta=end-eye;let range=length(delta);let ray=delta/max(.00001,range);
+    let hit=cloudInterval(eye.y,ray.y,morning);
+    if(range<=hit.x || hit.y<=hit.x){return clear;}
+    let cloud=cloudToSurface(ray,range,hit);
+    if(cloud.a>=1.){return clear;}
+    var front=vec4f(0.,0.,0.,1.);
+    if(hit.x>.01){front=lakeAir(eye+ray*hit.x);}
+    return clear*cloud.a+front.rgb*(1.-cloud.a)+front.a*cloud.rgb;
+}
+fn aerial(color:vec3f,end:vec3f)->vec3f {
+    let air=lakeAir(end);
+    return withViewCloud(color*air.a+air.rgb,end);
+}
+fn indirect(n:vec3f,view:vec3f,albedo:vec3f,metallic:f32,rough:f32,fibres:f32)->vec3f {
     let reflected=reflect(-view,n);
     let ndv=clamp(dot(n,view),0.,1.);
+    var diffuse:vec3f;
+    var spec:vec3f;
+    var brdf:vec2f;
     if(scene.sunRadiance.w < 0.) {
-        let diffuse=mix(vec3f(.085,.10,.067),panorama(n,6.),smoothstep(-.18,.32,n.y));
-        let spec=mix(panorama(reflected,rough*7.),diffuse,rough*rough);
-        return pbrEnvironmentContribution(ndv,albedo,metallic,diffuse,spec,vec2f(1.-.5*rough,.025*pow(1.-ndv,5.)));
+        diffuse=mix(vec3f(.085,.10,.067),panorama(n,6.),smoothstep(-.18,.32,n.y));
+        spec=mix(panorama(reflected,rough*7.),diffuse,rough*rough);
+        brdf=vec2f(1.-.5*rough,.025*pow(1.-ndv,5.));
+    }else{
+        let exposure=select(vec3f(.85,.83,.80),vec3f(.91),scene.sunDirection.w>.25);
+        diffuse=exposure*textureSampleLevel(irradianceMap,irradianceSampler,skyUv(n),0.).rgb;
+        spec=exposure*textureSampleLevel(specularMap,specularSampler,skyUv(reflected),rough*scene.sunRadiance.w).rgb;
+        let uv=(vec2f(0.,256.)+clamp(vec2f(ndv,rough)*256.,vec2f(.5),vec2f(255.5)))/airAtlasSize();
+        brdf=textureSampleLevel(brdfMap,brdfSampler,uv,0.).rg;
     }
-    let diffuse=textureSampleLevel(irradianceMap,irradianceSampler,skyUv(n),0.).rgb;
-    let spec=textureSampleLevel(specularMap,specularSampler,skyUv(reflected),rough*scene.sunRadiance.w).rgb;
-    let brdf=textureSampleLevel(brdfMap,brdfSampler,(vec2f(0.,256.)+clamp(vec2f(ndv,rough)*256.,vec2f(.5),vec2f(255.5)))/vec2f(max(1024.,scene.atmosphere.z),512.+2.*scene.atmosphere.w),0.).rg;
-    let exposure=select(vec3f(.85,.83,.80),vec3f(.91),scene.sunDirection.w>.25);
-    return pbrEnvironmentContribution(ndv,albedo,metallic,diffuse*exposure,spec*exposure,brdf);
+    let surface=pbrEnvironmentContribution(ndv,albedo,metallic,diffuse,spec,brdf);
+    return mix(surface,albedo*diffuse,fibres);
 }
 fn eyePosition()->vec3f {
     return vec3f(scene.eyeTime.x, select(scene.eyeTime.y,-scene.eyeTime.y,scene.passInfo.x>.5),scene.eyeTime.z);
@@ -985,7 +1156,7 @@ fn standCover(p:vec3f)->f32 {
     let edge=max(abs(p.x),abs(p.z));
     if(edge>=512. || p.y>160.){return 0.;}
     let uv=vec2f(768.,256.)+clamp((.5+p.xz/1024.)*256.,vec2f(.5),vec2f(255.5));
-    let stand=textureSampleLevel(brdfMap,brdfSampler,uv/vec2f(max(1024.,scene.atmosphere.z),512.+2.*scene.atmosphere.w),0.).rgb;
+    let stand=textureSampleLevel(brdfMap,brdfSampler,uv/airAtlasSize(),0.).rgb;
     let root=stand.g*128.-16.;let height=max(.1,stand.b*48.);
     return (1.-stand.r)*(1.-smoothstep(.20,.88,(p.y-root)/height))*(1.-smoothstep(480.,512.,edge));
 }
@@ -1031,10 +1202,17 @@ fn bedDepth(p:vec3f)->f32 {return submerged(p).a*17.-1.;}
 
 // Intersect the perturbed ray with depth from the mirrored camera. Sky rays sample the
 // environment directly, including rays leaving the mirror's field of view.
-fn mirrorRay(p:vec3f, ray:vec3f, footprint:f32, slopeVariance:f32)->vec3f {
-    let mirrorEye=scene.eyeTime.xyz*vec3f(1.,-1.,1.);
-    let start=scene.viewProjection*vec4f(p*vec3f(1.,-1.,1.),1.);
-    let direction=scene.viewProjection*vec4f(ray*vec3f(1.,-1.,1.),0.);
+struct WaterSurface {
+    @builtin(position) clip:vec4f, @location(0) world:vec3f, @location(1) normal:vec3f,
+    @location(2) tint:vec3f, @location(3) tree:vec2f, @location(4) inclination:f32,
+    @location(5) @interpolate(flat) captureX:vec4f, @location(6) @interpolate(flat) captureY:vec4f,
+    @location(7) @interpolate(flat) captureW:vec4f,
+};
+fn mirrorRay(v:WaterSurface, p:vec3f, ray:vec3f, footprint:f32, slopeVariance:f32)->vec3f {
+    let mirrorEye=vec3f(v.captureX.w,v.captureY.w,v.captureW.w);
+    let offset=p-mirrorEye;
+    let start=vec4f(dot(v.captureX.xyz,offset),dot(v.captureY.xyz,offset),0.,dot(v.captureW.xyz,offset));
+    let direction=vec4f(dot(v.captureX.xyz,ray),dot(v.captureY.xyz,ray),0.,dot(v.captureW.xyz,ray));
     let skyLod=clamp(.48+1.65*log2(1.+footprint),.48,4.5);
     if(scene.debugLake.y<.5){return panorama(ray,skyLod);}
     let size=vec2f(textureDimensions(reflection,0));let pixel=1./size;
@@ -1046,7 +1224,7 @@ fn mirrorRay(p:vec3f, ray:vec3f, footprint:f32, slopeVariance:f32)->vec3f {
     for(var i=0;i<16;i++){
         let clip=start+right*direction;
         if(clip.w<=.03){break;}
-        let uv=nativeUv(scene.crew.z*clip.xy/clip.w);
+        let uv=nativeUv(clip.xy/clip.w);
         if(any(uv<vec2f(0.)) || any(uv>vec2f(1.))){break;}
         let depth=textureSampleLevel(reflection,lakeSampler,clamp(uv*extent,lo,hi),0.).a;
         let radial=depth*depth*32768.;
@@ -1055,7 +1233,7 @@ fn mirrorRay(p:vec3f, ray:vec3f, footprint:f32, slopeVariance:f32)->vec3f {
     }
     if(!found){
         if(direction.w<=.001){return panorama(ray,skyLod);}
-        let screen=nativeUv(scene.crew.z*direction.xy/direction.w);
+        let screen=nativeUv(direction.xy/direction.w);
         if(any(screen<=vec2f(0.)) || any(screen>=vec2f(1.))){return panorama(ray,skyLod);}
         let sample=textureSampleLevel(reflection,lakeSampler,clamp(screen*extent,lo,hi),0.);
         let edge=min(min(screen.x,screen.y),min(1.-screen.x,1.-screen.y));
@@ -1066,12 +1244,12 @@ fn mirrorRay(p:vec3f, ray:vec3f, footprint:f32, slopeVariance:f32)->vec3f {
     for(var j=0;j<5;j++){
         let mid=(left+right)*.5;
         let clip=start+mid*direction;
-        let depth=textureSampleLevel(reflection,lakeSampler,clamp(nativeUv(scene.crew.z*clip.xy/clip.w)*extent,lo,hi),0.).a;
+        let depth=textureSampleLevel(reflection,lakeSampler,clamp(nativeUv(clip.xy/clip.w)*extent,lo,hi),0.).a;
         let radial=depth*depth*32768.;
         if(originSquared+mid*(twiceProjection+mid)>radial*radial){right=mid;}else{left=mid;}
     }
     let clip=start+right*direction;
-    let screen=nativeUv(scene.crew.z*clip.xy/clip.w);
+    let screen=nativeUv(clip.xy/clip.w);
     let uv=clamp(screen*extent,lo,hi);
     let angularBlur=sqrt(slopeVariance)*right/max(1.,distance(mirrorEye,p)+right);
     let spread=pixel*clamp(.65+log2(1.+right*.085)*.52+footprint*1.3+angularBlur*size.y*.35,.65,12.);
@@ -1086,40 +1264,33 @@ fn mirrorRay(p:vec3f, ray:vec3f, footprint:f32, slopeVariance:f32)->vec3f {
     if(edge>=.045){return light;}
     return mix(panorama(ray,skyLod),light,smoothstep(.002,.045,edge));
 }
-fn lake(v:Surface,px:vec3f,py:vec3f)->vec3f {
+fn lake(v:WaterSurface,px:vec3f,py:vec3f)->vec3f {
     let p=v.world;let t=scene.eyeTime.w;
     let view=normalize(scene.eyeTime.xyz-p);
     let footprint=max(length(px.xz),length(py.xz));
     let boatWave=hullWave(p.xz);
     let fetch=fetchExposure(p.xz);
     var swellSlope=-v.normal.xz;
+    var windHeight=v.tree.y;
     var swellVariance=0.;
     let distanceToEye=length(p.xz-scene.eyeTime.xz);
     if(distanceToEye>10.){
         // Beyond the fine mesh, resolve crests against the pixel footprint instead of the
         // triangle size. Energy too fine for the pixel goes into the reflection lobe.
-        var resolved=vec2f(0.);var elevation=0.;
-        for(var i=0;i<WAVE_COUNT;i++){
-            let w=WAVE_BANDS[i];
-            let phaseSpan=max(abs(dot(w.xy,px.xz)),abs(dot(w.xy,py.xz)));
-            let retained=1.-smoothstep(.7,3.14,phaseSpan);
-            let amplitude=w.z*w.xy;
-            if(retained>0.){
-                let phase=dot(w.xy,p.xz)-w.w*t+f32(i)*(2.40+.47*f32(i));
-                resolved+=amplitude*retained*cos(phase);
-                elevation+=w.z*retained*sin(phase);
-            }
-            swellVariance+=.5*dot(amplitude,amplitude)*(1.-retained*retained);
-        }
-        swellVariance*=fetch.x*fetch.x;
-        swellSlope=mix(swellSlope,resolved*fetch.x+elevation*fetch.yz,smoothstep(10.,26.,distanceToEye));
+        let resolved=windSurface(p.xz,t,fetch,0.,px.xz,py.xz);
+        let blend=smoothstep(10.,26.,distanceToEye);
+        swellVariance=resolved.variance*blend;
+        swellSlope=mix(swellSlope,resolved.slope,blend);
+        windHeight=mix(windHeight,resolved.height,blend);
     }
     var slope=swellSlope+boatWave.yz;
     // Two independently advected scales break up crests in gusts. Mips average both slopes
     // and their squared length so unresolved detail widens the reflected sun at the horizon.
     let turn=mat2x2f(vec2f(.80,-.60),vec2f(.60,.80));
     let gust=.5+.5*sin(dot(p.xz,vec2f(.041,-.064))-.27*t+.55*sin(.091*p.z));
-    let wind=mix(select(.13,.42,scene.sunDirection.w>.25),select(.40,.97,scene.sunDirection.w>.25),gust)*sqrt(fetch.x);
+    // Wind blowing across the cove raises short ripples even where the headland shelters the swell.
+    let rippleExposure=sqrt(mix(.24,1.,fetch.x));
+    let wind=mix(select(.18,.42,scene.sunDirection.w>.25),select(.48,.97,scene.sunDirection.w>.25),gust)*rippleExposure;
     let warp=.19*p.y*vec2f(.8,-.45);
     let broad=textureSampleGrad(geology,stoneSampler,(p.xz+warp-vec2f(.83,.28)*t)/10.7,px.xz/10.7,py.xz/10.7);
     let fine=textureSampleGrad(geology,stoneSampler,(turn*p.xz-warp-vec2f(.42,.13)*t)/4.3,
@@ -1165,7 +1336,7 @@ fn lake(v:Surface,px:vec3f,py:vec3f)->vec3f {
     // crest. Below that horizon the return is lake radiance, not the sky probe.
     let horizon=smoothstep(-.035,.055,reflectedRay.y);
     var reflectedColor=vec3f(.009,.039,.045);
-    if(horizon>0.){reflectedColor=mix(reflectedColor,mirrorRay(p,reflectedRay,footprint,variance),horizon);}
+    if(horizon>0.){reflectedColor=mix(reflectedColor,mirrorRay(v,p,reflectedRay,footprint,variance),horizon);}
     let ray=refract(-view,n,1./1.333);
     // Bracket the first bed crossing, then intersect its local linear segment.
     // A flat lakebed converges in one refinement; uneven banks retain bisection.
@@ -1215,13 +1386,16 @@ fn lake(v:Surface,px:vec3f,py:vec3f)->vec3f {
     var sun=scene.sunRadiance.rgb*sparkle;
     if(sparkle>.001){sun*=shadowAt(p,vec3f(0.,1.,0.));}
     let surface=mix(water,reflectedColor,f)+sun;
-    if((depth>=.61 || depth<=-.085) && wake==0. && bubbles==0. && disturbed==0.){return surface;}
+    // Only the high, steep downwind faces in exposed gusts begin to break.
+    let windCrest=smoothstep(.13,.36,windHeight)*smoothstep(.035,.15,-dot(swellSlope,vec2f(.62,.78)))
+                 *smoothstep(.42,.88,fetch.x)*smoothstep(.43,.85,gust)*(1.-smoothstep(.55,3.2,footprint));
+    if((depth>=.61 || depth<=-.085) && wake==0. && bubbles==0. && disturbed==0. && windCrest==0.){return surface;}
     let crestHeight=p.y;
 
     let rising=smoothstep(-.10,.44,v.tree.x);
     let shallows=(1.-smoothstep(.025,.61,max(0.,depth)))*smoothstep(-.085,.035,depth);
     let breaker=shallows*(.26+.74*rising)*(.38+.62*smoothstep(-.14,.15,crestHeight));
-    let activity=clamp(disturbed+.95*bubbles+min(.34,.19*wake)+breaker*1.35,0.,1.);
+    let activity=clamp(disturbed+.95*bubbles+min(.34,.19*wake)+breaker*1.35+.54*windCrest,0.,1.);
     if(activity<=0.){return surface;}
     let drift=p.xz+vec2f(.065,-.04)*t;
     let clumps=valueNoise(drift*4.7+vec2f(.13,-.19)*t);
@@ -1280,45 +1454,83 @@ fn surfaceColor(map:texture_2d<f32>, surfaceSampler:sampler, uv:vec2f, dx:vec2f,
                 textureSampleGrad(map,surfaceSampler,uv+.125*major,gx,gy).rgb+
                 textureSampleGrad(map,surfaceSampler,uv+.375*major,gx,gy).rgb);
 }
-fn timberChart(uv:vec2f,mat:f32,tint:vec3f)->vec2f {
-    var lane=floor(uv.y);
-    var along=uv.x;
-    // Each split shake starts with local UVs. Its per-piece tint selects a section of rough timber.
-    if(mat==18.){
-        let piece=round(tint.g*255.);
-        lane+=piece;
-        along+=fract(piece*.618034);
-    }
-    lane-=4.*floor(lane*.25);
-    let roughWood=mat==1. || mat==15. || mat==18.;
-    return vec2f(along,select(0.,.5,roughWood)+(.007+lane+.986*fract(uv.y))*.125);
-}
-fn timberColor(tex:vec3f,mat:f32,tint:vec3f)->vec3f {
-    let value=dot(tex,vec3f(.30,.49,.21));
-    if(mat==0.){
-        // Raised fibres silver first, leaving the darker grain warm.
-        let silver=smoothstep(.23,.64,value);
-        return mix(tex,vec3f(value),.44+.46*silver)*(.48+.42*tint);
-    }
-    if(mat==1. || mat==18.){return tint*(.24+1.14*value);}
-    if(mat==10.){return mix(tex,vec3f(value),.55)*(.48+.44*tint);}
-    if(mat==15.){return mix(tex,vec3f(value),.18)*tint*vec3f(.84,.78,.71);}
-    return tex*(.64+.48*tint);
-}
 fn geoColor(uv:vec2f,tile:vec2f,dx:vec2f,dy:vec2f)->vec3f {
     return surfaceColor(geology,stoneSampler,geoUv(uv,tile),dx*.496,dy*.496);
 }
-struct GroundSample { base:vec3f, normal:vec3f, rough:f32, ao:f32 };
+struct GroundSample { base:vec3f, normal:vec3f, rough:f32, ao:f32, sun:f32 };
 fn scannedGround(n:vec3f,px:vec3f,py:vec3f,uv:vec2f,tile:vec2f,dx:vec2f,dy:vec2f)->GroundSample {
     let coord=geoUv(uv,tile);
     let m=textureSampleGrad(detail,detailSampler,vec2f(.5+coord.x*.5,coord.y),
             dx*vec2f(.248,.496),dy*vec2f(.248,.496));
     let xy=(m.rg*2.-1.)*vec2f(-1.,1.);
     return GroundSample(geoColor(uv,tile,dx,dy),bump(n,px,py,dx,dy,xy/max(.46,sqrt(max(.01,1.-dot(xy,xy))))),
-        clamp(m.b,.16,.98),mix(.27,1.,m.a));
+        clamp(m.b,.16,.98),mix(.27,1.,m.a),1.);
 }
 fn blendGround(a:GroundSample,b:GroundSample,t:f32)->GroundSample {
-    return GroundSample(mix(a.base,b.base,t),normalize(mix(a.normal,b.normal,t)),mix(a.rough,b.rough,t),mix(a.ao,b.ao,t));
+    return GroundSample(mix(a.base,b.base,t),normalize(mix(a.normal,b.normal,t)),mix(a.rough,b.rough,t),
+                       mix(a.ao,b.ao,t),mix(a.sun,b.sun,t));
+}
+// Resolve fractures and grit on the existing surface. Dividing by the low-pass
+// sample removes the scan's own colour and illumination at landscape scales.
+fn mineralGrain(ground:GroundSample,p:vec3f,n:vec3f,px:vec3f,py:vec3f,exposed:f32)->GroundSample {
+    let shear=vec2f(.43,-.61);
+    let uv=(p.xz+shear*p.y)*.47;
+    let dx=(px.xz+shear*px.y)*.47;let dy=(py.xz+shear*py.y)*.47;
+    let detailWeight=1.-smoothstep(.045,.36,max(length(dx),length(dy)));
+    if(detailWeight<=0.){return ground;}
+    let chart=vec2f(0.,select(1.,0.,exposed>.5));
+    let scan=scannedGround(n,px,py,uv,chart,dx,dy);
+    let weights=vec3f(.25,.55,.20);
+    let average=textureSampleLevel(geology,stoneSampler,geoUv(uv,chart),6.).rgb;
+    let grain=clamp((dot(scan.base,weights)+.025)/(dot(average,weights)+.025),.52,1.62);
+    var out=ground;
+    out.base*=mix(1.,grain,.93*detailWeight);
+    out.normal=normalize(ground.normal+.86*detailWeight*(scan.normal-n));
+    out.rough=mix(ground.rough,scan.rough,.27*detailWeight);
+    return out;
+}
+// One packed texture contains slope in RG and rock lightness in B. Project the same
+// bedding elevation on both sides of a buttress and use a top projection on the scree.
+fn headwallMaterial(p:vec3f,n:vec3f,px:vec3f,py:vec3f)->GroundSample {
+    let phase=dot(p.xz,vec2f(.0043,.0061));
+    let dip=vec2f(.107,-.081)+9.*cos(phase)*vec2f(.0043,.0061);
+    let down=-vec3f(dip.x,1.,dip.y);
+    let bed=-(p.y+dot(p.xz,vec2f(.107,-.081))+9.*sin(phase));
+    let gx=dot(px,down);let gy=dot(py,down);
+    let sides=vec2f(1./163.,1./118.);
+    let sideX=textureSampleGrad(bark,barkSampler,vec2f(p.z,bed)*sides,
+            vec2f(px.z,gx)*sides,vec2f(py.z,gy)*sides).rgb;
+    let sideZ=textureSampleGrad(bark,barkSampler,vec2f(p.x,bed)*sides+vec2f(.31,.08),
+            vec2f(px.x,gx)*sides,vec2f(py.x,gy)*sides).rgb;
+    let cap=textureSampleGrad(bark,barkSampler,(p.xz+vec2f(.22,-.38)*p.y)/137.,
+            (px.xz+vec2f(.22,-.38)*px.y)/137.,(py.xz+vec2f(.22,-.38)*py.y)/137.).rgb;
+    let weights=pow(abs(n),vec3f(4.));let w=weights/dot(weights,vec3f(1.));
+    let x=sideX.rg*2.-1.;let z=sideZ.rg*2.-1.;let top=cap.rg*2.-1.;
+    let gradient=w.x*(vec3f(0.,0.,.73*x.x)+down*x.y)+w.z*(vec3f(.73*z.x,0.,0.)+down*z.y)
+            +w.y*vec3f(top.x,.22*top.x-.38*top.y,top.y);
+    let detailNormal=normalize(n-1.65*(gradient-n*dot(n,gradient)));
+    let value=dot(vec3f(sideX.b,cap.b,sideZ.b),w);
+    // A second, larger outcrop breaks up repetition across long faces. Its colour
+    // and cavity survive after the fine bedding becomes smaller than a pixel.
+    let along=vec3f(.59,0.,.81);
+    let ledges=textureSampleGrad(bark,barkSampler,vec2f(dot(p,along),bed)*vec2f(.0023,.0030)+vec2f(.27,.53),
+            vec2f(dot(px,along)*.0023,gx*.0030),vec2f(dot(py,along)*.0023,gy*.0030)).rgb;
+    let ledgeSlope=(ledges.r-.5)*along+(ledges.g-.5)*down;
+    var faceNormal=normalize(detailNormal-.85*(ledgeSlope-n*dot(n,ledgeSlope)));
+    var rock=clamp(.408+1.32*(value-.43)+.55*(ledges.b-.43),.135,.72);
+    // Smaller joints dip through the same beds. Their relief carries the eye from
+    // a buttress tens of metres across to the fractures within arm's reach.
+    let resolved=1.-smoothstep(.24,1.15,max(length(px),length(py)));
+    if(resolved>0.){
+        let strike=vec3f(.79,.08,-.61);
+        let joints=textureSampleGrad(bark,barkSampler,vec2f(dot(p,strike)*.061,bed*.099)+vec2f(.41,.72),
+                vec2f(dot(px,strike)*.061,gx*.099),vec2f(dot(py,strike)*.061,gy*.099)).rgb;
+        let seams=(joints.r-.5)*strike+1.28*(joints.g-.5)*down;
+        faceNormal=normalize(faceNormal-1.28*resolved*(seams-n*dot(n,seams)));
+        rock*=1.+resolved*clamp(1.34*(joints.b-.45),-.37,.39);
+    }
+    return GroundSample(vec3f(1.025,1.,.975)*rock,faceNormal,.89,
+            mix(.47,1.,smoothstep(.15,.55,value)) * mix(.81,1.,smoothstep(.15,.48,ledges.b)),1.);
 }
 // Decorrelate repeated scans with overlapping triangular patches. Use the same
 // chart and gradients for the colour and material channels at each vertex.
@@ -1327,46 +1539,91 @@ fn tileOffset(cell:vec2f)->vec2f {
     let r=q+dot(q,q.yzx+33.33);
     return fract((r.xx+r.yz)*r.zy);
 }
-fn groundScan(p:vec3f,n:vec3f,px:vec3f,py:vec3f,tile:vec2f,metres:f32)->GroundSample {
-    let uv=p.xz/metres;let dx=px.xz/metres;let dy=py.xz/metres;
+fn litterValue(uv:vec2f,dx:vec2f,dy:vec2f,cell:vec2f)->f32 {
+    let offset=tileOffset(cell);
+    let axis=normalize(offset-vec2f(.499,.501));
+    let spin=mat2x2f(axis,vec2f(-axis.y,axis.x));
+    let atlas=vec2f(.499,.998);
+    let st=fract(spin*uv+offset)*atlas+vec2f(.0005,.001);
+    return dot(textureSampleGrad(floorMap,floorSampler,st,(spin*dx)*atlas,(spin*dy)*atlas).rgb,vec3f(.23,.62,.15));
+}
+// Forest litter and open meadow soil have the same underlying scan. Overlapping
+// rotated patches break the regular repetition that reads as a grid across a valley.
+fn basinLitter(p:vec3f,px:vec3f,py:vec3f)->f32 {
+    let uv=p.xz*.12; let dx=px.xz*.12;let dy=py.xz*.12;
+    let grid=.69*vec2f(uv.x-.57735*uv.y,1.1547*uv.y);
+    let cell=floor(grid);let f=fract(grid);
+    let upper=f.x+f.y>1.;
+    let bary=select(vec3f(1.-f.x-f.y,f.x,f.y),vec3f(f.x+f.y-1.,1.-f.y,1.-f.x),upper);
+    let w=bary*bary;
+    let values=vec3f(litterValue(uv,dx,dy,select(cell,cell+1.,upper)),
+        litterValue(uv,dx,dy,cell+vec2f(1.,0.)),litterValue(uv,dx,dy,cell+vec2f(0.,1.)));
+    return clamp((dot(w,values)/dot(w,vec3f(1.))+.08)/.452,.63,1.43);
+}
+struct GroundTiles { a:vec2f, b:vec2f, c:vec2f, weights:vec3f };
+fn groundTiles(uv:vec2f)->GroundTiles {
     let grid=vec2f(uv.x-.57735*uv.y,1.1547*uv.y)*.63;
     let cell=floor(grid);let f=fract(grid);
     let upper=f.x+f.y>1.;
     let corner=select(cell,cell+1.,upper);
     let bary=select(vec3f(1.-f.x-f.y,f.x,f.y),vec3f(f.x+f.y-1.,1.-f.y,1.-f.x),upper);
     let weights=pow(max(bary,vec3f(0.)),vec3f(2.6));
-    let a=scannedGround(n,px,py,uv+tileOffset(corner),tile,dx,dy);
-    let b=scannedGround(n,px,py,uv+tileOffset(cell+vec2f(1.,0.)),tile,dx,dy);
-    let c=scannedGround(n,px,py,uv+tileOffset(cell+vec2f(0.,1.)),tile,dx,dy);
+    return GroundTiles(tileOffset(corner),tileOffset(cell+vec2f(1.,0.)),tileOffset(cell+vec2f(0.,1.)),weights);
+}
+fn groundScan(p:vec3f,n:vec3f,px:vec3f,py:vec3f,tile:vec2f,metres:f32)->GroundSample {
+    let uv=p.xz/metres;let dx=px.xz/metres;let dy=py.xz/metres;
+    let blend=groundTiles(uv);let weights=blend.weights;
+    let a=scannedGround(n,px,py,uv+blend.a,tile,dx,dy);
+    let b=scannedGround(n,px,py,uv+blend.b,tile,dx,dy);
+    let c=scannedGround(n,px,py,uv+blend.c,tile,dx,dy);
     return blendGround(blendGround(a,b,weights.y/max(.00001,weights.x+weights.y)),c,
                        weights.z/max(.00001,weights.x+weights.y+weights.z));
 }
-fn upland(p:vec3f,n:vec3f,px:vec3f,py:vec3f,metres:f32,canopyCover:f32)->GroundSample {
+fn meadowWeight(p:vec3f,canopyCover:f32)->f32 {
     let clearings=.54+.24*sin(dot(p.xz,vec2f(.18,.11))+.86*sin(p.z*.31))+.20*sin(p.x*.61-p.z*.45);
-    let weight=(1.-.62*canopyCover)*smoothstep(.05,.64,clearings)*smoothstep(.28,1.65,p.y+.36*sin(p.x*.4));
-    if(weight<=0.){return groundScan(p,n,px,py,vec2f(0.,1.),metres);}
-    let uv=p.xz*.13+vec2f(.04*sin(p.z*.31),.035*sin(p.x*.27));
+    return (1.-.62*canopyCover)*smoothstep(.05,.64,clearings)*smoothstep(.28,1.65,p.y+.36*sin(p.x*.4));
+}
+fn meadowUv(p:vec3f)->vec2f {return p.xz*.13+vec2f(.04*sin(p.z*.31),.035*sin(p.x*.27));}
+fn upland(p:vec3f,n:vec3f,px:vec3f,py:vec3f,metres:f32,canopyCover:f32)->GroundSample {
+    let weight=meadowWeight(p,canopyCover);
+    var soil:GroundSample;
+    if(weight<1.){soil=groundScan(p,n,px,py,vec2f(0.,1.),metres);}
+    if(weight<=0.){return soil;}
+    let uv=meadowUv(p);
     let dx=px.xz*.13+vec2f(.0124*cos(p.z*.31)*px.z,.00945*cos(p.x*.27)*px.x);
     let dy=py.xz*.13+vec2f(.0124*cos(p.z*.31)*py.z,.00945*cos(p.x*.27)*py.x);
     let albedo=surfaceColor(floorMap,floorSampler,fract(uv)*vec2f(.499,.998)+vec2f(.0005,.001),dx*vec2f(.499,.998),dy*vec2f(.499,.998));
     let chart=fract(uv)*vec2f(.25,.5);
     let m=textureSampleGrad(detail,detailSampler,chart,dx*vec2f(.25,.5),dy*vec2f(.25,.5));
-    let meadow=GroundSample(albedo,bump(n,px,py,dx,dy,(m.rg*2.-1.)*vec2f(-1.,1.)),m.b,mix(.3,1.,m.a));
+    let meadow=GroundSample(albedo,bump(n,px,py,dx,dy,(m.rg*2.-1.)*vec2f(-1.,1.)),m.b,mix(.3,1.,m.a),1.);
     if(weight>=1.){return meadow;}
-    return blendGround(groundScan(p,n,px,py,vec2f(0.,1.),metres),meadow,weight);
+    return blendGround(soil,meadow,weight);
+}
+fn shoreBands(p:vec3f)->f32 {return .47*sin(p.z*.31+p.x*.17)+.29*sin(p.x*.73-p.z*.64);}
+fn basinExposure(p:vec3f,n:vec3f,soil:f32,chlorophyll:f32)->f32 {
+    let slope=1.-smoothstep(.55,.94,n.y);
+    let alpine=smoothstep(115.,450.,p.y);
+    return clamp(max(slope*(1.-.55*chlorophyll),alpine*(1.-.87*soil)),0.,1.);
 }
 fn groundMaterial(p:vec3f,n:vec3f,px:vec3f,py:vec3f,cover:f32)->GroundSample {
-    let bands=.47*sin(p.z*.31+p.x*.17)+.29*sin(p.x*.73-p.z*.64);
+    let bands=shoreBands(p);
     let soil=smoothstep(.18,1.40,p.y+bands);
-    if(soil>=1.){return upland(p,n,px,py,2.38,cover);}
     let submerged=1.-smoothstep(-1.3,.16,p.y+bands*.36);
-    if(submerged>=1.){return groundScan(p,n,px,py,vec2f(1.,1.),2.56);}
-    let cobbles=groundScan(p,n,px,py,vec2f(1.,0.),1.54);
+    var cobbles:GroundSample;
+    if(soil<1. && submerged<1.){
+        let strength=scene.surfaceRelief.z*smoothstep(.65,2.5,projectedRelief(PEBBLE_DEPTH,distance(eyePosition(),p)));
+        if(strength>0.){cobbles=pebbleGround(p,n,px,py,strength);}
+        else{cobbles=groundScan(p,n,px,py,vec2f(1.,0.),PEBBLE_PERIOD);}
+    }
     if(submerged>0.){
-        return blendGround(cobbles,groundScan(p,n,px,py,vec2f(1.,1.),2.56),submerged);
+        let bed=groundScan(p,n,px,py,vec2f(1.,1.),2.56);
+        if(submerged>=1.){return bed;}
+        return blendGround(cobbles,bed,submerged);
     }
     if(soil<=0.){return cobbles;}
-    return blendGround(cobbles,upland(p,n,px,py,2.38,cover),soil);
+    let turf=upland(p,n,px,py,2.38,cover);
+    if(soil>=1.){return turf;}
+    return blendGround(cobbles,turf,soil);
 }
 fn cliffMaterial(p:vec3f,n:vec3f,px:vec3f,py:vec3f)->GroundSample {
     let w=pow(abs(n),vec3f(4.));let weights=w/max(.0001,w.x+w.y+w.z);
@@ -1378,25 +1635,42 @@ fn cliffMaterial(p:vec3f,n:vec3f,px:vec3f,py:vec3f)->GroundSample {
 
 struct Crown { leaf:vec4f, normal:vec3f, world:vec3f };
 fn sampleCrown(v:Surface,uv:vec2f,dx:vec2f,dy:vec2f)->Crown{
-    let index=floor(v.tree.y);let next=(index+1.)%12.;let t=fract(v.tree.y);
-    let tile=vec2f(1./12.,1./5.);
+    let index=floor(v.tree.y);let group=floor(index/FIR_ANGLES)*FIR_ANGLES;
+    let next=group+(index-group+1.)%FIR_ANGLES;let t=fract(v.tree.y);
+    let tile=FIR_TILE;
     let st=clamp(vec2f(uv.x,1.-uv.y),vec2f(.0015),vec2f(.9985));
-    let row=floor(v.inclination);let elevation=fract(v.inclination);
-    let a=(vec2f(index,row)+st)*tile;let b=(vec2f(next,row)+st)*tile;
-    let offset=vec2f(0.,select(.2,0.,row>=4.));
-    let gx=dx*tile*vec2f(1.,-1.);let gy=dy*tile*vec2f(1.,-1.);
+    // Once a crown is only a few pixels wide, small changes in elevation are unresolved.
+    // Retain continuous angular blends as a camera passes from one captured row to the next.
+    let footprint=max(length(dx),length(dy));
+    let distant=smoothstep(.033,.14,footprint);
+    let dead=.27*distant;
+    let elevation=clamp((fract(v.inclination)-dead)/(1.-2.*dead),0.,1.);
+    let row=min(4.,floor(v.inclination)+select(0.,1.,elevation>=1.));
+    let blend=elevation>0. && elevation<1. && row<4.;
+    let profile=floor(index/FIR_ANGLES);
+    let atlasRow=floor(profile/FIR_COLUMNS)*FIR_ROWS+row;
+    let atlasCol=(profile%FIR_COLUMNS)*FIR_ANGLES;
+    let a=(vec2f(atlasCol+index-group,atlasRow)+st)*tile;
+    let b=(vec2f(atlasCol+next-group,atlasRow)+st)*tile;
+    let perView=tile*vec2f(1.,-1.)*min(1.,.16/max(.001,footprint));
+    let gx=dx*perView;let gy=dy*perView;
     let c0=textureSampleGrad(cedar,woodSampler,a,gx,gy);let c1=textureSampleGrad(cedar,woodSampler,b,gx,gy);
-    let c2=textureSampleGrad(cedar,woodSampler,a+offset,gx,gy);let c3=textureSampleGrad(cedar,woodSampler,b+offset,gx,gy);
-    let angles=vec4f((1.-t)*(1.-elevation),t*(1.-elevation),(1.-t)*elevation,t*elevation);
-    let w=angles*vec4f(c0.a,c1.a,c2.a,c3.a);
-    let coverage=dot(w,vec4f(1.));if(coverage<.21){discard;}
-    let leaf=vec4f((c0.rgb*w.x+c1.rgb*w.y+c2.rgb*w.z+c3.rgb*w.w)/coverage,coverage);
-    let n0=textureSampleGrad(reflection,lakeSampler,a,gx,gy);let n1=textureSampleGrad(reflection,lakeSampler,b,gx,gy);
-    let n2=textureSampleGrad(reflection,lakeSampler,a+offset,gx,gy);let n3=textureSampleGrad(reflection,lakeSampler,b+offset,gx,gy);
-    let surface=(n0*angles.x+n1*angles.y+n2*angles.z+n3*angles.w)/coverage;
+    var cover=mix(c0.a,c1.a,t);
+    var color=mix(c0.rgb*c0.a,c1.rgb*c1.a,t);
+    let up=vec2f(0.,tile.y);
+    if(blend){
+        let c2=textureSampleGrad(cedar,woodSampler,a+up,gx,gy);let c3=textureSampleGrad(cedar,woodSampler,b+up,gx,gy);
+        cover=mix(cover,mix(c2.a,c3.a,t),elevation);
+        color=mix(color,mix(c2.rgb*c2.a,c3.rgb*c3.a,t),elevation);
+    }
+    if(cover<mix(.25,.37,distant)){discard;}
+    var surface=mix(textureSampleGrad(reflection,lakeSampler,a,gx,gy),textureSampleGrad(reflection,lakeSampler,b,gx,gy),t);
+    if(blend){surface=mix(surface,mix(textureSampleGrad(reflection,lakeSampler,a+up,gx,gy),
+            textureSampleGrad(reflection,lakeSampler,b+up,gx,gy),t),elevation);}
+    surface/=cover;
     let local=surface.rgb*2.-1.;
-    let crownNormal=normalize(vec3f(v.tree.z*local.x-v.tree.w*local.z,local.y,v.tree.w*local.x+v.tree.z*local.z));
-    return Crown(leaf,crownNormal,v.world+v.normal*((surface.a-.5)*20.));
+    let normal=normalize(vec3f(v.tree.z*local.x-v.tree.w*local.z,local.y,v.tree.w*local.x+v.tree.z*local.z));
+    return Crown(vec4f(color/cover,cover),normal,v.world+v.normal*((surface.a-.5)*20.));
 }
 struct CloudRay { @builtin(position) clip:vec4f, @location(0) ray:vec3f };
 @vertex fn skyVertex(v:Input)->CloudRay {
@@ -1411,15 +1685,10 @@ struct CloudRay { @builtin(position) clip:vec4f, @location(0) ray:vec3f };
     let mu=dot(ray,sun);
     let disc=smoothstep(.999982,.999995,mu)+.033*pow(max(0.,mu),780.);
     let sky=clearAtmosphere(ray,sun,morning,direct)+3.25*disc*scene.sunRadiance.rgb;
-    var cloud=vec4f(0.,0.,0.,1.);
-    if(scene.debugLight.y>.5){cloud=viewCloud(ray);}
     let flash=vec3f(.65,.81,1.1)*scene.illumination.w*pow(max(0.,dot(ray,normalize(vec3f(.03,.23,-1.)))),9.);
-    // Only the foreground air precedes the cloud integral already present in this ray.
-    let nearAir=select(min(8600.,max(0.,(700.-eye.y)/max(.001,ray.y))),0.,eye.y>=940.);
-    let air=lakeAir(eye+ray*nearAir);
-    return vec4f((sky*cloud.a+cloud.rgb+flash)*air.a+air.rgb,1.);
+    return vec4f(aerial(sky+flash,eye+ray*CLOUD_REACH),1.);
 }
-fn foliageLight(world:vec3f,normal:vec3f,albedo:vec3f,cover:f32)->vec4f{
+fn foliageIrradiance(world:vec3f,normal:vec3f,cover:f32)->vec3f{
     let sun=sunlight();let visibility=shadowAt(world,normal);
     let up=.5+.5*normal.y;
     let skyIrr=select(vec3f(.66,.78,.91),vec3f(.74,.84,.95),scene.sunDirection.w>.25);
@@ -1428,9 +1697,106 @@ fn foliageLight(world:vec3f,normal:vec3f,albedo:vec3f,cover:f32)->vec4f{
     let transmitted=max(0.,-ndl)*(.26+.24*pow(max(0.,dot(sun,normalize(world-eyePosition()))),3.));
     let scatter=.055+.74*max(0.,ndl)+transmitted;
     let probe=localIrradiance(world,normal,cover);
-    let lit=albedo*(canopyFill*probe.a+scene.sunRadiance.rgb*(scatter*visibility+probe.rgb*cloudLight(world)));
+    return canopyFill*probe.a+scene.sunRadiance.rgb*(scatter*visibility+probe.rgb*cloudLight(world));
+}
+fn foliageAir(world:vec3f,lit:vec3f)->vec3f{
     let haze=1.-exp(-length(eyePosition()-world)*.000125);
-    return vec4f(aerial(mix(lit,vec3f(.24,.30,.34),haze*.42),world),1.);
+    return aerial(mix(lit,vec3f(.24,.30,.34),haze*.42),world);
+}
+fn foliageLight(world:vec3f,normal:vec3f,albedo:vec3f,cover:f32)->vec4f{
+    return vec4f(foliageAir(world,albedo*foliageIrradiance(world,normal,cover)),1.);
+}
+
+struct GrassSurface {
+    @builtin(position) clip:vec4f,
+    @location(0) world:vec3f,
+    @location(1) normal:vec3f,
+    @location(2) pigment:vec3f,
+};
+@vertex fn grassVertex(v:Input)->GrassSurface {
+    var o:GrassSurface;
+    let cs=cos(v.rotation.x);let sn=sin(v.rotation.x);
+    let rot=mat2x2f(cs,sn,-sn,cs);
+    let grade=(vec2f(v.rotation.y%2048.,floor(v.rotation.y/2048.))-1024.)/512.;
+    let flex=v.position.y*v.position.y;
+    let rest=rot*v.position.xz*v.placement.w;
+    let visibility=windVisibility(v.placement.xz);
+    var pressure=0.;
+    if(visibility>0.){pressure=windPressure(v.placement.xz+rest,scene.eyeTime.w)*visibility;}
+    let xz=rest+WIND_AXIS*(pressure*min(.039,.24*flex*v.placement.w));
+    o.world=v.placement.xyz+vec3f(xz.x,v.position.y*v.placement.w+dot(grade,xz),xz.y);
+    let renderY=select(o.world.y,-o.world.y,scene.passInfo.x==1.);
+    o.clip=scene.viewProjection*vec4f(o.world.x,renderY,o.world.z,1.);
+    let xy=(v.packedNormal.xz*65280.+v.packedNormal.yw*255.)/65535.*2.-1.;
+    var n=vec3f(xy,1.-abs(xy.x)-abs(xy.y));
+    if(n.z<0.){n=vec3f((1.-abs(n.yx))*select(vec2f(-1.),vec2f(1.),n.xy>=vec2f(0.)),n.z);}
+    let nxz=rot*n.xz-n.y*grade+WIND_AXIS*(.55*v.position.y*n.y*pressure);
+    o.normal=normalize(vec3f(nxz.x,n.y,nxz.y));
+    let dry=.5+.5*cs;
+    o.pigment=linear(v.paint.rgb*mix(vec3f(.82,.97,.82),vec3f(1.09,1.02,.91),dry));
+    return o;
+}
+@fragment fn grassFragment(v:GrassSurface)->@location(0) vec4f {
+    let range=distance(eyePosition(),v.world);let n=normalize(v.normal);
+    let detailLight=1.-smoothstep(115.,180.,range);
+    var light=vec3f(0.);
+    if(detailLight<1.){
+        let uv=.5+vec2f(.104528*v.world.x+.994522*v.world.z,-.994522*v.world.x+.104528*v.world.z)/18000.;
+        let closure=select(0.,textureSampleLevel(reflection,lakeSampler,uv,0.).a,scene.surveyHeights.w>.5);
+        var visibility=1.;
+        if(scene.debugLight.z>.5){
+            let q=valleyPosition(v.world+vec3f(0.,1.2,0.));
+            let terrain=textureSampleLevel(basin,basinSampler,nativeUv(q.xy),0.).rg;
+            visibility=smoothstep(q.z-.00030,q.z-.00008,terrain.x+terrain.y/255.);
+        }
+        let ndl=dot(n,sunlight());
+        let sky=mix(vec3f(.43,.48,.39),vec3f(.64,.72,.81),.5+.5*n.y)*(1.-.58*closure);
+        light=sky+scene.sunRadiance.rgb*cloudLight(v.world)*visibility*(1.-.72*closure)*(.07+.72*max(0.,ndl)+.23*max(0.,-ndl));
+    }
+    if(detailLight>0.){light=mix(light,foliageIrradiance(v.world,n,standCover(v.world)),detailLight);}
+    let color=foliageAir(v.world,v.pigment*light);
+    if(scene.flue.w>.5 || scene.passInfo.x==1.){return vec4f(color,min(1.,sqrt(range/32768.)));}
+    return vec4f(color,1.);
+}
+
+const SEDGE_OPAQUE:f32=.92;
+const SEDGE_DISTANT:f32=.29;
+fn sedgeEdgeWeight(world:vec3f)->f32 {
+    return 1.-smoothstep(3.,6.,distance(world,scene.eyeTime.xyz));
+}
+@vertex fn sedgeVertex(v:Input)->Surface {
+    var o=transformSurface(v,false);
+    // Broad fans share incoming light across each curved section. The individual
+    // leaf textures and their fractional coverage are still resolved per pixel.
+    if(v.uv.x < -4.5){o.lodPlane=foliageIrradiance(o.world,o.normal,standCover(o.world));}
+    return o;
+}
+fn fernPigment(leaf:vec3f)->vec3f {
+    return mix(vec3f(dot(leaf,vec3f(.27,.62,.11))),leaf,.67);
+}
+fn sedgeColor(v:Surface,leaf:vec3f)->vec3f {
+    var light=v.lodPlane;
+    if(v.uvMaterial.x > -4.5){light=foliageIrradiance(v.world,normalize(v.normal),standCover(v.world));}
+    var pigment=leaf;
+    if(fernChart(v.uvMaterial.x)){pigment=fernPigment(leaf);}
+    return foliageAir(v.world,linear(v.tint*pigment)*light);
+}
+@fragment fn sedgeFragment(v:Surface)->@location(0) vec4f {
+    let uv=v.uvMaterial.xy;let leaf=plantTexel(uv,dpdx(uv),dpdy(uv));
+    let mirror=scene.passInfo.x==1.;
+    let weight=select(sedgeEdgeWeight(v.world),0.,mirror);
+    if(leaf.a<mix(SEDGE_DISTANT,SEDGE_OPAQUE,weight) || (mirror && v.world.y < -.015)){discard;}
+    let color=sedgeColor(v,leaf.rgb);
+    if(mirror || scene.flue.w>.5){return vec4f(color,min(1.,sqrt(distance(eyePosition(),v.world)/32768.)));}
+    return vec4f(color,1.);
+}
+@fragment fn sedgeEdgeFragment(v:Surface)->@location(0) vec4f {
+    let uv=v.uvMaterial.xy;
+    let leaf=plantTexel(uv,dpdx(uv),dpdy(uv));
+    let weight=sedgeEdgeWeight(v.world);
+    let cutoff=mix(SEDGE_DISTANT,SEDGE_OPAQUE,weight);
+    if(weight<=0. || leaf.a<=.035 || leaf.a>=cutoff || (v.uvMaterial.z==38. && v.tree.x<1.)){discard;}
+    return vec4f(sedgeColor(v,leaf.rgb),weight*(leaf.a-.035)/(cutoff-.035));
 }
 // Keep the transition mask attached to the object as the camera moves.
 fn lodPattern(v:Surface)->f32 {
@@ -1450,7 +1816,7 @@ fn lodPattern(v:Surface)->f32 {
         color=foliageLight(world,crown.normal,linear(crown.leaf.rgb*v.tint),0.);
     }else{
         let leaf=plantTexel(uv,dx,dy);
-        if(leaf.a<.16){discard;}
+        if(leaf.a<mix(.31,.16,smoothstep(12.,60.,distance(eyePosition(),v.world)))){discard;}
         color=foliageLight(v.world,normalize(v.normal),linear(v.tint*leaf.rgb*vec3f(.90,.96,.90)),0.);
     }
     if(scene.flue.w>.5 || scene.passInfo.x==1.) {return vec4f(color.rgb,min(1.,sqrt(distance(eyePosition(),world)/32768.)));}
@@ -1464,24 +1830,37 @@ fn wildlifeCoverage(v:Surface,mat:f32){
         if(coverage>=v.tree.x){discard;}
     }
 }
-fn shade(v : Surface) -> vec4f {
+fn propLodVisible(v:Surface,raw:f32)->bool {
+    if(v.tree.w>0.){
+        let grain=floor(v.uvMaterial.xy*256.);
+        let coverage=fract(52.9829189*fract(dot(grain,vec2f(.06711056,.00583715))));
+        if(coverage<v.tree.w){return false;}
+    }
+    let detailed=raw==35. || raw==38. || raw==39.;
+    let pattern=lodPattern(v);
+    return (detailed && pattern<v.tree.x)||(!detailed && pattern>=v.tree.x);
+}
+fn sceneryMaterial(raw:f32)->f32 {
+    if(raw==31.){return 4.;}
+    if(raw==32. || raw==39.){return 13.;}
+    if(raw==35. || raw==36.){return 16.;}
+    if(raw==37. || raw==38.){return 9.;}
+    return raw;
+}
+
+fn sceneryNormal(v:Surface,mat:f32)->vec3f {
+    let n=normalize(v.normal);
+    return select(n,-n,(mat==1. || mat==18.) && n.y<0.);
+}
+
+fn shade(v:Surface,shift:MaterialOffset,px:vec3f,py:vec3f)->vec4f {
     let raw=floor(v.uvMaterial.z+.5);
     wildlifeCoverage(v,raw);
-    var mat=select(select(select(raw,4.,raw==31.),13.,raw==32.),16.,raw==35. || raw==36.);
-    if(raw==37 || raw==38){mat=9.;}if(raw==39){mat=13.;}
-    if(raw>=35. && raw<=39.){
-        if(v.tree.w>0.){
-            let grain=floor(v.uvMaterial.xy*256.);
-            let coverage=fract(52.9829189*fract(dot(grain,vec2f(.06711056,.00583715))));
-            if(coverage<v.tree.w){discard;}
-        }
-        let pattern=lodPattern(v);
-        let detailed=raw==35. || raw==38. || raw==39.;
-        if((detailed && pattern>=v.tree.x)||(!detailed && pattern<v.tree.x)){discard;}
-    }
-    let uv=v.uvMaterial.xy;
+    let mat=sceneryMaterial(raw);
+    if(raw>=35. && raw<=39. && !propLodVisible(v,raw)){discard;}
+    var uv=v.uvMaterial.xy;
     let dx=dpdx(uv); let dy=dpdy(uv);
-    let px=dpdx(v.world); let py=dpdy(v.world);
+    let plankDx=dpdx(v.lodPlane.xy);let plankDy=dpdy(v.lodPlane.xy);
     let du=vec2f(max(.002,min(.016,abs(dx.x)+abs(dy.x))),0.);
     let dv=vec2f(0.,max(.002,min(.016,abs(dx.y)+abs(dy.y))));
     let luminance=vec3f(.30,.49,.21);
@@ -1496,132 +1875,180 @@ fn shade(v : Surface) -> vec4f {
     let photographedFloor=mat==9. && uv.x<-.5;
     if(mat==4 || photographedFloor) {
         leaf=plantTexel(uv,dx,dy);
-        if(leaf.a<.16) { discard; }
+        var cutoff=select(.16,SEDGE_DISTANT,uv.x < -2.5 || fernChart(uv.x));
+        if(mat==4.){cutoff=mix(.31,.16,smoothstep(12.,60.,distance(eyePosition(),v.world)));}
+        if(raw==38. && (uv.x < -4.5 || fernChart(uv.x)) && v.tree.x>=1. && scene.passInfo.x==0.){
+            cutoff=mix(SEDGE_DISTANT,SEDGE_OPAQUE,sedgeEdgeWeight(v.world));
+        }
+        if(leaf.a<cutoff){discard;}
     }
     if(mat==26 && textureSampleGrad(detail,detailSampler,uv,dx,dy).a<.5) {discard;}
     if(scene.passInfo.x>.5 && v.world.y < select(-.015,-.30,mat==7 || mat==11 || mat==23) && mat!=5) { discard; }
     if(mat==21) { return vec4f(vec3f(8.,10.,14.)*scene.illumination.w,1.); }
     if(raw==30. || mat==9. || mat==4.){
         let blade=mat==9.;let normal=select(normalize(v.normal),crownNormal,raw==30.);
-        let tint=v.tint*leaf.rgb*select(vec3f(1.),vec3f(.90,.96,.90),mat==4.);
-        let albedo=linear(select(tint,v.tint,blade && !photographedFloor));
+        var pigment=leaf.rgb;
+        if(photographedFloor && fernChart(uv.x)){pigment=fernPigment(pigment);}
+        let tint=v.tint*pigment*select(vec3f(1.),vec3f(.90,.96,.90),mat==4.);
+        var albedo=linear(select(tint,v.tint,blade && !photographedFloor));
+        if(raw==30. || raw==31.){
+            // Fine shaded needles and sunlit shoots average together within a distant crown.
+            let value=dot(albedo,vec3f(.22,.66,.12));
+            albedo=mix(albedo,vec3f(value),.32)*vec3f(.91,.95,1.12);
+        }
         var cover=0.;
         if(blade){cover=standCover(v.world);}
         return foliageLight(canopyWorld,normal,albedo,cover);
     }
     if(mat==14) { return vec4f(aerial(linear(v.tint)*4.8,v.world),1.); }
 
-    var n=normalize(v.normal);
-    if((mat==1 || mat==18) && n.y<0.) { n=-n; }
+    var n=sceneryNormal(v,mat);
 
     var base=v.tint;
     let cover=standCover(v.world);
+    let materialPoint=v.world+shift.world;
+    uv+=shift.uv;
     var occlusion=1.;
+    var forestSun=1.;
     var rough=.79;
     var metal=0.;
+    var unfinishedWood=false;
+    if(mat==41.){
+        let part=v.tree.y;
+        if(part<2.5 || part>5.5){
+            let vane=part>.5 && part<6.5;
+            // Contour feathers cover the body and wing roots. Each long vane has its own shaft.
+            let contourRepeat=select(vec2f(5.,4.),vec2f(3.2,1.1),part>6.5);
+            let repeat=select(contourRepeat,vec2f(1.),vane);
+            let local=select(1.-abs(fract(uv*repeat*.5)*2.-1.),uv,vane);
+            let chart=vec2f(select(0.,.5,vane)+.004+.492*local.x,.006+.988*local.y);
+            let direction=select(sign(1.-2.*fract(uv*repeat*.5)),vec2f(1.),vane);
+            let uvScale=repeat*direction*vec2f(.492,.988);
+            let gx=dx*uvScale;let gy=dy*uvScale;
+            let grain=textureSampleGrad(cedar,woodSampler,chart,gx,gy).r;
+            base*=.46+1.21*grain;
+            if(max(length(gx),length(gy))<.036){
+                let sx=textureSampleGrad(cedar,woodSampler,chart+vec2f(.002,0.),gx,gy).r-grain;
+                let sy=textureSampleGrad(cedar,woodSampler,chart+vec2f(0.,.002),gx,gy).r-grain;
+                n=bump(n,px,py,gx,gy,vec2f(sx,sy)*.70);
+            }
+            rough=select(.86,.69,vane);
+        }else if(part<3.5){
+            let glint=uv-vec2f(.40,.66);
+            base+=vec3f(.63,.66,.66)*exp(-115.*dot(glint,glint));rough=.17;
+        }else if(part<4.5){rough=.52;}
+    }
     if(mat==44 || mat==45){
         let coatUv=vec2f((uv.x+mat-44.)*.5,uv.y);
         base=textureSampleGrad(cedar,woodSampler,coatUv,dx*vec2f(.5,1.),dy*vec2f(.5,1.)).rgb;rough=.91;
     }
     if(mat==22) { metal=.93; rough=.32; }
     if(mat==12){
-        let relief=textureSampleGrad(reflection,lakeSampler,uv,dx,dy).rgb;
+        let relief=textureSampleGrad(reflection,lakeSampler,uv,dx,dy);
         let slopeXZ=relief.rg*2.-1.;
         let surveyed=normalize(vec3f(slopeXZ.x,sqrt(max(.002,1.-dot(slopeXZ,slopeXZ))),slopeXZ.y));
-        n=normalize(mix(n,surveyed,smoothstep(540.,1000.,length(v.world.xz))));
         let broad=textureSampleLevel(reflection,lakeSampler,uv,3.).rg*2.-1.;
-        let folds=clamp(slopeXZ-broad,vec2f(-.28),vec2f(.28));
-        n=normalize(n+vec3f(folds.x,0.,folds.y)*.68);
-        let landscapeNormal=n;
-        let aerial=textureSampleGrad(cedar,woodSampler,uv,dx,dy).rgb;
-        let regionalColor=textureSampleLevel(cedar,woodSampler,uv,4.7).rgb;
-        // Extract local colour contrast from the orthoimage. Deep photographic shadow
-        // cannot provide albedo for an exposed cliff under the live sun.
-        let contrast=clamp((aerial+.045)/(regionalColor+.045),vec3f(.55),vec3f(1.65));
-        let slope=1.-smoothstep(.57,.94,n.y);
-        // Registered colour distinguishes bare rock from neighbouring wooded ribs at equal altitude.
-        let chlorophyll=smoothstep(.005,.12,min(regionalColor.g-regionalColor.r,regionalColor.g-regionalColor.b)/(regionalColor.g+.047));
-        let exposed=max(slope,smoothstep(120.,420.,v.world.y)*(1.-.94*chlorophyll));
-        let snow=smoothstep(.47,.82,min(aerial.r,min(aerial.g,aerial.b)))*
-                 smoothstep(210.,510.,v.world.y);
-        let nearGround=(1.-smoothstep(32.,145.,distance(v.world,scene.eyeTime.xyz)))*smoothstep(.35,2.4,v.world.y);
-        var cliff=GroundSample(vec3f(0.),n,1.,1.);
-        var stone=vec3f(0.);
-        if(exposed>0. && nearGround<1.){
-            let p=v.world;let height=p.y+.085*p.x-.12*p.z+5.*sin(.014*p.z+.008*p.x);
-            let weights=pow(abs(n),vec3f(4.));let normWeights=weights/max(.0001,dot(weights,vec3f(1.)));
-            let yz=vec2f(p.z/37.,height/26.);
-            let xy=vec2f(p.x/37.,height/26.);
-            let fold=5.*cos(.014*p.z+.008*p.x);
-            let hgrad=vec3f(.085+.008*fold,1.,-.12+.014*fold)/26.;
-            let hx=dot(px,hgrad);let hy=dot(py,hgrad);
-            let strataX=scannedGround(n,px,py,yz,vec2f(0.),vec2f(px.z/37.,hx),vec2f(py.z/37.,hy));
-            let strataZ=scannedGround(n,px,py,xy,vec2f(0.),vec2f(px.x/37.,hx),vec2f(py.x/37.,hy));
-            let top=scannedGround(n,px,py,p.xz/34.,vec2f(0.),px.xz/34.,py.xz/34.);
-            cliff=blendGround(blendGround(strataX,strataZ,normWeights.z/max(.0001,normWeights.x+normWeights.z)),top,normWeights.y);
-            let mineral=geoColor((p.xz+vec2f(.3,-.7)*height)/176.,vec2f(0.),
-                    (px.xz+vec2f(.3,-.7)*hx*26.)/176.,(py.xz+vec2f(.3,-.7)*hy*26.)/176.);
-            // Tilted beds are broken by gullies. Filter thin dark seams away when
-            // their projected spacing falls below a pixel. Larger shelves survive on the skyline.
-            let bedding=p.y*.108+dot(p.xz,vec2f(.031,-.023))+1.35*sin(dot(p.xz,vec2f(.008,.005)))
-                       +2.8*(mineral.r-.4);
-            let span=max(abs(dot(px,vec3f(.031,.108,-.023))),abs(dot(py,vec3f(.031,.108,-.023))));
-            let seamDistance=abs(fract(bedding)-.5);
-            let seam=(1.-smoothstep(.025,.17+span*.22,seamDistance))*(1.-smoothstep(.22,.70,span));
-            let benches=.5+.5*cos(6.283185*(.234*bedding+.55*mineral.g));
-            let outcrop=smoothstep(.28,.61,mineral.g)*smoothstep(.13,.58,1.-n.y);
-            let ledge=1.+outcrop*(.13*(benches-.5)-.19*seam)+.55*(cliff.base.r-.38);
-            stone=ledge*mix(vec3f(.35,.37,.38),vec3f(.53,.50,.46),smoothstep(.18,.63,mineral.r))*
-                    clamp((cliff.base+.13)/vec3f(.55,.54,.52),vec3f(.64),vec3f(1.28));
+        let folds=clamp(slopeXZ-broad,vec2f(-.25),vec2f(.25));
+        let measured=normalize(surveyed+vec3f(folds.x,0.,folds.y)*.57);
+        let surveyNormal=normalize(mix(n,measured,smoothstep(540.,1000.,length(v.world.xz))));
+        // RG carries the change in world-space grade of the sculpted ridge. The survey
+        // still supplies its smaller folds. The blue channel is the soil used by grass planting.
+        let change=(v.tint.rg*255.-128.)/32.;
+        let landscapeNormal=normalize(surveyNormal-vec3f(change.x,0.,change.y)*surveyNormal.y);
+        // The overhead survey locates habitats and snow. Its aerial shadows and canopy
+        // colours do not belong on the rock when the camera flies into the mountains.
+        let habitat=textureSampleLevel(cedar,woodSampler,uv,2.).rgb;
+        let regional=textureSampleLevel(cedar,woodSampler,uv,4.).rgb;
+        let weights=vec3f(.23,.62,.15);
+        let mean=dot(regional,weights);
+        let chlorophyll=smoothstep(.005,.12,min(regional.g-regional.r,regional.g-regional.b)/(regional.g+.047));
+        let slope=1.-smoothstep(.55,.94,landscapeNormal.y);
+        let exposed=basinExposure(v.world,landscapeNormal,v.tint.b,chlorophyll);
+        let neutral=1.-smoothstep(.065,.16,max(habitat.r,max(habitat.g,habitat.b))-min(habitat.r,min(habitat.g,habitat.b)));
+        let snow=neutral*smoothstep(.62,.86,min(habitat.r,min(habitat.g,habitat.b)))*smoothstep(320.,690.,v.world.y);
+        let meadow=v.tint.b*(1.-slope);
+        let swath=.5+.27*sin(dot(v.world.xz,vec2f(.079,.043))+1.7*sin(.021*v.world.z))+.20*cos(dot(v.world.xz,vec2f(-.036,.042)));
+        let soil=mix(vec3f(.41,.35,.265),vec3f(.35,.34,.212),meadow*(.55+.45*swath));
+        let floorColor=mix(soil,vec3f(.24,.248,.174),.74*chlorophyll);
+        var ground=GroundSample(floorColor*mix(.85,1.12,smoothstep(.08,.57,mean)),landscapeNormal,.92,1.,1.);
+        if(exposed<.999){
+            ground.base*=basinLitter(materialPoint,px,py);
         }
-        var talus=GroundSample(vec3f(0.),n,1.,1.);
-        if(exposed<1. && nearGround<1.){talus=groundScan(v.world,n,px,py,vec2f(0.,1.),6.8);}
-        let coniferFloor=mix(vec3f(.105,.141,.091),regionalColor,.68)*contrast;
-        let talusColor=mix(talus.base,regionalColor,.60)*contrast;
-        let forestFloor=mix(talusColor,coniferFloor,smoothstep(.1,.79,chlorophyll));
-        // Keep mineral bands and glacial cuts at their surveyed positions. Separate their
-        // chromaticity from photographed illumination so the two suns can relight the face.
-        let luminance=dot(aerial,vec3f(.23,.62,.15));
-        let mineralTint=clamp((aerial+.045)/(luminance+.045),vec3f(.65),vec3f(1.36));
-        let fissures=mix(.63,1.13,smoothstep(.18,.70,relief.b));
-        let bedrock=stone*mineralTint*mix(vec3f(1.),contrast,.87)*fissures;
-        base=mix(forestFloor,bedrock,exposed);
-        base=mix(base,mix(vec3f(.73,.78,.80),aerial,.47),snow);
-        n=normalize(mix(mix(talus.normal,cliff.normal,exposed),landscapeNormal,.37+.46*snow));
-        rough=mix(talus.rough,cliff.rough,exposed);occlusion=mix(talus.ao,cliff.ao,exposed)*mix(.72,1.,smoothstep(.12,.60,relief.b));
-        // The orthoimage describes the canopy from above. Resolve the soil and stones
-        // beneath it at walking distances anywhere in the survey.
-        if(nearGround>0.){
-            var local=GroundSample(vec3f(0.),landscapeNormal,1.,1.);
-            if(exposed<1.){local=upland(v.world,landscapeNormal,px,py,1.55,chlorophyll);}
-            if(exposed>0.){local=blendGround(local,cliffMaterial(v.world,landscapeNormal,px,py),exposed);}
-            let grain=dot(local.base,vec3f(.23,.62,.15));
-            let snowColor=mix(vec3f(.72,.78,.81),vec3f(.92,.94,.95),smoothstep(.19,.57,grain));
-            base=mix(base,mix(local.base*mix(vec3f(1.),mineralTint,.16),snowColor,snow),nearGround);
-            n=normalize(mix(n,normalize(mix(local.normal,landscapeNormal,.66*snow)),nearGround));
-            rough=mix(rough,local.rough,nearGround);
-            occlusion=mix(occlusion,mix(local.ao,1.,.72*snow),nearGround);
+        if(exposed>.001){
+            var face=headwallMaterial(materialPoint,landscapeNormal,px,py);
+            face.base*=mix(.87,1.12,smoothstep(.08,.57,mean))*mix(.77,1.12,smoothstep(.15,.78,relief.b));
+            ground=blendGround(ground,face,exposed);
+        }
+        ground=mineralGrain(ground,materialPoint,landscapeNormal,px,py,exposed);
+        base=mix(ground.base,vec3f(.80,.84,.86),snow);
+        n=normalize(mix(ground.normal,landscapeNormal,.70*snow));
+        rough=mix(ground.rough,.88,snow);
+        occlusion=mix(ground.ao*mix(.77,1.,smoothstep(.15,.64,relief.b)),1.,snow)*(1.-.68*v.inclination);
+        let canopyRange=smoothstep(32.,145.,distance(v.world,eyePosition()));
+        if(scene.surveyHeights.w>.5 && canopyRange>0.){
+            // The alpha channel follows actual tree roots on this survey grid. Oblique sun
+            // crosses an adjacent crown while overhead sky is blocked directly above the soil.
+            let sun=sunlight();
+            let clearance=max(.22,dot(sun,landscapeNormal)/max(.30,landscapeNormal.y));
+            let toSun=vec2f(.104528*sun.x+.994522*sun.z,-.994522*sun.x+.104528*sun.z);
+            let shaded=textureSampleGrad(reflection,lakeSampler,uv+toSun*(8./18000.)/clearance,dx,dy).a;
+            let local=(1.-snow)*canopyRange*(.22+.78*chlorophyll)*smoothstep(.30,.71,landscapeNormal.y);
+            occlusion*=1.-local*.48*relief.a;
+            forestSun=1.-local*.55*max(shaded,.39*relief.a);
+            base*=mix(vec3f(1.),vec3f(.79,.83,.78),local*relief.a);
         }
     }else if(mat==2 || mat==17 || mat==3) {
         var material:GroundSample;
-        if(mat==3 || (mat==2 && n.y<=.46)){
-            material=cliffMaterial(v.world,n,px,py);
-        }else{
-            material=groundMaterial(v.world,n,px,py,cover);
-            if(mat==2 && n.y<.87){
-                material=blendGround(material,cliffMaterial(v.world,n,px,py),1.-smoothstep(.46,.87,n.y));
+        let rockWeight=select(select(0.,1.-smoothstep(.46,.87,n.y),mat==2.),1.,mat==3.);
+        if(rockWeight<1.){material=groundMaterial(materialPoint,n,px,py,cover);}
+        if(rockWeight>0.){
+            let cliff=cliffMaterial(materialPoint,n,px,py);
+            if(rockWeight>=1.){material=cliff;}else{material=blendGround(material,cliff,rockWeight);}
+        }
+        if(dot(shift.ridgeFace,shift.ridgeFace)>1e-6){
+            let weight=length(shift.ridgeFace);
+            let face=shift.ridgeFace/weight;
+            material.normal=normalize(mix(material.normal,face,.73*weight));
+            let side=(1.-smoothstep(.42,.86,dot(n,face)))*weight;
+            if(side>.005){
+                // A top scan stretches down a steep cobble wall. Give the exposed
+                // sides mineral detail in their own plane at the hit's real height.
+                let axes=face.xz*face.xz;
+                let order=axes.x/max(.001,axes.x+axes.y);
+                let grainScale=2.4;
+                let sideX=geoUv(v.world.zy*grainScale,vec2f(0.));
+                let sideZ=geoUv(v.world.xy*grainScale,vec2f(0.));
+                let lod=clamp(log2(max(1.,max(length(px),length(py))*1016.*grainScale)),0.,5.);
+                let sx=textureSampleLevel(geology,stoneSampler,sideX,lod).rgb;
+                let sz=textureSampleLevel(geology,stoneSampler,sideZ,lod).rgb;
+                let stone=mix(sz,sx,order);
+                let mean=mix(textureSampleLevel(geology,stoneSampler,sideZ,6.).rgb,
+                             textureSampleLevel(geology,stoneSampler,sideX,6.).rgb,order);
+                let luma=vec3f(.25,.55,.20);
+                let grain=clamp((.04+dot(stone,luma))/(.04+dot(mean,luma)),.60,1.45);
+                material.base*=mix(1.,grain,.82*side);
             }
         }
         if(mat==2 && v.tint.r>.001) {
-            let trailUv=v.world.xz/1.40;
+            let trailUv=materialPoint.xz/1.40;
             let chart=vec2f(.5005,.001)+fract(trailUv)*vec2f(.499,.998);
             let tx=px.xz/1.40;let ty=py.xz/1.40;
             let gravel=surfaceColor(floorMap,floorSampler,chart,tx*vec2f(.499,.998),ty*vec2f(.499,.998));
             let m=textureSampleGrad(detail,detailSampler,chart*.5,tx*vec2f(.2495,.499),ty*vec2f(.2495,.499));
-            let path=GroundSample(gravel,bump(n,px,py,tx,ty,(m.rg*2.-1.)*vec2f(-1.,1.)),m.b,mix(.3,1.,m.a));
+            let path=GroundSample(gravel,bump(n,px,py,tx,ty,(m.rg*2.-1.)*vec2f(-1.,1.)),m.b,mix(.3,1.,m.a),1.);
             material=blendGround(material,path,v.tint.r*smoothstep(.64,.92,n.y));
         }
-        base=material.base;n=material.normal;rough=material.rough;occlusion=material.ao;
+        base=material.base;n=material.normal;rough=material.rough;occlusion=material.ao;forestSun=material.sun;
+        if(mat==2 && v.tint.g<.998){
+            // Fallen and flattened leaves meet the gravel on the ground's own surface.
+            let tile=vec2f(.5,512./2304.);
+            let matUV=fract(v.world.xz*vec2f(1.,.84))*tile+vec2f(.5,1536./2304.);
+            let grad=vec2f(1.,.84)*tile;
+            let litter=textureSampleGrad(needles,leafSampler,matUV,px.xz*grad,py.xz*grad);
+            let weight=min(1.,1.6*(1.-v.tint.g))*litter.a;
+            base=mix(base,litter.rgb*vec3f(.66,.64,.59),weight);
+            occlusion*=v.tint.g;
+        }
         if(mat==3){base*=v.tint;}
 
     }
@@ -1646,9 +2073,23 @@ fn shade(v : Surface) -> vec4f {
         let skin=textureSampleGrad(detail,detailSampler,uv,dx,dy);
         n=bump(n,px,py,dx,dy,(skin.rg*2.-1.)*vec2f(-1.,1.));
         rough=clamp(skin.b,.20,.94);
+    } else if(scene.surfaceRelief.z>0. && isCutTimber(v,mat)){
+        let face=n;let phase=cutPhase(v,face);let st=cutMapUv(uv,phase);
+        let pixel=max(length(dx),length(dy));
+        let lod=clamp(log2(max(1.,252.*pixel)),0.,5.);
+        base=cutColor(st,lod,mat,v.tint);rough=.80;unfinishedWood=true;
+        let depth=surfaceDepth(v,mat);
+        let strength=smoothstep(.6,2.1,projectedRelief(depth,distance(eyePosition(),v.world)));
+        if(strength>0.){
+            let frame=timberFrame(face,px,py,dx,dy);
+            let e=clamp(pixel,.004,.025);let h=cutHeight(st,lod);
+            let du=cutHeight(cutMapUv(uv+vec2f(e,0.),phase),lod)-h;
+            let dv=cutHeight(cutMapUv(uv+vec2f(0.,e),phase),lod)-h;
+            n=normalize(face-(frame.u*du+frame.v*dv)*depth*strength/e);
+        }
     } else if(mat==0 || mat==1 || mat==7 || mat==10 || mat==11 || mat==15 || mat==18 || mat==23) {
         let chart=timberChart(uv,mat,v.tint);
-        let gx=dx*vec2f(1.,.12325);let gy=dy*vec2f(1.,.12325);
+        let gx=dx*TIMBER_UV_SCALE;let gy=dy*TIMBER_UV_SCALE;
         let tex=surfaceColor(cedar,woodSampler,chart,gx,gy);
         let grain=textureSampleGrad(reflection,lakeSampler,chart,gx,gy);
         let l=dot(tex,luminance);
@@ -1656,21 +2097,53 @@ fn shade(v : Surface) -> vec4f {
         if(mat==11 || mat==23){base=mix(tex,vec3f(l),.32)*(.54+.38*v.tint);}
         if(mat==7){base=v.tint*(.77+.21*l);}
         if(mat==10){base*=(.87+.11*cos(length(fract(uv)-.5)*89.));}
-        n=bump(n,px,py,dx,dy,(grain.rg*2.-1.)*vec2f(-1.,1.)*select(.73,.19,mat==7));
+        let face=n;
+        n=bump(face,px,py,dx,dy,(grain.rg*2.-1.)*vec2f(-1.,1.)*select(.73,.19,mat==7));
         rough=clamp(grain.b,.22,.97);
         if(mat==7){rough=.17+.14*rough;}
-        if(mat==11 || mat==23){rough=.26+.28*rough;}
-
+        else if(mat==11 || mat==23){rough=.26+.28*rough;}
+        else{
+            unfinishedWood=true;
+            let depth=reliefDepth(mat,v.world);
+            let strength=scene.surfaceRelief.z*smoothstep(.6,2.1,projectedRelief(depth,distance(eyePosition(),v.world)));
+            if(strength>0.){
+                let frame=timberFrame(face,px,py,dx,dy);
+                let foot=max(abs(dx),abs(dy));
+                let lod=clamp(log2(max(1.,timberFootprint(foot*TIMBER_UV_SCALE))),0.,5.);
+                let light=timberLight(chart,frame,face,grain.rg*2.-1.,depth,lod);
+                n=normalize(mix(n,light.normal,strength));
+                forestSun=mix(1.,light.sun,strength);
+                occlusion=mix(1.,light.sky,strength);
+                // Sun and traffic bleach exposed fibres. Sheltered checks retain the darker wood.
+                let fibre=smoothstep(.43,.77,light.height);
+                let gray=dot(base,vec3f(.30,.49,.21));
+                base=mix(base,mix(base,vec3f(gray*1.045,gray*1.025,gray*.99),.22*fibre)
+                        *(.84+.20*fibre),strength);
+                if(v.lodPlane.z<-.5){
+                    let axes=timberFrame(face,px,py,plankDx,plankDy);
+                    let top=plankFinish(v.lodPlane.xy,axes,v.uvMaterial.xy,max(length(px),length(py)),mat==15.);
+                    n=normalize(n+top.bevel*strength);
+                    base*=1.+strength*(.10*top.lip-.26*top.seat);
+                    base=mix(base,vec3f(.245,.219,.181),strength*top.head*.92);
+                    occlusion*=1.-.18*strength*top.seat;
+                }
+            }
+        }
     } else if(mat==13) {
         let tex=textureSampleGrad(bark,barkSampler,uv,dx,dy).rgb;
         base*=tex*1.12;
     } else if(mat==16) {
         let stone=surfaceColor(stoneColor,rockSampler,uv,dx,dy);
-        base=mix(vec3f(dot(stone,vec3f(.23,.56,.21))),stone,.60)*vec3f(.92,.94,.97);
+        let value=dot(stone,vec3f(.23,.56,.21));
+        base=mix(vec3f(value),stone,.60)*vec3f(.92,.94,.97);
+        if(v.inclination<0.){
+            let dry=vec3f(1.01,1.015,1.02)*(.067+.95*value);
+            base=mix(base,dry,.69+.22*smoothstep(145.,610.,v.world.y));
+        }
     } else if(mat==8) {
         let eye=normalize(eyePosition()-v.world);
         let glassNormal=select(-n,n,dot(n,eye)>=0.);
-        let glass=indirect(glassNormal,eye,vec3f(0.),0.,.065)
+        let glass=indirect(glassNormal,eye,vec3f(0.),0.,.065,0.)
                 +pbrLightContribution(glassNormal,eye,sunlight(),vec3f(0.),0.,.065,
                     scene.sunRadiance.rgb*shadowAt(v.world,glassNormal));
         return vec4f(aerial(vec3f(.012,.008,.005)+glass,v.world),1.);
@@ -1714,13 +2187,20 @@ fn shade(v : Surface) -> vec4f {
     if(dot(n,light)>0. || (coat>.001 && dot(top,light)>0.)){
         visibility=shadowAt(v.world,n);
     }
-    rough=mix(rough,min(rough,max(.34,.80*rough)),wet);
+    let dampRough=min(rough,max(.34,.80*rough));
+    // Raised fibres on dry, unsealed wood scatter both sunlight and skylight.
+    // Saturated piles expose the smoother wet surface at the waterline.
+    let fibres=select(0.,.68*(1.-wet),unfinishedWood);
+    if(unfinishedWood){rough=clamp(rough+.32,.70,.97);}
+    rough=mix(rough,dampRough,wet);
     let albedo=linear(base)*(1.-.36*wet);
-    let direct=pbrLightContribution(n,view,light,albedo,metal,rough,scene.sunRadiance.rgb);
+    let surfaceSun=pbrLightContribution(n,view,light,albedo,metal,rough,scene.sunRadiance.rgb);
+    let diffuseSun=albedo*(max(dot(n,light),0.)/PI)*scene.sunRadiance.rgb;
+    let direct=mix(surfaceSun,diffuseSun,fibres);
     let irradiance=localIrradiance(v.world,n,cover);
     let skyLight=irradiance.a;
     let bounce=albedo*(1.-metal)*irradiance.rgb*scene.sunRadiance.rgb*cloudLight(v.world);
-    let ambient=(indirect(n,view,albedo,metal,rough)*skyLight+bounce)*occlusion;
+    let ambient=(indirect(n,view,albedo,metal,rough,fibres)*skyLight+bounce)*occlusion;
     let lamp=scene.illumination.xyz-v.world;
     let lampDist=max(.03,dot(lamp,lamp));
     let lamplight=vec3f(1.25,.52,.14)*max(0.,dot(n,normalize(lamp)))/(1.+lampDist*2.)
@@ -1730,7 +2210,7 @@ fn shade(v : Surface) -> vec4f {
     let coatRough=select(.105,.17,mat==11 || mat==23);
     var coating=vec3f(0.);
     if(coat>.001){
-        coating=indirect(top,view,vec3f(0.),0.,coatRough)*skyLight
+        coating=indirect(top,view,vec3f(0.),0.,coatRough,0.)*skyLight
            +pbrLightContribution(top,view,light,vec3f(0.),0.,coatRough,scene.sunRadiance.rgb)*visibility;
     }
     // A sun below the local horizon cannot block illumination from the rest of the sky.
@@ -1738,7 +2218,7 @@ fn shade(v : Surface) -> vec4f {
     let fresnelView=.04+.96*pow(1.-clamp(abs(dot(top,view)),0.,1.),5.);
     let fresnelSun=.04+.96*pow(1.-clamp(dot(top,light),0.,1.),5.);
     let skylit=ambient*(1.-coat*(.04+.96/21.));
-    let sunlit=direct*visibility*(1.-coat*fresnelSun);
+    let sunlit=direct*visibility*forestSun*(1.-coat*fresnelSun);
     let color=(skylit+sunlit+albedo*(lamplight+flash))*(1.-coat*fresnelView)+coat*coating;
     let haze=1.-exp(-length(eyePosition()-v.world)*.000125);
     return vec4f(aerial(mix(color,vec3f(.24,.30,.34),haze*.42),v.world),1.);
@@ -1757,9 +2237,9 @@ fn shade(v : Surface) -> vec4f {
     var crownColor=vec3f(0.);
     var caster=v.world;
     if(raw==30.){let crown=sampleCrown(v,uv,dx,dy);crownColor=crown.leaf.rgb;caster=crown.world;}
-    let maskedPlant=raw==4. || raw==31. || ((raw==9. || raw==38.) && uv.x<-.5);
+    let maskedPlant=raw==4. || raw==31. || ((raw==9. || raw==37. || raw==38.) && uv.x<-.5);
     var plantColor=vec4f(1.);
-    if(maskedPlant){plantColor=plantTexel(uv,dx,dy);if(plantColor.a<.16){discard;}}
+    if(maskedPlant){plantColor=plantTexel(uv,dx,dy);if(plantColor.a<select(.16,.36,uv.x < -2.5)){discard;}}
     if(mat==26. && textureSampleGrad(detail,detailSampler,uv,dx,dy).a<.5){discard;}
     if(scene.passInfo.x==4. || scene.passInfo.x==6.) {
         if(mat!=2 && mat!=3 && mat!=16 && mat!=17 && mat!=12) {discard;}
@@ -1780,10 +2260,17 @@ fn shade(v : Surface) -> vec4f {
         if(maskedPlant){albedo=linear(plantColor.rgb*v.tint);}
         if(raw==30.){albedo=linear(crownColor);}
         if(mat==2. || mat==3. || mat==17.){albedo=linear(geoColor(v.world.xz*.39,vec2f(1.),px.xz*.39,py.xz*.39));}
-        if(mat==12.){albedo=linear(textureSampleGrad(cedar,woodSampler,uv,dx,dy).rgb);}
-        if(mat==0. || mat==1. || mat==15. || mat==18.){
+        if(mat==12.){
+            let exposed=max(1.-smoothstep(.55,.94,normalize(v.normal).y),smoothstep(115.,450.,v.world.y)*(1.-.87*v.tint.b));
+            albedo=linear(mix(vec3f(.33,.32,.21),vec3f(.407,.398,.388),exposed));
+        }
+        if(scene.surfaceRelief.z>0. && isCutTimber(v,mat)){
+            let cut=cutMapUv(uv,cutPhase(v,normalize(v.normal)));
+            let lod=clamp(log2(max(1.,252.*max(length(dx),length(dy)))),0.,5.);
+            albedo=linear(cutColor(cut,lod,mat,v.tint));
+        }else if(mat==0. || mat==1. || mat==10. || mat==15. || mat==18.){
             let grain=timberChart(uv,mat,v.tint);
-            let tex=textureSampleGrad(cedar,woodSampler,grain,dx*vec2f(1.,.12325),dy*vec2f(1.,.12325)).rgb;
+            let tex=textureSampleGrad(cedar,woodSampler,grain,dx*TIMBER_UV_SCALE,dy*TIMBER_UV_SCALE).rgb;
             albedo=linear(timberColor(tex,mat,v.tint));
         }
         if(mat==16.){albedo=linear(textureSampleGrad(stoneColor,rockSampler,uv,dx,dy).rgb);}
@@ -1823,13 +2310,13 @@ fn shade(v : Surface) -> vec4f {
     return vec4f(0.);
 }
 
-@fragment fn fragmentMain(v : Surface) -> @location(0) vec4f {
+fn sceneColorAt(v:Surface,shift:MaterialOffset,px:vec3f,py:vec3f)->vec4f {
     // Water hides deep ground from an above-water eye. A radiance capture omits
     // the water itself, but it need not shade that ground. The real bed surveys
     // still drive refraction. Allow for every swell band, the wake and camera travel.
     if(scene.flue.w>.5 && scene.passInfo.x==0. && scene.debugLake.w>.5 &&
-        scene.eyeTime.y>1.6 && v.world.y < -1.65 && distance(v.world.xz,scene.eyeTime.xz)<29000.){discard;}
-    let color=shade(v);
+        scene.eyeTime.y>WATER_HEIGHT_BOUND && v.world.y < -WATER_HEIGHT_BOUND && distance(v.world.xz,scene.eyeTime.xz)<29000.){discard;}
+    let color=shade(v,shift,px,py);
     if(scene.passInfo.x<-.5){return vec4f(color.rgb,clamp(-v.world.y/3.,.016,.99));}
     if(scene.passInfo.x==1. && v.uvMaterial.z==5.) {return vec4f(color.rgb,1.);}
     if((scene.flue.w>.5 || scene.passInfo.x==1.) && v.uvMaterial.z!=20. && v.uvMaterial.z!=34.) {
@@ -1838,33 +2325,50 @@ fn shade(v : Surface) -> vec4f {
     return color;
 }
 
-@vertex fn waterVertex(v:Input)->Surface {
-    var o:Surface;
-    let xz=v.position.xz+scene.eyeTime.xz;
-    let radius=length(v.position.xz);
+fn sceneColor(v:Surface,shift:MaterialOffset)->vec4f {
+    return sceneColorAt(v,shift,dpdx(v.world),dpdy(v.world));
+}
+
+@fragment fn fragmentMain(v:Surface)->@location(0) vec4f {
+    if(scene.surfaceRelief.w>0. && round(v.uvMaterial.z)==2. && ridgeWindow(v.world.xz)>0.
+        && ridgeDistance(distance(eyePosition(),v.world))>0.){discard;}
+    return sceneColor(v,MaterialOffset());
+}
+@fragment fn parallaxFragment(v:Surface)->@location(0) vec4f {
+    let mat=sceneryMaterial(round(v.uvMaterial.z));
+    let shift=materialOffset(v,mat,sceneryNormal(v,mat),dpdx(v.world),dpdy(v.world),
+            dpdx(v.uvMaterial.xy),dpdy(v.uvMaterial.xy),standCover(v.world));
+    return sceneColor(v,shift);
+}
+
+@vertex fn waterVertex(@location(0) position:vec3f, @location(2) uv:vec2f,
+        @location(4) captureX:vec4f, @location(5) captureY:vec4f, @location(6) captureW:vec4f)->WaterSurface {
+    var o:WaterSurface;
+    o.captureX=captureX;o.captureY=captureY;o.captureW=captureW;
+    let xz=position.xz+scene.eyeTime.xz;
+    let spacing=uv.x;
     // Adjacent vertices on the logarithmic rings are within this radius (including
     // height and wake displacement). Reject only vertices whose entire one-ring
     // is outside a single clip plane, so horizon and edge triangles still agree.
     let flatClip=scene.viewProjection*vec4f(xz.x,0.,xz.y,1.);
-    let oneRing=2.5+radius*select(.065,.55,radius>210.);
+    let oneRing=WATER_HEIGHT_BOUND+1.6*spacing;
     let clipGuard=oneRing*(1.+length(vec3f(scene.viewProjection[0].y,scene.viewProjection[1].y,scene.viewProjection[2].y))
             +length(vec3f(scene.viewProjection[0].x,scene.viewProjection[1].x,scene.viewProjection[2].x)));
     if(max(abs(flatClip.x),abs(flatClip.y))>flatClip.w+clipGuard){
         o.clip=flatClip;return o;
     }
-    let spacing=max(.30,.03273*length(v.position.xz));
-    let waves=swell(xz,scene.eyeTime.w,spacing);
-    let height=waves.x+hullWave(xz).x*(1.-smoothstep(.55,1.8,spacing));
+    let waves=windSurface(xz,scene.eyeTime.w,fetchExposure(xz),spacing,vec2f(0.),vec2f(0.));
+    let height=waves.height+hullWave(xz).x*(1.-smoothstep(.55,1.8,spacing));
     o.world=vec3f(xz.x,height,xz.y);
-    o.normal=vec3f(-waves.y,1.,-waves.z);
-    o.tree=vec4f(waves.w,0.,0.,0.);
+    o.normal=vec3f(-waves.slope.x,1.,-waves.slope.y);
+    o.tree=vec2f(waves.velocity,waves.height);
     let air=lakeAir(o.world);
     o.tint=air.rgb;o.inclination=air.a;
     o.clip=scene.viewProjection*vec4f(o.world,1.);
     return o;
 }
 
-@fragment fn waterFragment(v:Surface)->@location(0) vec4f {
+@fragment fn waterFragment(v:WaterSurface)->@location(0) vec4f {
     let px=dpdx(v.world);let py=dpdy(v.world);
     if(insideCanoe(v.world)){discard;}
     var air=vec4f(v.tint,v.inclination);
@@ -1872,5 +2376,5 @@ fn shade(v : Surface) -> vec4f {
     // average many columns. From above, a far triangle can span an entire wisp.
     let resolve=smoothstep(5.,20.,scene.eyeTime.y)*smoothstep(60.,125.,length(v.world.xz-scene.eyeTime.xz));
     if(resolve>0. && scene.atmosphere.x>.5){air=mix(air,lakeAir(v.world),resolve);}
-    return vec4f(lake(v,px,py)*air.a+air.rgb,1.);
+    return vec4f(withViewCloud(lake(v,px,py)*air.a+air.rgb,v.world),1.);
 }

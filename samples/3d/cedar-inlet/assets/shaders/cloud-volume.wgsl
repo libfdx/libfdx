@@ -28,9 +28,35 @@ fn cloudOffset(time:f32,morning:bool)->vec2f {
     return select(vec2f(1834.,-1326.),vec2f(270.,-110.),morning)-vec2f(8.,3.2)*time;
 }
 fn cloudScale(morning:bool)->vec3f {
-    return select(vec3f(.58,1./.28,1.),vec3f(1.),morning);
+    return select(vec3f(.72,1./.64,1.),vec3f(1.),morning);
 }
-fn cloudTop(morning:bool)->f32 {return 940.+1150./cloudScale(morning).y;}
+const CLOUD_BASE=940.;
+const CLOUD_REACH=32000.;
+fn cloudTop(morning:bool)->f32 {return CLOUD_BASE+1150./cloudScale(morning).y;}
+
+// Actual entry and exit distances along the ray, including horizontal rays from inside.
+fn cloudInterval(eyeY:f32,rayY:f32,morning:bool)->vec2f {
+    let top=cloudTop(morning);
+    if(abs(rayY)<.000001){
+        return select(vec2f(0.),vec2f(0.,CLOUD_REACH),eyeY>=CLOUD_BASE && eyeY<=top);
+    }
+    let a=(CLOUD_BASE-eyeY)/rayY;let b=(top-eyeY)/rayY;
+    return clamp(vec2f(min(a,b),max(a,b)),vec2f(0.),vec2f(CLOUD_REACH));
+}
+const CLOUD_DEPTHS=16.;
+// A ray crossing the whole layer resolves its upper, middle and lower altitudes.
+// A nearly horizontal ray from inside concentrates its first samples near the eye.
+fn cloudDepthScale(span:f32,rayY:f32)->f32 {return min(160.+1.3*span*abs(rayY),1.5*span+1.);}
+fn cloudDepth(span:f32,rayY:f32,fraction:f32)->f32 {
+    let scale=cloudDepthScale(span,rayY);
+    return scale*(exp2(fraction*log2(1.+span/scale))-1.);
+}
+fn cloudDepthFraction(span:f32,rayY:f32,travel:f32)->f32 {
+    let scale=cloudDepthScale(span,rayY);
+    return log2(1.+travel/scale)/log2(1.+span/scale);
+}
+fn cloudSliceSize(size:vec2f)->vec2f {return vec2f(ceil(size.x/3.),floor(size.y/3.));}
+fn cloudChartWidth(size:vec2f)->f32 {return size.x+5.*cloudSliceSize(size).x;}
 fn clearAtmosphere(ray:vec3f,sun:vec3f,morning:bool,direct:f32)->vec3f {
     let alt=pow(max(0.,ray.y),.48);
     let horizon=select(vec3f(1.72,1.30,.99),vec3f(1.09,1.40,1.77),morning);
@@ -40,23 +66,22 @@ fn clearAtmosphere(ray:vec3f,sun:vec3f,morning:bool,direct:f32)->vec3f {
 }
 // RGB is in-scattered radiance, A is the remaining transmittance to the endpoint.
 fn traceCloud(eye:vec3f,ray:vec3f,limit:f32,time:f32,sun:vec3f,morning:bool,direct:f32)->vec4f {
-    var lo=0.;var hi=min(limit,32000.);
-    let scale=cloudScale(morning);let top=cloudTop(morning);
-    if(abs(ray.y)>.00001){
-        let a=(940.-eye.y)/ray.y;let b=(top-eye.y)/ray.y;
-        lo=max(0.,min(a,b));hi=min(hi,max(a,b));
-    }else if(eye.y<940. || eye.y>top){return vec4f(0.,0.,0.,1.);}
+    let interval=cloudInterval(eye.y,ray.y,morning);
+    let lo=interval.x;let hi=min(limit,interval.y);
     if(lo>=hi){return vec4f(0.,0.,0.,1.);}
+    let scale=cloudScale(morning);
     let drift=cloudOffset(time,morning);
-    let eyeLocal=(eye-vec3f(0.,940.,0.))*scale+vec3f(drift.x,0.,drift.y);
+    let eyeLocal=(eye-vec3f(0.,CLOUD_BASE,0.))*scale+vec3f(drift.x,0.,drift.y);
     let volumeRay=ray*scale;let inverseSpeed=1./length(volumeRay);
-    let stride=max(14.*inverseSpeed,(hi-lo)/100.);
+    let maxStride=max(30.*inverseSpeed,(interval.y-lo)/116.);
     let mu=dot(sun,ray);
     let phase=.37+.25*pow(max(0.,(mu+.25)/1.25),4.)+.62*pow(max(0.,mu),24.);
     let beam=direct*phase*select(vec3f(4.65,4.20,3.68),vec3f(4.05,4.23,4.43),morning);
     var t=lo;var light=vec3f(0.);var through=1.;
-    for(var i=0;i<104;i++){
+    for(var i=0;i<176;i++){
         if(t>=hi || through<.006){break;}
+        // A clipped surface keeps every preceding sample. Distant steps grow gradually.
+        let stride=min(maxStride,max(14.*inverseSpeed,.055*(t-lo)+.0008*lo));
         let p=eyeLocal+volumeRay*t;
         let empty=cloudClearance(p)*inverseSpeed;
         if(empty>stride){t+=empty;continue;}
@@ -65,7 +90,7 @@ fn traceCloud(eye:vec3f,ray:vec3f,limit:f32,time:f32,sun:vec3f,morning:bool,dire
         let field=cloudField(q);
         // Thin evening banks let the warm horizon show through. Skip erosion and
         // the light march wherever even the un-eroded density cannot scatter.
-        let threshold=select(.35,.01,morning);
+        let threshold=select(.30,.01,morning);
         if(field.r>threshold){
             // Erode water content in three dimensions. The advecting small eddies deform
             // the cloud boundary independently of the bulk wind and cast their own short shadows.

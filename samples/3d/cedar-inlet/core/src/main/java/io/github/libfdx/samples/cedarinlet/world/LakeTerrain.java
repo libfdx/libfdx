@@ -4,18 +4,26 @@ import java.util.Arrays;
 
 /** Navigable water uses the same terrain triangles, dock and boulders that are rendered. */
 public final class LakeTerrain {
+    public final BirdPerches perches = new BirdPerches();
     private static final int N = MountainBasin.SAMPLES;
     private final float[] elevation = new float[N * N];
     private BasinRidges ridges;
+    private SoilSurface islandSoil, pointSoil, basinSoil;
     private byte[] canopy;
+    private MeadowPatches grassStands;
+    BasinTalus talus;
     private final Grid landing = new Grid(-144, -92, 230, 186, .25f);
     private final Grid headland = new Grid(-140, -340, 572, 205, .5f);
 
     // Reuse the prototype's measured upper surface in local space for each shoreline obstacle.
     private final Grid[] shapes = new Grid[ForestStands.Cover.values().length];
+    private final SceneryMesh.Point[] stoneSeats = new SceneryMesh.Point[shapes.length];
+    private final Footprint[] footprints = new Footprint[shapes.length];
+    private double floorStoneRadius = 1.6;
 
     private record Obstacle(
-            Grid shape, SceneryMesh.Point root, float scale, float cs, float sn, Obstacle next) {}
+            Grid shape, Footprint footprint, SceneryMesh.Point root, float scale, float cs, float sn,
+            float gx, float gz, float top, boolean waterContact, Obstacle next) {}
 
     private final Obstacle[] buckets = new Obstacle[16384];
     // Littoral gravel is dense and typically much smaller than a metre. The wake
@@ -27,6 +35,58 @@ public final class LakeTerrain {
         for (int i = first; i < end; i += 3)
             shape.triangle(data, i * SceneryMesh.FLOATS, SceneryMesh.FLOATS);
         shapes[cover.ordinal()] = shape;
+        if (cover.ordinal() >= BasinFloor.FIRST_STONE) stoneSeats[cover.ordinal()] = stoneSeat(shape);
+        includeFootprint(cover, data, first, end);
+    }
+
+    // Each node is the uppermost rendered triangle at that point. Check a whole footprint so
+    // opposite slopes on either side of a sharp crest cannot cancel into a misleading flat grade.
+    private static SceneryMesh.Point stoneSeat(Grid shape) {
+        SceneryMesh.Point best = null;
+        for (int row = -3; row <= 3; row++) {
+            for (int col = -3; col <= 3; col++) {
+                double x = .10 * col, z = .10 * row, y = shape.height(x, z);
+                if (y <= 0 || best != null && y <= best.y()) continue;
+                double relief = 0;
+                for (int dz = -1; dz <= 1; dz++)
+                    for (int dx = -1; dx <= 1; dx++)
+                        relief = Math.max(relief, Math.abs(shape.height(x + .05 * dx, z + .05 * dz) - y));
+                if (relief < .011) best = SceneryMesh.p(x, y, z);
+            }
+        }
+        return best;
+    }
+
+    void includeFootprint(ForestStands.Cover cover, float[] data, int first, int end) {
+        int type = cover.ordinal();
+        if (footprints[type] == null) footprints[type] = new Footprint();
+        for (int i = first * SceneryMesh.FLOATS; i < end * SceneryMesh.FLOATS; i += SceneryMesh.FLOATS)
+            footprints[type].include(data[i], data[i + 1], data[i + 2]);
+        if (type >= BasinFloor.FIRST_STONE) floorStoneRadius = Math.max(floorStoneRadius, footprints[type].radius);
+    }
+
+    // Four pairs of supporting planes enclose the actual outline at every mesh LOD.
+    private static final class Footprint {
+        double x0 = Double.POSITIVE_INFINITY, z0 = x0, sum0 = x0, diff0 = x0;
+        double x1 = -x0, z1 = -x0, sum1 = -x0, diff1 = -x0, bottom = x0, top = -x0, radius;
+
+        void include(double x, double y, double z) {
+            x0 = Math.min(x0, x); x1 = Math.max(x1, x);
+            z0 = Math.min(z0, z); z1 = Math.max(z1, z);
+            sum0 = Math.min(sum0, x + z); sum1 = Math.max(sum1, x + z);
+            diff0 = Math.min(diff0, x - z); diff1 = Math.max(diff1, x - z);
+            top = Math.max(top, y);
+            bottom = Math.min(bottom, y);
+            radius = Math.max(radius, Math.hypot(x, z));
+        }
+
+        boolean touches(double x, double z, double r) {
+            double diagonal = r * Math.sqrt(2);
+            return x >= x0 - r && x <= x1 + r && z >= z0 - r && z <= z1 + r
+                    && x + z >= sum0 - diagonal && x + z <= sum1 + diagonal
+                    && x - z >= diff0 - diagonal && x - z <= diff1 + diagonal;
+        }
+
     }
 
     private int bucket(int x, int z) {
@@ -34,6 +94,19 @@ public final class LakeTerrain {
     }
 
     public void obstacle(ForestStands.Cover cover, SceneryMesh.Point p, float scale, float cs, float sn) {
+        obstacle(cover, p, scale, cs, sn, 0, 0, true);
+    }
+
+    void obstacle(ForestStands.Cover cover, SceneryMesh.Point p, float scale, float cs, float sn,
+            float gx, float gz, boolean waterContact) {
+        SceneryMesh.Point seat = stoneSeats[cover.ordinal()];
+        if (seat != null && scale > .55 && p.y() < 12 && gx * gx + gz * gz < .09) {
+            double dx = scale * (cs * seat.x() - sn * seat.z()), dz = scale * (sn * seat.x() + cs * seat.z());
+            double y = p.y() + scale * seat.y() + gx * dx + gz * dz;
+            if (y > .73) perches.add(BirdPerches.Kind.ROCK, SceneryMesh.p(p.x() + dx, y, p.z() + dz), cs, sn);
+        }
+        var outline = footprints[cover.ordinal()];
+        float top = (float) (p.y() + scale * (outline.top + outline.radius * Math.hypot(gx, gz)));
         float radius = 3 * scale;
         for (int z = (int) Math.floor((p.z() - radius) / OBSTACLE_CELL);
                 z <= Math.floor((p.z() + radius) / OBSTACLE_CELL);
@@ -42,18 +115,34 @@ public final class LakeTerrain {
                     x <= Math.floor((p.x() + radius) / OBSTACLE_CELL);
                     x++) {
                 int i = bucket(x, z);
-                buckets[i] = new Obstacle(shapes[cover.ordinal()], p, scale, cs, sn, buckets[i]);
+                buckets[i] = new Obstacle(shapes[cover.ordinal()], outline, p, scale, cs, sn, gx, gz, top, waterContact, buckets[i]);
             }
     }
 
-    private record Trunk(double x, double z, double radius, Trunk next) {}
+    private record Trunk(double x, double z, double radius, double rootY, double height, Trunk next) {}
 
     private final Trunk[] trunks = new Trunk[16384];
 
     public void trunk(SceneryMesh.Point root, double height) {
         double radius = .017 * height;
         int index = bucket((int) Math.floor(root.x() / 16), (int) Math.floor(root.z() / 16));
-        trunks[index] = new Trunk(root.x(), root.z(), radius, trunks[index]);
+        trunks[index] = new Trunk(root.x(), root.z(), radius, root.y(), height, trunks[index]);
+    }
+
+    /** Solid timber and the live crown above the bare lower branches of resident firs. */
+    public boolean birdClear(double x, double y, double z, double padding) {
+        if (height(x, z) > y + .025 || y < .18) return false;
+        for (int iz = (int) Math.floor((z - 6) / 16); iz <= (int) Math.floor((z + 6) / 16); iz++)
+            for (int ix = (int) Math.floor((x - 6) / 16); ix <= (int) Math.floor((x + 6) / 16); ix++)
+                for (Trunk t = trunks[bucket(ix, iz)]; t != null; t = t.next) {
+                    double h = (y - t.rootY) / t.height;
+                    if (h < 0 || h > 1) continue;
+                    double r = t.radius * (1 - h) + padding;
+                    if (h > .43) r += .15 * t.height * (1 - h);
+                    double dx = x - t.x, dz = z - t.z;
+                    if (dx * dx + dz * dz < r * r) return false;
+                }
+        return true;
     }
 
     public boolean nearTrunk(double x, double z, double radius) {
@@ -72,6 +161,225 @@ public final class LakeTerrain {
         return false;
     }
 
+    boolean blocksPlant(double x, double z, double radius) {
+        return blocksPlant(x, z, radius, Double.NEGATIVE_INFINITY);
+    }
+
+    boolean blocksPlant(double x, double z, double radius, double low) {
+        if (nearTrunk(x, z, radius) || talus != null && talus.overlaps(x, z, radius)) return true;
+        for (int iz = (int) Math.floor((z - radius) / OBSTACLE_CELL); iz <= Math.floor((z + radius) / OBSTACLE_CELL); iz++) {
+            for (int ix = (int) Math.floor((x - radius) / OBSTACLE_CELL); ix <= Math.floor((x + radius) / OBSTACLE_CELL); ix++) {
+                for (Obstacle o = buckets[bucket(ix, iz)]; o != null; o = o.next) {
+                    if (o.top + .004 < low) continue;
+                    double dx = (x - o.root.x()) / o.scale, dz = (z - o.root.z()) / o.scale;
+                    if (o.footprint.touches(o.cs * dx + o.sn * dz, o.cs * dz - o.sn * dx, radius / o.scale)) return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    boolean touchesFloorStone(int kind, float[] instances, int at, double x, double z, double radius) {
+        double scale = instances[at + 3], dx = (x - instances[at]) / scale, dz = (z - instances[at + 2]) / scale;
+        double reach = floorStoneRadius + radius / scale;
+        if (dx * dx + dz * dz > reach * reach) return false;
+        double yaw = instances[at + 4] - 8;
+        double cs = Math.cos(yaw), sn = Math.sin(yaw);
+        var shape = footprints[kind];
+        if (shape == null) return Math.hypot(dx, dz) <= 1.6 + radius / scale;
+        return shape.touches(cs * dx + sn * dz, cs * dz - sn * dx, radius / scale);
+    }
+
+    double floorStoneRadius() {
+        return floorStoneRadius;
+    }
+
+    double propRadius(ForestStands.Cover cover) {
+        return footprints[cover.ordinal()].radius;
+    }
+
+    boolean supportsScenery(int material, double x, double z, double r, double low, double high) {
+        if (talus != null && high > 0 && talus.overlaps(x, z, r)) return true;
+        if (grassStands != null && high >= .3 && low < 820 && grassStands.supportsMeadow(x, z, r)) return true;
+        if (high > 0 && nearTrunk(x, z, r)) return true;
+        if (material == SceneryMesh.EARTH && nearGrassRoot(x, z, r)) return true;
+        // Sedge and brush around the basin are fitted after the terrain buffers are built.
+        if (material != SceneryMesh.EARTH && high > .08 && low < 21) return true;
+        // Shoreline props are generated in the littoral belt. Most mountain triangles never query these buckets.
+        if (low > 12 || high < -3) return false;
+        for (int iz = (int) Math.floor((z - r) / OBSTACLE_CELL); iz <= Math.floor((z + r) / OBSTACLE_CELL); iz++) {
+            for (int ix = (int) Math.floor((x - r) / OBSTACLE_CELL); ix <= Math.floor((x + r) / OBSTACLE_CELL); ix++) {
+                for (Obstacle o = buckets[bucket(ix, iz)]; o != null; o = o.next) {
+                    double dx = x - o.root.x(), dz = z - o.root.z(), reach = r + o.footprint.radius * o.scale;
+                    if (dx * dx + dz * dz <= reach * reach) return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    double propBase(ForestStands.Cover cover, double x, double z, float scale, double[] plane) {
+        var footprint = footprints[cover.ordinal()];
+        return rockBase(x, z, footprint.radius * scale, plane) - footprint.bottom * scale;
+    }
+
+    private record GrassBed(double x, double z, double radius, GrassBed next) {}
+
+    private final GrassBed[] beds = new GrassBed[16384];
+    private double largestBed;
+
+    void reserveGrass(double x, double z, double radius) {
+        int key = bucket((int) Math.floor(x / OBSTACLE_CELL), (int) Math.floor(z / OBSTACLE_CELL));
+        beds[key] = new GrassBed(x, z, radius, beds[key]);
+        largestBed = Math.max(largestBed, radius);
+    }
+
+    boolean nearGrassRoot(double x, double z, double radius) {
+        for (int iz = (int) Math.floor((z - radius) / OBSTACLE_CELL); iz <= Math.floor((z + radius) / OBSTACLE_CELL); iz++) {
+            for (int ix = (int) Math.floor((x - radius) / OBSTACLE_CELL); ix <= Math.floor((x + radius) / OBSTACLE_CELL); ix++) {
+                for (var bed = beds[bucket(ix, iz)]; bed != null; bed = bed.next) {
+                    double dx = x - bed.x, dz = z - bed.z;
+                    if (dx * dx + dz * dz <= radius * radius) return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    boolean stoneTouchesGrass(int kind, double x, double z, double scale) {
+        var shape = footprints[kind];
+        double radius = (shape == null ? 1.6 : shape.radius) * scale;
+        if (talus != null && talus.overlaps(x, z, radius)) return true;
+        if (grassStands != null && grassStands.overlapsStone(x, z, radius)) return true;
+        double reach = radius + largestBed;
+        for (int iz = (int) Math.floor((z - reach) / OBSTACLE_CELL); iz <= Math.floor((z + reach) / OBSTACLE_CELL); iz++) {
+            for (int ix = (int) Math.floor((x - reach) / OBSTACLE_CELL); ix <= Math.floor((x + reach) / OBSTACLE_CELL); ix++) {
+                for (var bed = beds[bucket(ix, iz)]; bed != null; bed = bed.next) {
+                    double dx = bed.x - x, dz = bed.z - z, gap = radius + bed.radius;
+                    if (dx * dx + dz * dz <= gap * gap) return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Height of the uppermost soil triangle underneath a scenery placement. */
+    public double plantingHeight(double x, double z) {
+        double island = islandSoil == null ? -1000 : islandSoil.height(x, z);
+        return Math.max(island, basinFloorHeight(x, z));
+    }
+
+    double basinFloorHeight(double x, double z) {
+        double point = pointSoil == null ? headland.interpolated(x, z) : pointSoil.height(x, z);
+        double mountain = basinSoil == null ? basinHeight(x, z, true) : basinSoil.height(x, z);
+        return Math.max(point, mountain);
+    }
+
+    double grassPlane(double x, double z, double[] plane) {
+        double y = basinSoil == null ? -1000 : basinSoil.height(x, z, plane);
+        if (pointSoil != null && pointSoil.height(x, z) > y) y = pointSoil.height(x, z, plane);
+        if (islandSoil != null && islandSoil.height(x, z) > y) y = islandSoil.height(x, z, plane);
+        return y;
+    }
+
+    // Return the lowest safe contact plane for a flat-bottomed model, or omit a site that would
+    // bridge a ledge. Use the grade the shader will actually receive, including quantization.
+    double rockBase(double x, double z, double radius, double[] plane) {
+        double y = grassPlane(x, z, plane);
+        SoilSurface support = basinSoil;
+        if (pointSoil != null && pointSoil.height(x, z) == y) support = pointSoil;
+        if (islandSoil != null && islandSoil.height(x, z) == y) support = islandSoil;
+        if (y <= -1000) {
+            if (basinSoil != null) return Double.NaN;
+            y = plantingHeight(x, z);
+            if (y <= -1000) return Double.NaN;
+            plane[0] = plantingHeight(x + .5, z) - plantingHeight(x - .5, z);
+            plane[1] = plantingHeight(x, z + .5) - plantingHeight(x, z - .5);
+            plane[2] = 0;
+        }
+        if (Math.hypot(plane[0], plane[1]) > 1.95) return Double.NaN;
+        double gx = Math.rint(plane[0] * 512) / 512., gz = Math.rint(plane[1] * 512) / 512.;
+        double rise = radius * Math.hypot(gx - plane[0], gz - plane[1]);
+        double low = y - radius * (Math.abs(gx) + Math.abs(gz)) - .1;
+        boolean onOneFace = plane[2] >= radius && support != islandSoil
+                && (pointSoil == null || support == pointSoil || !pointSoil.reaches(x,z,radius,low))
+                && (islandSoil == null || support == islandSoil || !islandSoil.reaches(x,z,radius,low))
+                && (basinSoil == null || support == basinSoil || !basinSoil.reaches(x,z,radius,low));
+        if (support != null && !onOneFace) {
+            // Fit the whole base across adjoining triangles. A small facet at the centre
+            // can face quite differently from the bank supporting both ends of a boulder.
+            double east = plantingHeight(x + radius, z), west = plantingHeight(x - radius, z);
+            double south = plantingHeight(x, z + radius), north = plantingHeight(x, z - radius);
+            if (Math.min(Math.min(east, west), Math.min(north, south)) <= -1000) return Double.NaN;
+            gx = Math.rint((east - west) / (2 * radius) * 512) / 512.;
+            gz = Math.rint((south - north) / (2 * radius) * 512) / 512.;
+            if (Math.hypot(gx, gz) > 1.95) return Double.NaN;
+            rise = 0;
+            if (islandSoil != null) rise = islandSoil.riseAbovePlane(x,z,y,gx,gz,radius);
+            if (pointSoil != null) rise = Math.max(rise, pointSoil.riseAbovePlane(x,z,y,gx,gz,radius));
+            if (basinSoil != null) rise = Math.max(rise, basinSoil.riseAbovePlane(x,z,y,gx,gz,radius));
+            // Even a small loose pebble must meet the bank. A wide bounding box over a
+            // hummock can otherwise lift the entire scanned outline into the air.
+            double gap = Math.min(.006, .014 * radius) + .00025;
+            if (rise > gap || !support.clearsPlane(x,z,y + rise - gap,gx,gz,radius,0,-1)) return Double.NaN;
+        }
+        plane[0] = gx;
+        plane[1] = gz;
+        return y + rise;
+    }
+
+    static int packedGrade(double[] plane) {
+        return (1024 + (int) Math.round(512 * plane[0])) + 2048 * (1024 + (int) Math.round(512 * plane[1]));
+    }
+
+    double contactHeight(SceneryMesh.Point a, SceneryMesh.Point b, SceneryMesh.Point c, double best,
+            double[] poly, double[] scratch) {
+        if (islandSoil != null) best = islandSoil.contactHeight(a, b, c, best, poly, scratch);
+        if (pointSoil != null) best = pointSoil.contactHeight(a, b, c, best, poly, scratch);
+        if (basinSoil != null) best = basinSoil.contactHeight(a, b, c, best, poly, scratch);
+        return best;
+    }
+
+    boolean nearbyFloor(double x, double y, double z) {
+        // Entries bound complete triangles. A cliff beside a high camera can
+        // still contain a visible patch even if the ground directly below is far away.
+        double reach = 70, low = Math.max(.08, y - reach);
+        return islandSoil != null && islandSoil.reaches(x,z,reach,low)
+                || pointSoil != null && pointSoil.reaches(x,z,reach,low)
+                || basinSoil != null && basinSoil.reaches(x,z,reach,low);
+    }
+
+    MeadowPatches grassStands(byte[] catalog) {
+        grassStands = new MeadowPatches(catalog, this);
+        return grassStands;
+    }
+
+    boolean supportsGrassPatch(double x, double z, double y, double gx, double gz, double radius) {
+        double top = y + .008;
+        if (islandSoil != null && !islandSoil.clearsPlane(x, z, top, gx, gz, radius, 0, 1)
+                || pointSoil != null && !pointSoil.clearsPlane(x, z, top, gx, gz, radius, 0, 1)
+                || basinSoil != null && !basinSoil.clearsPlane(x, z, top, gx, gz, radius, 0, 1)) return false;
+        SoilSurface ground = basinSoil;
+        if (pointSoil != null && Math.abs(pointSoil.height(x, z) - y) < .0001) ground = pointSoil;
+        if (islandSoil != null && Math.abs(islandSoil.height(x, z) - y) < .0001) ground = islandSoil;
+        return ground != null && ground.clearsPlane(x, z, y - .008, gx, gz, radius, 0, -1);
+    }
+
+    boolean clearsCrown(double x, double z, double y, double gx, double gz, double r) {
+        double rise = .105;
+        return (islandSoil == null || islandSoil.clearsCrown(x, z, y, gx, gz, r, rise))
+                && (pointSoil == null || pointSoil.clearsCrown(x, z, y, gx, gz, r, rise))
+                && (basinSoil == null || basinSoil.clearsCrown(x, z, y, gx, gz, r, rise));
+    }
+
+    boolean onStartingIsland(double x, double z) {
+        return islandSoil != null && islandSoil.height(x, z) > .08;
+    }
+
+    boolean coveredByLanding(double x, double z, double y) {
+        return landing.interpolated(x, z) > y + .025;
+    }
+
     public void surveyPoint(int index, float y) {
         elevation[index] = y;
     }
@@ -88,12 +396,25 @@ public final class LakeTerrain {
         return MountainBasin.canopyCover(canopy, col, row);
     }
 
-    // Only the two mountain meshes own these plants. The authored landing has its own cover.
+    // The aerial survey distinguishes green upland benches from bare scree or snow at the
+    // same grade and elevation. Lowland openings and both hand-built shores have their own soil.
+    double meadowSoil(double x, double z, double height) {
+        if (height <= 120 || canopy == null || canopy.length == 0) return 1;
+        return MountainBasin.meadowSoil(canopy(x, z), height);
+    }
+
+    // Basin and headland height used by bathymetry and the original scattered floor objects.
     public double floorHeight(double x, double z) {
         return Math.max(headland.interpolated(x, z), basinHeight(x, z, true));
     }
 
     void bake(float[] data, int first, int end, boolean local) {
+        if (!local) basinSoil = SoilSurface.from(data, first, end, MountainBasin.MATERIAL, MountainBasin.SPACING);
+        var soil = SoilSurface.from(data, first, end, local ? SceneryMesh.EARTH : SceneryMesh.FOREST_SOIL, local ? .65 : 6);
+        if (soil != null) {
+            if (local) islandSoil = soil;
+            else pointSoil = soil;
+        }
         Grid grid = local ? landing : headland;
         int stride = SceneryMesh.FLOATS;
         for (int i = first * stride; i < end * stride; i += stride * 3) {
@@ -138,10 +459,11 @@ public final class LakeTerrain {
         for (Obstacle o = buckets[bucket((int) Math.floor(x / OBSTACLE_CELL), (int) Math.floor(z / OBSTACLE_CELL))];
                 o != null;
                 o = o.next) {
+            if (!o.waterContact) continue;
             double dx = (x - o.root.x()) / o.scale, dz = (z - o.root.z()) / o.scale;
             if (Math.abs(dx) > 3 || Math.abs(dz) > 3) continue;
             float upper = o.shape.height(o.cs * dx + o.sn * dz, o.cs * dz - o.sn * dx);
-            y = Math.max(y, o.root.y() + o.scale * upper);
+            if (upper > -1000) y = Math.max(y, (float) (o.root.y() + o.scale * (upper + o.gx * dx + o.gz * dz)));
         }
         return y;
     }
@@ -161,11 +483,13 @@ public final class LakeTerrain {
         for (int iz = (int)Math.floor((z - radius) / OBSTACLE_CELL); iz <= Math.floor((z + radius) / OBSTACLE_CELL); iz++) {
             for (int ix = (int)Math.floor((x - radius) / OBSTACLE_CELL); ix <= Math.floor((x + radius) / OBSTACLE_CELL); ix++) {
                 for (Obstacle o = buckets[bucket(ix, iz)]; o != null; o = o.next) {
+                    if (!o.waterContact) continue;
                     double dx = (x - o.root.x()) / o.scale, dz = (z - o.root.z()) / o.scale;
                     double r = radius / o.scale;
                     if (Math.abs(dx) > 3 + r || Math.abs(dz) > 3 + r) continue;
                     float y = o.shape.highest(o.cs * dx + o.sn * dz, o.cs * dz - o.sn * dx, r);
-                    top = Math.max(top, o.root.y() + o.scale * y);
+                    if (y > -1000) top = Math.max(top, o.root.y() + o.scale * (y + o.gx * dx + o.gz * dz)
+                            + radius * (Math.abs(o.gx) + Math.abs(o.gz)) + .036 * o.scale * Math.hypot(o.gx, o.gz));
                 }
             }
         }

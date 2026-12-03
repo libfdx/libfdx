@@ -46,32 +46,26 @@ final class WGPUUniformArena {
         }
     }
 
-    int bind(WGPURenderPassEncoder pass, WGPURenderPipelineHandle pipeline,
-            int uniformIndex, ByteBuffer data, int allocationIndex) {
+    void bind(WGPURenderPassEncoder pass, WGPURenderPipelineHandle pipeline,
+            int uniformIndex, ByteBuffer data) {
         int byteCount = pipeline.resourceBindings().uniformByteCount(uniformIndex);
         if (byteCount <= 0 || data == null || data.capacity() < byteCount) {
             throw new FdxException("WGPU uniform upload does not match the reflected binding size");
         }
         SizeClass size = sizeClass(byteCount);
-        boolean upload = allocationIndex < 0;
-        if (upload) {
-            allocationIndex = size.allocationCursor++;
-        }
+        int allocationIndex = size.allocationCursor++;
         int chunkIndex = allocationIndex / SLOTS_PER_CHUNK;
         int slot = allocationIndex % SLOTS_PER_CHUNK;
         Chunk chunk = size.chunk(chunkIndex);
         int offset = slot * size.stride;
-        if (upload) {
-            data.position(0);
-            data.limit(byteCount);
-            context.nativeQueue().writeBuffer(chunk.buffer, offset, data, byteCount);
-        }
+        data.position(0);
+        data.limit(byteCount);
+        context.nativeQueue().writeBuffer(chunk.buffer, offset, data, byteCount);
         WGPUBindGroup bindGroup = chunk.bindGroup(pipeline, uniformIndex);
         dynamicOffsets.clear();
         dynamicOffsets.push_back(offset);
         pass.setBindGroup(pipeline.uniformBindGroupIndex(uniformIndex),
                 bindGroup, dynamicOffsets);
-        return allocationIndex;
     }
 
     void releaseLayout(WGPUBindGroupLayout layout) {
