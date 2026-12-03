@@ -43,10 +43,9 @@ final class WGPURenderPass implements RenderPass {
     private WGPUTextureAllocation[] samplerTextureAllocations =
             new WGPUTextureAllocation[0];
     private WGPUTextureBindGroupResource activeTextureBindGroup;
-    private int[] uniformAllocationIndices = new int[0];
+    private static final byte UNSET = 0, PENDING = 1, BOUND = 2;
+    private byte[] uniformStates = new byte[0];
     private boolean textureBindGroupDirty;
-    private boolean[] uniformDataDirty = new boolean[0];
-    private boolean[] hasUniformData = new boolean[0];
     private boolean ended = true;
 
     WGPURenderPass(WGPUContext context) {
@@ -76,10 +75,8 @@ final class WGPURenderPass implements RenderPass {
         Arrays.fill(samplerTextures, null);
         Arrays.fill(samplerTextureAllocations, null);
         activeTextureBindGroup = null;
-        Arrays.fill(uniformAllocationIndices, -1);
         textureBindGroupDirty = false;
-        Arrays.fill(uniformDataDirty, false);
-        Arrays.fill(hasUniformData, false);
+        Arrays.fill(uniformStates, UNSET);
         compatibilityUniformBlock = null;
         ended = false;
     }
@@ -122,9 +119,7 @@ final class WGPURenderPass implements RenderPass {
         ensureSamplerSlots(this.pipeline.resourceBindings().samplerCount());
         releaseActiveTextureBindGroup();
         ensureUniformSlots(this.pipeline.resourceBindings().uniformBufferCount());
-        Arrays.fill(uniformAllocationIndices, -1);
-        Arrays.fill(uniformDataDirty, false);
-        Arrays.fill(hasUniformData, false);
+        Arrays.fill(uniformStates, UNSET);
         compatibilityUniformBlock = null;
         textureBindGroupDirty = this.pipeline.textureBindGroupLayout() != null;
         nativePass.setPipeline(this.pipeline.nativePipeline());
@@ -274,8 +269,7 @@ final class WGPURenderPass implements RenderPass {
                 .uniformBufferIndex(group, binding);
         ensureUniformCapacity(index);
         block.copyTo(uniformBytes[index], 0);
-        markUniformDirty(index);
-        uniformAllocationIndices[index] = -1;
+        uniformStates[index] = PENDING;
     }
 
     /**
@@ -481,6 +475,9 @@ final class WGPURenderPass implements RenderPass {
     }
 
     private void applyTextureBindGroup() {
+        // The native pass keeps its group between draws. Retiring a bound texture,
+        // sampler or pipeline also retires every cached group that references it.
+        if (activeTextureBindGroup != null && !textureBindGroupDirty && !activeTextureBindGroup.isRetired()) return;
         int textureCount = pipeline.sampledTextureCount();
         int samplerCount = pipeline.resourceBindings().samplerCount();
         if (textureCount <= 0 && samplerCount <= 0) {
@@ -495,9 +492,6 @@ final class WGPURenderPass implements RenderPass {
                 throw new FdxException("WGPU texture slot " + i + " has been disposed");
             }
             WGPUTextureAllocation allocation = texture.allocation();
-            if (textureAllocations[i] != allocation) {
-                textureBindGroupDirty = true;
-            }
             textureAllocations[i] = allocation;
             context.markRecordedResource(allocation);
         }
@@ -515,10 +509,6 @@ final class WGPURenderPass implements RenderPass {
                     throw new FdxException("WGPU sampler slot " + i + " has been disposed");
                 }
                 WGPUSamplerAllocation allocation = sampler.allocation();
-                if (samplerAllocations[i] != allocation
-                        || samplerTextureAllocations[i] != null) {
-                    textureBindGroupDirty = true;
-                }
                 samplerAllocations[i] = allocation;
                 samplerTextureAllocations[i] = null;
                 context.markRecordedResource(allocation);
@@ -530,45 +520,32 @@ final class WGPURenderPass implements RenderPass {
                             + " is not usable");
                 }
                 WGPUTextureAllocation allocation = samplerTexture.allocation();
-                if (samplerTextureAllocations[i] != allocation
-                        || samplerAllocations[i] != null) {
-                    textureBindGroupDirty = true;
-                }
                 samplerTextureAllocations[i] = allocation;
                 samplerAllocations[i] = null;
                 context.markRecordedResource(allocation);
             }
         }
-        if (activeTextureBindGroup == null || textureBindGroupDirty) {
-            releaseActiveTextureBindGroup();
-            activeTextureBindGroup = context.textureBindGroup(pipeline,
-                    textureAllocations, textureCount, samplerAllocations,
-                    samplerTextureAllocations, samplerCount);
-            textureBindGroupDirty = false;
-        }
-        nativePass.setBindGroup(pipeline.textureBindGroupIndex(), activeTextureBindGroup.bindGroup());
+        var group = context.textureBindGroup(pipeline, textureAllocations, textureCount,
+                samplerAllocations, samplerTextureAllocations, samplerCount);
+        nativePass.setBindGroup(pipeline.textureBindGroupIndex(), group.bindGroup());
+        activeTextureBindGroup = group;
+        textureBindGroupDirty = false;
     }
 
     private void applyUniformBindGroup() {
         int count = pipeline.resourceBindings().uniformBufferCount();
         for (int i = 0; i < count; i++) {
-            if (!hasUniformData[i]) {
+            if (uniformStates[i] == UNSET) {
                 throw new FdxException("WGPU uniform parameter block "
                         + pipeline.resourceBindings().uniformBuffer(i).group()
                         + ':' + pipeline.resourceBindings().uniformBuffer(i).binding()
                         + " must be bound before drawing");
             }
-            uniformAllocationIndices[i] = context.bindUniforms(nativePass,
-                    pipeline, i, uniformBytes[i],
-                    uniformDataDirty[i] || uniformAllocationIndices[i] < 0
-                            ? -1 : uniformAllocationIndices[i]);
-            uniformDataDirty[i] = false;
+            if (uniformStates[i] == PENDING) {
+                context.bindUniforms(nativePass, pipeline, i, uniformBytes[i]);
+                uniformStates[i] = BOUND;
+            }
         }
-    }
-
-    private void markUniformDirty(int index) {
-        hasUniformData[index] = true;
-        uniformDataDirty[index] = true;
     }
 
     private void ensureTextureSlots(int textureCount) {
@@ -671,10 +648,7 @@ final class WGPURenderPass implements RenderPass {
             return;
         }
         uniformBytes = new ByteBuffer[count];
-        uniformAllocationIndices = new int[count];
-        uniformDataDirty = new boolean[count];
-        hasUniformData = new boolean[count];
-        Arrays.fill(uniformAllocationIndices, -1);
+        uniformStates = new byte[count];
     }
 
     private void ensureUniformCapacity(int index) {

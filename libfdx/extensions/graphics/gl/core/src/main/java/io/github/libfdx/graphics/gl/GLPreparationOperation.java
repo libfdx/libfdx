@@ -17,7 +17,9 @@ import io.github.libfdx.graphics.shader.runtime.ShaderPreparationPhase;
 import io.github.libfdx.graphics.shader.runtime.ShaderPreparationTrace;
 import io.github.libfdx.graphics.shader.runtime.ShaderPreparedResult;
 import io.github.libfdx.graphics.shader.target.ShaderCompilerRegistry;
+import io.github.libfdx.graphics.shader.target.ShaderArtifactStage;
 import io.github.libfdx.graphics.shader.target.ShaderTarget;
+import io.github.libfdx.graphics.shader.target.ShaderTargetArtifact;
 import io.github.libfdx.graphics.shader.target.ShaderTargetSupport;
 import io.github.libfdx.graphics.shader.target.ShaderVerificationRequirement;
 import java.util.ArrayDeque;
@@ -86,6 +88,13 @@ final class GLPreparationOperation implements ShaderPreparationOperation {
         FdxFuture<ShaderModuleDescriptor> translatedSource = ShaderCompilationTasks.then(generatedSource, execute, generated -> {
             requireInterest();
             trace.enter(ShaderPreparationPhase.TRANSLATION);
+            var target = ShaderTarget.forProvider(provider);
+            var artifact = generated.targetArtifact();
+            if (!refreshed && artifact != null && artifact.target().equals(target.id()) && artifact.format().equals(target.format())
+                    && artifact.environment().equals(target.environment()) && artifact.translatedInterface().canonical().complete()
+                    && matchesStages(artifact, generated)) {
+                return FdxFuture.completed(ShaderModuleDescriptors.descriptor(artifact, generated.label(), generated.wgslSource()));
+            }
             FdxFuture<ShaderModuleDescriptor> reflected = generated.reflection().complete()
                     ? FdxFuture.completed(generated)
                     : ShaderModuleDescriptors.requireTargetAsync(generated, ShaderTarget.WGPU_WGSL, registry,
@@ -104,6 +113,21 @@ final class GLPreparationOperation implements ShaderPreparationOperation {
             return programCache == null ? FdxFuture.<GLProgramCache.Entry>completed(null) : programCache.read(translated);
         }).onFailure(error -> { failure = error; sourceDone = true; })
                 .onSuccess(entry -> { cachedProgram = entry; sourceDone = true; });
+    }
+
+    private static boolean matchesStages(ShaderTargetArtifact artifact, ShaderModuleDescriptor generated) {
+        boolean vertex = false, fragment = false;
+        for (var entry : artifact.translatedInterface().entryPoints()) {
+            if (entry.stage() == ShaderArtifactStage.VERTEX) {
+                if (vertex || !(entry.sourceName().equals(generated.vertexEntryPoint()) || entry.targetName().equals(generated.vertexEntryPoint()))) return false;
+                vertex = true;
+            }
+            if (entry.stage() == ShaderArtifactStage.FRAGMENT) {
+                if (fragment || !(entry.sourceName().equals(generated.fragmentEntryPoint()) || entry.targetName().equals(generated.fragmentEntryPoint()))) return false;
+                fragment = true;
+            }
+        }
+        return vertex && fragment;
     }
 
     private void requireInterest() {

@@ -129,18 +129,19 @@ public final class RecordedResourceRewriteTest extends GraphicsParityTest
 
     @Override
     public void render() {
+        boolean testCachedGroup = "wgpu".equals(graphics.providerId().value());
         write(vertexBuffer, leftVertices);
-        graphics.device().writeTextureMipLevels(texture, redLevels);
+        graphics.device().writeTextureMipLevels(texture, testCachedGroup ? blueLevels : redLevels);
 
         GraphicsFrame frame = graphics.currentFrame();
         firstPassDescriptor.colorAttachment(frame.colorAttachment());
-        draw(frame, firstPassDescriptor);
+        draw(frame, firstPassDescriptor, testCachedGroup ? redLevels : null);
 
         write(vertexBuffer, rightVertices);
         graphics.device().writeTextureMipLevels(texture, blueLevels);
 
         secondPassDescriptor.colorAttachment(frame.colorAttachment());
-        draw(frame, secondPassDescriptor);
+        draw(frame, secondPassDescriptor, null);
         finishFrame();
     }
 
@@ -153,13 +154,23 @@ public final class RecordedResourceRewriteTest extends GraphicsParityTest
         verifyDisposed();
     }
 
-    private void draw(GraphicsFrame frame, RenderPassDescriptor descriptor) {
+    private void draw(GraphicsFrame frame, RenderPassDescriptor descriptor, ByteBuffer[] replacement) {
         RenderPass pass = frame.commandEncoder().beginRenderPass(descriptor);
-        pass.setPipeline(pipeline);
-        pass.setTexture(0, texture);
-        pass.setVertexBuffer(vertexBuffer);
-        pass.draw(VERTEX_COUNT, 1, 0, 0);
-        pass.end();
+        try {
+            pass.setPipeline(pipeline);
+            pass.setTexture(0, texture);
+            pass.setVertexBuffer(vertexBuffer);
+            pass.draw(VERTEX_COUNT, 1, 0, 0);
+            if (replacement != null) {
+                // Redraw the left rectangle using the new allocation without rebinding
+                // its texture. The second triangle must also reuse the refreshed group.
+                graphics.device().writeTextureMipLevels(texture, replacement);
+                pass.draw(3, 1, 0, 0);
+                pass.draw(3, 1, 3, 0);
+            }
+        } finally {
+            pass.end();
+        }
     }
 
     private void write(Buffer buffer, ByteBuffer data) {

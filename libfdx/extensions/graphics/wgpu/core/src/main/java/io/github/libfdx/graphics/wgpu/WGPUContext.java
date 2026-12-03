@@ -1334,11 +1334,10 @@ public final class WGPUContext implements GraphicsContext, Disposable {
         recordedResources.mark(resource);
     }
 
-    int bindUniforms(WGPURenderPassEncoder pass,
+    void bindUniforms(WGPURenderPassEncoder pass,
             WGPURenderPipelineHandle pipeline, int uniformIndex,
-            ByteBuffer data, int allocationIndex) {
-        return uniformArena.bind(pass, pipeline, uniformIndex, data,
-                allocationIndex);
+            ByteBuffer data) {
+        uniformArena.bind(pass, pipeline, uniformIndex, data);
     }
 
     void releaseUniformBindGroups(WGPUBindGroupLayout layout) {
