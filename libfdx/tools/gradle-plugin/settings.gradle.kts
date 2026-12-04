@@ -1,6 +1,8 @@
 pluginManagement {
     repositories {
-        google()
+        google {
+            content { excludeGroupByRegex("org\\.teavm(\\..*)?") }
+        }
         mavenCentral()
         maven {
             url = uri("https://central.sonatype.com/repository/maven-snapshots/")
@@ -18,12 +20,14 @@ dependencyResolutionManagement {
         maven {
             url = uri("../../../build/snapshot-deploy")
         }
-        google()
+        google {
+            content { excludeGroupByRegex("org\\.teavm(\\..*)?") }
+        }
+        mavenCentral()
         maven {
             url = uri("https://teavm.org/maven/repository")
             content { includeGroupByRegex("org\\.teavm(\\..*)?") }
         }
-        mavenCentral()
         maven {
             url = uri("https://central.sonatype.com/repository/maven-snapshots/")
         }
