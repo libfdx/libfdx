@@ -369,6 +369,23 @@ public final class SceneryMesh {
         data[used++] = (tint & 255) / 255f;
     }
 
+    record GroundVertex(Point position, Point normal, int tint) {}
+
+    // The island and headland use world-space charts and share all attributes along each edge.
+    void groundQuad(GroundVertex a, GroundVertex b, GroundVertex c, GroundVertex d, int material) {
+        groundVertex(a, material);
+        groundVertex(b, material);
+        groundVertex(c, material);
+        groundVertex(a, material);
+        groundVertex(c, material);
+        groundVertex(d, material);
+    }
+
+    private void groundVertex(GroundVertex v, int material) {
+        Point p = v.position;
+        vertex(p, v.normal, p.x * .62, p.z * .62, material, v.tint);
+    }
+
     public void quad(Point a, Point b, Point c, Point d, int mat, int color, double u, double v) {
         Point n = b.minus(a).cross(d.minus(a)).unit();
         double offset = mat == SHAKES ? a.z * .217 + a.x * .671 : 0;

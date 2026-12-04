@@ -146,6 +146,14 @@ struct RidgeHit { @location(0) color:vec4f, @builtin(frag_depth) depth:f32 };
     let distanceWeight=ridgeDistance(range);
     let entryStrength=distanceWeight*ridgeStrength(v,v.world-back*ray,v.local-back*rate);
     let exitStrength=distanceWeight*ridgeStrength(v,v.world,v.local);
+    // Prisms at the elliptical bank's rim also cover surrounding soil. A zero-weight
+    // ray segment that misses the bank cannot produce a visible pebble hit.
+    if(entryStrength==0. && exitStrength==0.){
+        let a=(v.world.xz-RIDGE_CENTER)/RIDGE_RADII;
+        let span=-back*ray.xz/RIDGE_RADII;
+        let nearest=a+clamp(-dot(a,span)/max(dot(span,span),1e-12),0.,1.)*span;
+        if(dot(nearest,nearest)>1.0001){discard;}
+    }
     let strengthRate=(exitStrength-entryStrength)/max(back,1e-6);
     // Clip the march to the local height envelope. Strength varies linearly over
     // this ray segment and the two filtered scan heights are always in [0,1].
@@ -481,12 +489,15 @@ fn chartHeight(chart:ReliefChart,t:f32)->f32 {
 fn sampleProfile(profile:ReliefProfile,t:f32)->f32 {
     var h=0.;
     for(var i=0u;i<4u;i++){
-        if(profile.weights[i]>0.){h+=profile.weights[i]*chartHeight(profile.charts[i],t);}
+        if(profile.weights[i]>0.){
+            h+=profile.weights[i]*chartHeight(profile.charts[i],t);
+            if(profile.weights[i]==1.){break;}
+        }
     }
     return h;
 }
 
-fn materialProfile(v:Surface,mat:f32,n:vec3f,travel:vec3f,uvTravel:vec2f,foot:f32,uvFoot:vec2f,cover:f32)->ReliefProfile {
+fn materialProfile(v:Surface,mat:f32,n:vec3f,travel:vec3f,uvTravel:vec2f,foot:f32,uvFoot:vec2f)->ReliefProfile {
     let p=v.world;let uv=v.uvMaterial.xy;
     var profile:ReliefProfile;profile.weights.x=1.;
     if(mat==13.){
@@ -531,9 +542,11 @@ fn materialProfile(v:Surface,mat:f32,n:vec3f,travel:vec3f,uvTravel:vec2f,foot:f3
     let bands=shoreBands(p);
     let soil=smoothstep(.18,1.40,p.y+bands);
     let wet=select(1.-smoothstep(-1.3,.16,p.y+bands*.36),0.,soil>=1.);
-    let meadow=meadowWeight(p,cover);
     if(wet>0.){profile.weights=vec4f(1.-wet,wet,0.,0.);}
-    else{profile.weights=vec4f(1.-soil,soil*(1.-meadow),soil*meadow,0.);}
+    else if(soil>0.){
+        let meadow=meadowWeight(p,standCover(p));
+        profile.weights=vec4f(1.-soil,soil*(1.-meadow),soil*meadow,0.);
+    }
     if(profile.weights.x>0.){profile.charts[0]=pebbleChart(p,travel,foot,true);}
     if(wet>0.){profile.charts[1]=reliefScatter(3,p,travel,foot,2.56);}
     else if(profile.weights.y>0.){profile.charts[1]=reliefScatter(2,p,travel,foot,2.38);}
@@ -562,7 +575,7 @@ fn projectedRelief(depth:f32,range:f32)->f32 {
     return depth*scene.hullState.w*scale/max(.18,range);
 }
 
-fn materialOffset(v:Surface,mat:f32,n:vec3f,px:vec3f,py:vec3f,dx:vec2f,dy:vec2f,cover:f32)->MaterialOffset {
+fn materialOffset(v:Surface,mat:f32,n:vec3f,px:vec3f,py:vec3f,dx:vec2f,dy:vec2f)->MaterialOffset {
     var offset:MaterialOffset;
     let depth=surfaceDepth(v,mat);
     if(depth<=0.){return offset;}
@@ -580,7 +593,7 @@ fn materialOffset(v:Surface,mat:f32,n:vec3f,px:vec3f,py:vec3f,dx:vec2f,dy:vec2f,
     screenTravel*=limit;travel*=limit;
     if(dot(screenTravel,screenTravel)<.16){return offset;}
     let uvTravel=dx*screenTravel.x+dy*screenTravel.y;
-    let profile=materialProfile(v,mat,n,travel,uvTravel,foot,max(abs(dx),abs(dy)),cover);
+    let profile=materialProfile(v,mat,n,travel,uvTravel,foot,max(abs(dx),abs(dy)));
     let steps=clamp(ceil(length(screenTravel)*.42),3.,10.);
     let stride=1./steps;
     let refinePebbles=profile.weights.x>.08 && profile.charts[0].tile.x==.125 && profile.charts[0].tile.y==0.
@@ -594,7 +607,7 @@ fn materialOffset(v:Surface,mat:f32,n:vec3f,px:vec3f,py:vec3f,dx:vec2f,dy:vec2f,
         if(error>0.){upper=t;upperError=error;}
         else{lower=t;lowerError=error;bracketed=true;}
         if(bracketed){
-            if(!refinePebbles || refinements==3 || i==0){
+            if(!refinePebbles || refinements==3 || (upper-lower)*length(screenTravel)<.35 || i==0){
                 t=mix(upper,lower,clamp(upperError/max(.00001,upperError-lowerError),0.,1.));break;
             }
             t=.5*(upper+lower);refinements++;
@@ -687,7 +700,7 @@ struct ReliefPixel { @builtin(position) clip:vec4f, @location(0) uv:vec2f };
     let span=(lifted.xy/lifted.w-base.xy/base.w)*.5*scene.surfaceRelief.xy
             *vec2f(1.,scene.passInfo.y)*smoothstep(.65,1.65,projected)*screenWeight;
     if(dot(span,span)<.04){discard;}
-    let profile=materialProfile(v,mat,n,vec3f(0.),vec2f(0.),max(length(px),length(py)),max(abs(dx),abs(dy)),standCover(v.world));
+    let profile=materialProfile(v,mat,n,vec3f(0.),vec2f(0.),max(length(px),length(py)),max(abs(dx),abs(dy)));
     return vec4f((clamp(span,vec2f(-24.),vec2f(24.))*5.+128.)/255.,sampleProfile(profile,0.),
             (1.+min(254.,log2(1.+distanceToEye)*30.))/255.);
 }

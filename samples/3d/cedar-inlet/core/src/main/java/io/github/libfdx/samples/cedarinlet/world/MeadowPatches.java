@@ -15,6 +15,7 @@ final class MeadowPatches {
     static final class Block {
         final int x, z, count, mask;
         final BoundingBox bounds;
+        final double radius;
         float[] poses;
         int planeCount, selections;
         Block older, newer;
@@ -23,6 +24,7 @@ final class MeadowPatches {
             this.x = x; this.z = z; this.count = count; this.mask = mask;
             bounds = BoundingBox.of(Vector3.of(x * METRES - 6, low - 6, z * METRES - 6),
                     Vector3.of((x + 1) * METRES + 6, high + 7, (z + 1) * METRES + 6));
+            radius = .5 * (bounds.max().y() - bounds.min().y()) + METRES * .71 + 10;
         }
 
     }
@@ -30,6 +32,7 @@ final class MeadowPatches {
     private static final int LIMIT = (int) Math.ceil((MountainBasin.SAMPLES - 1) * MountainBasin.SPACING * .5
             * (Math.abs(MountainBasin.COS) + Math.abs(MountainBasin.SIN)) / METRES);
     private final Block[] grid = new Block[4 * LIMIT * LIMIT];
+    final GroundBlockIndex visibility = new GroundBlockIndex(LIMIT);
     private final byte[] catalog;
     private final LakeTerrain lake;
     private final double[] plane = new double[3];
@@ -173,6 +176,7 @@ final class MeadowPatches {
 
     private void add(Block block) {
         blocks.add(block);
+        visibility.add(block.x, block.z, block.bounds, 1, block.radius);
         grid[(block.z + LIMIT) * 2 * LIMIT + block.x + LIMIT] = block;
     }
 

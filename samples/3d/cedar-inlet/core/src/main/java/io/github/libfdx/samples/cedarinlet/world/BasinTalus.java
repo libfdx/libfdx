@@ -14,6 +14,7 @@ final class BasinTalus {
     static final double RADIUS = 1.45;
     final ArrayList<Block> blocks = new ArrayList<>();
     private final Block[] grid = new Block[4 * LIMIT * LIMIT];
+    final GroundBlockIndex visibility = new GroundBlockIndex(LIMIT);
     private float largest;
 
     static final class Block {
@@ -55,6 +56,7 @@ final class BasinTalus {
             block.bounds = BoundingBox.of(Vector3.of(x0, y0, z0), Vector3.of(x1, y1, z1));
             grid[(bz + LIMIT) * 2 * LIMIT + bx + LIMIT] = block;
             blocks.add(block);
+            visibility.add(bx, bz, block.bounds, block.largest, 3);
             largest = Math.max(largest, block.largest);
         }
     }

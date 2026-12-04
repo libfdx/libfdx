@@ -10,6 +10,7 @@ public final class MountainBasin {
     public static final int SAMPLES = 321;
     public static final int COVER_SIDE = 512;
     private static final int POINT_STEP = 6;
+    private static final int POINT_MIN_X = -130, POINT_MAX_X = 420, POINT_MIN_Z = -330, POINT_MAX_Z = -150;
     private static final double EXTENT = 18000;
     private static final double BEARING = Math.toRadians(276);
 
@@ -82,10 +83,7 @@ public final class MountainBasin {
                 vertex(mesh, ground, normals, b, ridges);
             }
         }
-        for (int z = -330; z < -150; z += POINT_STEP) for (int x = -130; x < 420; x += POINT_STEP) {
-            mesh.quad(spurVertex(x, z), spurVertex(x, z + POINT_STEP), spurVertex(x + POINT_STEP, z + POINT_STEP),
-                    spurVertex(x + POINT_STEP, z), FOREST_SOIL, WHITE, 1, 1);
-        }
+        headlandSurface(mesh);
         mesh.survey(terrain, first, false);
         farForest(forest, positions, ground, normals, terrain, ridges, canopy);
         woodedPoint(forest, stones, terrain);
@@ -110,15 +108,34 @@ public final class MountainBasin {
                 + .7 * Math.sin(.078 * z - .061 * x);
     }
 
-    private static Point spurVertex(int x, int z) {
-        return p(x, spur(x, z), z);
+    private static void headlandSurface(SceneryMesh mesh) {
+        int columns = (POINT_MAX_X - POINT_MIN_X + POINT_STEP - 1) / POINT_STEP + 1;
+        GroundVertex[] near = new GroundVertex[columns], far = new GroundVertex[columns];
+        headlandRow(near, POINT_MIN_Z);
+        for (int z = POINT_MIN_Z; z < POINT_MAX_Z; z += POINT_STEP) {
+            headlandRow(far, z + POINT_STEP);
+            for (int i = 0; i + 1 < columns; i++)
+                mesh.groundQuad(near[i], far[i], far[i + 1], near[i + 1], FOREST_SOIL);
+            GroundVertex[] swap = near;
+            near = far;
+            far = swap;
+        }
+    }
+
+    private static void headlandRow(GroundVertex[] row, int z) {
+        for (int i = 0; i < row.length; i++) {
+            int x = POINT_MIN_X + i * POINT_STEP;
+            Point normal = p(spur(x - POINT_STEP, z) - spur(x + POINT_STEP, z), 2 * POINT_STEP,
+                    spur(x, z - POINT_STEP) - spur(x, z + POINT_STEP)).unit();
+            row[i] = new GroundVertex(p(x, spur(x, z), z), normal, WHITE);
+        }
     }
 
     private static void woodedPoint(ForestStands forest, ShoreStones stones, LakeTerrain terrain) {
         Random seeds = new Random(701);
         int step = POINT_STEP;
-        for (int z = -330; z < -150; z += step) {
-            for (int x = -130; x < 420; x += step) {
+        for (int z = POINT_MIN_Z; z < POINT_MAX_Z; z += step) {
+            for (int x = POINT_MIN_X; x < POINT_MAX_X; x += step) {
                 Point root = pointOnSpur(x, z, step, seeds, terrain);
                 if (root.y() > .40 && seeds.nextDouble() > .16)
                     forest.plant(root, 10 + 13 * seeds.nextDouble(), seeds);

@@ -9,7 +9,7 @@ import io.github.libfdx.graphics.shader.reflection.ShaderParameterHandle;
 import io.github.libfdx.graphics.shader.runtime.ShaderParameterBlock;
 import io.github.libfdx.math.BoundingBox;
 
-/** Native-resolution radiance and radial depth for the stationary shore and distant basin. */
+/** Caches radiance and radial depth for the stationary shore and distant basin at the selected quality. */
 public final class Backdrop implements Disposable {
     private static final float TRAVEL_PIXEL_METRES = 380;
     public final OffscreenTarget image;
@@ -60,15 +60,17 @@ public final class Backdrop implements Disposable {
         return dx * dx + dz * dz > radius * radius;
     }
 
-    public boolean refresh(Camera camera, OffscreenTarget output, float focal, double time, boolean morning,
+    public boolean refresh(Camera camera, OffscreenTarget output, float scale, float focal, double time, boolean morning,
             double strike, boolean local, double phase, boolean cloudUpdated) {
-        guardX = local ? 0 : Math.max(4, output.width() / 22);
-        guardY = local ? 0 : Math.max(4, output.height() / 22);
-        boolean resized = image.resize(output.width() + 2 * guardX, output.height() + 2 * guardY);
+        int width = Math.max(1, Math.round(output.width() * scale));
+        int height = Math.max(1, Math.round(output.height() * scale));
+        guardX = local ? 0 : Math.max(4, width / 22);
+        guardY = local ? 0 : Math.max(4, height / 22);
+        boolean resized = image.resize(width + 2 * guardX, height + 2 * guardY);
         var eye = camera.position();
         var dir = camera.direction();
         float dx = eye.x()-x, dy = eye.y()-y, dz = eye.z()-z;
-        float limit = local ? .00001f : TRAVEL_PIXEL_METRES / output.height();
+        float limit = local ? .00001f : TRAVEL_PIXEL_METRES / height;
         if (!local && staggerTravel) limit *= .5f;
         boolean moved = dx*dx + dy*dy + dz*dz > limit*limit;
         if (!resized && morning == this.morning && local == this.local && time >= captured
@@ -129,7 +131,7 @@ public final class Backdrop implements Disposable {
         camera.combined().copyValues(projection, 0);
     }
 
-    public void compose(RenderPass pass, Camera camera, boolean reflection) {
+    public void compose(RenderPass pass, Camera camera, boolean reflection, boolean upsample) {
         if (pipeline == null) {
             var layout = pass.compatibility().targetLayout();
             pipeline = device.createRenderPipeline(RenderPipelineDescriptor.shader(shader, layout.colorFormat(0))
@@ -148,7 +150,7 @@ public final class Backdrop implements Disposable {
         block.setFloat4(up, current[4]*scale, current[5]*scale, current[6]*scale, 0);
         block.setFloat4(forward, -current[8], -current[9], -current[10], 0);
         block.setFloat4(convention, image.origin() == TextureOrigin.BOTTOM_LEFT ? 1 : -1,
-                camera.clipDepthRange().isZeroToOne() ? 1 : 0, reflection ? 1 : 0, 0);
+                camera.clipDepthRange().isZeroToOne() ? 1 : 0, reflection ? 1 : 0, upsample ? 1 : 0);
         pass.setPipeline(pipeline);
         pass.setParameterBlock(0,0,block);
         pass.setTexture(0,image.color());
@@ -185,17 +187,28 @@ public final class Backdrop implements Disposable {
                 let radius=depth*depth*32768.;
                 return sqrt(max(0.,radius*radius+along*along-offsetSquared))-along;
             }
+            fn sampleBank(uv:vec2f)->vec4f {
+                let filtered=textureSampleLevel(bank,linearSampler,uv,0.);
+                if(frame.convention.w>.5){
+                    let size=vec2i(textureDimensions(bank,0));
+                    let nearest=textureLoad(bank,clamp(vec2i(uv*vec2f(size)),vec2i(0),size-1),0);
+                    // Reconstruct radiance within a surface. Interpolating a crown's
+                    // radial depth with empty sky would move the result behind the ridge.
+                    if(abs(filtered.a-nearest.a)>.006){return nearest;}
+                }
+                return filtered;
+            }
             @fragment fn fragmentMain(v:Pixel)->Hit {
                 let ray=normalize(frame.forward.xyz+v.ndc.x*frame.right.xyz+v.ndc.y*frame.up.xyz);
                 let direction=frame.capture*vec4f(ray,0.);
                 let uv=texel(direction.xy/direction.w);
-                var color=textureSampleLevel(bank,linearSampler,uv,0.);
+                var color=sampleBank(uv);
                 let advance=dot(frame.translation.xyz,ray);
                 let shift=dot(frame.translation.xyz,frame.translation.xyz);
                 if(shift>1e-10) {
                     let p=frame.origin.xyz+ray*rayDistance(color.a,advance,shift);
                     let last=frame.capture*vec4f(p,1.);
-                    color=textureSampleLevel(bank,linearSampler,texel(last.xy/last.w),0.);
+                    color=sampleBank(texel(last.xy/last.w));
                 }
                 if(color.a>=.9999){discard;}
                 let distance=rayDistance(color.a,advance,shift);

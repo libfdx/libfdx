@@ -33,9 +33,9 @@ public final class Wildlife implements Disposable {
 
     public static final class Animal {
         public double x, y, z, vx, vz, phase, size, bearing;
-        double detour, turnTime, pitch, bank, fold, beat, windBend;
+        double detour, turnTime, turnRate, pitch, bank, fold, beat, windBend;
         int birdLevel=2;
-        boolean distant;
+        boolean distant, avoidingShallows;
     }
 
     private static final class Habitat {
@@ -148,12 +148,16 @@ public final class Wildlife implements Disposable {
                 a.z = site.z;
             }
             a.bearing = rng.nextDouble() * TAU;
+            if (kind == Kind.TROUT) {
+                double course = schoolCourse(sceneTime, group, i / habitats[k].length);
+                a.bearing = Math.atan2(2.8 * Math.cos(course), -2.2 * Math.sin(course));
+            }
             a.y =
                     kind == Kind.TROUT
                             ? -.48
                             : site.y + (kind == Kind.BUTTERFLY ? .65 : .88);
             a.vx = a.vz = 0;
-            a.turnTime = 0;
+            a.turnTime = a.turnRate = 0;
         }
     }
 
@@ -176,16 +180,27 @@ public final class Wildlife implements Disposable {
                 visibility = Math.min(visibility, h.age);
                 h.opacity = h.active ? visibility * visibility * (3 - 2 * visibility) : 0;
                 if (!h.active || dt == 0) continue;
+                if (kind == Kind.TROUT) {
+                    // Keep obstacle and neighbour steering responsive through a slow render frame.
+                    int steps = Math.max(1, (int) Math.ceil(dt * 30 - 1e-6));
+                    double step = dt / steps;
+                    for (int n = 0; n < steps; n++)
+                        for (int i = group; i < animals[k].length; i += groups)
+                            school(animals[k][i], i, group, time - (steps - n - 1) * step, step, h, boat, lake);
+                    continue;
+                }
                 for (int i = group; i < animals[k].length; i += groups) {
                     Animal a = animals[k][i];
                     if (kind == Kind.SWALLOW)
                         flights[i].update(a, dt, lake, boat);
-                    else if (kind == Kind.TROUT)
-                        school(a, i, group, time, dt, h, boat, lake);
                     else insect(kind, a, i, time, dt, h, lake);
                 }
             }
         }
+    }
+
+    private static double schoolCourse(double time, int group, int slot) {
+        return time * .22 + group * 2.21 + (slot - 3.5) * .16;
     }
 
     private void school(
@@ -198,9 +213,12 @@ public final class Wildlife implements Disposable {
             Canoe boat,
             LakeTerrain lake) {
         int k = Kind.TROUT.ordinal();
-        double beat = t * .32 + group * 2.21;
-        double gx = h.x + 2.8 * Math.sin(beat), gz = h.z + 2.1 * Math.sin(beat * 1.35 + .81);
-        double dx = gx - a.x, dz = gz - a.z;
+        int slot = i / habitats[k].length;
+        double course = schoolCourse(t, group, slot), sn = Math.sin(course), cs = Math.cos(course);
+        double lane = ((slot % 3) - 1) * .46;
+        // Follow a tangent around the habitat. Each trout has room alongside its neighbours.
+        double dx = h.x + (2.8 + lane) * sn + 1.55 * cs - a.x;
+        double dz = h.z + (2.2 + lane) * cs - 1.22 * sn - a.z;
         // Attraction to the group, alignment and short-range separation.
         double vx = 0, vz = 0, groupX = 0, groupZ = 0;
         int neighbors = 0;
@@ -214,9 +232,10 @@ public final class Wildlife implements Disposable {
             groupX += x;
             groupZ += z;
             neighbors++;
-            if (r < .60) {
-                dx -= x * 1.8 / Math.max(.045, r);
-                dz -= z * 1.8 / Math.max(.045, r);
+            if (r < 1.) {
+                double separation = 1.4 * (1 - r) * (1 - r) / Math.max(.12, r);
+                dx -= x * separation;
+                dz -= z * separation;
             }
         }
         if (neighbors > 0) {
@@ -228,10 +247,10 @@ public final class Wildlife implements Disposable {
         double alarm = Math.clamp(1 - d / scare, 0., 1.);
         dx += alarm * bx * 5;
         dz += alarm * bz * 5;
-        swim(a, i, dx, dz, .52 + 2.3 * alarm, dt, lake);
+        swim(a, i, dx, dz, .61 + .08 * a.size + 1.95 * alarm, dt, lake);
         double y=Math.max(lake.height(a.x,a.z)+.20,-.39-.14*(1+Math.sin(t*.64+i))-.58*alarm);
         a.y+=(y-a.y)*(1-Math.exp(-2*dt));
-        a.phase = (a.phase + dt * (7 + 10 * alarm)) % TAU;
+        a.phase = (a.phase + dt * (3.8 + 4.1 * Math.hypot(a.vx, a.vz))) % TAU;
     }
 
     private static double turnToward(double heading, double target, double limit) {
@@ -248,36 +267,43 @@ public final class Wildlife implements Disposable {
         return true;
     }
 
-    private static void swim(Animal a, int index, double dx, double dz, double speed, double dt, LakeTerrain lake) {
-        double desired = Math.atan2(dx, dz);
-        double look = .35 + .42 * speed;
-        a.turnTime -= dt;
-        if (a.turnTime <= 0 && !swimClear(a, lake, desired, look)) {
-            // Keep a chosen side long enough to round a bank or a rock before seeking the school again.
-            a.detour = a.bearing;
-            int side = (index & 1) == 0 ? 1 : -1;
-            boolean found = false;
-            // A confined pool may only have room for a short first leg.
-            for (double reach = look; !found && reach >= .16; reach *= .5) {
-                for (int probe = 1; probe <= 11; probe++) {
-                    int offset = (probe + 1) / 2 * ((probe & 1) == 0 ? -side : side);
-                    double heading = desired + offset * Math.PI / 6;
-                    if (swimClear(a, lake, heading, reach)) {
-                        a.detour = heading;
-                        found = true;
-                        break;
-                    }
-                }
+    private static double clearCourse(Animal a, int index, LakeTerrain lake, double desired, double look) {
+        int side = Math.abs(a.turnRate) > .18 ? (int) Math.signum(a.turnRate) : 1 - 2 * (index & 1);
+        // A confined pool may only have room for a short first leg.
+        for (double reach = look; reach >= .16; reach *= .5) {
+            for (int probe = 0; probe <= 12; probe++) {
+                int offset = (probe + 1) / 2 * ((probe & 1) == 0 ? -side : side);
+                double heading = desired + offset * Math.PI / 6;
+                if (swimClear(a, lake, heading, reach)) return heading;
             }
-            a.turnTime = .85;
         }
-        if (a.turnTime > 0) desired = a.detour;
-        a.bearing = turnToward(a.bearing, desired, dt * 3.2);
-        speed *= Math.max(0, Math.cos(desired - a.bearing));
+        return a.bearing;
+    }
+
+    private static void swim(Animal a, int index, double dx, double dz, double speed, double dt, LakeTerrain lake) {
+        double desired = dx * dx + dz * dz > .01 ? Math.atan2(dx, dz) : a.bearing;
+        a.turnTime -= dt;
+        if (a.turnTime <= 0) {
+            double look = .50 + .64 * speed;
+            a.avoidingShallows = !swimClear(a, lake, desired, look) || !swimClear(a, lake, a.bearing, look * .75);
+            if (a.avoidingShallows) a.detour = clearCourse(a, index, lake, desired, look);
+            // Hold the escape course through the turn. Stagger the longer terrain checks in clear water.
+            a.turnTime = a.avoidingShallows ? 1.2 : .12 + (index & 3) * .017;
+        }
+        if (a.avoidingShallows) desired = a.detour;
+        double error = Math.atan2(Math.sin(desired - a.bearing), Math.cos(desired - a.bearing));
+        // Finish an established turn when the target passes directly behind the fish.
+        if (Math.abs(error) > 2.75 && Math.abs(a.turnRate) > .24) error = Math.copySign(Math.abs(error), a.turnRate);
+        double limit = .83 + .34 * speed, acceleration = 1.9 + .60 * speed;
+        double wanted = Math.clamp(1.65 * error, -limit, limit), previous = a.turnRate;
+        a.turnRate += Math.clamp(wanted - previous, -acceleration * dt, acceleration * dt);
+        a.bearing += .5 * (previous + a.turnRate) * dt;
+        speed *= .60 + .40 * Math.max(0, Math.cos(error));
         double actual = Math.hypot(a.vx, a.vz);
-        actual += (speed - actual) * (1 - Math.exp(-3 * dt));
+        if (!swimClear(a, lake, a.bearing, .24 + .45 * actual)) speed *= .28;
+        actual += (speed - actual) * (1 - Math.exp(-2.6 * dt));
         double travel = actual * dt;
-        if (!swimClear(a, lake, a.bearing, travel) || !swimClear(a, lake, a.bearing, .16 + travel)) actual = 0;
+        if (!swimClear(a, lake, a.bearing, .16 + travel)) actual = 0;
         a.vx = actual * Math.sin(a.bearing);
         a.vz = actual * Math.cos(a.bearing);
         a.x += a.vx * dt;

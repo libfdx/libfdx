@@ -151,6 +151,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
     private MaterialMipmaps materialMips;
     private boolean drawingBank;
     private boolean cacheBank;
+    private float bankScale = 1;
     private boolean looking;
     private int lookX, lookY;
     private float lookYaw, lookPitch, chaseRange = 7.1f, bowZoom = 1f;
@@ -262,7 +263,8 @@ public final class CedarInletApplication extends ApplicationAdapter {
     private OffscreenTarget shoreIrradiance;
     private OffscreenTarget aerialPerspective;
     private float airX, airY, airZ;
-    private boolean airMorning;
+    private boolean airMorning, airEconomical, updateAirColumns;
+    private double airColumnsAt;
     private double airTime = Double.NEGATIVE_INFINITY;
     private Texture stoneAlbedo, materialDetail, timberDetail, paddlerColor, paddlerSurface;
     private PostProcessor effects;
@@ -656,7 +658,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
         effects =
                 own(new PostProcessor(device, quality))
                         .toneMapping(PostProcessor.ToneMapping.ACES_FILMIC)
-                        .exposure(.78f)
+                        .exposure(.94f)
                         .bloom(.9f, .095f);
         radiance = target(device, quality.sceneFormat(), TextureFilter.LINEAR);
         aerialPerspective = own(new OffscreenTarget(device, quality.sceneFormat(), null, 1, TextureFilter.LINEAR));
@@ -1588,12 +1590,14 @@ public final class CedarInletApplication extends ApplicationAdapter {
         var quality = graphicsSettings.quality();
         boolean full = quality == GraphicsSettings.Quality.FULL;
         boolean economical = quality == GraphicsSettings.Quality.PERFORMANCE;
+        bankScale = full ? 1 : economical ? .55f : .8f;
         int sceneWidth = graphicsSettings.scenePixels(width);
         int sceneHeight = graphicsSettings.scenePixels(height);
-        float cloudDivisor = Math.max(3f, Math.max(sceneWidth, sceneHeight) / 800f);
+        float cloudDivisor = Math.max(full ? 3.5f : economical ? 5.5f : 4.25f,
+                Math.max(sceneWidth, sceneHeight) / (full ? 700f : economical ? 320f : 512f));
         // Preserve the main chart's angular texel density across the wider guard band.
         cloudWidth = Math.max(1, (int) Math.ceil(sceneWidth * (1.16f / 1.04f) / cloudDivisor));
-        cloudHeight = Math.max(3, (int) Math.ceil(sceneHeight * (1.16f / 1.04f) / cloudDivisor));
+        cloudHeight = Math.max(5, (int) Math.ceil(sceneHeight * (1.16f / 1.04f) / cloudDivisor));
         parameters.setFloat4(atmosphere, on(FOG) ? 1 : 0, on(BOUNCE) ? 1 : 0, cloudWidth, cloudHeight);
         float detail = economical ? .5f : 1f;
         if (!full && !economical && webBudget != null)
@@ -1743,7 +1747,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
             draw(basinBed.begin(frame, true), BASIN_BED);
             basinBedReady = true;
         }
-        if (aerialPerspective.resize(Math.max(1024, CloudSky.chartWidth(cloudWidth)), 512 + 2 * cloudHeight))
+        if (aerialPerspective.resize(Math.max(1024, CloudSky.chartWidth(cloudWidth)), 512 + cloudHeight + reflectedCloudSize(cloudHeight)))
             airTime = Double.NEGATIVE_INFINITY;
         var airEye = camera.position();
         // The mist chart is world anchored (four metres per near texel) and advects
@@ -1753,13 +1757,19 @@ public final class CedarInletApplication extends ApplicationAdapter {
                 + 2 * Math.abs(airEye.y() - airY);
         boolean driftingAir = (on(FOG) || on(SKY) && on(SUN) && on(SHAFTS))
                 && (travel > .24f || elapsed - airTime >= .12);
-        if (airTime == Double.NEGATIVE_INFINITY || elapsed < airTime || airMorning != morning || driftingAir) {
+        boolean resetAir = airTime == Double.NEGATIVE_INFINITY || elapsed < airTime || airMorning != morning || airEconomical != economical;
+        if (resetAir || driftingAir) {
+            // The two world-space mist charts advect slowly and do not depend on the eye.
+            // Camera movement only invalidates the directional scattering tiles.
+            updateAirColumns = resetAir || elapsed - airColumnsAt >= .24;
             draw(aerialPerspective.begin(frame, false), AERIAL_PERSPECTIVE);
+            if (updateAirColumns) airColumnsAt = elapsed;
             airTime = elapsed;
             airX = airEye.x();
             airY = airEye.y();
             airZ = airEye.z();
             airMorning = morning;
+            airEconomical = economical;
         }
         int fishDivisor = economical ? 4 : 2;
         if (lakeInView && wildlife.fish) {
@@ -1767,14 +1777,16 @@ public final class CedarInletApplication extends ApplicationAdapter {
             draw(fishView.begin(frame, true), Wildlife.FISH_PASS);
         }
         if (on(MOUNTAINS)) forest.basin.update(camera.position().x(), camera.position().y(), camera.position().z());
+        boolean cacheScenery = radiance.color().format() == TextureFormat.RGBA16_FLOAT;
         boolean mainForestUpdated = forest.prepareView(device, camera, false, focalPixels, false,
-                full ? Backdrop.liveCanopyRadius(focalPixels, radiance.height()) : 0, mainBank);
-        boolean mainCapture = prepareBackdrop(frame, radiance, MAIN, full);
+                cacheScenery ? Backdrop.liveCanopyRadius(focalPixels, Math.max(1, Math.round(radiance.height() * bankScale))) : 0, mainBank);
+        boolean mainCapture = prepareBackdrop(frame, radiance, MAIN, cacheScenery);
         float nextMirrorScale = full ? 1 : reflectionBudget.update(frozen || suspended ? 0 : dt);
         // March this frame's water rays through the last wide capture in its own coordinates.
         // Give the primary view its capture frame. A valid reflected depth image can
         // cover another display interval without moving the reflection on the waves.
-        boolean reuseMirror = elapsed >= reflectedAt && elapsed - reflectedAt < (mainCapture ? .052 : 1. / 30)
+        double mirrorAge = economical ? .066 : mainCapture ? .052 : 1. / 30;
+        boolean reuseMirror = elapsed >= reflectedAt && elapsed - reflectedAt < mirrorAge
                 && elapsed - lastStrike > 1 && reflectedMorning == morning
                 && reflectedWidth == mirror.width() && reflectedHeight == mirror.height()
                 && mirrorCoversCamera();
@@ -1802,15 +1814,15 @@ public final class CedarInletApplication extends ApplicationAdapter {
             float mainFocalPixels = focalPixels;
             focalPixels *= MIRROR_SCALE * mirror.height() / radiance.height();
             forest.prepareView(device, camera, true, focalPixels, mainForestUpdated,
-                    full ? Backdrop.liveCanopyRadius(focalPixels, mirror.height()) : 0, mirrorBank);
-            prepareBackdrop(frame, mirror, REFLECTION, full);
-            drawView(frame, mirror, REFLECTION, full);
+                    cacheScenery ? Backdrop.liveCanopyRadius(focalPixels, Math.max(1, Math.round(mirror.height() * bankScale))) : 0, mirrorBank);
+            prepareBackdrop(frame, mirror, REFLECTION, cacheScenery);
+            drawView(frame, mirror, REFLECTION, cacheScenery);
             focalPixels = mainFocalPixels;
             camera.fieldOfView(viewFov).update();
             camera.combined().copyValues(matrix, 0);
         }
-        drawView(frame, radiance, MAIN, full);
-        if (full && reflect && (flight != null || boarded && Math.abs(canoe.speed) > .5f)) mirrorBank.staggerTravelAfter(mainBank);
+        drawView(frame, radiance, MAIN, cacheScenery);
+        if (cacheScenery && reflect && (flight != null || boarded && Math.abs(canoe.speed) > .5f)) mirrorBank.staggerTravelAfter(mainBank);
         effects.process(
                 frame,
                 mainRelief.color(radiance),
@@ -1834,7 +1846,12 @@ public final class CedarInletApplication extends ApplicationAdapter {
         if (camera.fieldOfView() != reflectedFov || camera.viewportWidth() / camera.viewportHeight() != reflectedAspect) return false;
         var eye = camera.position();
         float dx = eye.x() - reflectedBasis[12], dy = eye.y() - reflectedBasis[13], dz = eye.z() - reflectedBasis[14];
-        if (dx * dx + dy * dy + dz * dz > .22f * .22f) return false;
+        // All reflected land lies behind the lake plane. Its nearest possible depth grows with
+        // altitude. Reserve half the capture's narrower guard band for rotation and wave normals.
+        double guard = Math.tan(Math.toRadians(reflectedFov) * .5) * Math.min(1, reflectedAspect) * (.5 / MIRROR_SCALE - .5);
+        double clearance = Math.max(0, Math.min(eye.y(), reflectedBasis[13]) - 2);
+        double travel = Math.max(.22, Math.min(6, clearance * guard));
+        if (dx * dx + dy * dy + dz * dz > travel * travel) return false;
         var basis = camera.inverseViewMatrix();
         float trace = 0;
         for (int col = 0; col < 3; col++) for (int row = 0; row < 3; row++)
@@ -1881,10 +1898,16 @@ public final class CedarInletApplication extends ApplicationAdapter {
         return on(SKY) ? clouds.texture() : materials[5];
     }
 
-    private boolean prepareBackdrop(GraphicsFrame frame, OffscreenTarget target, int mode, boolean full) {
+    private static int reflectedCloudSize(int size) {
+        return (size + 1) / 2;
+    }
+
+    private boolean prepareBackdrop(GraphicsFrame frame, OffscreenTarget target, int mode, boolean cacheScenery) {
         var bank = mode == MAIN ? mainBank : mirrorBank;
         boolean cloudUpdate = on(SKY) && on(CLOUDS) && clouds.updateView(frame, camera, cloudDensity, mode == REFLECTION,
-                morning, on(SUN), elapsed, aerialPerspective, cloudWidth, cloudHeight,
+                morning, on(SUN), elapsed, aerialPerspective,
+                mode == MAIN ? cloudWidth : reflectedCloudSize(cloudWidth),
+                mode == MAIN ? cloudHeight : reflectedCloudSize(cloudHeight),
                 512 + (mode == MAIN ? 0 : cloudHeight), mountains);
         if (cloudUpdate) {
             // Only surfaces reached through the cloud layer change when the cloud chart moves.
@@ -1892,8 +1915,8 @@ public final class CedarInletApplication extends ApplicationAdapter {
             float cloudEye = mode == REFLECTION ? -camera.position().y() : camera.position().y();
             if (cloudEye > 820) bank.invalidate();
         }
-        if (full && target.color().format() == TextureFormat.RGBA16_FLOAT
-                && bank.refresh(camera, target, focalPixels, elapsed, morning, lastStrike, !boarded && flight == null && view == View.ORBIT,
+        if (cacheScenery && bank.refresh(camera, target, bankScale, focalPixels, elapsed, morning, lastStrike,
+                        bankScale == 1 && !boarded && flight == null && view == View.ORBIT,
                         mode == MAIN ? 0 : .09, cloudUpdate)) {
             float w = camera.viewportWidth(), h = camera.viewportHeight(), fov = camera.fieldOfView();
             bank.beginCapture(camera);
@@ -1913,8 +1936,8 @@ public final class CedarInletApplication extends ApplicationAdapter {
         return cloudUpdate;
     }
 
-    private void drawView(GraphicsFrame frame, OffscreenTarget target, int mode, boolean full) {
-        cacheBank = full && target.color().format() == TextureFormat.RGBA16_FLOAT;
+    private void drawView(GraphicsFrame frame, OffscreenTarget target, int mode, boolean cacheScenery) {
+        cacheBank = cacheScenery;
         try {
             draw(target.begin(frame, true), mode);
         } finally {
@@ -2213,7 +2236,9 @@ public final class CedarInletApplication extends ApplicationAdapter {
                         Math.max(1, Math.round(mirror.height() * reflectionScale)));
             var range = camera.clipDepthRange();
             parameters.setFloat4(hullState, hull.heave, hull.heel, hull.trim, focalPixels);
-            parameters.setFloat4(surfaceRelief, traceRidge ? camera.near() : 0, 0, activeRelief == GraphicsSettings.Relief.CURRENT ? 0 : 1,
+            parameters.setFloat4(surfaceRelief, traceRidge ? camera.near() : 0,
+                    graphicsSettings.quality() == GraphicsSettings.Quality.PERFORMANCE ? -1 : 0,
+                    activeRelief == GraphicsSettings.Relief.CURRENT ? 0 : 1,
                     traceRidge && (mode == MAIN || mode == REFLECTION) ? (range.isZeroToOne() ? 1 : 2) : 0);
             parameters.setFloatVector(grip, paddle.grip, 0);
             parameters.setFloatVector(paddleAngles, paddle.angles, 0);
@@ -2262,12 +2287,18 @@ public final class CedarInletApplication extends ApplicationAdapter {
             parameters.setFloatMatrix(cloudProjection, clouds.projection(mode == REFLECTION), 0);
             parameters.setFloat4(
                     sunRadiance,
-                    on(SUN) ? (morning ? 2.9f : 4.8f) : 0,
-                    on(SUN) ? (morning ? 2.85f : 4.15f) : 0,
-                    on(SUN) ? (morning ? 2.72f : 3.34f) : 0,
+                    on(SUN) ? (morning ? 4.15f : 6.65f) : 0,
+                    on(SUN) ? (morning ? 4.06f : 5.81f) : 0,
+                    on(SUN) ? (morning ? 3.82f : 4.67f) : 0,
                     probe == null ? -1 : probe.specularTexture().mipLevelCount() - 1);
             if (mode == AERIAL_PERSPECTIVE) {
                 CloudSky.setAtlasViewport(pass, aerialPerspective, 0, 1024, 512);
+                if (!updateAirColumns) {
+                    boolean economical = graphicsSettings.quality() == GraphicsSettings.Quality.PERFORMANCE;
+                    int rows = economical ? 96 : 192;
+                    int y = aerialPerspective.origin() == TextureOrigin.TOP_LEFT ? aerialPerspective.height() - rows : 0;
+                    pass.setScissor(0, y, economical ? 512 : 1024, rows);
+                }
                 pass.setPipeline(pipelines[AIR_PIPELINE]);
                 pass.setTextureBinding(1, 0, mistHabitat);
                 pass.setTextureBinding(1, 4, standCanopy);
@@ -2316,7 +2347,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
             }
             bind(pass, mode, gpuPipeline, false, false);
             var bank = reflected ? mirrorBank : mainBank;
-            if (!survey && cacheBank && !drawingBank) bank.compose(pass, camera, reflected);
+            if (!survey && cacheBank && !drawingBank) bank.compose(pass, camera, reflected, bankScale < 1);
             if (!survey && !drawingBank) {
                 bind(pass, mode, gpuPipeline, false, false);
                 if (on(BOAT)) boatMesh.draw(pass, identity, 1, distantBoat);

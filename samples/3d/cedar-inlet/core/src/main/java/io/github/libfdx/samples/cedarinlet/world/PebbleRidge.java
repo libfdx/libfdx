@@ -81,10 +81,31 @@ public final class PebbleRidge implements Disposable {
     private static boolean touches(float[] v, int a) {
         if (v[a + 8] != SceneryMesh.EARTH) return false;
         int b = a + SceneryMesh.FLOATS, c = b + SceneryMesh.FLOATS;
-        return Math.max(v[a + 2], Math.max(v[b + 2], v[c + 2])) >= Z - RZ
-                && Math.min(v[a + 2], Math.min(v[b + 2], v[c + 2])) <= Z + RZ
-                && Math.max(v[a], Math.max(v[b], v[c])) >= X - RX
-                && Math.min(v[a], Math.min(v[b], v[c])) <= X + RX;
+        float z0 = Math.min(v[a + 2], Math.min(v[b + 2], v[c + 2]));
+        float z1 = Math.max(v[a + 2], Math.max(v[b + 2], v[c + 2]));
+        if (z0 > Z + RZ || z1 < Z - RZ) return false;
+        float x0 = Math.min(v[a], Math.min(v[b], v[c]));
+        float x1 = Math.max(v[a], Math.max(v[b], v[c]));
+        if (x0 > X + RX || x1 < X - RX) return false;
+        // The ellipse has unit radius in these coordinates. Its centre can lie in
+        // a triangle whose three vertices and edges are all outside the ellipse.
+        double ax = (v[a] - X) / RX, az = (v[a + 2] - Z) / RZ;
+        double bx = (v[b] - X) / RX, bz = (v[b + 2] - Z) / RZ;
+        double cx = (v[c] - X) / RX, cz = (v[c + 2] - Z) / RZ;
+        return touchesUnitDisk(ax, az, bx, bz, cx, cz);
+    }
+
+    static boolean touchesUnitDisk(double ax, double az, double bx, double bz, double cx, double cz) {
+        double ab = ax*bz - az*bx, bc = bx*cz - bz*cx, ca = cx*az - cz*ax;
+        if (Math.min(ab, Math.min(bc, ca)) >= 0 || Math.max(ab, Math.max(bc, ca)) <= 0) return true;
+        return edgeTouchesBank(ax, az, bx, bz) || edgeTouchesBank(bx, bz, cx, cz) || edgeTouchesBank(cx, cz, ax, az);
+    }
+
+    private static boolean edgeTouchesBank(double ax, double az, double bx, double bz) {
+        double dx = bx - ax, dz = bz - az;
+        double t = Math.clamp(-(ax*dx + az*dz) / Math.max(1e-12, dx*dx + dz*dz), 0., 1.);
+        double x = ax + t*dx, z = az + t*dz;
+        return x*x + z*z <= 1.0001;
     }
 
     public boolean nearby(Camera camera) {

@@ -11,7 +11,6 @@ import io.github.libfdx.graphics.Texture;
 import io.github.libfdx.graphics.camera.Camera;
 import io.github.libfdx.graphics.g3d.FrustumCuller3D;
 import io.github.libfdx.math.BoundingBox;
-import io.github.libfdx.math.Matrix4;
 import io.github.libfdx.math.Vector3;
 
 import java.nio.ByteBuffer;
@@ -102,8 +101,9 @@ public final class ForestStands implements Disposable {
     private final double[] groundPlane = new double[3];
     private final ArrayList<Cell> cells = new ArrayList<>();
     private final FrustumCuller3D frustum = new FrustumCuller3D();
-    private final Matrix4 mirror = new Matrix4().setToScale(1, -1, 1);
+    private final Camera mirroredCamera = new Camera();
     private static final Cover[] COVERS = Cover.values();
+    private static final double[] GRASS_LOD_END = {.038, .14, .43, 1.45};
     private static final int STONES = Cover.STONE_0.ordinal(),
             FAR_FIR = COVERS.length,
             CLOSE_STONES = FAR_FIR + 1,
@@ -504,6 +504,8 @@ public final class ForestStands implements Disposable {
         final float[] nearestBark = new float[visible.length];
         float nearestTrunk;
         final ArrayList<Cell> orderedCanopy = new ArrayList<>();
+        final ArrayList<Cell> nearbyCells = new ArrayList<>();
+        float cellX = Float.NaN, cellZ, treeReach, coverReach;
         final InstanceBatch liveCards = new InstanceBatch(FAR_FIR), outerCards = new InstanceBatch(FAR_FIR);
         final InstanceBatch[] grass = new InstanceBatch[2 * GrassBlades.LEVELS];
         final InstanceBatch[] rocks = new InstanceBatch[2 * 3 * BasinTalus.SHAPES];
@@ -521,7 +523,9 @@ public final class ForestStands implements Disposable {
             if (terrain.talus == null) return;
             for (var batch : rocks) batch.values.clear();
             double minimum = reflected ? .86 : .48;
-            if (shoreline && basin.enabled) for (int j = 0; j < terrain.talus.blocks.size(); j++) {
+            var index = terrain.talus.visibility;
+            int ends = shoreline && basin.enabled ? index.select(frustum, ex, ey, ez, focal / minimum) : 0;
+            for (int span = 0; span < ends; span += 2) for (int j = index.ranges[span]; j < index.ranges[span + 1]; j++) {
                 var block = terrain.talus.blocks.get(j);
                 var bounds = block.bounds;
                 var lo = bounds.min(); var hi = bounds.max();
@@ -529,8 +533,8 @@ public final class ForestStands implements Disposable {
                 double y = Math.max(0., Math.max(lo.y()-ey,ey-hi.y()));
                 double z = Math.max(0., Math.max(lo.z()-ez,ez-hi.z()));
                 double range = block.largest * focal / minimum + 3;
-                if (x*x + y*y + z*z > range*range || !frustum.isVisible(bounds, reflected ? mirror : null)
-                        || basin.hidden(bounds, reflected)) continue;
+                if (x*x + y*y + z*z > range*range || !frustum.isVisible(bounds, null)
+                        || index.hidden(basin, bounds, j, reflected)) continue;
                 int group = Backdrop.distant(bounds, canopyX, canopyZ, Math.max(18, liveCanopyRadius)) ? rocks.length / 2 : 0;
                 for (int shape = 0; shape < block.poses.length; shape++) {
                     float[] poses = block.poses[shape];
@@ -564,23 +568,25 @@ public final class ForestStands implements Disposable {
             // The reflected image is filtered again by the moving water. A stand smaller
             // than two reflected texels has already lost its leaf silhouette.
             double visibleRange = reflected ? 3.0 : 6.5;
+            float grassRadius = (float) Math.clamp(.045 * focal, 18., Math.max(18, liveCanopyRadius));
             int visibleStands = 0;
-            if (shoreline && basin.enabled) for (int j = 0; j < meadows.blocks.size(); j++) {
+            var index = meadows.visibility;
+            int ends = shoreline && basin.enabled ? index.select(frustum, ex, ey, ez, 1.12 * visibleRange * focal) : 0;
+            for (int span = 0; span < ends; span += 2) for (int j = index.ranges[span]; j < index.ranges[span + 1]; j++) {
                 var block = meadows.blocks.get(j);
                 var bounds = block.bounds;
                 var lo = bounds.min(); var hi = bounds.max();
                 double dx = (hi.x() + lo.x()) * .5 - ex, dz = (hi.z() + lo.z()) * .5 - ez;
                 double dy = (hi.y() + lo.y()) * .5 - ey;
-                double radius = .5 * (hi.y() - lo.y()) + MeadowPatches.METRES * .71 + 10;
+                double radius = block.radius;
                 double squared = dx * dx + dy * dy + dz * dz, limit = 1.12 * visibleRange * focal + radius;
-                if (squared > limit * limit || !frustum.isVisible(bounds, reflected ? mirror : null)
-                        || basin.hidden(bounds, reflected)) continue;
+                if (squared > limit * limit || !frustum.isVisible(bounds, null)
+                        || index.hidden(basin, bounds, j, reflected)) continue;
                 double range = Math.sqrt(squared);
                 int near = grassLevel(Math.max(0., range - radius), focal * 1.12, visibleRange);
                 if (near == GrassBlades.LEVELS) continue;
                 int far = grassLevel(range + radius, focal * .88, visibleRange);
-                double grassRadius = Math.clamp(.045 * focal, 18., Math.max(18, liveCanopyRadius));
-                int group = Backdrop.distant(bounds, canopyX, canopyZ, (float) grassRadius)
+                int group = Backdrop.distant(bounds, canopyX, canopyZ, grassRadius)
                         ? GrassBlades.LEVELS : 0;
                 var poses = meadows.poses(block);
                 visibleStands += block.count;
@@ -588,11 +594,29 @@ public final class ForestStands implements Disposable {
                     if (near < GrassBlades.LEVELS) grass[group + near].add(poses, 0, poses.length);
                     continue;
                 }
+                int firstPose = 0, previousLevel = GrassBlades.LEVELS;
+                // Most mixed blocks straddle just one LOD boundary. The block's distance
+                // bounds already exclude the others, even at the extremes of plant size.
+                double boundary = far == near + 1
+                        ? focal * (near < GRASS_LOD_END.length ? GRASS_LOD_END[near] : visibleRange) : 0;
                 for (int i = 0; i < poses.length; i += 6) {
                     double x = poses[i] - ex, y = poses[i + 1] - ey, z = poses[i + 2] - ez;
-                    int level = grassLevel(Math.sqrt(x * x + y * y + z * z), focal * (.88 + .038 * poses[i + 4]), visibleRange);
-                    if (level < GrassBlades.LEVELS) grass[group + level].add(poses, i, 6);
+                    double offset = .88 + .038 * poses[i + 4];
+                    double distanceSquared = x * x + y * y + z * z;
+                    int level;
+                    if (boundary > 0) {
+                        double reach = boundary * offset;
+                        level = distanceSquared < reach * reach ? near : far;
+                    } else {
+                        level = grassLevel(Math.sqrt(distanceSquared), focal * offset, visibleRange);
+                    }
+                    if (level != previousLevel) {
+                        if (previousLevel < GrassBlades.LEVELS) grass[group + previousLevel].add(poses, firstPose, i - firstPose);
+                        firstPose = i;
+                        previousLevel = level;
+                    }
                 }
+                if (previousLevel < GrassBlades.LEVELS) grass[group + previousLevel].add(poses, firstPose, poses.length - firstPose);
             }
             meadows.finishView(reflected, visibleStands);
             for (var batch : grass) batch.upload();
@@ -606,7 +630,8 @@ public final class ForestStands implements Disposable {
         }
 
         void orderCanopy() {
-            if (ex == orderX && ez == orderZ) return;
+            // Nearby camera positions can reuse the same front-to-back draw order.
+            if (Math.abs(ex - orderX) < 24 && Math.abs(ez - orderZ) < 24) return;
             orderX = ex;
             orderZ = ez;
             if (orderedCanopy.isEmpty()) {
@@ -623,6 +648,23 @@ public final class ForestStands implements Disposable {
                     k--;
                 }
                 orderedCanopy.set(k, next);
+            }
+        }
+
+        void selectNearbyCells(float treeRange, float coverRange) {
+            float travel = Math.max(Math.abs(ex - cellX), Math.abs(ez - cellZ));
+            if (travel + treeRange <= treeReach && travel + coverRange <= coverReach) return;
+            cellX = ex;
+            cellZ = ez;
+            treeReach = treeRange + 64;
+            coverReach = coverRange + 64;
+            nearbyCells.clear();
+            for (Cell cell : cells) {
+                float reach = cell.cover == Cover.FIR ? treeReach : coverReach;
+                var lo = cell.bounds.min();
+                var hi = cell.bounds.max();
+                if (ex + reach >= lo.x() && ex - reach <= hi.x() && ez + reach >= lo.z() && ez - reach <= hi.z())
+                    nearbyCells.add(cell);
             }
         }
 
@@ -701,10 +743,10 @@ public final class ForestStands implements Disposable {
     }
 
     private static int grassLevel(double distance, double focal, double visibleRange) {
-        if (distance < focal * .038) return 0;
-        if (distance < focal * .14) return 1;
-        if (distance < focal * .43) return 2;
-        if (distance < focal * 1.45) return 3;
+        if (distance < focal * GRASS_LOD_END[0]) return 0;
+        if (distance < focal * GRASS_LOD_END[1]) return 1;
+        if (distance < focal * GRASS_LOD_END[2]) return 2;
+        if (distance < focal * GRASS_LOD_END[3]) return 3;
         return distance < focal * visibleRange ? 4 : GrassBlades.LEVELS;
     }
 
@@ -809,6 +851,23 @@ public final class ForestStands implements Disposable {
         return cover == Cover.FIR || cover == Cover.SNAG ? trees : shoreline;
     }
 
+    private void updateFrustum(Camera camera, boolean reflected) {
+        if (!reflected) {
+            frustum.update(camera);
+            return;
+        }
+        // Reflect the eye and its axes once. Left and right exchange places in the
+        // symmetric frustum, whose six half-spaces still enclose the same boxes.
+        var eye = camera.position();
+        var dir = camera.direction();
+        var up = camera.up();
+        mirroredCamera.projection(camera.projection()).nearFar(camera.near(), camera.far())
+                .clipDepthRange(camera.clipDepthRange()).viewport(camera.viewportWidth(), camera.viewportHeight())
+                .fieldOfView(camera.fieldOfView()).zoom(camera.zoom()).position(eye.x(), -eye.y(), eye.z())
+                .direction(dir.x(), -dir.y(), dir.z()).up(up.x(), -up.y(), up.z()).update();
+        frustum.update(mirroredCamera);
+    }
+
     public boolean prepareView(GraphicsDevice device, Camera camera, boolean reflected, float focal,
             boolean mainViewRebuilt, float liveRadius, Backdrop backdrop) {
         var view = views[reflected ? 1 : 0];
@@ -862,7 +921,7 @@ public final class ForestStands implements Disposable {
         for (var batch : view.visible) if (batch != null) batch.values.clear();
         float fov = camera.fieldOfView();
         camera.fieldOfView(Math.min(163, fov + 9)).update();
-        frustum.update(camera);
+        updateFrustum(camera, reflected);
         camera.fieldOfView(fov).update();
         view.collectGround(reflected, moveCanopy);
         Arrays.fill(view.nearestBark, Float.POSITIVE_INFINITY);
@@ -881,16 +940,18 @@ public final class ForestStands implements Disposable {
         if (floorVisible) {
             collectFloor(view, reflected, Math.hypot(tanX, tanY));
         }
-        for (Cell cell : cells) {
+        double treeRange = Math.max(view.liveCanopyRadius + 16, 30 * focal * 1.012 / 110 + 3);
+        view.selectNearbyCells((float) treeRange, 3 * focal);
+        for (Cell cell : view.nearbyCells) {
             if (!visibleCover(cell.cover)) continue;
             var lo = cell.bounds.min();
             var hi = cell.bounds.max();
-            double range = cell.cover == Cover.FIR ? Math.max(view.liveCanopyRadius + 16, 30 * focal * 1.012 / 110 + 3) : 3 * focal;
+            double range = cell.cover == Cover.FIR ? treeRange : 3 * focal;
             if (ex + range < lo.x()
                     || ex - range > hi.x()
                     || ez + range < lo.z()
                     || ez - range > hi.z()) continue;
-            if (!frustum.isVisible(cell.bounds, reflected ? mirror : null)) continue;
+            if (!frustum.isVisible(cell.bounds, null)) continue;
             int type = cell.cover.ordinal();
             // The mesh and its impostor must use the same camera capture throughout a blend.
             boolean splitFir = cell.cover == Cover.FIR && view.liveCanopyRadius > 0;
@@ -937,10 +998,10 @@ public final class ForestStands implements Disposable {
             // stands once. Entirely distant blocks keep their immutable GPU buffer.
             for (Cell block : view.orderedCanopy) {
                 if (Backdrop.distant(block.bounds, view.canopyX, view.canopyZ, view.liveCanopyRadius)
-                        || !frustum.isVisible(block.bounds, reflected ? mirror : null)) continue;
+                        || !frustum.isVisible(block.bounds, null)) continue;
                 for (Cell stand : block.stands) {
                     if (Backdrop.distant(stand.bounds, view.canopyX, view.canopyZ, view.liveCanopyRadius)
-                            && frustum.isVisible(stand.bounds, reflected ? mirror : null)) {
+                            && frustum.isVisible(stand.bounds, null)) {
                         view.outerCards.add(stand.transforms, 0, stand.transforms.length);
                     }
                 }
@@ -1026,7 +1087,7 @@ public final class ForestStands implements Disposable {
     }
 
     public void drawCrowns(RenderPass pass, Camera camera, boolean reflected, int layer) {
-        frustum.update(camera);
+        updateFrustum(camera, reflected);
         var v = views[reflected ? 1 : 0];
         for (int form = 0; form < firNeedles.length; form++) {
             int fir = firType(form), outer = fir + first.length;
@@ -1038,11 +1099,16 @@ public final class ForestStands implements Disposable {
             return;
         }
         if (layer > 0) v.outerCards.draw(pass);
+        var crown = prototypes[FAR_FIR];
+        pass.setVertexBuffer(crown.vertices());
+        pass.setIndexBuffer(crown.indices());
         for (Cell block : v.orderedCanopy) {
             if (layer > 0 && v.liveCanopyRadius > 0
                     && !Backdrop.distant(block.bounds, v.canopyX, v.canopyZ, v.liveCanopyRadius)) continue;
-            if (frustum.isVisible(block.bounds, reflected ? mirror : null) && !basin.hidden(block.bounds, reflected))
-                prototypes[FAR_FIR].draw(pass, block.instances, block.count);
+            if (frustum.isVisible(block.bounds, null) && !basin.hidden(block.bounds, reflected)) {
+                pass.setVertexBuffer(1, block.instances);
+                pass.drawIndexed(crown.count(), block.count, 0, 0, 0);
+            }
         }
     }
 

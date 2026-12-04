@@ -174,10 +174,10 @@ public final class SceneryCells implements Disposable {
         }
     }
 
-    private void drawRange(RenderPass pass, int begin, int end, boolean distant) {
+    private int drawRange(RenderPass pass, int begin, int end, boolean distant, int boundPageAndLod) {
         if (pages == null) {
             pass.draw(end - begin, 1, begin, 0);
-            return;
+            return boundPageAndLod;
         }
         while (begin < end) {
             int index = (begin - origin) / PAGE_VERTICES;
@@ -193,12 +193,15 @@ public final class SceneryCells implements Disposable {
                 indices = lod.indices;
             }
             if (elements > 0) {
-                pass.setVertexBuffer(page.vertices());
-                pass.setIndexBuffer(indices);
+                int binding = 2 * index + (distant ? 1 : 0);
+                if ((boundPageAndLod >> 1) != index) pass.setVertexBuffer(page.vertices());
+                if (binding != boundPageAndLod) pass.setIndexBuffer(indices);
+                boundPageAndLod = binding;
                 pass.drawIndexed(elements, 1, start, 0, 0);
             }
             begin += count;
         }
+        return boundPageAndLod;
     }
 
     @Override
@@ -252,6 +255,7 @@ public final class SceneryCells implements Disposable {
         double focal = useLod ? camera.viewportHeight() * .5 / Math.tan(Math.toRadians(camera.fieldOfView()) * .5) : 0;
         boolean distant = false;
         int first = 0, last = 0;
+        int boundPageAndLod = -1;
         for (Cell strip : strips) {
             if (layer < 0 && Backdrop.distant(strip.bounds, x, z, liveRadius)) continue;
             if (!visible(strip, reflection, shadow, x, z, range)) continue;
@@ -267,14 +271,14 @@ public final class SceneryCells implements Disposable {
                     levels[i] = low;
                 }
                 if (cell.start != last || low != distant) {
-                    if (last > first) drawRange(pass, first, last, distant);
+                    if (last > first) boundPageAndLod = drawRange(pass, first, last, distant, boundPageAndLod);
                     first = cell.start;
                 }
                 distant = low;
                 last = cell.end;
             }
         }
-        if (last > first) drawRange(pass, first, last, distant);
+        if (last > first) drawRange(pass, first, last, distant, boundPageAndLod);
     }
 
     private static boolean distant(BoundingBox bounds, Camera camera, boolean reflected, double range) {

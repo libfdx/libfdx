@@ -226,6 +226,50 @@ final class LakeSimulationTest {
     }
 
     @Test
+    void schoolingTroutTurnInForwardArcsEvenWhenTheCanoeCrossesAndFramesVary() {
+        LakeTerrain lake = new LakeTerrain();
+        for (int i = 0; i < MountainBasin.SAMPLES * MountainBasin.SAMPLES; i++) lake.surveyPoint(i, -8);
+        for (double[] frameTimes : new double[][]{{1. / 30}, {1. / 120}, {.016, .034, .065, .021}}) {
+            var canoe = new Canoe();
+            canoe.reset();
+            var life = new Wildlife();
+            life.airborne = false;
+            life.update(0, 0, canoe, lake);
+            double[] rate = new double[32], yaw = new double[32], x = new double[32], z = new double[32];
+            double time = 0, lastDt = 0, distance = 0;
+            for (int frame = 0; time < 16; frame++) {
+                double dt = frameTimes[frame % frameTimes.length];
+                for (int i = 0; i < rate.length; i++) {
+                    var fish = life.animal(Wildlife.Kind.TROUT, i);
+                    yaw[i] = fish.bearing;
+                    x[i] = fish.x;
+                    z[i] = fish.z;
+                }
+                time += dt;
+                canoe.x = Canoe.DOCK_X + 6 * (float) Math.sin(time * .37);
+                canoe.z = Canoe.DOCK_Z + 4 * (float) Math.sin(time * .55);
+                canoe.speed = 1.8f;
+                life.update(time, dt, canoe, lake);
+                for (int i = 0; i < rate.length; i++) {
+                    var fish = life.animal(Wildlife.Kind.TROUT, i);
+                    double next = (fish.bearing - yaw[i]) / dt;
+                    assertTrue(Math.abs(next) <= 1.78, "Trout turned through its length too quickly");
+                    if (frame > 0) assertTrue(Math.abs(next - rate[i]) <= 3.65 * .5 * (dt + lastDt),
+                            "Trout flipped its steering direction between frames");
+                    rate[i] = next;
+                    double dx = fish.x - x[i], dz = fish.z - z[i];
+                    double forward = dx * Math.sin(fish.bearing) + dz * Math.cos(fish.bearing);
+                    assertTrue(forward >= .99 * Math.hypot(dx, dz) - 1e-8);
+                    assertTrue(lake.height(fish.x, fish.z) + .10 < fish.y);
+                    distance += forward;
+                }
+                lastDt = dt;
+            }
+            assertTrue(distance > 32 * 8, "School stopped during the canoe pass");
+        }
+    }
+
+    @Test
     void aSchoolMovesToAnotherHabitatOnlyWhenItIsInvisible() {
         LakeTerrain lake = new LakeTerrain();
         for (int i = 0; i < MountainBasin.SAMPLES * MountainBasin.SAMPLES; i++) lake.surveyPoint(i, -6);

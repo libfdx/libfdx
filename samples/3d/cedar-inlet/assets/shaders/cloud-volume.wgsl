@@ -8,10 +8,11 @@ fn cloudField(p:vec3f)->vec3f {
     return mix(textureSampleLevel(needles,leafSampler,a/vec2f(2064.,1746.),0.).rgb,
                textureSampleLevel(needles,leafSampler,b/vec2f(2064.,1746.),0.).rgb,fract(y));
 }
-fn cloudClearance(p:vec3f)->f32 {
+fn cloudClearance(p:vec3f,morning:bool)->f32 {
     let row=clamp(floor(p.y*(47./4600.)),0.,11.);
     let uv=vec2f((4.+row)*66.,1680.)+1.5+floor(fract(p.xz/6144.)*64.);
-    let ring=textureSampleLevel(needles,leafSampler,uv/vec2f(2064.,1746.),0.).r*(255./16.);
+    let clearance=textureSampleLevel(needles,leafSampler,uv/vec2f(2064.,1746.),0.).rg;
+    let ring=select(clearance.g,clearance.r,morning)*(255./16.);
     // Leave a brick plus a voxel for the footprint of the interpolated density.
     return max(0.,ring*96.-128.);
 }
@@ -76,14 +77,14 @@ fn traceCloud(eye:vec3f,ray:vec3f,limit:f32,time:f32,sun:vec3f,morning:bool,dire
     let maxStride=max(30.*inverseSpeed,(interval.y-lo)/116.);
     let mu=dot(sun,ray);
     let phase=.37+.25*pow(max(0.,(mu+.25)/1.25),4.)+.62*pow(max(0.,mu),24.);
-    let beam=direct*phase*select(vec3f(4.65,4.20,3.68),vec3f(4.05,4.23,4.43),morning);
+    let beam=direct*phase*select(vec3f(5.55,4.98,4.20),vec3f(4.90,5.03,5.13),morning);
     var t=lo;var light=vec3f(0.);var through=1.;
     for(var i=0;i<176;i++){
         if(t>=hi || through<.006){break;}
         // A clipped surface keeps every preceding sample. Distant steps grow gradually.
         let stride=min(maxStride,max(14.*inverseSpeed,.055*(t-lo)+.0008*lo));
         let p=eyeLocal+volumeRay*t;
-        let empty=cloudClearance(p)*inverseSpeed;
+        let empty=cloudClearance(p,morning)*inverseSpeed;
         if(empty>stride){t+=empty;continue;}
         let step=min(stride,hi-t);
         let q=p+volumeRay*(step*.5);

@@ -16,6 +16,7 @@ public final class BasinVisibility {
     private final double[] mirrorTops = new double[RANGES * AZIMUTHS];
     public boolean enabled = true;
     private double eyeX = Double.NaN, eyeY, eyeZ;
+    private int revision = 1;
 
     BasinVisibility() {
         Arrays.fill(floor, Float.POSITIVE_INFINITY);
@@ -29,6 +30,7 @@ public final class BasinVisibility {
 
     public void update(double x, double y, double z) {
         if (Math.abs(x-eyeX) + Math.abs(z-eyeZ) < 5 && Math.abs(y-eyeY) < 1) return;
+        revision = revision == Integer.MAX_VALUE ? 1 : revision + 1;
         eyeX = x;
         eyeY = y;
         eyeZ = z;
@@ -63,6 +65,10 @@ public final class BasinVisibility {
             tops[i] = Math.max(tops[i], tops[i - AZIMUTHS]);
             mirrorTops[i] = Math.max(mirrorTops[i], mirrorTops[i - AZIMUTHS]);
         }
+    }
+
+    int revision() {
+        return revision;
     }
 
     boolean hidden(BoundingBox bounds, boolean reflected) {

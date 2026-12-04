@@ -3,12 +3,16 @@ package io.github.libfdx.samples.cedarinlet.world;
 import static io.github.libfdx.samples.cedarinlet.world.SceneryMesh.*;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Random;
+import java.util.function.DoubleToIntFunction;
 
 /** Builds the local bank and vegetation. Shoreline objects share the same elevation function. */
 public final class AlpineShore {
     private static final double TAU = 2 * Math.PI;
+    // Spend the eight strips at the waterline and on dry ground. The outer strips descend into the lake bed.
+    private static final double[] RIM_LEVELS = {0, .4, .8, 1.2, 1.6, 2.1, 3, 5, 8};
     private final SceneryMesh mesh;
     private final ShoreStones stones;
     private final Random random = new Random(94079);
@@ -131,37 +135,31 @@ public final class AlpineShore {
     }
 
     public void groundSurface() {
-        outerBank();
-        // Adjacent triangles share their height, trail weight and finite-difference normal.
-        // Keep just two rows while emitting the same triangulation as the survey.
-        double[] banks = new double[121 * 3 + 1];
-        int columns = 0;
-        for (int i = 0; i < 121; i++) {
-            double bank = -26.1 + .5 * i;
-            int steps = bankSteps(bank);
-            for (int j = 0; j < steps; j++) banks[columns++] = bank + .5 * j / steps;
+        double[] banks = stations(-26.1, 121, AlpineShore::bankSteps);
+        double[] rows = stations(-49, 191, AlpineShore::rowSteps);
+        outerBank(banks, rows);
+        GroundVertex[] near = new GroundVertex[banks.length], far = new GroundVertex[banks.length];
+        sampleRow(near, banks, rows[0]);
+        for (int row = 1; row < rows.length; row++) {
+            sampleRow(far, banks, rows[row]);
+            for (int i = 0; i + 1 < banks.length; i++)
+                mesh.groundQuad(near[i], far[i], far[i + 1], near[i + 1], EARTH);
+            GroundVertex[] swap = near;
+            near = far;
+            far = swap;
         }
-        banks[columns++] = -26.1 + .5 * 121;
-        GroundVertex[] near = new GroundVertex[columns], far = new GroundVertex[columns];
-        sampleRow(near, banks, -49);
-        for (int iz = 0; iz < 191; iz++) {
-            double z = -49 + .5 * iz;
-            int steps = rowSteps(z);
-            for (int j = 1; j <= steps; j++) {
-                sampleRow(far, banks, z + .5 * j / steps);
-                for (int i = 0; i < columns - 1; i++) {
-                    groundVertex(near[i]);
-                    groundVertex(far[i]);
-                    groundVertex(far[i + 1]);
-                    groundVertex(near[i]);
-                    groundVertex(far[i + 1]);
-                    groundVertex(near[i + 1]);
-                }
-                GroundVertex[] swap = near;
-                near = far;
-                far = swap;
-            }
+    }
+
+    private static double[] stations(double start, int intervals, DoubleToIntFunction subdivisions) {
+        double[] values = new double[3 * intervals + 1];
+        int used = 0;
+        for (int i = 0; i < intervals; i++) {
+            double position = start + .5 * i;
+            int steps = subdivisions.applyAsInt(position);
+            for (int j = 0; j < steps; j++) values[used++] = position + .5 * j / steps;
         }
+        values[used++] = start + .5 * intervals;
+        return Arrays.copyOf(values, used);
     }
 
     public void plantGround() {
@@ -337,45 +335,53 @@ public final class AlpineShore {
         return z >= -12 && z < 16 ? 3 : 1;
     }
 
-    private void outerBank() {
-        for (int side = 0; side < 4; side++) {
-            int intervals = side % 2 == 0 ? 121 : 191;
-            for (int i = 0; i < intervals; i++) {
-                double along = -26.1 + .5 * i, z = -49 + .5 * i;
-                int steps = side % 2 == 0 ? bankSteps(along) : rowSteps(z);
-                for (int k = 0; k < steps; k++) {
-                    double t0 = (i + (double) k / steps) / intervals,
-                            t1 = (i + (double) (k + 1) / steps) / intervals;
-                    for (int ring = 0; ring < 8; ring++) {
-                        Point a = rim(side, t0, ring), b = rim(side, t1, ring);
-                        Point c = rim(side, t1, ring + 1), d = rim(side, t0, ring + 1);
-                        Point n = b.minus(a).cross(d.minus(a)).unit();
-                        if (n.y() < 0) n = n.times(-1);
-                        terrainFace(a, b, c, n);
-                        terrainFace(a, c, d, n);
-                    }
-                }
+    private void outerBank(double[] banks, double[] rows) {
+        int cols = banks.length - 1, lines = rows.length - 1, perimeter = 2 * (cols + lines);
+        Point[][] rings = new Point[RIM_LEVELS.length][perimeter];
+        for (int r = 0; r < rings.length; r++) {
+            Point[] ring = rings[r];
+            for (int i = 0; i < cols; i++) {
+                ring[i] = rim(banks[i], rows[0], RIM_LEVELS[r]);
+                ring[cols + lines + i] = rim(banks[cols - i], rows[lines], RIM_LEVELS[r]);
             }
+            for (int i = 0; i < lines; i++) {
+                ring[cols + i] = rim(banks[cols], rows[i], RIM_LEVELS[r]);
+                ring[2 * cols + lines + i] = rim(banks[0], rows[lines - i], RIM_LEVELS[r]);
+            }
+        }
+        GroundVertex[] inner = new GroundVertex[perimeter], outer = new GroundVertex[perimeter];
+        for (int i = 0; i < perimeter; i++) inner[i] = landingVertex(rings[0][i]);
+        for (int r = 1; r < rings.length; r++) {
+            Point[] ring = rings[r], beyond = rings[Math.min(r + 1, rings.length - 1)];
+            for (int i = 0; i < perimeter; i++) {
+                Point around = ring[(i + 1) % perimeter].minus(ring[(i + perimeter - 1) % perimeter]);
+                Point outward = beyond[i].minus(rings[r - 1][i]);
+                outer[i] = new GroundVertex(ring[i], outward.cross(around).unit(), 0x00ffff);
+            }
+            for (int i = 0; i < perimeter; i++) {
+                int j = (i + 1) % perimeter;
+                // Keep the survey diagonal on all four sides, including where the loop reverses.
+                if (i < cols + lines) mesh.groundQuad(inner[i], inner[j], outer[j], outer[i], EARTH);
+                else mesh.groundQuad(inner[j], inner[i], outer[i], outer[j], EARTH);
+            }
+            GroundVertex[] swap = inner;
+            inner = outer;
+            outer = swap;
         }
     }
 
-    private static Point rim(int side, double t, int ring) {
-        double low = -26.1 - ring * 3, high = 34.4 + ring * 5;
-        double south = -49 - ring * 5, north = 46.5 + ring * 5;
-        double z = side == 0 ? south : side == 2 ? north : south + (north - south) * t;
-        double bank = side == 1 ? high : side == 3 ? low : low + (high - low) * t;
+    private static Point rim(double bank, double z, double ring) {
+        bank += ring * (-3 + 8 * (bank + 26.1) / 60.5);
+        z += ring * (-5 + 10 * (z + 49) / 95.5);
         double x = coast(z) - bank;
+        return p(x, rimHeight(x, z, ring), z);
+    }
+
+    static double rimHeight(double x, double z, double ring) {
         double fade = ring / 8.;
         fade = fade * fade * (3 - 2 * fade);
-        return p(x, height(x, z) * (1 - fade) - 16 * fade, z);
+        return height(x, z) * (1 - fade) - 16 * fade;
     }
-
-    private void terrainFace(Point a, Point b, Point c, Point n) {
-        for (Point v : new Point[] {a, b, c})
-            mesh.vertex(v, n, v.x() * .62, v.z() * .62, EARTH, 0x00ffff);
-    }
-
-    private record GroundVertex(Point position, Point normal, int tint) {}
 
     private void shadeRoot(double x, double z, double width, double depth) {
         var root = new GrassRoot(x, z, 1 / width, 1 / depth);
@@ -406,20 +412,17 @@ public final class AlpineShore {
         double coast = coast(z);
         for (int i = 0; i < row.length; i++) {
             double x = coast - banks[i];
-            Point v = p(x, height(x, z), z);
-            double sx = v.x(), sz = v.z();
-            Point n = p(height(sx - .1, sz) - height(sx + .1, sz), .2,
-                    height(sx, sz - .1) - height(sx, sz + .1)).unit();
-            int track = (int) Math.round(255 * Landing.trail(sx, sz));
-            int meadow = (int) Math.round(255 * meadowWeight(sx, sz));
-            int visibility = grassRoots.isEmpty() ? 255 : groundVisibility(sx, sz);
-            row[i] = new GroundVertex(v, n, (track << 16) | (visibility << 8) | meadow);
+            row[i] = landingVertex(p(x, height(x, z), z));
         }
     }
 
-    private void groundVertex(GroundVertex v) {
-        Point p = v.position;
-        mesh.vertex(p, v.normal, p.x() * .62, p.z() * .62, EARTH, v.tint);
+    private GroundVertex landingVertex(Point position) {
+        double x = position.x(), z = position.z();
+        Point n = p(height(x - .1, z) - height(x + .1, z), .2, height(x, z - .1) - height(x, z + .1)).unit();
+        int track = (int) Math.round(255 * Landing.trail(x, z));
+        int meadow = (int) Math.round(255 * meadowWeight(x, z));
+        int visibility = grassRoots.isEmpty() ? 255 : groundVisibility(x, z);
+        return new GroundVertex(position, n, (track << 16) | (visibility << 8) | meadow);
     }
 
     private void shrub(Point root, double size) {

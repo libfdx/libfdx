@@ -90,12 +90,27 @@ public final class CloudVolumeBaker {
     // 96 m bricks underestimates Euclidean clearance and permits long steps through clear air.
     private void bakeClearance(BufferedImage image) {
         int side = 64, levels = HEIGHT / 4;
+        byte[] morning = clearance(.003f);
+        // A filtered texel can round up by half a byte. Leave that margin below the
+        // afternoon extinction threshold, including at the periodic volume edges.
+        byte[] afternoon = clearance(.30f - 1f / 255);
+        for (int y = 0; y < levels; y++)
+            for (int z = -1; z <= side; z++)
+                for (int x = -1; x <= side; x++) {
+                    int i = (y * side + (z & 63)) * side + (x & 63);
+                    image.setRGB((4 + y) * 66 + 1 + x, TILE * 6 + 132 + 1 + z,
+                            (morning[i] << 20) | (afternoon[i] << 12));
+                }
+    }
+
+    private byte[] clearance(float threshold) {
+        int side = 64, levels = HEIGHT / 4;
         byte[] distance = new byte[side * side * levels];
         java.util.Arrays.fill(distance, (byte) 12);
         for (int y = 0; y < HEIGHT; y++)
             for (int z = 0; z < WIDTH; z++)
                 for (int x = 0; x < WIDTH; x++)
-                    if (density[index(x, y, z)] > .003f)
+                    if (density[index(x, y, z)] > threshold)
                         distance[((y / 4) * side + z / 4) * side + x / 4] = 0;
         for (int ring = 1; ring < 12; ring++) {
             boolean changed = false;
@@ -116,12 +131,7 @@ public final class CloudVolumeBaker {
                     }
             if (!changed) break;
         }
-        for (int y = 0; y < levels; y++)
-            for (int z = -1; z <= side; z++)
-                for (int x = -1; x <= side; x++) {
-                    int d = distance[(y * side + (z & 63)) * side + (x & 63)] * 16;
-                    image.setRGB((4 + y) * 66 + 1 + x, TILE * 6 + 132 + 1 + z, d * 0x010101);
-                }
+        return distance;
     }
 
     // A second, shorter-period field gives the cloud surface metre-scale turbulent detail.

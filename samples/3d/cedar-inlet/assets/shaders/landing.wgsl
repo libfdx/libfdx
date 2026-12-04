@@ -28,7 +28,7 @@ struct Surface { @builtin(position) clip:vec4f, @location(0) world:vec3f, @locat
         s.rock=max(1.-smoothstep(.55,.94,normalize(n).y),smoothstep(115.,450.,s.world.y)*(1.-.87*soil));
         albedo=mix(vec3f(.33,.32,.21),vec3f(.407,.398,.388),s.rock);
     }
-    s.light=.58+landing.layers.z*.62*max(0.,dot(normalize(n),vec3f(.57,.315,-.759)));
+    s.light=.63+landing.layers.z*.77*max(0.,dot(normalize(n),vec3f(.57,.315,-.759)));
     s.color=albedo;
     return s;
 }

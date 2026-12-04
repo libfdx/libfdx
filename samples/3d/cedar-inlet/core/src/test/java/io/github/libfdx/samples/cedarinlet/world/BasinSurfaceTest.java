@@ -3,6 +3,7 @@ package io.github.libfdx.samples.cedarinlet.world;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.io.IOException;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -17,6 +18,8 @@ class BasinSurfaceTest {
                 forest, new ShoreStones(asset("terrain/shore-stones.bin"), forest), terrain);
 
         float[] vertices = mesh.copyVertices();
+        assertSharedGroundVertices(vertices, MountainBasin.MATERIAL);
+        assertSharedGroundVertices(vertices, SceneryMesh.FOREST_SOIL);
         Set<Edge> open = new HashSet<>();
         int triangles = 0;
         int stride = SceneryMesh.FLOATS;
@@ -37,6 +40,57 @@ class BasinSurfaceTest {
         }
         assertTrue(triangles >= 2 * (MountainBasin.SAMPLES - 1) * (MountainBasin.SAMPLES - 1));
         assertTrue(open.isEmpty(), () -> open.size() + " unmatched interior edges, including " + open.iterator().next());
+    }
+
+    @Test
+    void islandRingsCornersAndLandingShareTheirShadingAcrossTriangleEdges() {
+        var mesh = new SceneryMesh();
+        new AlpineShore(mesh, null).groundSurface();
+        assertSharedGroundVertices(mesh.copyVertices(), SceneryMesh.EARTH);
+    }
+
+    @Test
+    void visibleOuterBankTracksTheAuthoredProfileBetweenItsVertices() {
+        var mesh = new SceneryMesh();
+        new AlpineShore(mesh, null).groundSurface();
+        var lake = new LakeTerrain();
+        mesh.survey(lake, 0, true);
+        int sampled = 0, withinTolerance = 0;
+        for (double z = -74.875; z < 72; z += .5) {
+            for (double x = -89.875; x < 70; x += .5) {
+                double bank = AlpineShore.coast(z) - x;
+                double ring = Math.max(Math.max((-26.1 - bank) / 3, (bank - 34.4) / 5),
+                        Math.max((-49 - z) / 5, (z - 46.5) / 5));
+                if (ring <= 0 || ring > 8) continue;
+                double authored = AlpineShore.rimHeight(x, z, ring);
+                if (authored < .10) continue;
+                sampled++;
+                if (Math.abs(lake.plantingHeight(x, z) - authored) < .15) withinTolerance++;
+            }
+        }
+        assertTrue(sampled > 5000);
+        assertTrue(withinTolerance >= .95 * sampled, "Dry shoreline deviates from its height profile");
+    }
+
+    private static void assertSharedGroundVertices(float[] data, int material) {
+        var first = new HashMap<SceneryMesh.Point, Integer>();
+        int shared = 0;
+        for (int i = 0; i < data.length; i += SceneryMesh.FLOATS) {
+            if (data[i + 8] != material) continue;
+            var point = SceneryMesh.p(data[i], data[i + 1], data[i + 2]);
+            Integer other = first.putIfAbsent(point, i);
+            if (other == null) {
+                double nx = data[i + 3], ny = data[i + 4], nz = data[i + 5];
+                assertTrue(ny > 0 && Math.abs(nx * nx + ny * ny + nz * nz - 1) < .00001,
+                        () -> "Invalid ground normal at " + point);
+            } else {
+                shared++;
+                for (int attribute = 3; attribute < SceneryMesh.FLOATS; attribute++)
+                    assertEquals(data[other + attribute], data[i + attribute], .00001,
+                            () -> "Discontinuous ground shading at " + point);
+            }
+        }
+        assertTrue(shared > 1000);
     }
 
     private static void match(Set<Edge> open, Vertex a, Vertex b) {
