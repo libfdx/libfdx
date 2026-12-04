@@ -1,0 +1,46 @@
+name: Publish Browser Samples
+
+on:
+  workflow_run:
+    workflows: [Snapshot]
+    branches: [master]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  publish:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    concurrency:
+      group: notify-pages-from-snapshot
+      cancel-in-progress: false
+    env:
+      SNAPSHOT_SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - name: Check for a newer verified commit
+        id: latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/workflow_snapshot.yml/runs?branch=master&event=push&status=success&per_page=1" --jq '.workflow_runs[0].run_number // 0')
+          [[ "$latest" =~ ^[0-9]+$ ]]
+          echo "number=$latest" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy the verified commit on the website
+        if: github.event.workflow_run.run_number >= fromJSON(steps.latest.outputs.number)
+        env:
+          GH_TOKEN: ${{ secrets.PAGES_DISPATCH_TOKEN }}
+        run: |
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo '::error::Set the PAGES_DISPATCH_TOKEN Actions secret in libfdx/libfdx, then rerun this job.'
+            exit 1
+          fi
+          [[ "$SNAPSHOT_SHA" =~ ^[0-9a-f]{40}$ ]]
+          gh workflow run pages.yml --repo libfdx/libfdx.github.io --ref master \
+            --field "libfdx_ref=$SNAPSHOT_SHA"

@@ -113,14 +113,22 @@ The root `stage_pages` task copies that application directly to
 `build/pages/project-generator`. It does not publish a runtime or graphics
 selector, so `/project-generator/` opens the generator itself.
 
-Deployment is owned by the
-[`Pages` workflow](https://github.com/libfdx/libfdx.github.io/actions/workflows/pages.yml)
-in the `libfdx.github.io` repository. It checks for a newly verified Snapshot
-workflow twice an hour and builds its exact libFDX SHA. You can also run it
-manually with a published branch, tag, or commit in `libfdx_ref`. A tag matching the repository
-`libfdxRelease` value, with or without a leading `v`, embeds the release
-version. The deployed generator's coordinate is available in
+After a successful Snapshot from a push to `master`, `Publish Browser Samples`
+passes the full libFDX commit SHA to the website's
+[`Pages` workflow](https://github.com/libfdx/libfdx.github.io/actions/workflows/pages.yml).
+An older Snapshot is skipped if a newer one has already succeeded. You can also run Pages
+manually with a published branch, tag, or commit in `libfdx_ref`. A tag matching the
+repository `libfdxRelease` value, with or without a leading `v`, embeds the release
+version. The website records the deployed libFDX commit in
+[`last-verified-snapshot.txt`](https://libfdx.github.io/last-verified-snapshot.txt).
+The deployed generator's coordinate is available in
 [`libfdx-version.txt`](https://libfdx.github.io/project-generator/libfdx-version.txt).
+
+To authorize the dispatch, create a fine-grained personal access token with `libfdx`
+as the resource owner. Select only the `libfdx.github.io` repository and grant its
+**Actions** repository permission **Read and write**. Save the token as
+`PAGES_DISPATCH_TOKEN` in the [libfdx/libfdx repository Actions secrets](https://github.com/libfdx/libfdx/settings/secrets/actions).
+After adding or renewing the secret, you can rerun a failed `Publish Browser Samples` job.
 
 ## Validation
 
