@@ -34,7 +34,10 @@ System.getProperty("libfdx.compositeBuildDir")
 
 val libfdxGroup = libs.versions.libfdxGroup.get()
 val libfdxVersion = libs.versions.libfdxRelease.get()
-val libfdxSnapshotVersion = libs.versions.libfdxSnapshot.get()
+val checkoutSnapshot = providers.exec {
+    workingDir(rootDir)
+    commandLine("git", "rev-parse", "HEAD")
+}.standardOutput.asText.map { "${it.trim().take(7)}-SNAPSHOT" }
 
 val externalExtensionVersions = linkedMapOf(
     "jBox2D" to libs.versions.jbox2d.get(),
@@ -143,7 +146,7 @@ easyPublishing {
     modules(libfdxPublishableProjectPaths)
     groupId.set(libfdxGroup)
     releaseVersion.set(libfdxVersion)
-    snapshotVersion.set(libfdxSnapshotVersion)
+    snapshotVersion.set(providers.gradleProperty("libfdxSnapshot").orElse(checkoutSnapshot))
 
     snapshotRepositoryUrl.set("https://central.sonatype.com/repository/maven-snapshots/")
     releaseRepositoryUrl.set("https://central.sonatype.com")

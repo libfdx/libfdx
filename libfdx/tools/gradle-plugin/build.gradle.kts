@@ -18,13 +18,20 @@ System.getProperty("libfdx.compositeBuildDir")
         layout.buildDirectory.set(file(isolatedRootPath).resolve("_gradle-plugin"))
     }
 
-val libfdxReleaseRequested = extensions.extraProperties.get("easyPublishing.releaseRequested") as Boolean
-val libfdxSelectedVersion = if (libfdxReleaseRequested) libs.versions.libfdxRelease.get() else libs.versions.libfdxSnapshot.get()
+val checkoutSnapshot = providers.exec {
+    workingDir(rootDir)
+    commandLine("git", "rev-parse", "HEAD")
+}.standardOutput.asText.map { "${it.trim().take(7)}-SNAPSHOT" }
 
 easyPublishing {
     groupId.set(libs.versions.libfdxGroup.get())
     releaseVersion.set(libs.versions.libfdxRelease.get())
-    snapshotVersion.set(libs.versions.libfdxSnapshot.get())
+    // Nested publishing passes the framework's resolved version to this build.
+    snapshotVersion.set(
+        providers.gradleProperty("libfdxSnapshot")
+            .orElse(providers.gradleProperty("easyPublishing.snapshotVersion"))
+            .orElse(checkoutSnapshot)
+    )
 
     snapshotRepositoryUrl.set("https://central.sonatype.com/repository/maven-snapshots/")
     releaseRepositoryUrl.set("https://central.sonatype.com")
@@ -66,8 +73,10 @@ tasks.withType<GenerateModuleMetadata>().configureEach {
     enabled = false
 }
 
+val libfdxReleaseRequested = extensions.extraProperties.get("easyPublishing.releaseRequested") as Boolean
+val libfdxSelectedVersion = if (libfdxReleaseRequested) easyPublishing.releaseVersion else easyPublishing.snapshotVersion
 tasks.withType<Jar>().configureEach {
-    manifest.attributes["Implementation-Version"] = libfdxSelectedVersion
+    manifest.attributes["Implementation-Version"] = libfdxSelectedVersion.get()
 }
 
 val moduleName = "gradle-plugin"

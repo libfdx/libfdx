@@ -13,7 +13,7 @@ is packaged as a ZIP resource. The desktop generator reads it locally. The web
 generator fetches the selected sample from the same deployment when you choose
 **Create project**.
 
-The development generator records the first seven hexadecimal characters of the
+By default, the development generator records the first seven hexadecimal characters of the
 checked-out libFDX commit followed by `-SNAPSHOT`, for example
 `8c99044-SNAPSHOT`. The Snapshot workflow publishes the libraries, Gradle
 plugin and plugin marker under that same version, then exports and launches a
@@ -24,7 +24,9 @@ The version beside the generator title and on the dependency line can be
 selected and copied. Double-click the hash to select it, or triple-click the
 version to select the complete dependency version.
 
-Build the generator from a Git checkout. Local generator builds use its HEAD.
+CI supplies the `libfdxSnapshot` Gradle property through
+`ORG_GRADLE_PROJECT_libfdxSnapshot` to pin the framework, plugin and generator
+to the same version.
 External projects can resolve that revision after its artifacts are published.
 `--project-prop=libfdx.projectGenerator.release=true` selects the numbered
 `libfdxRelease` for a release generator.

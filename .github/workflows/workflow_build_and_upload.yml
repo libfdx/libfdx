@@ -255,7 +255,7 @@ jobs:
       - name: Identify development snapshot
         if: ${{ !inputs.isRelease }}
         shell: bash
-        run: echo "LIBFDX_SNAPSHOT=${GITHUB_SHA:0:7}-SNAPSHOT" >> "$GITHUB_ENV"
+        run: echo "ORG_GRADLE_PROJECT_libfdxSnapshot=${GITHUB_SHA:0:7}-SNAPSHOT" >> "$GITHUB_ENV"
 
       - name: Install publication native build dependencies
         run: |
@@ -370,7 +370,7 @@ jobs:
         uses: actions/upload-artifact@v7
         if: ${{ inputs.shouldUpload && !inputs.isRelease }}
         with:
-          name: snapshot-deploy-${{ env.LIBFDX_SNAPSHOT }}
+          name: snapshot-deploy-${{ env.ORG_GRADLE_PROJECT_libfdxSnapshot }}
           path: ./build/snapshot-deploy/
 
       - name: Upload snapshot to repository
@@ -387,7 +387,7 @@ jobs:
         run: |
           ./gradlew :libfdx:tools:project-generator:platform:desktop:test_export_project
           starter=libfdx/tools/project-generator/platform/desktop/build/tmp/project-generator-export-smoke/base-starter-project
-          grep -Fx "libfdxVersion=$LIBFDX_SNAPSHOT" "$starter/gradle.properties"
+          grep -Fx "libfdxVersion=$ORG_GRADLE_PROJECT_libfdxSnapshot" "$starter/gradle.properties"
           cp -R "$starter" "$RUNNER_TEMP/libfdx-starter"
 
       - name: Run the standalone Starter from Sonatype
