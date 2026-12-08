@@ -85,10 +85,8 @@ snapshots for 90 days.
   generation and snapshot/release version pinning.
 - [Scenario validator](libfdx/extensions/scenario_validator/README.md): runtime
   validation flows.
-- [Physics extensions](libfdx/extensions/physics/README.md): libFDX adapters
-  for jBox2D, jBox3D, and jJolt.
-- [UI extensions](libfdx/extensions/ui/README.md): the jImGui renderer and
-  platform integration.
+- The physics adapters have independent releases. [Box2D](https://github.com/libfdx/fdx-box2d), [Box3D](https://github.com/libfdx/fdx-box3d), and [Jolt](https://github.com/libfdx/fdx-jolt).
+- The ImGui adapter provides rendering, input, and viewport integration. [ImGui](https://github.com/libfdx/fdx-imgui).
 - [2D samples](samples/2d/) and [benchmarks](benchmark/README.md): executable
   examples and performance entry points.
 
