@@ -25,9 +25,8 @@ final class JsonKeyValueStore implements KeyValueStore {
     private final String name;
     private final String path;
     private final StorageCodec codec;
-    private final OrderedMap<String, Entry> entries = new OrderedMap<String, Entry>();
     private final Json json = new Json();
-    private boolean loaded;
+    private OrderedMap<String, Entry> entries;
     private boolean dirty;
 
     JsonKeyValueStore(StorageBackend backend, StorageScope scope, String name, String path, StorageCodec codec) {
@@ -56,7 +55,7 @@ final class JsonKeyValueStore implements KeyValueStore {
 
     @Override
     public boolean loaded() {
-        return loaded;
+        return entries != null;
     }
 
     @Override
@@ -66,8 +65,8 @@ final class JsonKeyValueStore implements KeyValueStore {
 
     @Override
     public KeyValueStore load() {
-        entries.clear();
         byte[] storedBytes = backend.read(scope, path);
+        OrderedMap<String, Entry> replacement = new OrderedMap<>();
         if (storedBytes != null && storedBytes.length > 0) {
             byte[] decoded = codec.decode(storedBytes);
             JsonValue root = json.read(decoded);
@@ -79,12 +78,12 @@ final class JsonKeyValueStore implements KeyValueStore {
                     ObjectMapEntry<String, JsonValue> entry = iterator.next();
                     Entry storedEntry = readEntry(entry.value());
                     if (storedEntry != null) {
-                        entries.put(entry.key(), storedEntry);
+                        replacement.put(entry.key(), storedEntry);
                     }
                 }
             }
         }
-        loaded = true;
+        entries = replacement;
         dirty = false;
         return this;
     }
@@ -251,7 +250,7 @@ final class JsonKeyValueStore implements KeyValueStore {
     }
 
     private void ensureLoaded() {
-        if (!loaded) {
+        if (!loaded()) {
             load();
         }
     }

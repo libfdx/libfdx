@@ -6,6 +6,7 @@ import io.github.libfdx.collections.ObjectIterable;
 import io.github.libfdx.collections.ObjectIterator;
 import io.github.libfdx.collections.OrderedMap;
 import io.github.libfdx.core.Disposable;
+import io.github.libfdx.core.internal.Cleanup;
 import io.github.libfdx.display.Display;
 import io.github.libfdx.files.FileSystem;
 import io.github.libfdx.graphics.GraphicsContext;
@@ -621,30 +622,46 @@ public final class UiRoot implements Disposable, UiStateListener {
      * Routes UI through a borrowed ordered router. Register that router with input
      * once and attach UI before adding gameplay processors. The root removes only
      * its own handler on detach/dispose. Null router keeps direct registration.
+     * If the new router rejects registration, the previous route stays attached.
      * Configure outside input dispatch; modal gamepad contexts need explicit gating.
      */
     public UiRoot input(Input input, InputRouter router) {
+        if (disposed && input != null) {
+            throw new IllegalStateException("Cannot attach input to a disposed UI root");
+        }
         if (input == null && router != null) {
             throw new IllegalArgumentException("Routed UI requires its input service");
         }
         if (this.input == input && this.inputRouter == router) {
             return this;
         }
-        releaseHolds();
-        if (this.input != null) {
-            if (feedbackOnly) clearPointerFeedback();
-            hidePlatformTextInput(this.input);
-            if (inputRouter != null) inputRouter.remove(inputHandler);
-            else this.input.removeProcessor(inputHandler);
+        boolean keepRoute = router != null && router == inputRouter;
+        if (input != null && !keepRoute) {
+            if (router != null) router.add(inputHandler);
+            else input.addProcessor(inputHandler);
+        }
+        try {
+            releaseHolds();
+            if (this.input != null) {
+                if (feedbackOnly) clearPointerFeedback();
+                hidePlatformTextInput(this.input);
+                if (!keepRoute) removeInputHandler(this.input, inputRouter);
+            }
+        } catch (RuntimeException | Error failure) {
+            if (input != null && !keepRoute) {
+                removeInputHandler(input, router);
+            }
+            throw failure;
         }
         this.input = input;
         this.inputRouter = router;
-        if (this.input != null) {
-            if (inputRouter != null) inputRouter.add(inputHandler);
-            else this.input.addProcessor(inputHandler);
-            requestPlatformTextInput(focusedNode);
-        }
+        requestPlatformTextInput(focusedNode);
         return this;
+    }
+
+    private void removeInputHandler(Input source, InputRouter router) {
+        if (router != null) router.remove(inputHandler);
+        else source.removeProcessor(inputHandler);
     }
 
     /**
@@ -755,7 +772,8 @@ public final class UiRoot implements Disposable, UiStateListener {
     }
 
     /**
-     * Releases resources held by this instance.
+     * Detaches input and releases owned resources. If a callback or disposer throws,
+     * cleanup continues and the first failure is rethrown with later failures suppressed.
      */
     @Override
     public void dispose() {
@@ -763,9 +781,17 @@ public final class UiRoot implements Disposable, UiStateListener {
             return;
         }
         disposed = true;
+        Cleanup cleanup = new Cleanup();
         if (feedbackOnly) clearPointerFeedback();
-        cancelSurfaceCapture();
-        notifySurfaceFocus(focusedNode, false);
+        cleanup.run(this::cancelSurfaceCapture);
+        cleanup.run(() -> notifySurfaceFocus(focusedNode, false));
+        if (input != null) {
+            cleanup.run(() -> hidePlatformTextInput(input));
+            cleanup.run(() -> removeInputHandler(input, inputRouter));
+            input = null;
+            inputRouter = null;
+        }
+        releaseHolds();
         for (int i = 0; i < observedStateValues.size(); i++) {
             observedStateValues.get(i).removeListener(this);
         }
@@ -787,23 +813,16 @@ public final class UiRoot implements Disposable, UiStateListener {
         scrollStateKeys.clear();
         listStateKeys.clear();
         tooltipAnchors.clear();
-        releaseHolds();
         modalStack.clear();
         modalPreviousFocus.clear();
         activeModal = null;
         activePopup = null;
-        if (input != null) {
-            hidePlatformTextInput(input);
-            if (inputRouter != null) inputRouter.remove(inputHandler);
-            else input.removeProcessor(inputHandler);
-            input = null;
-            inputRouter = null;
-        }
         if (renderer != null) {
-            renderer.dispose();
+            cleanup.run(renderer::dispose);
             renderer = null;
         }
-        textEngine.dispose();
+        cleanup.run(textEngine::dispose);
+        cleanup.throwIfFailed();
     }
 
     /**
@@ -3030,18 +3049,21 @@ public final class UiRoot implements Disposable, UiStateListener {
             return;
         }
         UiSurfaceInput surface = surfaceInput(captured);
-        if (surface != null) {
-            surface.pointer(surfacePointerEvent.configure(
-                    UiPointerPhase.CANCEL, capturedSurfaceTimeNanos, capturedSurfacePointerId,
-                    capturedSurfacePointerType, capturedSurfaceButton,
-                    captured.hitLocalX(capturedSurfaceX), captured.hitLocalY(capturedSurfaceY),
-                    0.0f, 0.0f, captured.bounds(), true, captured.focused()));
+        try {
+            if (surface != null) {
+                surface.pointer(surfacePointerEvent.configure(
+                        UiPointerPhase.CANCEL, capturedSurfaceTimeNanos, capturedSurfacePointerId,
+                        capturedSurfacePointerType, capturedSurfaceButton,
+                        captured.hitLocalX(capturedSurfaceX), captured.hitLocalY(capturedSurfaceY),
+                        0.0f, 0.0f, captured.bounds(), true, captured.focused()));
+            }
+        } finally {
+            if (pressedNode == captured) {
+                captured.pressed(false);
+                pressedNode = null;
+            }
+            releaseSurfaceCapture(captured);
         }
-        if (pressedNode == captured) {
-            captured.pressed(false);
-            pressedNode = null;
-        }
-        releaseSurfaceCapture(captured);
     }
 
     private UiNode focusOwner(UiNode node) {

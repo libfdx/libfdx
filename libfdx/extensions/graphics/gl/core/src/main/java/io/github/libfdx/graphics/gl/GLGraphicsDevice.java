@@ -230,7 +230,7 @@ final class GLGraphicsDevice implements GraphicsDevice {
             if (descriptor.usage() == BufferUsage.INDEX) {
                 gl.bindElementArrayBuffer(buffer);
                 gl.elementBufferData(descriptor.size());
-                gl.bindElementArrayBuffer(0);
+                gl.bindElementArrayBuffer(attachment.indexBufferBinding());
             }
             else {
                 gl.bindArrayBuffer(buffer);
@@ -263,8 +263,11 @@ final class GLGraphicsDevice implements GraphicsDevice {
         attachment.makeCurrent();
         if (glBuffer.usage() == BufferUsage.INDEX) {
             gl.bindElementArrayBuffer(glBuffer.buffer());
-            gl.elementBufferSubData(data);
-            gl.bindElementArrayBuffer(0);
+            try {
+                gl.elementBufferSubData(data);
+            } finally {
+                gl.bindElementArrayBuffer(attachment.indexBufferBinding());
+            }
         } else {
             gl.bindArrayBuffer(glBuffer.buffer());
             gl.bufferSubData(data);
@@ -330,7 +333,7 @@ final class GLGraphicsDevice implements GraphicsDevice {
             gl.textureMipRange2D(descriptor.mipLevelCount());
             gl.textureFilters2D(descriptor.minFilter(), descriptor.magFilter(), descriptor.mipmapFilter());
             gl.textureWrap2D(descriptor.wrapS(), descriptor.wrapT());
-            gl.bindTexture2D(0);
+            gl.bindTexture2D(attachment.activeTextureBinding());
             return new GLTextureHandle(providerId, gl, resourceDomain, texture, descriptor.width(),
                     descriptor.height(), descriptor.format(), descriptor.usage(), descriptor.mipLevelCount());
         }
@@ -363,7 +366,9 @@ final class GLGraphicsDevice implements GraphicsDevice {
         gl.bindTexture2D(glTexture.texture());
         try {
             gl.texSubImage2D(glTexture.format(), 0, glTexture.width(), glTexture.height(), transferPixels(glTexture.format(), data));
-        } finally { gl.bindTexture2D(0); }
+        } finally {
+            gl.bindTexture2D(attachment.activeTextureBinding());
+        }
     }
 
     @Override
@@ -376,7 +381,9 @@ final class GLGraphicsDevice implements GraphicsDevice {
             for (int level = 0; level < levels.length; level++) {
                 gl.texSubImage2D(target.format(), level, target.mipWidth(level), target.mipHeight(level), transferPixels(target.format(), levels[level]));
             }
-        } finally { gl.bindTexture2D(0); }
+        } finally {
+            gl.bindTexture2D(attachment.activeTextureBinding());
+        }
     }
 
     private static ByteBuffer transferPixels(TextureFormat format, ByteBuffer data) {
@@ -561,7 +568,7 @@ final class GLGraphicsDevice implements GraphicsDevice {
     private void rollbackBuffer(int buffer, BufferUsage usage, Throwable failure) {
         try {
             if (usage == BufferUsage.INDEX) {
-                gl.bindElementArrayBuffer(0);
+                gl.bindElementArrayBuffer(attachment.indexBufferBinding());
             }
             else {
                 gl.bindArrayBuffer(0);
@@ -575,7 +582,7 @@ final class GLGraphicsDevice implements GraphicsDevice {
 
     private void rollbackTexture(int texture, Throwable failure) {
         try {
-            gl.bindTexture2D(0);
+            gl.bindTexture2D(attachment.activeTextureBinding());
         }
         catch (RuntimeException | Error cleanupFailure) {
             failure.addSuppressed(cleanupFailure);

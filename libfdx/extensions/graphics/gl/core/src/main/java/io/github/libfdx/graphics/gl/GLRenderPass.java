@@ -41,6 +41,7 @@ final class GLRenderPass implements RenderPass {
     private GLBufferHandle[] vertexBuffers = new GLBufferHandle[2];
     private boolean[] enabledVertexAttributes = new boolean[16];
     private GLTextureHandle[] textures = new GLTextureHandle[0];
+    private int activeTextureSlot;
     private GLBufferHandle indexBuffer;
     private ByteBuffer uniformBytes;
     private ShaderParameterBlock compatibilityUniformBlock;
@@ -84,6 +85,15 @@ final class GLRenderPass implements RenderPass {
 
     boolean isEnded() {
         return ended;
+    }
+
+    int indexBufferBinding() {
+        return indexBuffer != null && !indexBuffer.isDisposed() ? indexBuffer.buffer() : 0;
+    }
+
+    int activeTextureBinding() {
+        GLTextureHandle texture = activeTextureSlot < textures.length ? textures[activeTextureSlot] : null;
+        return texture != null && !texture.isDisposed() ? texture.texture() : 0;
     }
 
     @Override
@@ -219,6 +229,7 @@ final class GLRenderPass implements RenderPass {
             return;
         }
         gl.activeTexture(slot);
+        activeTextureSlot = slot;
         gl.bindTexture2D(glTexture.texture());
         textures[slot] = glTexture;
         setTextureUniform(slot);
@@ -425,7 +436,10 @@ final class GLRenderPass implements RenderPass {
      */
     @Override
     public void draw(int vertexCount, int instanceCount, int firstVertex, int firstInstance) {
-        ensureOpen();
+        validateDraw(instanceCount);
+        if (instanceCount == 0) {
+            return;
+        }
         if (pipeline == null) {
             throw new FdxException("Render pipeline must be set before draw");
         }
@@ -434,7 +448,7 @@ final class GLRenderPass implements RenderPass {
             throw new FdxException("GL draw currently supports firstInstance=0 only");
         }
         applyUniformBuffer();
-        if (instanceCount <= 1) {
+        if (instanceCount == 1) {
             gl.drawArrays(pipeline.primitiveTopology(), firstVertex, vertexCount);
             return;
         }
@@ -452,7 +466,10 @@ final class GLRenderPass implements RenderPass {
      */
     @Override
     public void drawIndexed(int indexCount, int instanceCount, int firstIndex, int baseVertex, int firstInstance) {
-        ensureOpen();
+        validateDraw(instanceCount);
+        if (instanceCount == 0) {
+            return;
+        }
         if (pipeline == null) {
             throw new FdxException("Render pipeline must be set before drawIndexed");
         }
@@ -465,7 +482,7 @@ final class GLRenderPass implements RenderPass {
         }
         applyUniformBuffer();
         int offsetBytes = firstIndex * 2;
-        if (instanceCount <= 1) {
+        if (instanceCount == 1) {
             gl.drawElementsBaseVertex(pipeline.primitiveTopology(), indexCount, offsetBytes, baseVertex);
             return;
         }
@@ -624,6 +641,13 @@ final class GLRenderPass implements RenderPass {
             return;
         }
         Arrays.fill(textures, null);
+    }
+
+    private void validateDraw(int instanceCount) {
+        ensureOpen();
+        if (instanceCount < 0) {
+            throw new FdxException("Instance count cannot be negative");
+        }
     }
 
     private void ensureOpen() {

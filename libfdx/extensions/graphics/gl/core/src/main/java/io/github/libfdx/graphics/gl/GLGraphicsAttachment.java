@@ -337,6 +337,17 @@ public final class GLGraphicsAttachment implements GraphicsAttachment {
         cleanupDisposedRenderTargets();
     }
 
+    // Device uploads temporarily change the current pass's VAO and active texture unit bindings.
+    int indexBufferBinding() {
+        GLRenderPass pass = commandEncoder.activeRenderPass();
+        return pass != null ? pass.indexBufferBinding() : 0;
+    }
+
+    int activeTextureBinding() {
+        GLRenderPass pass = commandEncoder.activeRenderPass();
+        return pass != null ? pass.activeTextureBinding() : 0;
+    }
+
     private void makeContextCurrent() {
         if (CURRENT_ATTACHMENT.get() != this) {
             try {
@@ -616,12 +627,17 @@ public final class GLGraphicsAttachment implements GraphicsAttachment {
             }
         }
 
+        private GLRenderPass activeRenderPass() {
+            GLRenderPass last = renderPassCount > 0 ? renderPasses[renderPassCount - 1] : null;
+            return last != null && !last.isEnded() ? last : null;
+        }
+
         private void ensurePreviousPassEnded() {
             if (computePassCount > 0 && !computePasses[computePassCount - 1].isEnded()) {
                 throw new FdxException(
                         "Previous GL compute pass must end before another command scope");
             }
-            if (renderPassCount > 0 && !renderPasses[renderPassCount - 1].isEnded()) {
+            if (activeRenderPass() != null) {
                 throw new FdxException(
                         "Previous GL render pass must be ended before beginning another pass");
             }

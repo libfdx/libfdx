@@ -18,7 +18,8 @@ public interface AssetLoader<T> {
     Class<T> type();
 
     /**
-     * Starts dependency discovery and returns a future for an owned result.
+     * Starts dependency discovery and returns a future for a non-null owned asset.
+     * The default manager treats a successful null result as a load failure.
      * The default manager invokes this method on the application thread. Use
      * context.readBytes/async for queued acquisition and preparation, declare
      * dependencies through the context, and use completeOnUpdate for resource
@@ -27,7 +28,7 @@ public interface AssetLoader<T> {
      *
      * @param context the context
      * @param descriptor the descriptor
-     * @return the created value
+     * @return the non-null future for the final asset
      */
     FdxFuture<T> load(AssetLoadContext context, AssetDescriptor<T> descriptor);
 }

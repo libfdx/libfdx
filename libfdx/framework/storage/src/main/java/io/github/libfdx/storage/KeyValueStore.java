@@ -17,6 +17,12 @@ public interface KeyValueStore {
 
     boolean dirty();
 
+    /**
+     * Replaces the current entries, including unsaved changes, after a successful read and decode.
+     * If loading throws, the entries and the loaded and dirty flags retain their previous values.
+     *
+     * @return this store
+     */
     KeyValueStore load();
 
     KeyValueStore flush();
