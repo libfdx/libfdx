@@ -2,6 +2,7 @@ package io.github.libfdx.backend.desktop;
 
 import io.github.libfdx.Fdx;
 import io.github.libfdx.application.ApplicationAdapter;
+import io.github.libfdx.core.FdxException;
 import io.github.libfdx.display.DisplayConfig;
 import io.github.libfdx.graphics.BufferDescriptor;
 import io.github.libfdx.graphics.GraphicsAttachment;
@@ -105,6 +106,35 @@ class DesktopVulkanDeviceLossTest {
             }
         });
         renderFreshSession();
+    }
+
+    @Test
+    void failedBufferMemoryAllocationLeavesTheDeviceUsable() {
+        run(new ApplicationAdapter() {
+            @Override
+            public void create(Fdx fdx) {
+                GraphicsAttachment context = fdx.graphics().main().as();
+                var device = context.device();
+                var domain = device.resourceDomain();
+                var descriptor = BufferDescriptor.vertex("allocation retry", 32);
+                var signature = FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS,
+                        ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS);
+                try {
+                    try (NativeFailure injection = new NativeFailure((VkDevice) field(context, "device"),
+                            "vkAllocateMemory", signature, VK_ERROR_OUT_OF_DEVICE_MEMORY)) {
+                        assertThrows(FdxException.class, () -> device.createBuffer(descriptor));
+                        assertEquals(1, injection.calls.get());
+                        assertSame(domain, device.resourceDomain());
+                    }
+                    var buffer = device.createBuffer(descriptor);
+                    buffer.dispose();
+                    assertTrue(buffer.isDisposed());
+                } finally {
+                    fdx.app().requestExit();
+                }
+            }
+
+        });
     }
 
     @Test

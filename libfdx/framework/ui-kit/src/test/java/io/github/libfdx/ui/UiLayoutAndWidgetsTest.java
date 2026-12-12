@@ -252,6 +252,30 @@ final class UiLayoutAndWidgetsTest {
     }
 
     @Test
+    void retainedCustomNodeIsRemeasuredEvenWhenConstraintsStayTheSame() {
+        UiRoot root = new UiRoot(null, null, null, null);
+        UiSize[] desired = {new UiSize(70, 25)};
+        UiNode[] surface = new UiNode[1];
+        try {
+            root.resize(200, 100);
+            root.setContent(ui -> surface[0] = ui.custom("meter", UiModifier.none(),
+                    context -> context.measure(constraints -> desired[0])));
+            root.update(0);
+            UiNode retained = surface[0];
+            assertEquals(70, retained.bounds().width(), 0.001f);
+            assertEquals(25, retained.bounds().height(), 0.001f);
+
+            desired[0] = new UiSize(120, 40);
+            root.resize(200, 100);
+            assertSame(retained, surface[0]);
+            assertEquals(120, retained.bounds().width(), 0.001f);
+            assertEquals(40, retained.bounds().height(), 0.001f);
+        } finally {
+            root.dispose();
+        }
+    }
+
+    @Test
     void rowShrinksFixedChildrenInsideConstrainedSpace() {
         UiRoot root = new UiRoot(null, null, null, null).allowFontFallback(true);
         UiNode[] children = new UiNode[2];

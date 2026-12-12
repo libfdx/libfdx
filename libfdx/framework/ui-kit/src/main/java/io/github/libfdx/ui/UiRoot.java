@@ -39,12 +39,6 @@ public final class UiRoot implements Disposable, UiStateListener {
     private static final int SCROLL_POINTER_VERTICAL = 1;
     private static final int SCROLL_POINTER_HORIZONTAL = 2;
     private static final int SCROLL_POINTER_BODY = 3;
-    private static final float CHECKBOX_SIZE = 20.0f;
-    private static final float CHECKBOX_LABEL_GAP = 8.0f;
-    private static final float SWITCH_WIDTH = 48.0f;
-    private static final float SWITCH_HEIGHT = 28.0f;
-    private static final float RADIO_SIZE = 28.0f;
-    private static final float COLLAPSE_HEADER_HEIGHT = 44.0f;
     private static final float WINDOW_TITLE_HEIGHT = 30.0f;
     private static final float WINDOW_RESIZE_HANDLE = 18.0f;
     private static final float SCROLLBAR_HIT_SIZE = 12.0f;
@@ -61,26 +55,7 @@ public final class UiRoot implements Disposable, UiStateListener {
     private static final int RECT_SCROLL_HORIZONTAL_THUMB = 10;
     private static final int RECT_PLATFORM_TEXT_INPUT = 11;
     private static final int RECT_TAB_BASE = 16;
-    private static final int RECT_LAYOUT_AREA = 32;
-    private static final int RECT_LAYOUT_TARGET = 33;
-    private static final int RECT_LAYOUT_ANIMATED_SIZE = 34;
-    private static final int RECT_LAYOUT_INNER = 35;
-    private static final int RECT_LAYOUT_SCROLLED = 36;
-    private static final int RECT_LAYOUT_CHILD_INPUT = 37;
-    private static final int RECT_LAYOUT_WINDOW_AREA = 38;
-    private static final int RECT_LAYOUT_WINDOW_TARGET = 39;
-    private static final int RECT_LAYOUT_OVERLAY_TARGET = 40;
     private static final int RECT_LAYOUT_ROOT = 41;
-    private static final int SIZE_PREFERRED_BASE = 0;
-    private static final int SIZE_PREFERRED_RESULT = 1;
-    private static final int SIZE_TEXT = 2;
-    private static final int SIZE_TEXT_AREA = 3;
-    private static final int SIZE_COLUMN = 4;
-    private static final int SIZE_ROW = 5;
-    private static final int SIZE_TABS = 6;
-    private static final int SIZE_ANIMATION_TARGET = 7;
-    private static final int KEY_CONTENT_SIZE_ANIMATION = 0;
-    private static final int KEY_PLACEMENT_ANIMATION = 1;
 
     private final FileSystem files;
     private final Display display;
@@ -103,11 +78,6 @@ public final class UiRoot implements Disposable, UiStateListener {
     private final Array<String> listStateKeys = new Array<String>();
     private final OrderedMap<String, UiRect> tooltipAnchors = new OrderedMap<String, UiRect>();
     private final Array<String> unusedNodeIdentities = new Array<String>();
-    private final Array<UiNode> focusableNodes = new Array<UiNode>();
-    private final Array<UiNode> modalStack = new Array<UiNode>();
-    private final Array<UiNode> modalPreviousFocus = new Array<UiNode>();
-    private UiNode activeModal;
-    private UiNode activePopup;
     private UiScope[] compositionScopes = new UiScope[64];
     private Array<?>[] compositionLists = new Array<?>[8];
     private int compositionScopeCount;
@@ -115,7 +85,7 @@ public final class UiRoot implements Disposable, UiStateListener {
     private final UiInputHandler inputHandler = new UiInputHandler(this);
     private final boolean feedbackOnly;
     private final HitResult hitResult = new HitResult();
-    private final UiPointerEvent surfacePointerEvent = new UiPointerEvent();
+    private final UiPointerCapture pointer = new UiPointerCapture(this);
     private UiTheme theme = UiTheme.dark();
     private UiRenderer renderer;
     private Input input;
@@ -127,22 +97,6 @@ public final class UiRoot implements Disposable, UiStateListener {
     private int feedbackPointerId;
     private PointerType feedbackPointerType;
     private float feedbackSliderValue;
-    private UiNode focusedNode;
-    private static final class HeldPointer {
-        int id;
-        PointerType type;
-        UiNode node;
-        UiHoldState state;
-    }
-
-    private final Array<HeldPointer> heldPointers = new Array<>();
-    private UiNode capturedSurfaceNode;
-    private int capturedSurfacePointerId;
-    private PointerType capturedSurfacePointerType = PointerType.MOUSE;
-    private MouseButton capturedSurfaceButton = MouseButton.UNKNOWN;
-    private long capturedSurfaceTimeNanos;
-    private float capturedSurfaceX;
-    private float capturedSurfaceY;
     private UiNode tooltipHoverNode;
     private float tooltipHoverStartSeconds;
     private float tooltipWakeSeconds = -1.0f;
@@ -178,6 +132,7 @@ public final class UiRoot implements Disposable, UiStateListener {
     private float activeTextSelectionStartY;
     private boolean activeTextSelectionMoved;
     private final UiTapSequence textTaps = new UiTapSequence();
+    private final UiFocusManager focus = new UiFocusManager(this, textTaps);
     private UiNode pendingTouchTextAreaNode;
     private float pendingTouchTextAreaStartX;
     private float pendingTouchTextAreaStartY;
@@ -192,7 +147,8 @@ public final class UiRoot implements Disposable, UiStateListener {
     private int width;
     private int height;
     private float elapsedSeconds;
-    private int layoutPass;
+    private final UiMeasurement measurement = new UiMeasurement(this);
+    private final UiLayoutEngine layoutEngine = new UiLayoutEngine(this, measurement);
     private float lastLayoutRenderWidth = Float.NaN;
     private float lastLayoutRenderHeight = Float.NaN;
     private float lastLayoutUiScale = Float.NaN;
@@ -219,6 +175,7 @@ public final class UiRoot implements Disposable, UiStateListener {
         boolean handled() {
             return node != null || blocked;
         }
+
     }
 
     UiRoot(FileSystem files, Display display, GraphicsContext graphics, UiTheme theme) {
@@ -289,7 +246,7 @@ public final class UiRoot implements Disposable, UiStateListener {
      */
     public void update(float deltaSeconds) {
         syncDisplayMetrics();
-        if (!heldPointers.isEmpty() && display != null && !display.focused()) releaseHolds();
+        pointer.releaseHoldsIfUnfocused(display);
         if (feedbackOnly && (hoveredNode != null || pressedNode != null) && display != null && !display.focused()) {
             clearPointerFeedback();
         }
@@ -554,7 +511,7 @@ public final class UiRoot implements Disposable, UiStateListener {
      * @return the resolved logical line height
      */
     public float textLineHeight(UiNode node) {
-        return textLineHeight(textStyleFor(node));
+        return measurement.textLineHeight(textStyleFor(node));
     }
 
     /**
@@ -641,10 +598,10 @@ public final class UiRoot implements Disposable, UiStateListener {
             else input.addProcessor(inputHandler);
         }
         try {
-            releaseHolds();
+            pointer.releaseHolds();
             if (this.input != null) {
                 if (feedbackOnly) clearPointerFeedback();
-                hidePlatformTextInput(this.input);
+                focus.hidePlatformTextInput(this.input);
                 if (!keepRoute) removeInputHandler(this.input, inputRouter);
             }
         } catch (RuntimeException | Error failure) {
@@ -655,7 +612,7 @@ public final class UiRoot implements Disposable, UiStateListener {
         }
         this.input = input;
         this.inputRouter = router;
-        requestPlatformTextInput(focusedNode);
+        focus.requestPlatformTextInput(focus.current());
         return this;
     }
 
@@ -768,7 +725,7 @@ public final class UiRoot implements Disposable, UiStateListener {
     @Override
     public void stateChanged(UiObservableState state) {
         requestCompose();
-        updatePlatformTextInput(focusedNode);
+        focus.updatePlatformTextInput(focus.current());
     }
 
     /**
@@ -783,15 +740,15 @@ public final class UiRoot implements Disposable, UiStateListener {
         disposed = true;
         Cleanup cleanup = new Cleanup();
         if (feedbackOnly) clearPointerFeedback();
-        cleanup.run(this::cancelSurfaceCapture);
-        cleanup.run(() -> notifySurfaceFocus(focusedNode, false));
+        cleanup.run(pointer::cancel);
+        cleanup.run(focus::notifyFocusLost);
         if (input != null) {
-            cleanup.run(() -> hidePlatformTextInput(input));
+            cleanup.run(() -> focus.hidePlatformTextInput(input));
             cleanup.run(() -> removeInputHandler(input, inputRouter));
             input = null;
             inputRouter = null;
         }
-        releaseHolds();
+        pointer.releaseHolds();
         for (int i = 0; i < observedStateValues.size(); i++) {
             observedStateValues.get(i).removeListener(this);
         }
@@ -813,10 +770,7 @@ public final class UiRoot implements Disposable, UiStateListener {
         scrollStateKeys.clear();
         listStateKeys.clear();
         tooltipAnchors.clear();
-        modalStack.clear();
-        modalPreviousFocus.clear();
-        activeModal = null;
-        activePopup = null;
+        focus.clear();
         if (renderer != null) {
             cleanup.run(renderer::dispose);
             renderer = null;
@@ -867,7 +821,7 @@ public final class UiRoot implements Disposable, UiStateListener {
             UiComposition.CURRENT_ROOT.set(previous);
         }
         reconcileInputState();
-        activePopup = topOverlay(activeModal != null ? activeModal : rootNode, UiNodeType.POPUP);
+        focus.refreshPopup();
         disposeUnusedNodes();
         layout();
     }
@@ -961,17 +915,8 @@ public final class UiRoot implements Disposable, UiStateListener {
         if (pressedNode == node) {
             pressedNode = null;
         }
-        if (capturedSurfaceNode == node) {
-            cancelSurfaceCapture();
-        }
-        if (focusedNode == node) {
-            if (input != null && requestsPlatformTextInput(focusedNode)) {
-                input.hideTextInput();
-            }
-            notifySurfaceFocus(focusedNode, false);
-            focusedNode.focused(false);
-            focusedNode = null;
-        }
+        pointer.forget(node);
+        focus.forget(node);
         if (tooltipHoverNode == node) {
             tooltipHoverNode = null;
             tooltipWakeSeconds = -1.0f;
@@ -1137,14 +1082,14 @@ public final class UiRoot implements Disposable, UiStateListener {
         }
         float x = uiX(event.x());
         HitResult hit = hitTestResult(x, uiY(event.y()));
-        UiNode target = feedbackEligible(hit.node) ? hit.node : null;
+        UiNode target = focus.allowsPointer(hit.node) ? hit.node : null;
         setHovered(phase == UiPointerPhase.UP && event.type() == PointerType.TOUCH ? null : target);
         boolean handled = target != null || hit.blocked || pressedNode != null;
         if (phase == UiPointerPhase.UP) {
-            clearFeedbackPress();
+            clearPress();
         } else {
             if (phase == UiPointerPhase.DOWN) {
-                clearFeedbackPress();
+                clearPress();
                 pressedNode = target;
                 feedbackPointerId = event.pointerId();
                 feedbackPointerType = event.type();
@@ -1161,11 +1106,11 @@ public final class UiRoot implements Disposable, UiStateListener {
         return handled;
     }
 
-    private boolean feedbackEligible(UiNode node) {
-        return inputEligible(node) && (activeModal == null || descendantOf(node, activeModal));
+    void clearPress(UiNode node) {
+        if (pressedNode == node) clearPress();
     }
 
-    private void clearFeedbackPress() {
+    private void clearPress() {
         if (pressedNode != null) {
             pressedNode.pressed(false);
             pressedNode = null;
@@ -1174,7 +1119,7 @@ public final class UiRoot implements Disposable, UiStateListener {
 
     private void clearPointerFeedback() {
         setHovered(null);
-        clearFeedbackPress();
+        clearPress();
     }
 
     UiNode pointerFeedbackNode() {
@@ -1182,63 +1127,15 @@ public final class UiRoot implements Disposable, UiStateListener {
         return pressedNode != null && pressedNode.pressed() ? pressedNode : hoveredNode;
     }
 
-    private HeldPointer heldPointer(PointerEvent event) {
-        for (int i = 0; i < heldPointers.size(); i++) {
-            HeldPointer held = heldPointers.get(i);
-            if (held.state != null && held.id == event.pointerId() && held.type == event.type()) return held;
-        }
-        return null;
-    }
-
-    private void pressHold(UiNode node, UiHoldState state, PointerEvent event) {
-        HeldPointer held = heldPointer(event);
-        if (held != null) releaseHold(held);
-        for (int i = 0; i < heldPointers.size(); i++) {
-            if (heldPointers.get(i).state == null) {
-                held = heldPointers.get(i);
-                break;
-            }
-        }
-        if (held == null) {
-            held = new HeldPointer();
-            heldPointers.add(held);
-        }
-        held.id = event.pointerId();
-        held.type = event.type();
-        held.node = node;
-        held.state = state;
-        state.press();
-        node.pressed(true);
-    }
-
-    private void releaseHold(HeldPointer held) {
-        held.state.release();
-        UiNode node = held.node;
-        held.state = null;
-        held.node = null;
-        for (int i = 0; i < heldPointers.size(); i++) {
-            if (heldPointers.get(i).node == node) return;
-        }
-        node.pressed(false);
-    }
-
-    private void releaseHolds() {
-        for (int i = 0; i < heldPointers.size(); i++) {
-            HeldPointer held = heldPointers.get(i);
-            if (held.state != null) releaseHold(held);
-        }
-    }
-
     boolean handlePointerMoved(PointerEvent event) {
         if (feedbackOnly) return handlePointerFeedback(event, UiPointerPhase.MOVE);
         ensureComposed();
         float x = uiX(event.x());
         float y = uiY(event.y());
-        if (ownsSurfaceCapture(event)) {
+        if (pointer.owns(event)) {
             HitResult hit = hitTestResult(x, y);
             setHovered(hit.node);
-            UiPointerResult result = dispatchSurfacePointer(capturedSurfaceNode, UiPointerPhase.MOVE, event, x, y);
-            applySurfacePointerResult(capturedSurfaceNode, event, x, y, result);
+            pointer.move(event, x, y);
             return true;
         }
         if (activeWindowState != null) {
@@ -1279,9 +1176,9 @@ public final class UiRoot implements Disposable, UiStateListener {
         }
         HitResult hit = hitTestResult(x, y);
         setHovered(hit.node);
-        if (surfaceInput(hit.node) != null) {
-            UiPointerResult result = dispatchSurfacePointer(hit.node, UiPointerPhase.MOVE, event, x, y);
-            applySurfacePointerResult(hit.node, event, x, y, result);
+        if (UiPointerCapture.surfaceInput(hit.node) != null) {
+            UiPointerResult result = pointer.dispatch(hit.node, UiPointerPhase.MOVE, event, x, y);
+            pointer.applyResult(hit.node, event, x, y, result);
             return true;
         }
         return hit.handled();
@@ -1292,7 +1189,7 @@ public final class UiRoot implements Disposable, UiStateListener {
         ensureComposed();
         float x = uiX(event.x());
         float y = uiY(event.y());
-        UiNode popup = activePopup;
+        UiNode popup = focus.popup();
         if (popup != null && popup.descriptor() instanceof UiPopup descriptor && descriptor.dismissal() != null
                 && !insidePopupContent(popup, x, y)) {
             descriptor.dismissal().run();
@@ -1301,7 +1198,7 @@ public final class UiRoot implements Disposable, UiStateListener {
         }
         HitResult hit = hitTestResult(x, y);
         if (hit.node != null && hit.node.descriptor() instanceof UiHoldState state && event.button() == MouseButton.LEFT) {
-            pressHold(hit.node, state, event);
+            pointer.pressHold(hit.node, state, event);
             return true;
         }
         if (!isTextInput(hit.node)) {
@@ -1310,18 +1207,16 @@ public final class UiRoot implements Disposable, UiStateListener {
         setHovered(hit.node);
         clearPendingScrollBodyGesture();
         clearPendingTextInputTapGesture();
-        if (capturedSurfaceNode != null) {
-            cancelSurfaceCapture();
-        }
-        if (surfaceInput(hit.node) != null) {
+        pointer.cancel();
+        if (UiPointerCapture.surfaceInput(hit.node) != null) {
             pressedNode = hit.node;
             bringWindowToFront(windowState(findAncestorOrSelf(pressedNode, UiNodeType.WINDOW)));
             pressedNode.pressed(true);
-            if (isFocusable(pressedNode)) {
-                setFocused(pressedNode);
+            if (focus.isFocusable(pressedNode)) {
+                focus.setFocused(pressedNode);
             }
-            UiPointerResult result = dispatchSurfacePointer(pressedNode, UiPointerPhase.DOWN, event, x, y);
-            applySurfacePointerResult(pressedNode, event, x, y, result);
+            UiPointerResult result = pointer.dispatch(pressedNode, UiPointerPhase.DOWN, event, x, y);
+            pointer.applyResult(pressedNode, event, x, y, result);
             if (result != UiPointerResult.IGNORED) {
                 return true;
             }
@@ -1335,7 +1230,7 @@ public final class UiRoot implements Disposable, UiStateListener {
         }
         UiNode scroll = findAncestorOrSelf(hit.node, UiNodeType.SCROLL);
         if (scroll != null && beginScrollPointer(scroll, x, y, hit.node == scroll)) {
-            setFocused(null);
+            focus.setFocused(null);
             pressedNode = null;
             return true;
         }
@@ -1343,10 +1238,10 @@ public final class UiRoot implements Disposable, UiStateListener {
         if (pressedNode != null) {
             bringWindowToFront(windowState(findAncestorOrSelf(pressedNode, UiNodeType.WINDOW)));
             pressedNode.pressed(true);
-            boolean focusedTextInputTap = isTextInput(pressedNode) && focusedNode == pressedNode;
+            boolean focusedTextInputTap = isTextInput(pressedNode) && focus.current() == pressedNode;
             boolean deferTextInputTap = event.type() == PointerType.TOUCH && isTextInput(pressedNode);
-            if (isFocusable(pressedNode) && !deferTextInputTap) {
-                setFocused(pressedNode);
+            if (focus.isFocusable(pressedNode) && !deferTextInputTap) {
+                focus.setFocused(pressedNode);
             }
             if (beginWindowPointer(pressedNode, x, y)) {
                 return true;
@@ -1369,7 +1264,7 @@ public final class UiRoot implements Disposable, UiStateListener {
                     beginTextSelection(pressedNode, x, y, focusedTextInputTap && isShiftDown());
                 }
                 if (focusedTextInputTap) {
-                    requestPlatformTextInput(pressedNode);
+                    focus.requestPlatformTextInput(pressedNode);
                 }
                 return true;
             }
@@ -1379,7 +1274,7 @@ public final class UiRoot implements Disposable, UiStateListener {
             updateSliderFromPointer(pressedNode, x);
             return true;
         }
-        setFocused(null);
+        focus.setFocused(null);
         return hit.blocked;
     }
 
@@ -1388,20 +1283,11 @@ public final class UiRoot implements Disposable, UiStateListener {
         ensureComposed();
         float x = uiX(event.x());
         float y = uiY(event.y());
-        HeldPointer held = heldPointer(event);
-        if (held != null && event.button() == MouseButton.LEFT) {
-            releaseHold(held);
-            return true;
-        }
+        if (pointer.releaseHold(event)) return true;
         HitResult hit = hitTestResult(x, y);
-        if (ownsSurfaceCapture(event)) {
-            UiNode captured = capturedSurfaceNode;
-            dispatchSurfacePointer(captured, UiPointerPhase.UP, event, x, y);
-            releaseSurfaceCapture(captured);
-            if (pressedNode != null) {
-                pressedNode.pressed(false);
-            }
-            pressedNode = null;
+        if (pointer.owns(event)) {
+            pointer.up(event, x, y);
+            clearPress();
             setHovered(hit.node);
             return true;
         }
@@ -1448,11 +1334,11 @@ public final class UiRoot implements Disposable, UiStateListener {
                 handled = true;
             } else if (pressedNode == hit.node) {
                 updateSliderFromPointer(pressedNode, x);
-                if (!handled && surfaceInput(pressedNode) != null) {
-                    UiPointerResult result = dispatchSurfacePointer(
+                if (!handled && UiPointerCapture.surfaceInput(pressedNode) != null) {
+                    UiPointerResult result = pointer.dispatch(
                             pressedNode, UiPointerPhase.UP, event, x, y);
-                    applySurfacePointerResult(pressedNode, event, x, y, result);
-                    releaseSurfaceCapture(pressedNode);
+                    pointer.applyResult(pressedNode, event, x, y, result);
+                    pointer.release(pressedNode);
                     handled = true;
                 } else if (!handled && isTabs(pressedNode)) {
                     selectTabFromPointer(pressedNode, x, y);
@@ -1483,9 +1369,9 @@ public final class UiRoot implements Disposable, UiStateListener {
         float x = uiX(event.x());
         float y = uiY(event.y());
         HitResult hit = hitTestResult(x, y);
-        if (surfaceInput(hit.node) != null) {
-            UiPointerResult result = dispatchSurfacePointer(hit.node, UiPointerPhase.SCROLL, event, x, y);
-            applySurfacePointerResult(hit.node, event, x, y, result);
+        if (UiPointerCapture.surfaceInput(hit.node) != null) {
+            UiPointerResult result = pointer.dispatch(hit.node, UiPointerPhase.SCROLL, event, x, y);
+            pointer.applyResult(hit.node, event, x, y, result);
             if (result != UiPointerResult.IGNORED) {
                 return true;
             }
@@ -1504,225 +1390,113 @@ public final class UiRoot implements Disposable, UiStateListener {
         textTaps.clear();
         ensureComposed();
         reconcileInputState();
-        if (focusedNode == null) {
+        if (focus.current() == null) {
             if (event.key() == Key.TAB || event.key() == Key.DOWN || event.key() == Key.RIGHT) {
-                return focusNext(1);
+                return focus.move(1);
             }
             if (event.key() == Key.UP || event.key() == Key.LEFT) {
-                return focusNext(-1);
+                return focus.move(-1);
             }
-            return activeModal != null;
+            return focus.hasModal();
         }
-        UiSurfaceInput focusedSurfaceInput = surfaceInput(focusOwner(focusedNode));
+        UiSurfaceInput focusedSurfaceInput = UiPointerCapture.surfaceInput(focus.owner());
         if (focusedSurfaceInput != null && focusedSurfaceInput.keyDown(event)) {
             return true;
         }
-        if (handleTabsKey(focusedNode, event.key())) {
+        if (handleTabsKey(focus.current(), event.key())) {
             return true;
         }
-        if (handleRadioKey(focusedNode, event.key())) {
+        if (focus.handleRadioKey(focus.current(), event.key())) {
             return true;
         }
-        if (event.key() == Key.TAB || (!isTextInput(focusedNode) && event.key() == Key.DOWN)
-                || (!isTextInput(focusedNode) && event.key() == Key.RIGHT)) {
-            return focusNext(1);
+        if (event.key() == Key.TAB || (!isTextInput(focus.current()) && event.key() == Key.DOWN)
+                || (!isTextInput(focus.current()) && event.key() == Key.RIGHT)) {
+            return focus.move(1);
         }
-        if ((!isTextInput(focusedNode) && event.key() == Key.UP)
-                || (!isTextInput(focusedNode) && event.key() == Key.LEFT)) {
-            return focusNext(-1);
+        if ((!isTextInput(focus.current()) && event.key() == Key.UP)
+                || (!isTextInput(focus.current()) && event.key() == Key.LEFT)) {
+            return focus.move(-1);
         }
-        if (isTextInput(focusedNode) && focusedNode.descriptor() instanceof UiTextFieldModel) {
-            UiTextFieldModel model = (UiTextFieldModel) focusedNode.descriptor();
+        if (isTextInput(focus.current()) && focus.current().descriptor() instanceof UiTextFieldModel) {
+            UiTextFieldModel model = (UiTextFieldModel) focus.current().descriptor();
             if (handleTextShortcut(model, event.key())) {
-                updateEditingCaret(focusedNode, model);
+                updateEditingCaret(focus.current(), model);
                 return true;
             }
             if (event.key() == Key.BACKSPACE) {
                 model.backspace();
-                updateEditingCaret(focusedNode, model);
+                updateEditingCaret(focus.current(), model);
                 return true;
             }
             if (event.key() == Key.DELETE) {
                 model.delete();
-                updateEditingCaret(focusedNode, model);
+                updateEditingCaret(focus.current(), model);
                 return true;
             }
             if (event.key() == Key.LEFT) {
                 model.moveCursor(model.previousCursor(), isShiftDown());
-                ensureTextCursorVisible(focusedNode);
-                updatePlatformTextInput(focusedNode);
+                ensureTextCursorVisible(focus.current());
+                focus.updatePlatformTextInput(focus.current());
                 return true;
             }
             if (event.key() == Key.RIGHT) {
                 model.moveCursor(model.nextCursor(), isShiftDown());
-                ensureTextCursorVisible(focusedNode);
-                updatePlatformTextInput(focusedNode);
+                ensureTextCursorVisible(focus.current());
+                focus.updatePlatformTextInput(focus.current());
                 return true;
             }
             if (event.key() == Key.HOME) {
                 model.moveCursor(0, isShiftDown());
-                ensureTextCursorVisible(focusedNode);
-                updatePlatformTextInput(focusedNode);
+                ensureTextCursorVisible(focus.current());
+                focus.updatePlatformTextInput(focus.current());
                 return true;
             }
             if (event.key() == Key.END) {
                 model.moveCursor(model.value().length(), isShiftDown());
-                ensureTextCursorVisible(focusedNode);
-                updatePlatformTextInput(focusedNode);
+                ensureTextCursorVisible(focus.current());
+                focus.updatePlatformTextInput(focus.current());
                 return true;
             }
             if (event.key() == Key.ENTER) {
                 if (model.multiline()) {
                     model.insert("\n");
-                    updateEditingCaret(focusedNode, model);
+                    updateEditingCaret(focus.current(), model);
                     return true;
                 }
                 if (model.submit()) {
-                    updatePlatformTextInput(focusedNode);
+                    focus.updatePlatformTextInput(focus.current());
                     return true;
                 }
             }
         }
-        if ((event.key() == Key.ENTER || event.key() == Key.SPACE) && focusedNode.activatable()) {
-            focusedNode.pulsePress();
-            focusedNode.activate();
+        if ((event.key() == Key.ENTER || event.key() == Key.SPACE) && focus.current().activatable()) {
+            focus.current().pulsePress();
+            focus.current().activate();
             return true;
         }
-        return activeModal != null;
-    }
-
-    private boolean handleRadioKey(UiNode node, Key key) {
-        if (node == null || node.type() != UiNodeType.RADIO_BUTTON
-                || !(node.descriptor() instanceof UiRadioModel)) {
-            return false;
-        }
-        int direction;
-        if (key == Key.RIGHT || key == Key.DOWN) {
-            direction = 1;
-        } else if (key == Key.LEFT || key == Key.UP) {
-            direction = -1;
-        } else {
-            return false;
-        }
-        UiRadioModel group = (UiRadioModel) node.descriptor();
-        focusableNodes.clear();
-        try {
-            collectRadioGroup(activeModal != null ? activeModal : rootNode, group, focusableNodes);
-            if (focusableNodes.isEmpty()) {
-                return false;
-            }
-            int current = focusableNodes.indexOf(node);
-            int next = current + direction;
-            if (next < 0) {
-                next = focusableNodes.size() - 1;
-            } else if (next >= focusableNodes.size()) {
-                next = 0;
-            }
-            UiNode choice = focusableNodes.get(next);
-            choice.activate();
-            setFocused(choice);
-            return true;
-        }
-        finally {
-            focusableNodes.clear();
-        }
-    }
-
-    private void collectRadioGroup(UiNode node, UiRadioModel group, Array<UiNode> result) {
-        if (!inputEligible(node)) {
-            return;
-        }
-        if (node.type() == UiNodeType.RADIO_BUTTON && node.modifier().enabled()
-                && node.descriptor() instanceof UiRadioModel
-                && group.sameGroup((UiRadioModel) node.descriptor())) {
-            result.add(node);
-        }
-        ArrayView<UiNode> children = node.children();
-        for (int i = 0; i < children.size(); i++) {
-            collectRadioGroup(children.get(i), group, result);
-        }
-    }
-
-    private boolean focusNext(int direction) {
-        focusableNodes.clear();
-        try {
-            var scope = activePopup != null && blocksInput(activePopup) && descendantOf(focusedNode, activePopup)
-                    ? activePopup : activeModal != null ? activeModal : rootNode;
-            collectFocusable(scope, focusableNodes);
-            if (focusableNodes.isEmpty()) {
-                setFocused(null);
-                return activeModal != null;
-            }
-            int current = focusedNode != null ? focusableNodes.indexOf(focusedNode) : -1;
-            int next = current + (direction >= 0 ? 1 : -1);
-            if (next < 0) {
-                next = focusableNodes.size() - 1;
-            }
-            if (next >= focusableNodes.size()) {
-                next = 0;
-            }
-            setFocused(focusableNodes.get(next));
-            return true;
-        }
-        finally {
-            focusableNodes.clear();
-        }
-    }
-
-    private void collectFocusable(UiNode node, Array<UiNode> result) {
-        if (!inputEligible(node)) {
-            return;
-        }
-        if (isFocusable(node)) {
-            if (node.type() == UiNodeType.RADIO_BUTTON && node.descriptor() instanceof UiRadioModel) {
-                UiRadioModel group = (UiRadioModel) node.descriptor();
-                int existing = radioGroupIndex(result, group);
-                if (existing < 0) {
-                    result.add(node);
-                } else if (node.checked() && !result.get(existing).checked()) {
-                    result.set(existing, node);
-                }
-            } else {
-                result.add(node);
-            }
-        }
-        ArrayView<UiNode> children = node.children();
-        for (int i = 0; i < children.size(); i++) {
-            collectFocusable(children.get(i), result);
-        }
-    }
-
-    private int radioGroupIndex(ArrayView<UiNode> nodes, UiRadioModel group) {
-        for (int i = 0; i < nodes.size(); i++) {
-            UiNode node = nodes.get(i);
-            if (node.descriptor() instanceof UiRadioModel
-                    && group.sameGroup((UiRadioModel) node.descriptor())) {
-                return i;
-            }
-        }
-        return -1;
+        return focus.hasModal();
     }
 
     boolean handleTextInput(TextInputEvent event) {
         if (feedbackOnly) return false;
         ensureComposed();
         reconcileInputState();
-        UiNode owner = focusOwner(focusedNode);
-        if (owner != null && owner.customContext() != null && !isTextInput(focusedNode)) {
+        UiNode owner = focus.owner();
+        if (owner != null && owner.customContext() != null && !isTextInput(focus.current())) {
             UiNode editor = owner.customContext().focusTarget();
-            if (isFocusable(editor) && isTextInput(editor)) setFocused(editor);
+            if (focus.isFocusable(editor) && isTextInput(editor)) focus.setFocused(editor);
         }
-        UiSurfaceInput focusedSurfaceInput = isTextInput(focusedNode) ? null : surfaceInput(owner);
+        UiSurfaceInput focusedSurfaceInput = isTextInput(focus.current()) ? null : UiPointerCapture.surfaceInput(owner);
         if (focusedSurfaceInput != null && focusedSurfaceInput.textInput(event)) {
             return true;
         }
-        if (focusedNode != null && isTextInput(focusedNode)
-                && focusedNode.descriptor() instanceof UiTextFieldModel model) {
+        if (focus.current() != null && isTextInput(focus.current())
+                && focus.current().descriptor() instanceof UiTextFieldModel model) {
             model.insert(event.text());
-            updateEditingCaret(focusedNode, model);
+            updateEditingCaret(focus.current(), model);
             return true;
         }
-        return activeModal != null;
+        return focus.hasModal();
     }
 
     UiNode hitTest(float x, float y) {
@@ -1743,7 +1517,7 @@ public final class UiRoot implements Disposable, UiStateListener {
     }
 
     boolean isOverlayNode(UiNode node) {
-        return isOverlay(node);
+        return UiMeasurement.isOverlay(node);
     }
 
     UiInsets effectivePadding(UiNode node) {
@@ -1775,16 +1549,7 @@ public final class UiRoot implements Disposable, UiStateListener {
     }
 
     BitmapFontLayout textLayout(UiNode node, String text, UiTextStyle style, float maxWidth) {
-        if (node == null) {
-            return textLayout(text, style, maxWidth);
-        }
-        BitmapFontLayout cached = node.cachedTextLayout(layoutPass, text, style, maxWidth);
-        if (cached != null) {
-            return cached;
-        }
-        BitmapFontLayout layout = textLayout(text, style, maxWidth);
-        node.cacheTextLayout(layoutPass, text, style, maxWidth, layout);
-        return layout;
+        return measurement.textLayout(node, text, style, maxWidth);
     }
 
     io.github.libfdx.graphics.g2d.BitmapFont textFont(UiTextStyle style) {
@@ -1817,10 +1582,10 @@ public final class UiRoot implements Disposable, UiStateListener {
         lastLayoutRenderWidth = renderWidth();
         lastLayoutRenderHeight = renderHeight();
         lastLayoutUiScale = scale;
-        layoutPass++;
-        layoutChildren(rootNode, rootBounds);
+        measurement.beginPass();
+        layoutEngine.layoutChildren(rootNode, rootBounds);
         updateRenderTransforms(rootNode);
-        updatePlatformTextInput(focusedNode);
+        focus.updatePlatformTextInput(focus.current());
     }
 
     private void updateRenderTransforms(UiNode node) {
@@ -1842,781 +1607,6 @@ public final class UiRoot implements Disposable, UiStateListener {
                 || Float.floatToIntBits(scale) != Float.floatToIntBits(lastLayoutUiScale)) {
             layout();
         }
-    }
-
-    private void layoutNode(UiNode node, UiRect bounds) {
-        layoutNode(node, bounds, false, false);
-    }
-
-    private void layoutNode(UiNode node, UiRect bounds, boolean allowWidthOverflow, boolean allowHeightOverflow) {
-        UiModifier modifier = node.modifier();
-        UiInsets margin = modifier.margin();
-        UiRect area = node.rendererRect(RECT_LAYOUT_AREA, bounds.x() + margin.left(), bounds.y() + margin.top(),
-                bounds.width() - margin.horizontal(), bounds.height() - margin.vertical());
-        UiSize preferred = preferredSize(node, area.width(), area.height());
-        float widthValue = chooseDimension(modifier.width(), modifier.isFillWidth(), preferred.width(), area.width(),
-                minimumWidth(node), modifier.maxWidth(), allowWidthOverflow);
-        float heightValue = chooseDimension(modifier.height(), modifier.isFillHeight(), preferred.height(), area.height(),
-                minimumHeight(node), modifier.maxHeight(), allowHeightOverflow);
-        float x = alignX(area, widthValue, modifier.align()) + modifier.offsetX();
-        float y = area.y() + modifier.offsetY();
-        UiRect targetBounds = node.rendererRect(RECT_LAYOUT_TARGET, x, y, widthValue, heightValue);
-        UiRect actualBounds = animatedBounds(node, targetBounds);
-        node.bounds(actualBounds);
-        if (node.focused() && node.type() == UiNodeType.TEXT_FIELD && node.descriptor() instanceof UiTextFieldModel model) {
-            if (model.readOnly()) {
-                model.scrollFieldBy(0, textWidth(model.value(), textStyleFor(node)), textInputBounds(node).width());
-            } else {
-                ensureTextCursorVisible(node);
-            }
-        }
-        updateTextAreaMetrics(node);
-        layoutChildren(node, actualBounds);
-    }
-
-    private UiRect animatedBounds(UiNode node, UiRect targetBounds) {
-        UiModifier modifier = node.modifier();
-        UiRect bounds = targetBounds;
-        if (modifier.contentSizeAnimation() != null) {
-            UiSize targetSize = node.layoutSize(SIZE_ANIMATION_TARGET,
-                    targetBounds.width(), targetBounds.height());
-            UiAnimatable<UiSize> size = animatable(node.derivedKey(KEY_CONTENT_SIZE_ANIMATION, ":content-size"),
-                    targetSize);
-            size.animateTo(targetSize, modifier.contentSizeAnimation());
-            UiSize animated = size.get();
-            bounds = node.rendererRect(RECT_LAYOUT_ANIMATED_SIZE, targetBounds.x(), targetBounds.y(),
-                    animated.width(), animated.height());
-        }
-        if (modifier.placementAnimation() != null) {
-            UiAnimatable<UiRect> placement = animatable(node.derivedKey(KEY_PLACEMENT_ANIMATION, ":placement"),
-                    bounds);
-            placement.animateTo(bounds, modifier.placementAnimation());
-            bounds = placement.get();
-        }
-        return bounds;
-    }
-
-    private void layoutChildren(UiNode node, UiRect bounds) {
-        if (!node.visible()) {
-            return;
-        }
-        UiInsets padding = effectivePadding(node);
-        UiRect inner = node.rendererRect(RECT_LAYOUT_INNER, bounds.x() + padding.left(), bounds.y() + padding.top(),
-                Math.max(0.0f, bounds.width() - padding.horizontal()),
-                Math.max(0.0f, bounds.height() - padding.vertical()));
-        if (node.type() == UiNodeType.COLLAPSE_BAR) {
-            float headerHeight = Math.min(COLLAPSE_HEADER_HEIGHT, inner.height());
-            inner = node.rendererRect(RECT_LAYOUT_INNER, inner.x(), inner.y() + headerHeight,
-                    inner.width(), Math.max(0.0f, inner.height() - headerHeight));
-        }
-        if (node.type() == UiNodeType.SCROLL && node.scrollState() != null) {
-            if (node.descriptor() instanceof UiVirtualListModel) layoutVirtualList(node, inner);
-            else layoutScroll(node, inner);
-            layoutOverlayChildren(node, bounds);
-            return;
-        }
-        layoutContainerChildren(node, inner);
-        layoutOverlayChildren(node, bounds);
-    }
-
-    private void layoutContainerChildren(UiNode node, UiRect inner) {
-        UiCustomContext custom = node.customContext();
-        if (custom != null) {
-            for (int i = 0; i < node.children().size(); i++) {
-                UiNode child = node.children().get(i);
-                if (isLayoutChild(child)) layoutNode(child, child == custom.overlayNode() ? custom.overlayBounds(inner) : inner);
-            }
-        } else if (node.type() == UiNodeType.MODAL || node.type() == UiNodeType.POPUP
-                || node.type() == UiNodeType.TOOLTIP) {
-            layoutOverlay(node, inner);
-        } else if (isColumnContainer(node.type())) {
-            layoutColumn(node, inner);
-        } else if (node.type() == UiNodeType.ROW || node.type() == UiNodeType.BUTTON) {
-            layoutRow(node, inner);
-        } else if (node.type() == UiNodeType.GRID) {
-            layoutGrid(node, inner);
-        } else {
-            ArrayView<UiNode> children = node.children();
-            for (int i = 0; i < children.size(); i++) {
-                UiNode child = children.get(i);
-                if (isLayoutChild(child)) layoutNode(child, inner);
-            }
-        }
-    }
-
-    private void layoutScroll(UiNode node, UiRect viewport) {
-        UiScrollState state = node.scrollState();
-        UiRect scrolled = scrolledViewport(node, viewport, state);
-        layoutContainerChildren(node, scrolled);
-        boolean changed = updateScrollMetrics(node, viewport, scrolled);
-        if (node.descriptor() instanceof UiTreeState tree) {
-            changed |= tree.revealSelection(UiTreeView.ROW_HEIGHT, node.modifier().gap());
-        }
-        if (changed) {
-            scrolled = scrolledViewport(node, viewport, state);
-            layoutContainerChildren(node, scrolled);
-            updateScrollMetrics(node, viewport, scrolled);
-        }
-    }
-
-    private void layoutVirtualList(UiNode node, UiRect viewport) {
-        UiVirtualListModel model = (UiVirtualListModel)node.descriptor();
-        ArrayView<UiNode> children = node.children();
-        for (int i = 0; i < children.size(); i++) {
-            model.measuredHeight(model.firstComposed + i,
-                    preferredSize(children.get(i), viewport.width(), Float.MAX_VALUE).height());
-        }
-        if (model.updateEstimate(children.size())) requestCompose();
-        if (model.updateMetrics(viewport.width(), viewport.height())) requestCompose();
-        if (children.size() != model.endComposed() - model.firstComposed) requestCompose();
-        float y = viewport.y() + model.top(model.firstComposed) - model.scroll.y();
-        for (int i = 0; i < children.size(); i++) {
-            UiNode child = children.get(i);
-            float height = model.height(model.firstComposed + i);
-            layoutNode(child, child.rendererRect(RECT_LAYOUT_CHILD_INPUT,
-                    viewport.x(), y, viewport.width(), height), false, true);
-            y += height;
-        }
-    }
-
-    private UiRect scrolledViewport(UiNode node, UiRect viewport, UiScrollState state) {
-        return node.rendererRect(RECT_LAYOUT_SCROLLED,
-                viewport.x() - state.x(), viewport.y() - state.y(), viewport.width(), viewport.height());
-    }
-
-    private boolean updateScrollMetrics(UiNode node, UiRect viewport, UiRect scrolled) {
-        float contentRight = scrolled.x() + viewport.width();
-        float contentBottom = scrolled.y() + viewport.height();
-        ArrayView<UiNode> children = node.children();
-        for (int i = 0; i < children.size(); i++) {
-            UiNode child = children.get(i);
-            if (!isLayoutChild(child)) {
-                continue;
-            }
-            UiRect childBounds = child.bounds();
-            contentRight = Math.max(contentRight, childBounds.right());
-            contentBottom = Math.max(contentBottom, childBounds.bottom());
-        }
-        float contentWidth = Math.max(viewport.width(), contentRight - scrolled.x());
-        float contentHeight = Math.max(viewport.height(), contentBottom - scrolled.y());
-        return node.scrollState().updateMetrics(viewport.width(), viewport.height(), contentWidth, contentHeight);
-    }
-
-    private void layoutColumn(UiNode node, UiRect inner) {
-        ArrayView<UiNode> children = node.children();
-        int childCount = layoutChildCount(children);
-        float gap = node.modifier().gap();
-        float availableHeight = Math.max(0.0f, inner.height() - gap * Math.max(0, childCount - 1));
-        boolean allowOverflow = node.type() == UiNodeType.SCROLL;
-        float fixedPreferred = 0.0f;
-        float fixedMinimum = 0.0f;
-        float weightedMinimum = 0.0f;
-        float weight = 0.0f;
-        for (int i = 0; i < children.size(); i++) {
-            UiNode child = children.get(i);
-            if (!isLayoutChild(child)) {
-                continue;
-            }
-            if (child.modifier().weight() > 0.0f) {
-                weight += child.modifier().weight();
-                weightedMinimum += minimumHeight(child);
-            } else if (child.modifier().isFillHeight()) {
-                weight += 1.0f;
-                weightedMinimum += minimumHeight(child);
-            } else {
-                fixedPreferred += preferredSize(child, inner.width(), availableHeight).height();
-                fixedMinimum += minimumHeight(child);
-            }
-        }
-        float minimumTotal = fixedMinimum + weightedMinimum;
-        float minimumScale = minimumTotal > 0.0f
-                ? Math.min(1.0f, availableHeight / minimumTotal)
-                : 1.0f;
-        float fixedAllocated = fixedPreferred;
-        if (!allowOverflow && minimumScale >= 1.0f && fixedPreferred > fixedMinimum) {
-            float fixedRoom = Math.max(fixedMinimum, availableHeight - weightedMinimum);
-            float fixedRatio = clamp((fixedRoom - fixedMinimum) / (fixedPreferred - fixedMinimum), 0.0f, 1.0f);
-            fixedAllocated = fixedMinimum + (fixedPreferred - fixedMinimum) * fixedRatio;
-        } else if (!allowOverflow && minimumScale < 1.0f) {
-            fixedAllocated = fixedMinimum * minimumScale;
-        }
-        float weightedAllocated = allowOverflow
-                ? Math.max(0.0f, availableHeight - fixedPreferred)
-                : Math.max(0.0f, availableHeight - fixedAllocated);
-        float y = inner.y();
-        for (int i = 0; i < children.size(); i++) {
-            UiNode child = children.get(i);
-            if (!isLayoutChild(child)) {
-                continue;
-            }
-            float heightValue;
-            float childWeight = child.modifier().weight() > 0.0f
-                    ? child.modifier().weight()
-                    : child.modifier().isFillHeight() ? 1.0f : 0.0f;
-            if (childWeight > 0.0f && weight > 0.0f) {
-                if (allowOverflow) {
-                    heightValue = weightedAllocated * childWeight / weight;
-                } else if (minimumScale < 1.0f) {
-                    heightValue = minimumHeight(child) * minimumScale;
-                } else {
-                    float minimum = minimumHeight(child);
-                    float extra = Math.max(0.0f, weightedAllocated - weightedMinimum);
-                    heightValue = minimum + extra * childWeight / weight;
-                }
-            } else {
-                float preferred = preferredSize(child, inner.width(), availableHeight).height();
-                if (allowOverflow) {
-                    heightValue = preferred;
-                } else if (minimumScale < 1.0f) {
-                    heightValue = minimumHeight(child) * minimumScale;
-                } else if (fixedPreferred > fixedMinimum) {
-                    float ratio = (fixedAllocated - fixedMinimum) / (fixedPreferred - fixedMinimum);
-                    heightValue = minimumHeight(child)
-                            + Math.max(0.0f, preferred - minimumHeight(child)) * ratio;
-                } else {
-                    heightValue = minimumHeight(child);
-                }
-            }
-            layoutNode(child, child.rendererRect(RECT_LAYOUT_CHILD_INPUT,
-                    inner.x(), y, inner.width(), heightValue), allowOverflow, allowOverflow);
-            y += heightValue + gap;
-        }
-    }
-
-    private void layoutRow(UiNode node, UiRect inner) {
-        ArrayView<UiNode> children = node.children();
-        int childCount = layoutChildCount(children);
-        float gap = node.modifier().gap();
-        float availableWidth = Math.max(0.0f, inner.width() - gap * Math.max(0, childCount - 1));
-        float fixedPreferred = 0.0f;
-        float fixedMinimum = 0.0f;
-        float weightedMinimum = 0.0f;
-        float weight = 0.0f;
-        for (int i = 0; i < children.size(); i++) {
-            UiNode child = children.get(i);
-            if (!isLayoutChild(child)) {
-                continue;
-            }
-            if (child.modifier().weight() > 0.0f) {
-                weight += child.modifier().weight();
-                weightedMinimum += minimumWidth(child);
-            } else if (child.modifier().isFillWidth()) {
-                weight += 1.0f;
-                weightedMinimum += minimumWidth(child);
-            } else {
-                fixedPreferred += preferredSize(child, availableWidth, inner.height()).width();
-                fixedMinimum += minimumWidth(child);
-            }
-        }
-        float minimumTotal = fixedMinimum + weightedMinimum;
-        float minimumScale = minimumTotal > 0.0f
-                ? Math.min(1.0f, availableWidth / minimumTotal)
-                : 1.0f;
-        float fixedAllocated = fixedPreferred;
-        if (minimumScale >= 1.0f && fixedPreferred > fixedMinimum) {
-            float fixedRoom = Math.max(fixedMinimum, availableWidth - weightedMinimum);
-            float fixedRatio = clamp((fixedRoom - fixedMinimum) / (fixedPreferred - fixedMinimum), 0.0f, 1.0f);
-            fixedAllocated = fixedMinimum + (fixedPreferred - fixedMinimum) * fixedRatio;
-        } else if (minimumScale < 1.0f) {
-            fixedAllocated = fixedMinimum * minimumScale;
-        }
-        float weightedAllocated = Math.max(0.0f, availableWidth - fixedAllocated);
-        float x = inner.x();
-        for (int i = 0; i < children.size(); i++) {
-            UiNode child = children.get(i);
-            if (!isLayoutChild(child)) {
-                continue;
-            }
-            UiSize preferred = preferredSize(child, availableWidth, inner.height());
-            float widthValue;
-            float childWeight = child.modifier().weight() > 0.0f
-                    ? child.modifier().weight()
-                    : child.modifier().isFillWidth() ? 1.0f : 0.0f;
-            if (childWeight > 0.0f && weight > 0.0f) {
-                if (minimumScale < 1.0f) {
-                    widthValue = minimumWidth(child) * minimumScale;
-                } else {
-                    float minimum = minimumWidth(child);
-                    float extra = Math.max(0.0f, weightedAllocated - weightedMinimum);
-                    widthValue = minimum + extra * childWeight / weight;
-                }
-            } else {
-                if (minimumScale < 1.0f) {
-                    widthValue = minimumWidth(child) * minimumScale;
-                } else if (fixedPreferred > fixedMinimum) {
-                    float ratio = (fixedAllocated - fixedMinimum) / (fixedPreferred - fixedMinimum);
-                    widthValue = minimumWidth(child)
-                            + Math.max(0.0f, preferred.width() - minimumWidth(child)) * ratio;
-                } else {
-                    widthValue = minimumWidth(child);
-                }
-            }
-            UiModifier childModifier = child.modifier();
-            float heightValue = chooseDimension(childModifier.height(), childModifier.isFillHeight(),
-                    preferred.height(), inner.height(), minimumHeight(child), childModifier.maxHeight(), false);
-            float y = inner.y() + Math.max(0.0f, inner.height() - heightValue) * 0.5f;
-            layoutNode(child, child.rendererRect(RECT_LAYOUT_CHILD_INPUT, x, y, widthValue, heightValue));
-            x += widthValue + gap;
-        }
-    }
-
-    private void layoutGrid(UiNode node, UiRect inner) {
-        ArrayView<UiNode> children = node.children();
-        int columns = Math.max(1, node.intValue());
-        float gap = node.modifier().gap();
-        float cellWidth = Math.max(0.0f,
-                (inner.width() - gap * Math.max(0, columns - 1)) / columns);
-        float y = inner.y();
-        float rowHeight = 0.0f;
-        int layoutIndex = 0;
-        for (int i = 0; i < children.size(); i++) {
-            UiNode child = children.get(i);
-            if (!isLayoutChild(child)) {
-                continue;
-            }
-            int column = layoutIndex % columns;
-            if (column == 0 && layoutIndex > 0) {
-                y += rowHeight + gap;
-                rowHeight = 0.0f;
-            }
-            UiSize preferred = preferredSize(child, cellWidth, inner.height());
-            float availableHeight = Math.max(0.0f, inner.bottom() - y);
-            float childHeight = Math.min(preferred.height(), availableHeight);
-            rowHeight = Math.max(rowHeight, childHeight);
-            float x = inner.x() + column * (cellWidth + gap);
-            layoutNode(child, child.rendererRect(RECT_LAYOUT_CHILD_INPUT, x, y, cellWidth, childHeight));
-            layoutIndex++;
-        }
-    }
-
-    private int layoutChildCount(ArrayView<UiNode> children) {
-        int count = 0;
-        for (int i = 0; i < children.size(); i++) {
-            if (isLayoutChild(children.get(i))) {
-                count++;
-            }
-        }
-        return count;
-    }
-
-    private boolean isLayoutChild(UiNode child) {
-        return child != null && child.visible() && !isOverlay(child);
-    }
-
-    private void layoutOverlayChildren(UiNode node, UiRect bounds) {
-        ArrayView<UiNode> children = node.children();
-        for (int i = 0; i < children.size(); i++) {
-            UiNode child = children.get(i);
-            if (child.visible() && isOverlay(child)) {
-                if (child.type() == UiNodeType.WINDOW) {
-                    layoutWindow(child, bounds);
-                } else {
-                    child.bounds(bounds);
-                    layoutChildren(child, bounds);
-                }
-            }
-        }
-    }
-
-    private void layoutWindow(UiNode node, UiRect bounds) {
-        if (!(node.descriptor() instanceof UiWindowModel)) {
-            return;
-        }
-        UiRect area = visibleWindowArea(node, bounds);
-        UiWindowModel model = (UiWindowModel) node.descriptor();
-        UiWindowState state = model.state();
-        ensureWindowZOrder(state);
-        model.layoutArea(area);
-        state.clamp(area);
-        UiRect target = node.rendererRect(RECT_LAYOUT_WINDOW_TARGET,
-                state.x(), state.y(), state.width(), state.height());
-        UiRect actualBounds = animatedBounds(node, target);
-        node.bounds(actualBounds);
-        layoutChildren(node, actualBounds);
-    }
-
-    private UiRect visibleWindowArea(UiNode node, UiRect bounds) {
-        UiRect rootBounds = rootNode != null ? rootNode.bounds() : bounds;
-        float x = Math.max(bounds.x(), rootBounds.x());
-        float y = Math.max(bounds.y(), rootBounds.y());
-        float right = Math.min(bounds.right(), rootBounds.right());
-        float bottom = Math.min(bounds.bottom(), rootBounds.bottom());
-        return node.rendererRect(RECT_LAYOUT_WINDOW_AREA, x, y, right - x, bottom - y);
-    }
-
-    private void layoutOverlay(UiNode node, UiRect inner) {
-        UiTooltip tooltip = node.descriptor() instanceof UiTooltip ? (UiTooltip) node.descriptor() : null;
-        UiRect tooltipAnchor = tooltip != null ? tooltipAnchorBounds(tooltip) : null;
-        ArrayView<UiNode> children = node.children();
-        for (int i = 0; i < children.size(); i++) {
-            UiNode child = children.get(i);
-            if (!isLayoutChild(child)) {
-                continue;
-            }
-            UiSize preferred = preferredSize(child, inner.width(), inner.height());
-            float widthValue = chooseDimension(child.modifier().width(), child.modifier().isFillWidth(),
-                    preferred.width(), inner.width(), minimumWidth(child), child.modifier().maxWidth(), false);
-            float heightValue = chooseDimension(child.modifier().height(), child.modifier().isFillHeight(),
-                    preferred.height(), inner.height(), minimumHeight(child), child.modifier().maxHeight(), false);
-            float x;
-            float y;
-            if (tooltip != null) {
-                if (tooltipAnchor == null) {
-                    layoutChildren(child, child.bounds());
-                    continue;
-                }
-                UiRect anchor = tooltipAnchor;
-                x = clamp(anchor.x(), inner.x(), inner.right() - widthValue) + child.modifier().offsetX();
-                float aboveY = anchor.y() - heightValue - 8.0f + child.modifier().offsetY();
-                float belowY = anchor.bottom() + 8.0f + child.modifier().offsetY();
-                y = belowY;
-                if (y + heightValue > inner.bottom() && aboveY >= inner.y()) {
-                    y = aboveY;
-                }
-                y = clamp(y, inner.y(), inner.bottom() - heightValue);
-            } else if (node.descriptor() instanceof UiPopup popup && Float.isFinite(popup.anchorX())) {
-                x = clamp(inner.x() + popup.anchorX(), inner.x(), Math.max(inner.x(), inner.right() - widthValue));
-                y = clamp(inner.y() + popup.anchorY(), inner.y(), Math.max(inner.y(), inner.bottom() - heightValue));
-            } else {
-                x = alignOverlayX(inner, widthValue, overlayHorizontalAlign(node)) + child.modifier().offsetX();
-                y = alignOverlayY(inner, heightValue, overlayVerticalAlign(node)) + child.modifier().offsetY();
-            }
-            UiRect target = child.rendererRect(RECT_LAYOUT_OVERLAY_TARGET, x, y, widthValue, heightValue);
-            UiRect childBounds = animatedBounds(child, target);
-            child.bounds(childBounds);
-            layoutChildren(child, childBounds);
-        }
-    }
-
-    private UiAlign overlayHorizontalAlign(UiNode node) {
-        if (node.descriptor() instanceof UiPopup) {
-            return ((UiPopup) node.descriptor()).horizontalAlign();
-        }
-        if (node.descriptor() instanceof UiTooltip) {
-            return ((UiTooltip) node.descriptor()).align();
-        }
-        return UiAlign.CENTER;
-    }
-
-    private UiAlign overlayVerticalAlign(UiNode node) {
-        if (node.descriptor() instanceof UiPopup) {
-            return ((UiPopup) node.descriptor()).verticalAlign();
-        }
-        if (node.descriptor() instanceof UiTooltip) {
-            return ((UiTooltip) node.descriptor()).align();
-        }
-        return UiAlign.CENTER;
-    }
-
-    private float alignOverlayX(UiRect area, float widthValue, UiAlign align) {
-        if (align == UiAlign.START) {
-            return area.x();
-        }
-        if (align == UiAlign.END) {
-            return area.right() - widthValue;
-        }
-        return area.x() + (area.width() - widthValue) * 0.5f;
-    }
-
-    private float alignOverlayY(UiRect area, float heightValue, UiAlign align) {
-        if (align == UiAlign.START) {
-            return area.y();
-        }
-        if (align == UiAlign.END) {
-            return area.bottom() - heightValue;
-        }
-        return area.y() + (area.height() - heightValue) * 0.5f;
-    }
-
-    private boolean isOverlay(UiNode node) {
-        return node.type() == UiNodeType.MODAL || node.type() == UiNodeType.POPUP || node.type() == UiNodeType.TOOLTIP
-                || node.type() == UiNodeType.WINDOW;
-    }
-
-    private UiSize preferredSize(UiNode node, float availableWidth, float availableHeight) {
-        UiModifier modifier = node.modifier();
-        if (!Float.isNaN(modifier.width())) {
-            availableWidth = Math.min(availableWidth, modifier.width());
-        }
-        if (!Float.isNaN(modifier.maxWidth())) {
-            availableWidth = Math.min(availableWidth, modifier.maxWidth());
-        }
-        UiSize cached = node.cachedPreferredSize(layoutPass, availableWidth, availableHeight);
-        if (cached != null) {
-            return cached;
-        }
-        if (!Float.isNaN(modifier.width()) && !Float.isNaN(modifier.height())) {
-            UiSize explicit = node.layoutSize(SIZE_PREFERRED_RESULT,
-                    Math.max(minimumWidth(node), modifier.width()),
-                    Math.max(minimumHeight(node), modifier.height()));
-            node.cachePreferredSize(layoutPass, availableWidth, availableHeight, explicit);
-            return explicit;
-        }
-        UiInsets padding = effectivePadding(node);
-        UiSize size;
-        if (node.descriptor() instanceof UiVirtualListModel) {
-            UiVirtualListModel model = (UiVirtualListModel)node.descriptor();
-            size = node.layoutSize(SIZE_PREFERRED_BASE, availableWidth,
-                    model.preferredHeight() + padding.vertical());
-        } else if (isTextInput(node) && node.text() != null) {
-            size = textSize(node, node.text(), padding, 0);
-        } else if (node.type() == UiNodeType.TEXT) {
-            size = textSize(node, node.text(), padding, availableWidth);
-        } else if (node.type() == UiNodeType.BUTTON) {
-            UiSize text = node.children().isEmpty()
-                    ? textSize(node, node.text(), padding, availableWidth)
-                    : preferredRowSize(node, availableWidth, availableHeight, padding);
-            size = node.layoutSize(SIZE_PREFERRED_BASE,
-                    Math.max(72.0f, text.width() + 16.0f), Math.max(32.0f, text.height() + 6.0f));
-        } else if (node.type() == UiNodeType.CHECKBOX) {
-            if (!node.checkboxLabel()) {
-                size = node.layoutSize(SIZE_PREFERRED_BASE,
-                        CHECKBOX_SIZE + padding.horizontal(), CHECKBOX_SIZE + padding.vertical());
-            } else {
-                UiSize text = textSize(node, node.text(), padding, availableWidth);
-                size = node.layoutSize(SIZE_PREFERRED_BASE,
-                        text.width() + CHECKBOX_SIZE + CHECKBOX_LABEL_GAP,
-                        Math.max(CHECKBOX_SIZE + padding.vertical(), text.height()));
-            }
-        } else if (node.type() == UiNodeType.SWITCH) {
-            if (!node.checkboxLabel()) {
-                size = node.layoutSize(SIZE_PREFERRED_BASE,
-                        SWITCH_WIDTH + padding.horizontal(), SWITCH_HEIGHT + padding.vertical());
-            } else {
-                UiSize text = textSize(node, node.text(), padding, availableWidth);
-                size = node.layoutSize(SIZE_PREFERRED_BASE,
-                        text.width() + SWITCH_WIDTH + CHECKBOX_LABEL_GAP,
-                        Math.max(SWITCH_HEIGHT + padding.vertical(), text.height()));
-            }
-        } else if (node.type() == UiNodeType.RADIO_BUTTON) {
-            UiSize text = textSize(node, node.text(), padding, availableWidth);
-            size = node.layoutSize(SIZE_PREFERRED_BASE,
-                    node.checkboxLabel()
-                            ? text.width() + RADIO_SIZE + CHECKBOX_LABEL_GAP
-                            : RADIO_SIZE + padding.horizontal(),
-                    Math.max(RADIO_SIZE + padding.vertical(), text.height()));
-        } else if (node.type() == UiNodeType.SLIDER) {
-            size = node.layoutSize(SIZE_PREFERRED_BASE,
-                    160.0f + padding.horizontal(), 24.0f + padding.vertical());
-        } else if (node.type() == UiNodeType.PROGRESS_BAR) {
-            size = node.layoutSize(SIZE_PREFERRED_BASE,
-                    160.0f + padding.horizontal(), 16.0f + padding.vertical());
-        } else if (node.type() == UiNodeType.LOADING_BAR) {
-            size = node.layoutSize(SIZE_PREFERRED_BASE,
-                    160.0f + padding.horizontal(), 12.0f + padding.vertical());
-        } else if (node.type() == UiNodeType.LOADING_SPINNER) {
-            size = node.layoutSize(SIZE_PREFERRED_BASE,
-                    28.0f + padding.horizontal(), 28.0f + padding.vertical());
-        } else if (node.type() == UiNodeType.DIVIDER) {
-            size = node.layoutSize(SIZE_PREFERRED_BASE,
-                    64.0f + padding.horizontal(), 1.0f + padding.vertical());
-        } else if (node.type() == UiNodeType.COLLAPSE_BAR) {
-            UiSize text = textSize(node, node.text(), padding, availableWidth);
-            UiSize content = preferredColumnSize(node, availableWidth, availableHeight, padding);
-            size = node.layoutSize(SIZE_PREFERRED_BASE,
-                    Math.max(text.width() + 56.0f, content.width()),
-                    COLLAPSE_HEADER_HEIGHT + content.height());
-        } else if (node.type() == UiNodeType.TABS) {
-            size = tabsSize(node, padding);
-        } else if (node.type() == UiNodeType.TEXT_FIELD) {
-            UiSize text = textSize(node, nodeTextValue(node), padding, availableWidth);
-            size = node.layoutSize(SIZE_PREFERRED_BASE,
-                    Math.max(180.0f + padding.horizontal(), text.width() + 12.0f),
-                    Math.max(28.0f, text.height() + 2.0f));
-        } else if (node.type() == UiNodeType.TEXT_AREA) {
-            size = textAreaSize(node, padding, availableWidth);
-        } else if (node.type() == UiNodeType.IMAGE && node.image() != null) {
-            size = node.layoutSize(SIZE_PREFERRED_BASE,
-                    node.image().width() + padding.horizontal(), node.image().height() + padding.vertical());
-        } else if (node.type() == UiNodeType.CUSTOM && node.customContext() != null
-                && node.customContext().measureFunction() != null) {
-            size = node.customContext().measureFunction().measure(
-                    node.layoutConstraints(0.0f, 0.0f, availableWidth, availableHeight));
-        } else if (node.children().isEmpty()) {
-            size = node.layoutSize(SIZE_PREFERRED_BASE, padding.horizontal(), padding.vertical());
-        } else if (node.type() == UiNodeType.ROW) {
-            size = preferredRowSize(node, availableWidth, availableHeight, padding);
-        } else if (node.type() == UiNodeType.GRID) {
-            size = preferredGridSize(node, availableWidth, availableHeight, padding);
-        } else {
-            size = preferredColumnSize(node, availableWidth, availableHeight, padding);
-        }
-        UiSize result = applyExplicitPreferredSize(node, modifier, size);
-        node.cachePreferredSize(layoutPass, availableWidth, availableHeight, result);
-        return result;
-    }
-
-    private UiSize applyExplicitPreferredSize(UiNode node, UiModifier modifier, UiSize size) {
-        float widthValue = !Float.isNaN(modifier.width()) ? modifier.width() : size.width();
-        float heightValue = !Float.isNaN(modifier.height()) ? modifier.height() : size.height();
-        return node.layoutSize(SIZE_PREFERRED_RESULT,
-                Math.max(minimumWidth(node), widthValue),
-                Math.max(minimumHeight(node), heightValue));
-    }
-
-    private boolean isColumnContainer(UiNodeType type) {
-        return type == UiNodeType.COLUMN
-                || type == UiNodeType.ROOT
-                || type == UiNodeType.PANEL
-                || type == UiNodeType.SCROLL
-                || type == UiNodeType.ITEM
-                || type == UiNodeType.ANIMATED_VISIBILITY
-                || type == UiNodeType.COLLAPSE_BAR
-                || type == UiNodeType.WINDOW
-                || type == UiNodeType.MODAL
-                || type == UiNodeType.POPUP
-                || type == UiNodeType.TOOLTIP;
-    }
-
-    private UiSize preferredColumnSize(UiNode node, float availableWidth, float availableHeight, UiInsets padding) {
-        availableWidth = Math.max(0.0f, availableWidth - padding.horizontal());
-        availableHeight = Math.max(0.0f, availableHeight - padding.vertical());
-        float widthValue = padding.horizontal();
-        float heightValue = padding.vertical();
-        float gap = node.modifier().gap();
-        int count = 0;
-        ArrayView<UiNode> children = node.children();
-        for (int i = 0; i < children.size(); i++) {
-            UiNode child = children.get(i);
-            if (!isLayoutChild(child)) {
-                continue;
-            }
-            UiSize childSize = preferredSize(child, availableWidth, availableHeight);
-            widthValue = Math.max(widthValue, childSize.width() + padding.horizontal());
-            heightValue += childSize.height();
-            count++;
-        }
-        heightValue += gap * Math.max(0, count - 1);
-        return node.layoutSize(SIZE_COLUMN, widthValue, heightValue);
-    }
-
-    private UiSize preferredRowSize(UiNode node, float availableWidth, float availableHeight, UiInsets padding) {
-        availableWidth = Math.max(0.0f, availableWidth - padding.horizontal());
-        availableHeight = Math.max(0.0f, availableHeight - padding.vertical());
-        float widthValue = padding.horizontal();
-        float heightValue = padding.vertical();
-        float gap = node.modifier().gap();
-        int count = 0;
-        ArrayView<UiNode> children = node.children();
-        for (int i = 0; i < children.size(); i++) {
-            UiNode child = children.get(i);
-            if (!isLayoutChild(child)) {
-                continue;
-            }
-            UiSize childSize = preferredSize(child, availableWidth, availableHeight);
-            widthValue += childSize.width();
-            heightValue = Math.max(heightValue, childSize.height() + padding.vertical());
-            count++;
-        }
-        widthValue += gap * Math.max(0, count - 1);
-        return node.layoutSize(SIZE_ROW, widthValue, heightValue);
-    }
-
-    private UiSize preferredGridSize(UiNode node, float availableWidth, float availableHeight, UiInsets padding) {
-        int columns = Math.max(1, node.intValue());
-        float gap = node.modifier().gap();
-        float innerAvailableWidth = Math.max(0.0f, availableWidth - padding.horizontal());
-        float cellAvailableWidth = Math.max(0.0f,
-                (innerAvailableWidth - gap * Math.max(0, columns - 1)) / columns);
-        float maxCellWidth = 0.0f;
-        float rowHeight = 0.0f;
-        float rowsHeight = 0.0f;
-        int count = 0;
-        ArrayView<UiNode> children = node.children();
-        for (int i = 0; i < children.size(); i++) {
-            UiNode child = children.get(i);
-            if (!isLayoutChild(child)) {
-                continue;
-            }
-            UiSize childSize = preferredSize(child, cellAvailableWidth, availableHeight);
-            maxCellWidth = Math.max(maxCellWidth, childSize.width());
-            rowHeight = Math.max(rowHeight, childSize.height());
-            count++;
-            if (count % columns == 0) {
-                rowsHeight += rowHeight;
-                rowHeight = 0.0f;
-            }
-        }
-        if (count % columns != 0) {
-            rowsHeight += rowHeight;
-        }
-        int rows = count == 0 ? 0 : (count + columns - 1) / columns;
-        int usedColumns = Math.min(columns, count);
-        float widthValue = padding.horizontal() + maxCellWidth * usedColumns
-                + gap * Math.max(0, usedColumns - 1);
-        float heightValue = padding.vertical() + rowsHeight + gap * Math.max(0, rows - 1);
-        return node.layoutSize(SIZE_COLUMN, widthValue, heightValue);
-    }
-
-    private UiSize textSize(UiNode node, String text, UiInsets padding, float availableWidth) {
-        int fallbackLength = text != null ? text.codePointCount(0, text.length()) : 0;
-        UiTextStyle textStyle = textStyleFor(node);
-        float maxWidth = textStyle.wrap() || textStyle.ellipsis()
-                ? Math.max(0.0f, availableWidth - padding.horizontal()) : 0.0f;
-        BitmapFontLayout layout = textLayout(text, textStyle, maxWidth);
-        node.cacheTextLayout(layoutPass, text, textStyle, maxWidth, layout);
-        if (layout != null) {
-            // Keep the width that produced wrapped lines. Shrinking to the longest
-            // trimmed line can change the word breaks when the renderer lays it out again.
-            float textWidth = textStyle.wrap() && maxWidth > 0.0f && layout.lines().size() > 1
-                    ? maxWidth : (float)Math.ceil(layout.width());
-            return node.layoutSize(SIZE_TEXT,
-                    textWidth + padding.horizontal(), layout.height() + padding.vertical());
-        }
-        return node.layoutSize(SIZE_TEXT,
-                fallbackLength * 8.0f + padding.horizontal(), 20.0f + padding.vertical());
-    }
-
-    private UiSize textAreaSize(UiNode node, UiInsets padding, float availableWidth) {
-        UiTextFieldModel model = textModel(node);
-        UiTextAreaOptions options = model != null ? model.textAreaOptions() : UiTextAreaOptions.defaults();
-        UiSize text = textSize(node, nodeTextValue(node), padding, Math.max(0.0f, availableWidth - padding.horizontal()));
-        float height = Math.max(options.minHeight(), text.height() + 2.0f);
-        if (options.autoGrow() && !Float.isNaN(options.maxHeight())) {
-            height = Math.min(height, options.maxHeight());
-        } else if (!options.autoGrow()) {
-            height = options.minHeight();
-        }
-        return node.layoutSize(SIZE_TEXT_AREA,
-                Math.max(220.0f + padding.horizontal(), Math.min(availableWidth, text.width() + 12.0f)), height);
-    }
-
-    private UiSize tabsSize(UiNode node, UiInsets padding) {
-        UiTabsModel model = tabsModel(node);
-        int count = model != null ? model.count() : 0;
-        UiTextStyle style = textStyleFor(node);
-        float width = padding.horizontal();
-        float height = Math.max(32.0f, textLineHeight(style) + 12.0f) + padding.vertical();
-        for (int i = 0; i < count; i++) {
-            width += Math.max(68.0f, textWidth(model.label(i), style) + 28.0f);
-        }
-        return node.layoutSize(SIZE_TABS, width, height);
-    }
-
-    private void updateTextAreaMetrics(UiNode node) {
-        if (node == null || node.type() != UiNodeType.TEXT_AREA || !(node.descriptor() instanceof UiTextFieldModel)) {
-            return;
-        }
-        UiTextFieldModel model = (UiTextFieldModel) node.descriptor();
-        UiScrollState state = model.scrollState();
-        if (state == null) {
-            return;
-        }
-        UiRect viewport = textInputBounds(node);
-        UiTextStyle style = textStyleFor(node);
-        float lineHeight = textLineHeight(style);
-        String value = model.value();
-        int lineCount = textLineCount(value);
-        float contentHeight = Math.max(viewport.height(), lineCount * lineHeight);
-        float contentWidth = Math.max(viewport.width(), maxTextLineWidth(value, style));
-        state.updateMetrics(viewport.width(), viewport.height(), contentWidth, contentHeight);
-    }
-
-    private String nodeTextValue(UiNode node) {
-        if (isTextInput(node) && node.descriptor() instanceof UiTextFieldModel) {
-            return ((UiTextFieldModel) node.descriptor()).value();
-        }
-        return node.text();
     }
 
     private String defaultStyleName(UiNodeType type) {
@@ -2668,45 +1658,6 @@ public final class UiRoot implements Disposable, UiStateListener {
         return null;
     }
 
-    private float chooseDimension(float explicit, boolean fill, float preferred, float available, float min, float max,
-            boolean allowOverflow) {
-        float value = !Float.isNaN(explicit) ? explicit : fill ? available : preferred;
-        if (!Float.isNaN(min)) {
-            value = Math.max(value, min);
-        }
-        if (!Float.isNaN(max)) {
-            value = Math.min(value, max);
-        }
-        if (!allowOverflow) {
-            value = Math.min(value, Math.max(0.0f, available));
-        }
-        return Math.max(0.0f, value);
-    }
-
-    private float minimumWidth(UiNode node) {
-        float modifierMinimum = node != null ? node.modifier().minWidth() : Float.NaN;
-        UiStyle style = node != null ? styleFor(node) : null;
-        float styleMinimum = style != null ? style.minimumSize().width() : 0.0f;
-        return Math.max(styleMinimum, Float.isNaN(modifierMinimum) ? 0.0f : modifierMinimum);
-    }
-
-    private float minimumHeight(UiNode node) {
-        float modifierMinimum = node != null ? node.modifier().minHeight() : Float.NaN;
-        UiStyle style = node != null ? styleFor(node) : null;
-        float styleMinimum = style != null ? style.minimumSize().height() : 0.0f;
-        return Math.max(styleMinimum, Float.isNaN(modifierMinimum) ? 0.0f : modifierMinimum);
-    }
-
-    private float alignX(UiRect area, float width, UiAlign align) {
-        if (align == UiAlign.CENTER) {
-            return area.x() + (area.width() - width) * 0.5f;
-        }
-        if (align == UiAlign.END) {
-            return area.right() - width;
-        }
-        return area.x();
-    }
-
     private boolean hitTest(UiNode node, float x, float y, HitResult result) {
         if (!node.visible() || !node.modifier().enabled()) {
             return false;
@@ -2744,7 +1695,7 @@ public final class UiRoot implements Disposable, UiStateListener {
             result.set(node, false);
             return true;
         }
-        if (blocksInput(node)) {
+        if (UiFocusManager.blocksInput(node)) {
             result.set(null, true);
             return true;
         }
@@ -2855,26 +1806,15 @@ public final class UiRoot implements Disposable, UiStateListener {
         }
         return node.activatable() || node.modifier().focusable() || node.type() == UiNodeType.SCROLL
                 || node.type() == UiNodeType.SLIDER || node.type() == UiNodeType.TABS || isTextInput(node)
-                || node.type() == UiNodeType.WINDOW || hasTooltipTarget(node) || surfaceInput(node) != null;
+                || node.type() == UiNodeType.WINDOW || hasTooltipTarget(node) || UiPointerCapture.surfaceInput(node) != null;
     }
 
-    private boolean blocksInput(UiNode node) {
-        if (node == null) {
-            return false;
-        }
-        if (node.type() == UiNodeType.MODAL) {
-            return true;
-        }
-        return node.type() == UiNodeType.POPUP && node.descriptor() instanceof UiPopup
-                && ((UiPopup) node.descriptor()).blockingInput();
+    // Focus traversal must not start another composition when a callback invalidates the tree.
+    UiNode composedRoot() {
+        return rootNode;
     }
 
-    private boolean isFocusable(UiNode node) {
-        return inputEligible(node) && node.modifier().focusable()
-                && (activeModal == null || descendantOf(node, activeModal));
-    }
-
-    private boolean inputEligible(UiNode node) {
+    boolean inputEligible(UiNode node) {
         for (UiNode current = node; current != null; current = current.parent()) {
             if (current.isDisposed() || !current.wasUsedInComposition(compositionPass)
                     || !current.visible() || !current.modifier().enabled()) {
@@ -2887,196 +1827,26 @@ public final class UiRoot implements Disposable, UiStateListener {
         return false;
     }
 
-    private boolean descendantOf(UiNode node, UiNode ancestor) {
-        for (UiNode current = node; current != null; current = current.parent()) {
-            if (current == ancestor) return true;
-        }
-        return false;
-    }
-
-    private UiNode topOverlay(UiNode node, UiNodeType type) {
-        if (!inputEligible(node)) return null;
-        ArrayView<UiNode> children = renderChildren(node);
-        for (int i = children.size() - 1; i >= 0; i--) {
-            UiNode modal = topOverlay(children.get(i), type);
-            if (modal != null) return modal;
-        }
-        return node.type() == type ? node : null;
-    }
-
     private void reconcileInputState() {
-        UiNode nextModal = topOverlay(rootNode, UiNodeType.MODAL);
-        UiNode restore = null;
-        int existing = nextModal != null ? modalStack.indexOf(nextModal) : -1;
-        while (!modalStack.isEmpty()) {
-            int last = modalStack.size() - 1;
-            if (nextModal != null && ((existing >= 0 && last <= existing)
-                    || (existing < 0 && inputEligible(modalStack.get(last))))) break;
-            modalStack.removeIndex(last);
-            restore = modalPreviousFocus.removeIndex(last);
-        }
-        if (nextModal != null && (modalStack.isEmpty()
-                || modalStack.get(modalStack.size() - 1) != nextModal)) {
-            modalStack.add(nextModal);
-            modalPreviousFocus.add(restore != null ? restore : focusedNode);
-        }
-        boolean modalChanged = activeModal != nextModal;
-        activeModal = nextModal;
-        if (!feedbackOnly && (modalChanged || (focusedNode != null && !isFocusable(focusedNode)))) {
-            UiNode owner = focusOwner(focusedNode);
-            if (!modalChanged && owner != focusedNode && isFocusable(owner)) restore = owner;
-            setFocused(isFocusable(restore) ? restore : null);
-            if (focusedNode == null && activeModal != null) focusNext(1);
-        } else if (!feedbackOnly && focusedNode != null && focusedNode.customContext() != null) {
-            // A focused surface may have just composed an editor.
-            setFocused(focusedNode);
-        }
+        focus.reconcile(feedbackOnly);
         if (hoveredNode != null && (!inputEligible(hoveredNode)
-                || feedbackOnly && !feedbackEligible(hoveredNode))) {
+                || feedbackOnly && !focus.allowsPointer(hoveredNode))) {
             setHovered(null);
         }
-        for (int i = 0; i < heldPointers.size(); i++) {
-            HeldPointer held = heldPointers.get(i);
-            if (held.state != null && (held.node.descriptor() != held.state || !inputEligible(held.node)
-                    || activeModal != null && !descendantOf(held.node, activeModal))) releaseHold(held);
-        }
-        if (capturedSurfaceNode != null && (!inputEligible(capturedSurfaceNode)
-                || (activeModal != null && !descendantOf(capturedSurfaceNode, activeModal)))) {
-            cancelSurfaceCapture();
-        }
-        if (pressedNode != null && (!inputEligible(pressedNode)
-                || (activeModal != null && !descendantOf(pressedNode, activeModal)))) {
+        pointer.reconcile(focus);
+        if (pressedNode != null && !focus.allowsPointer(pressedNode)) {
             pressedNode.pressed(false);
             pressedNode = null;
         }
-        if (activeTextNode != null && !isFocusable(activeTextNode)) activeTextNode = null;
-        if (activeScrollNode != null && (!inputEligible(activeScrollNode)
-                || (activeModal != null && !descendantOf(activeScrollNode, activeModal)))) {
+        if (activeTextNode != null && !focus.isFocusable(activeTextNode)) activeTextNode = null;
+        if (activeScrollNode != null && !focus.allowsPointer(activeScrollNode)) {
             activeScrollNode = null;
             activeScrollPointerMode = SCROLL_POINTER_NONE;
         }
-        if (activeWindowNode != null && (!inputEligible(activeWindowNode)
-                || (activeModal != null && !descendantOf(activeWindowNode, activeModal)))) {
+        if (activeWindowNode != null && !focus.allowsPointer(activeWindowNode)) {
             activeWindowNode = null;
             activeWindowState = null;
             activeWindowPointerMode = WINDOW_POINTER_NONE;
-        }
-    }
-
-    private UiSurfaceInput surfaceInput(UiNode node) {
-        if (node == null || node.type() != UiNodeType.CUSTOM || node.customContext() == null) {
-            return null;
-        }
-        return node.customContext().surfaceInput();
-    }
-
-    private UiPointerResult dispatchSurfacePointer(UiNode node, UiPointerPhase phase, PointerEvent event,
-            float x, float y) {
-        UiSurfaceInput surface = surfaceInput(node);
-        if (surface == null || event == null) {
-            return UiPointerResult.IGNORED;
-        }
-        boolean captured = capturedSurfaceNode == node
-                && capturedSurfacePointerId == event.pointerId()
-                && capturedSurfacePointerType == event.type();
-        UiPointerResult result = surface.pointer(surfacePointerEvent.configure(
-                phase, event.timeNanos(), event.pointerId(), event.type(), event.button(),
-                node.hitLocalX(x), node.hitLocalY(y), event.scrollX(), event.scrollY(), node.bounds(), captured, node.focused()));
-        if (captured) {
-            rememberCapturedSurfaceEvent(event, x, y);
-        }
-        return result != null ? result : UiPointerResult.IGNORED;
-    }
-
-    private void applySurfacePointerResult(UiNode node, PointerEvent event, float x, float y,
-            UiPointerResult result) {
-        UiPointerResult actual = result != null ? result : UiPointerResult.IGNORED;
-        if (actual == UiPointerResult.CAPTURE) {
-            captureSurfacePointer(node, event, x, y);
-        } else if (actual == UiPointerResult.RELEASE) {
-            releaseSurfaceCapture(node);
-        }
-    }
-
-    private void captureSurfacePointer(UiNode node, PointerEvent event, float x, float y) {
-        if (node == null || event == null || surfaceInput(node) == null) {
-            return;
-        }
-        if (capturedSurfaceNode != null && capturedSurfaceNode != node) {
-            cancelSurfaceCapture();
-        }
-        capturedSurfaceNode = node;
-        capturedSurfacePointerId = event.pointerId();
-        capturedSurfacePointerType = event.type();
-        capturedSurfaceButton = event.button();
-        rememberCapturedSurfaceEvent(event, x, y);
-    }
-
-    private void rememberCapturedSurfaceEvent(PointerEvent event, float x, float y) {
-        capturedSurfaceTimeNanos = event.timeNanos();
-        capturedSurfaceButton = event.button();
-        capturedSurfaceX = x;
-        capturedSurfaceY = y;
-    }
-
-    private boolean ownsSurfaceCapture(PointerEvent event) {
-        if (capturedSurfaceNode == null || event == null) {
-            return false;
-        }
-        if (surfaceInput(capturedSurfaceNode) == null || !capturedSurfaceNode.modifier().enabled()) {
-            cancelSurfaceCapture();
-            return false;
-        }
-        return capturedSurfacePointerId == event.pointerId() && capturedSurfacePointerType == event.type();
-    }
-
-    private void releaseSurfaceCapture(UiNode node) {
-        if (capturedSurfaceNode != node) {
-            return;
-        }
-        capturedSurfaceNode = null;
-        capturedSurfacePointerId = 0;
-        capturedSurfacePointerType = PointerType.MOUSE;
-        capturedSurfaceButton = MouseButton.UNKNOWN;
-        capturedSurfaceTimeNanos = 0L;
-        capturedSurfaceX = 0.0f;
-        capturedSurfaceY = 0.0f;
-    }
-
-    private void cancelSurfaceCapture() {
-        UiNode captured = capturedSurfaceNode;
-        if (captured == null) {
-            return;
-        }
-        UiSurfaceInput surface = surfaceInput(captured);
-        try {
-            if (surface != null) {
-                surface.pointer(surfacePointerEvent.configure(
-                        UiPointerPhase.CANCEL, capturedSurfaceTimeNanos, capturedSurfacePointerId,
-                        capturedSurfacePointerType, capturedSurfaceButton,
-                        captured.hitLocalX(capturedSurfaceX), captured.hitLocalY(capturedSurfaceY),
-                        0.0f, 0.0f, captured.bounds(), true, captured.focused()));
-            }
-        } finally {
-            if (pressedNode == captured) {
-                captured.pressed(false);
-                pressedNode = null;
-            }
-            releaseSurfaceCapture(captured);
-        }
-    }
-
-    private UiNode focusOwner(UiNode node) {
-        for (UiNode current = node; current != null; current = current.parent()) {
-            if (surfaceInput(current) != null) return current;
-        }
-        return node;
-    }
-
-    private void notifySurfaceFocus(UiNode node, boolean focused) {
-        UiSurfaceInput surface = surfaceInput(focusOwner(node));
-        if (surface != null) {
-            surface.focusChanged(focused);
         }
     }
 
@@ -3268,75 +2038,7 @@ public final class UiRoot implements Disposable, UiStateListener {
         return nodeLabel(node);
     }
 
-    private void setFocused(UiNode node) {
-        boolean selectText = false;
-        if (node != null && node.customContext() != null) {
-            var context = node.customContext();
-            UiNode overlay = context.focusTarget();
-            if (isFocusable(overlay)) {
-                node = overlay;
-                selectText = context.selectInitialText();
-            }
-        }
-        if (focusedNode == node) {
-            return;
-        }
-        textTaps.clear();
-        UiNode previous = focusedNode;
-        boolean ownerChanged = focusOwner(previous) != focusOwner(node);
-        if (focusedNode != null) {
-            UiTextFieldModel previousText = textModel(focusedNode);
-            if (previousText != null) {
-                // Selection belongs to the focused editor; retain its insertion position only.
-                previousText.loseFocus();
-            }
-            if (ownerChanged) notifySurfaceFocus(focusedNode, false);
-            focusedNode.focused(false);
-        }
-        focusedNode = node;
-        if (focusedNode != null) {
-            focusedNode.focused(true);
-            if (selectText && textModel(focusedNode) != null) textModel(focusedNode).selectAll();
-            if (ownerChanged) notifySurfaceFocus(focusedNode, true);
-        }
-        updatePlatformTextInput(previous, focusedNode);
-    }
-
-    private void updatePlatformTextInput(UiNode previous, UiNode next) {
-        if (input == null) {
-            return;
-        }
-        if (requestsPlatformTextInput(next)) {
-            input.showTextInput(textInputRequest(next));
-        } else if (requestsPlatformTextInput(previous)) {
-            input.hideTextInput();
-        }
-    }
-
-    private void requestPlatformTextInput(UiNode node) {
-        if (input != null && requestsPlatformTextInput(node)) {
-            input.showTextInput(textInputRequest(node));
-        }
-    }
-
-    private void updatePlatformTextInput(UiNode node) {
-        if (input != null && requestsPlatformTextInput(node)) {
-            input.updateTextInput(textInputRequest(node));
-        }
-    }
-
-    private void hidePlatformTextInput(Input targetInput) {
-        if (targetInput != null && requestsPlatformTextInput(focusedNode)) {
-            targetInput.hideTextInput();
-        }
-    }
-
-    private boolean requestsPlatformTextInput(UiNode node) {
-        UiTextFieldModel model = textModel(node);
-        return model != null && !model.readOnly();
-    }
-
-    private TextInputRequest textInputRequest(UiNode node) {
+    TextInputRequest textInputRequest(UiNode node) {
         UiTextFieldModel model = textModel(node);
         if (model == null) {
             return TextInputRequest.builder().build();
@@ -3366,11 +2068,11 @@ public final class UiRoot implements Disposable, UiStateListener {
         return TextInputType.TEXT;
     }
 
-    private boolean isTextInput(UiNode node) {
+    static boolean isTextInput(UiNode node) {
         return node != null && (node.type() == UiNodeType.TEXT_FIELD || node.type() == UiNodeType.TEXT_AREA);
     }
 
-    private UiTextFieldModel textModel(UiNode node) {
+    static UiTextFieldModel textModel(UiNode node) {
         return isTextInput(node) && node.descriptor() instanceof UiTextFieldModel
                 ? (UiTextFieldModel) node.descriptor()
                 : null;
@@ -3399,7 +2101,7 @@ public final class UiRoot implements Disposable, UiStateListener {
         return style;
     }
 
-    private UiRect textInputBounds(UiNode node) {
+    UiRect textInputBounds(UiNode node) {
         UiRect bounds = node.bounds();
         UiInsets padding = effectivePadding(node);
         return node.rendererRect(RECT_TEXT_INPUT, bounds.x() + padding.left(), bounds.y() + padding.top(),
@@ -3411,44 +2113,11 @@ public final class UiRoot implements Disposable, UiStateListener {
         if (node == null || model == null || node.type() != UiNodeType.TEXT_AREA) {
             return bounds;
         }
-        float lineHeight = textLineHeight(textStyleFor(node));
+        float lineHeight = measurement.textLineHeight(textStyleFor(node));
         int line = lineIndexForOffset(model.value(), model.cursor());
         float scrollY = model.scrollState() != null ? model.scrollState().y() : 0.0f;
         return node.rendererRect(RECT_PLATFORM_TEXT_INPUT, bounds.x(),
                 bounds.y() + line * lineHeight - scrollY, bounds.width(), lineHeight);
-    }
-
-    private float textLineHeight(UiTextStyle style) {
-        UiTextStyle actual = style != null ? style : UiTextStyle.text();
-        BitmapFontLayout layout = textLayout("M", actual, 0.0f);
-        if (layout != null) {
-            return Math.max(actual.lineHeight(), layout.lineHeight());
-        }
-        return Math.max(10.0f, actual.lineHeight());
-    }
-
-    private int textLineCount(String value) {
-        String text = value != null ? value : "";
-        int count = 1;
-        for (int i = 0; i < text.length(); i++) {
-            if (text.charAt(i) == '\n') {
-                count++;
-            }
-        }
-        return count;
-    }
-
-    private float maxTextLineWidth(String value, UiTextStyle style) {
-        String text = value != null ? value : "";
-        float width = 0.0f;
-        int start = 0;
-        for (int i = 0; i <= text.length(); i++) {
-            if (i == text.length() || text.charAt(i) == '\n') {
-                width = Math.max(width, textWidth(text, start, i, style));
-                start = i + 1;
-            }
-        }
-        return width;
     }
 
     private void beginTextSelection(UiNode node, float x, float y, boolean extend) {
@@ -3499,7 +2168,7 @@ public final class UiRoot implements Disposable, UiStateListener {
         if (model.multiline()) {
             model.scrollState().scrollBy(dx, dy);
         } else if (dx != 0) {
-            model.scrollFieldBy(dx, textWidth(model.value(), textStyleFor(node)), viewport.width());
+            model.scrollFieldBy(dx, measurement.textWidth(model.value(), textStyleFor(node)), viewport.width());
         }
     }
 
@@ -3552,7 +2221,7 @@ public final class UiRoot implements Disposable, UiStateListener {
             localY += model.scrollState().y();
         }
         int line = node.type() == UiNodeType.TEXT_AREA
-                ? Math.max(0, Math.min(textLineCount(value) - 1, (int) (localY / Math.max(1.0f, textLineHeight(style)))))
+                ? Math.max(0, Math.min(measurement.textLineCount(value) - 1, (int) (localY / Math.max(1.0f, measurement.textLineHeight(style)))))
                 : 0;
         int lineStart = lineStart(value, line);
         int lineEnd = lineEnd(value, lineStart);
@@ -3573,8 +2242,8 @@ public final class UiRoot implements Disposable, UiStateListener {
             localY += model.scrollState().y();
         }
         int line = node.type() == UiNodeType.TEXT_AREA
-                ? Math.max(0, Math.min(textLineCount(value) - 1,
-                        (int) (localY / Math.max(1.0f, textLineHeight(style)))))
+                ? Math.max(0, Math.min(measurement.textLineCount(value) - 1,
+                        (int) (localY / Math.max(1.0f, measurement.textLineHeight(style)))))
                 : 0;
         int start = lineStart(value, line);
         int end = lineEnd(value, start);
@@ -3764,54 +2433,20 @@ public final class UiRoot implements Disposable, UiStateListener {
         int cursor = codePointBoundary(text, offset);
         UiTextStyle style = textStyleFor(node);
         UiRect bounds = textInputBounds(node);
-        float lineHeight = Math.min(bounds.height(), Math.max(12.0f, textLineHeight(style)));
+        float lineHeight = Math.min(bounds.height(), Math.max(12.0f, measurement.textLineHeight(style)));
         if (node.type() == UiNodeType.TEXT_AREA) {
             int line = lineIndexForOffset(text, cursor);
             int start = lineStart(text, line);
             int end = Math.max(start, Math.min(cursor, lineEnd(text, start)));
             float scrollX = model.scrollState() != null ? model.scrollState().x() : 0.0f;
-            float x = bounds.x() + textWidth(text, start, end, style) - scrollX;
-            float y = bounds.y() + line * textLineHeight(style)
+            float x = bounds.x() + measurement.textWidth(text, start, end, style) - scrollX;
+            float y = bounds.y() + line * measurement.textLineHeight(style)
                     - (model.scrollState() != null ? model.scrollState().y() : 0.0f);
-            return node.rendererRect(RECT_TEXT_CARET, x, y, 1.5f, textLineHeight(style));
+            return node.rendererRect(RECT_TEXT_CARET, x, y, 1.5f, measurement.textLineHeight(style));
         }
-        float cursorX = bounds.x() + textWidth(text, 0, cursor, style) - model.scrollX();
+        float cursorX = bounds.x() + measurement.textWidth(text, 0, cursor, style) - model.scrollX();
         float y = bounds.y() + Math.max(0.0f, (bounds.height() - lineHeight) * 0.5f);
         return node.rendererRect(RECT_TEXT_CARET, cursorX, y, 1.5f, lineHeight);
-    }
-
-    private float textWidth(String text, UiTextStyle style) {
-        return textWidth(text, 0, text != null ? text.length() : 0, style);
-    }
-
-    private float textWidth(String text, int start, int end, UiTextStyle style) {
-        UiTextStyle actual = style != null ? style : UiTextStyle.text();
-        int safeStart = text != null ? Math.max(0, Math.min(start, text.length())) : 0;
-        int safeEnd = text != null ? Math.max(safeStart, Math.min(end, text.length())) : 0;
-        BitmapFont font = textFont(actual);
-        if (font != null) {
-            float scale = font.scale(actual.size());
-            float width = 0.0f;
-            int previous = -1;
-            for (int i = safeStart; i < safeEnd;) {
-                int codePoint = text.codePointAt(i);
-                BitmapFontGlyph glyph = font.glyph(codePoint);
-                if (glyph == null) {
-                    width += actual.size() * 0.5f;
-                    previous = -1;
-                    i += Character.charCount(codePoint);
-                    continue;
-                }
-                if (previous >= 0) {
-                    width += font.kerning(previous, codePoint) * scale;
-                }
-                width += glyph.xAdvance() * scale;
-                previous = codePoint;
-                i += Character.charCount(codePoint);
-            }
-            return width;
-        }
-        return text.codePointCount(safeStart, safeEnd) * 8.0f;
     }
 
     private int codePointBoundary(String text, int offset) {
@@ -3933,17 +2568,17 @@ public final class UiRoot implements Disposable, UiStateListener {
     private void updateEditingCaret(UiNode node, UiTextFieldModel model) {
         if (!model.readOnly()) {
             ensureTextCursorVisible(node);
-            updatePlatformTextInput(node);
+            focus.updatePlatformTextInput(node);
         }
     }
 
-    private void ensureTextCursorVisible(UiNode node) {
+    void ensureTextCursorVisible(UiNode node) {
         UiTextFieldModel model = textModel(node);
         if (model != null && node.type() == UiNodeType.TEXT_FIELD) {
             UiTextStyle style = textStyleFor(node);
             String text = model.value();
-            float caret = textWidth(text, 0, model.cursor(), style);
-            float width = model.cursor() == text.length() ? caret : textWidth(text, style);
+            float caret = measurement.textWidth(text, 0, model.cursor(), style);
+            float width = model.cursor() == text.length() ? caret : measurement.textWidth(text, style);
             model.revealFieldCaret(caret, Math.max(caret, width), textInputBounds(node).width());
             return;
         }
@@ -3953,13 +2588,13 @@ public final class UiRoot implements Disposable, UiStateListener {
         UiScrollState state = model.scrollState();
         UiRect viewport = textInputBounds(node);
         UiTextStyle style = textStyleFor(node);
-        float lineHeight = textLineHeight(style);
+        float lineHeight = measurement.textLineHeight(style);
         String value = model.value();
         int cursor = model.cursor();
         int line = lineIndexForOffset(value, cursor);
         int start = lineStart(value, line);
         int end = Math.max(start, Math.min(cursor, lineEnd(value, start)));
-        float cursorLeft = textWidth(value, start, end, style);
+        float cursorLeft = measurement.textWidth(value, start, end, style);
         float cursorRight = cursorLeft + 1.5f;
         float cursorTop = line * lineHeight;
         float cursorBottom = cursorTop + lineHeight;
@@ -4144,7 +2779,7 @@ public final class UiRoot implements Disposable, UiStateListener {
             pressedNode = null;
         }
         clearPendingTextInputTapGesture();
-        setFocused(null);
+        focus.setFocused(null);
         updateActiveScrollPointer(pointerX, pointerY);
         return true;
     }
@@ -4200,12 +2835,12 @@ public final class UiRoot implements Disposable, UiStateListener {
         }
         model.cursor(textIndexAtPointer(node, x, y));
         if (!model.readOnly()) ensureTextCursorVisible(node);
-        boolean alreadyFocused = focusedNode == node;
-        setFocused(node);
+        boolean alreadyFocused = focus.current() == node;
+        focus.setFocused(node);
         if (alreadyFocused) {
-            requestPlatformTextInput(node);
+            focus.requestPlatformTextInput(node);
         }
-        updatePlatformTextInput(node);
+        focus.updatePlatformTextInput(node);
         requestCompose();
     }
 
@@ -4337,7 +2972,7 @@ public final class UiRoot implements Disposable, UiStateListener {
             return 0.0f;
         }
         float halfThumb = thumb.height() * 0.5f;
-        float clamped = clamp(pointerY - track.y() - halfThumb, 0.0f, track.height() - thumb.height());
+        float clamped = UiLayoutEngine.clamp(pointerY - track.y() - halfThumb, 0.0f, track.height() - thumb.height());
         return clamped * state.maxY() / Math.max(1.0f, track.height() - thumb.height());
     }
 
@@ -4348,7 +2983,7 @@ public final class UiRoot implements Disposable, UiStateListener {
             return 0.0f;
         }
         float halfThumb = thumb.width() * 0.5f;
-        float clamped = clamp(pointerX - track.x() - halfThumb, 0.0f, track.width() - thumb.width());
+        float clamped = UiLayoutEngine.clamp(pointerX - track.x() - halfThumb, 0.0f, track.width() - thumb.width());
         return clamped * state.maxX() / Math.max(1.0f, track.width() - thumb.width());
     }
 
@@ -4391,16 +3026,16 @@ public final class UiRoot implements Disposable, UiStateListener {
         if (activeWindowPointerMode == WINDOW_POINTER_DRAG) {
             float maxX = Math.max(activeWindowArea.x(), activeWindowArea.right() - activeWindowStartWidth);
             float maxY = Math.max(activeWindowArea.y(), activeWindowArea.bottom() - activeWindowStartHeight);
-            float nextX = clamp(activeWindowStartX + deltaX, activeWindowArea.x(), maxX);
-            float nextY = clamp(activeWindowStartY + deltaY, activeWindowArea.y(), maxY);
+            float nextX = UiLayoutEngine.clamp(activeWindowStartX + deltaX, activeWindowArea.x(), maxX);
+            float nextY = UiLayoutEngine.clamp(activeWindowStartY + deltaY, activeWindowArea.y(), maxY);
             activeWindowState.position(nextX, nextY);
             moveActiveWindowNode(nextX, nextY);
         } else if (activeWindowPointerMode == WINDOW_POINTER_RESIZE) {
             float maxWidth = Math.max(activeWindowState.minWidth(), activeWindowArea.right() - activeWindowStartX);
             float maxHeight = Math.max(activeWindowState.minHeight(), activeWindowArea.bottom() - activeWindowStartY);
             activeWindowState.position(activeWindowStartX, activeWindowStartY)
-                    .size(clamp(activeWindowStartWidth + deltaX, activeWindowState.minWidth(), maxWidth),
-                            clamp(activeWindowStartHeight + deltaY, activeWindowState.minHeight(), maxHeight));
+                    .size(UiLayoutEngine.clamp(activeWindowStartWidth + deltaX, activeWindowState.minWidth(), maxWidth),
+                            UiLayoutEngine.clamp(activeWindowStartHeight + deltaY, activeWindowState.minHeight(), maxHeight));
             resizeActiveWindowNode();
         }
     }
@@ -4424,7 +3059,7 @@ public final class UiRoot implements Disposable, UiStateListener {
         }
         activeWindowNode.bounds(activeWindowState.x(), activeWindowState.y(),
                 activeWindowState.width(), activeWindowState.height());
-        layoutChildren(activeWindowNode, activeWindowNode.bounds());
+        layoutEngine.layoutChildren(activeWindowNode, activeWindowNode.bounds());
     }
 
     private void translateNode(UiNode node, float deltaX, float deltaY) {
@@ -4434,10 +3069,6 @@ public final class UiRoot implements Disposable, UiStateListener {
         for (int i = 0; i < children.size(); i++) {
             translateNode(children.get(i), deltaX, deltaY);
         }
-    }
-
-    private float clamp(float value, float minimum, float maximum) {
-        return Math.max(minimum, Math.min(value, maximum));
     }
 
     UiRect windowTitleBar(UiNode node) {
@@ -4478,8 +3109,9 @@ public final class UiRoot implements Disposable, UiStateListener {
     private float sliderValueFromPointer(UiNode node, float x, UiRange range) {
         float trackX = node.bounds().x() + 8.0f;
         float trackWidth = Math.max(1.0f, node.bounds().width() - 16.0f);
-        float progress = clamp((node.hitLocalX(x) - trackX) / trackWidth, 0.0f, 1.0f);
+        float progress = UiLayoutEngine.clamp((node.hitLocalX(x) - trackX) / trackWidth, 0.0f, 1.0f);
         float value = range.minimum() + (range.maximum() - range.minimum()) * progress;
         return range.clamp(value);
     }
+
 }
