@@ -4,7 +4,6 @@ import io.github.libfdx.core.FdxException;
 import io.github.libfdx.core.ProviderId;
 import io.github.libfdx.graphics.Buffer;
 import io.github.libfdx.graphics.BufferDescriptor;
-import io.github.libfdx.graphics.BufferUsage;
 import io.github.libfdx.graphics.ColorTargetState;
 import io.github.libfdx.graphics.CommandEncoder;
 import io.github.libfdx.graphics.CompareFunction;
@@ -37,17 +36,13 @@ import io.github.libfdx.graphics.RenderPassDescriptor;
 import io.github.libfdx.graphics.RenderPipeline;
 import io.github.libfdx.graphics.RenderPipelineDescriptor;
 import io.github.libfdx.graphics.RenderTargetLayout;
-import io.github.libfdx.graphics.Sampler;
-import io.github.libfdx.graphics.shader.reflection.ShaderParameterHandle;
 import io.github.libfdx.graphics.shader.reflection.ShaderReflection;
-import io.github.libfdx.graphics.shader.reflection.ShaderResourceKind;
 import io.github.libfdx.graphics.shader.reflection.ShaderResourceLayout;
 import io.github.libfdx.graphics.shader.runtime.ResolvedShaderPass;
 import io.github.libfdx.core.FdxFuture;
 import io.github.libfdx.graphics.shader.internal.ShaderCompilationTasks;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
-import io.github.libfdx.graphics.shader.runtime.ShaderParameterBlock;
 import io.github.libfdx.graphics.shader.runtime.ShaderPipelineRequest;
 import io.github.libfdx.graphics.shader.runtime.ShaderPreparationCapabilities;
 import io.github.libfdx.graphics.shader.runtime.ShaderPreparationOperation;
@@ -106,14 +101,12 @@ import java.util.Set;
 import org.lwjgl.glfw.GLFWVulkan;
 import org.lwjgl.PointerBuffer;
 import org.lwjgl.system.MemoryStack;
-import org.lwjgl.vulkan.KHRSurface;
 import org.lwjgl.vulkan.KHRSwapchain;
 import org.lwjgl.vulkan.VK10;
 import org.lwjgl.vulkan.VkApplicationInfo;
 import org.lwjgl.vulkan.VkAttachmentDescription;
 import org.lwjgl.vulkan.VkAttachmentReference;
 import org.lwjgl.vulkan.VkBufferCopy;
-import org.lwjgl.vulkan.VkBufferCreateInfo;
 import org.lwjgl.vulkan.VkBufferImageCopy;
 import org.lwjgl.vulkan.VkClearAttachment;
 import org.lwjgl.vulkan.VkClearRect;
@@ -142,7 +135,6 @@ import org.lwjgl.vulkan.VkImageCreateInfo;
 import org.lwjgl.vulkan.VkImageFormatProperties;
 import org.lwjgl.vulkan.VkImageMemoryBarrier;
 import org.lwjgl.vulkan.VkImageResolve;
-import org.lwjgl.vulkan.VkImageSubresourceRange;
 import org.lwjgl.vulkan.VkImageViewCreateInfo;
 import org.lwjgl.vulkan.VkInstance;
 import org.lwjgl.vulkan.VkInstanceCreateInfo;
@@ -193,7 +185,6 @@ import static org.lwjgl.system.MemoryStack.stackPush;
 import static org.lwjgl.system.MemoryUtil.memByteBuffer;
 import static org.lwjgl.system.MemoryUtil.memAlloc;
 import static org.lwjgl.system.MemoryUtil.memFree;
-import static org.lwjgl.system.MemoryUtil.NULL;
 import static org.lwjgl.vulkan.KHRSurface.VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
 import static org.lwjgl.vulkan.KHRSurface.VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
 import static org.lwjgl.vulkan.KHRSurface.VK_PRESENT_MODE_FIFO_KHR;
@@ -231,14 +222,8 @@ import static org.lwjgl.vulkan.VK10.VK_ATTACHMENT_STORE_OP_STORE;
 import static org.lwjgl.vulkan.VK10.VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
 import static org.lwjgl.vulkan.VK10.VK_BLEND_FACTOR_ONE;
 import static org.lwjgl.vulkan.VK10.VK_BLEND_FACTOR_SRC_ALPHA;
-import static org.lwjgl.vulkan.VK10.VK_BLEND_FACTOR_ZERO;
 import static org.lwjgl.vulkan.VK10.VK_BLEND_OP_ADD;
 import static org.lwjgl.vulkan.VK10.VK_BORDER_COLOR_FLOAT_OPAQUE_BLACK;
-import static org.lwjgl.vulkan.VK10.VK_BUFFER_USAGE_INDEX_BUFFER_BIT;
-import static org.lwjgl.vulkan.VK10.VK_BUFFER_USAGE_TRANSFER_DST_BIT;
-import static org.lwjgl.vulkan.VK10.VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
-import static org.lwjgl.vulkan.VK10.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT;
-import static org.lwjgl.vulkan.VK10.VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
 import static org.lwjgl.vulkan.VK10.VK_COLOR_COMPONENT_A_BIT;
 import static org.lwjgl.vulkan.VK10.VK_COLOR_COMPONENT_B_BIT;
 import static org.lwjgl.vulkan.VK10.VK_COLOR_COMPONENT_G_BIT;
@@ -292,11 +277,8 @@ import static org.lwjgl.vulkan.VK10.VK_IMAGE_USAGE_SAMPLED_BIT;
 import static org.lwjgl.vulkan.VK10.VK_IMAGE_USAGE_TRANSFER_DST_BIT;
 import static org.lwjgl.vulkan.VK10.VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
 import static org.lwjgl.vulkan.VK10.VK_IMAGE_VIEW_TYPE_2D;
-import static org.lwjgl.vulkan.VK10.VK_INDEX_TYPE_UINT16;
 import static org.lwjgl.vulkan.VK10.VK_LOGIC_OP_COPY;
 import static org.lwjgl.vulkan.VK10.VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
-import static org.lwjgl.vulkan.VK10.VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
-import static org.lwjgl.vulkan.VK10.VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT;
 import static org.lwjgl.vulkan.VK10.VK_NOT_READY;
 import static org.lwjgl.vulkan.VK10.VK_NULL_HANDLE;
 import static org.lwjgl.vulkan.VK10.VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU;
@@ -325,7 +307,6 @@ import static org.lwjgl.vulkan.VK10.VK_SHADER_STAGE_VERTEX_BIT;
 import static org.lwjgl.vulkan.VK10.VK_SHARING_MODE_CONCURRENT;
 import static org.lwjgl.vulkan.VK10.VK_SHARING_MODE_EXCLUSIVE;
 import static org.lwjgl.vulkan.VK10.VK_STRUCTURE_TYPE_APPLICATION_INFO;
-import static org.lwjgl.vulkan.VK10.VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
 import static org.lwjgl.vulkan.VK10.VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
 import static org.lwjgl.vulkan.VK10.VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
 import static org.lwjgl.vulkan.VK10.VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
@@ -365,28 +346,20 @@ import static org.lwjgl.vulkan.VK10.VK_TIMEOUT;
 import static org.lwjgl.vulkan.VK10.VK_TRUE;
 import static org.lwjgl.vulkan.VK10.VK_VERTEX_INPUT_RATE_INSTANCE;
 import static org.lwjgl.vulkan.VK10.VK_VERTEX_INPUT_RATE_VERTEX;
-import static org.lwjgl.vulkan.VK10.VK_WHOLE_SIZE;
 import static org.lwjgl.vulkan.VK10.vkAllocateCommandBuffers;
 import static org.lwjgl.vulkan.VK10.vkAllocateDescriptorSets;
 import static org.lwjgl.vulkan.VK10.vkAllocateMemory;
 import static org.lwjgl.vulkan.VK10.vkBeginCommandBuffer;
-import static org.lwjgl.vulkan.VK10.vkBindBufferMemory;
 import static org.lwjgl.vulkan.VK10.vkBindImageMemory;
 import static org.lwjgl.vulkan.VK10.vkCmdBeginRenderPass;
 import static org.lwjgl.vulkan.VK10.vkCmdBindDescriptorSets;
-import static org.lwjgl.vulkan.VK10.vkCmdBindIndexBuffer;
 import static org.lwjgl.vulkan.VK10.vkCmdBindPipeline;
-import static org.lwjgl.vulkan.VK10.vkCmdBindVertexBuffers;
 import static org.lwjgl.vulkan.VK10.vkCmdCopyBuffer;
 import static org.lwjgl.vulkan.VK10.vkCmdCopyBufferToImage;
 import static org.lwjgl.vulkan.VK10.vkCmdCopyImageToBuffer;
-import static org.lwjgl.vulkan.VK10.vkCmdDraw;
-import static org.lwjgl.vulkan.VK10.vkCmdDrawIndexed;
-import static org.lwjgl.vulkan.VK10.vkCmdEndRenderPass;
 import static org.lwjgl.vulkan.VK10.vkCmdPipelineBarrier;
 import static org.lwjgl.vulkan.VK10.vkCmdSetScissor;
 import static org.lwjgl.vulkan.VK10.vkCmdSetViewport;
-import static org.lwjgl.vulkan.VK10.vkCreateBuffer;
 import static org.lwjgl.vulkan.VK10.vkCreateCommandPool;
 import static org.lwjgl.vulkan.VK10.vkCreateDescriptorPool;
 import static org.lwjgl.vulkan.VK10.vkCreateDescriptorSetLayout;
@@ -402,7 +375,6 @@ import static org.lwjgl.vulkan.VK10.vkCreateRenderPass;
 import static org.lwjgl.vulkan.VK10.vkCreateSampler;
 import static org.lwjgl.vulkan.VK10.vkCreateSemaphore;
 import static org.lwjgl.vulkan.VK10.vkCreateShaderModule;
-import static org.lwjgl.vulkan.VK10.vkDestroyBuffer;
 import static org.lwjgl.vulkan.VK10.vkDestroyCommandPool;
 import static org.lwjgl.vulkan.VK10.vkDestroyDescriptorPool;
 import static org.lwjgl.vulkan.VK10.vkDestroyDescriptorSetLayout;
@@ -418,14 +390,12 @@ import static org.lwjgl.vulkan.VK10.vkDestroyRenderPass;
 import static org.lwjgl.vulkan.VK10.vkDestroySampler;
 import static org.lwjgl.vulkan.VK10.vkDestroySemaphore;
 import static org.lwjgl.vulkan.VK10.vkDestroyShaderModule;
-import static org.lwjgl.vulkan.VK10.vkDeviceWaitIdle;
 import static org.lwjgl.vulkan.VK10.vkEndCommandBuffer;
 import static org.lwjgl.vulkan.VK10.vkEnumerateInstanceLayerProperties;
 import static org.lwjgl.vulkan.VK10.vkEnumeratePhysicalDevices;
 import static org.lwjgl.vulkan.VK10.vkFreeCommandBuffers;
 import static org.lwjgl.vulkan.VK10.vkFreeDescriptorSets;
 import static org.lwjgl.vulkan.VK10.vkFreeMemory;
-import static org.lwjgl.vulkan.VK10.vkGetBufferMemoryRequirements;
 import static org.lwjgl.vulkan.VK10.vkGetDeviceQueue;
 import static org.lwjgl.vulkan.VK10.vkGetImageMemoryRequirements;
 import static org.lwjgl.vulkan.VK10.vkGetPhysicalDeviceMemoryProperties;
@@ -433,7 +403,6 @@ import static org.lwjgl.vulkan.VK10.vkGetPhysicalDeviceProperties;
 import static org.lwjgl.vulkan.VK10.vkGetPhysicalDeviceQueueFamilyProperties;
 import static org.lwjgl.vulkan.VK10.vkMapMemory;
 import static org.lwjgl.vulkan.VK10.vkQueueSubmit;
-import static org.lwjgl.vulkan.VK10.vkQueueWaitIdle;
 import static org.lwjgl.vulkan.VK10.vkResetCommandBuffer;
 import static org.lwjgl.vulkan.VK10.vkResetFences;
 import static org.lwjgl.vulkan.VK10.vkUnmapMemory;
@@ -451,7 +420,7 @@ public final class DesktopVulkanProvider implements GraphicsAttachmentProvider {
     private static final int MAX_TEXTURE_DESCRIPTOR_SETS = 4096;
     private static final int MAX_TEXTURE_DESCRIPTOR_SLOTS = 16;
     private static final int MAX_UNIFORM_DESCRIPTOR_SETS = 4096;
-    private static final int MAX_UNIFORM_BYTE_COUNT = 64 * 1024;
+    static final int MAX_UNIFORM_BYTE_COUNT = 64 * 1024;
     static final GraphicsCapabilities CAPABILITIES = textureCapabilities(false, false, false, false);
 
     private static GraphicsCapabilities textureCapabilities(boolean hdr, boolean completeState, boolean multipleTargets, boolean compute) {
@@ -785,7 +754,7 @@ public final class DesktopVulkanProvider implements GraphicsAttachmentProvider {
         }
     }
 
-    private static final class VulkanCleanup {
+    static final class VulkanCleanup {
         private Throwable firstFailure;
 
         void run(Runnable cleanup) {
@@ -824,7 +793,7 @@ public final class DesktopVulkanProvider implements GraphicsAttachmentProvider {
     /**
      * Keeps a native Vulkan allocation alive while any context has recorded it into an unfinished frame slot.
      */
-    private abstract static class VulkanRecordedResource {
+    abstract static class VulkanRecordedResource {
         private final VulkanResourceDomain resourceDomain;
         private int recordingReferences;
         private boolean retired;
@@ -908,12 +877,12 @@ public final class DesktopVulkanProvider implements GraphicsAttachmentProvider {
     /**
      * Validates public graphics handles before any Vulkan command consumes their native values.
      */
-    private static final class VulkanResources {
+    static final class VulkanResources {
         private VulkanResources() {
         }
 
-        static VulkanBufferHandle requireBuffer(Buffer value, VulkanResourceDomain domain, String name) {
-            if (!(value instanceof VulkanBufferHandle handle) || handle.resource().resourceDomain() != domain) {
+        static VulkanBuffers.Handle requireBuffer(Buffer value, VulkanResourceDomain domain, String name) {
+            if (!(value instanceof VulkanBuffers.Handle handle) || handle.resource().resourceDomain() != domain) {
                 throw new FdxException(name + " belongs to another graphics resource domain");
             }
             if (handle.isDisposed()) {
@@ -974,8 +943,11 @@ public final class DesktopVulkanProvider implements GraphicsAttachmentProvider {
      *
      * @author xpenatan
      */
-    private static final class VulkanContext implements GraphicsAttachment {
-        private void check(int result, String message) { resourceDomain.check(result, message); }
+    static final class VulkanContext implements GraphicsAttachment {
+        void check(int result, String message) {
+            resourceDomain.check(result, message);
+        }
+
         private final Map<RenderTargetLayout, Long> multipleRenderPasses = new HashMap<>();
         private final ArrayList<VulkanMultipleTargets> multipleFramebuffers = new ArrayList<>();
 
@@ -986,9 +958,11 @@ public final class DesktopVulkanProvider implements GraphicsAttachmentProvider {
             multipleRenderPasses.clear();
         }
         private final VulkanConfiguration configuration;
+
         private final long windowHandle;
         private final boolean ownsDevice;
         private final VulkanResourceDomain resourceDomain;
+        private final VulkanBuffers buffers = new VulkanBuffers(this);
         private final VulkanGraphicsDevice graphicsDevice = new VulkanGraphicsDevice(this);
         private final VulkanCommandEncoder commandEncoder = new VulkanCommandEncoder(this);
         private final VulkanTextureViewHandle colorAttachment = new VulkanTextureViewHandle(this);
@@ -2006,7 +1980,7 @@ public final class DesktopVulkanProvider implements GraphicsAttachmentProvider {
             int readWidth = width;
             int readHeight = height;
             int byteCount = readWidth * readHeight * 4;
-            VulkanBufferAllocation readback = createHostVisibleBuffer(byteCount, VK_BUFFER_USAGE_TRANSFER_DST_BIT);
+            VulkanBuffers.Allocation readback = buffers.readback(byteCount);
             try {
                 recordReadbackCopy(commandBuffers[currentFrameSlot], swapchainImages[currentImageIndex],
                         readback.buffer(), readWidth, readHeight);
@@ -2080,7 +2054,7 @@ public final class DesktopVulkanProvider implements GraphicsAttachmentProvider {
             }
         }
 
-        private ByteBuffer readMappedRgba8(VulkanBufferAllocation readback, int readWidth, int readHeight) {
+        private ByteBuffer readMappedRgba8(VulkanBuffers.Allocation readback, int readWidth, int readHeight) {
             int byteCount = readWidth * readHeight * 4;
             try (MemoryStack stack = stackPush()) {
                 PointerBuffer mappedPointer = stack.mallocPointer(1);
@@ -2363,7 +2337,7 @@ public final class DesktopVulkanProvider implements GraphicsAttachmentProvider {
         }
 
         private VulkanUniformAllocation createUniformAllocation(int byteCount) {
-            VulkanBufferAllocation buffer = createMappedHostVisibleBuffer(byteCount, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
+            VulkanBuffers.Allocation buffer = buffers.uniform(byteCount);
             try {
                 long descriptorSet = allocateUniformDescriptorSet();
                 updateUniformDescriptorSet(descriptorSet, buffer.buffer(), byteCount);
@@ -2374,56 +2348,49 @@ public final class DesktopVulkanProvider implements GraphicsAttachmentProvider {
             }
         }
 
-        private VulkanBufferAllocation createHostVisibleBuffer(int size, int usage) {
+        VkCommandBuffer beginSingleTimeCommands() {
             try (MemoryStack stack = stackPush()) {
-                VkBufferCreateInfo bufferInfo = VkBufferCreateInfo.calloc(stack)
-                        .sType(VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO)
-                        .size(size)
-                        .usage(usage)
-                        .sharingMode(VK_SHARING_MODE_EXCLUSIVE);
-
-                LongBuffer pBuffer = stack.mallocLong(1);
-                check(vkCreateBuffer(device, bufferInfo, null, pBuffer), "Could not create Vulkan uniform buffer");
-                long nativeBuffer = pBuffer.get(0);
-
-                VkMemoryRequirements memoryRequirements = VkMemoryRequirements.malloc(stack);
-                vkGetBufferMemoryRequirements(device, nativeBuffer, memoryRequirements);
-
-                VkMemoryAllocateInfo allocationInfo = VkMemoryAllocateInfo.calloc(stack)
-                        .sType(VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO)
-                        .allocationSize(memoryRequirements.size())
-                        .memoryTypeIndex(findMemoryType(memoryRequirements.memoryTypeBits(),
-                                VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT));
-
-                LongBuffer pMemory = stack.mallocLong(1);
-                int result = vkAllocateMemory(device, allocationInfo, null, pMemory);
-                if (result != VK_SUCCESS) {
-                    vkDestroyBuffer(device, nativeBuffer, null);
-                    check(result, "Could not allocate Vulkan uniform buffer memory");
-                }
-                long memory = pMemory.get(0);
-                result = vkBindBufferMemory(device, nativeBuffer, memory, 0L);
-                if (result != VK_SUCCESS) {
-                    vkFreeMemory(device, memory, null);
-                    vkDestroyBuffer(device, nativeBuffer, null);
-                    check(result, "Could not bind Vulkan uniform buffer memory");
-                }
-                return new VulkanBufferAllocation(nativeBuffer, memory);
+                VkCommandBufferAllocateInfo allocateInfo = VkCommandBufferAllocateInfo.calloc(stack)
+                        .sType(VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO)
+                        .level(VK_COMMAND_BUFFER_LEVEL_PRIMARY)
+                        .commandPool(commandPool())
+                        .commandBufferCount(1);
+                PointerBuffer pCommandBuffer = stack.mallocPointer(1);
+                check(vkAllocateCommandBuffers(deviceHandle(), allocateInfo, pCommandBuffer),
+                        "Could not allocate Vulkan texture upload command buffer");
+                VkCommandBuffer commandBuffer = new VkCommandBuffer(pCommandBuffer.get(0), deviceHandle());
+                VkCommandBufferBeginInfo beginInfo = VkCommandBufferBeginInfo.calloc(stack)
+                        .sType(VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO)
+                        .flags(VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT);
+                check(vkBeginCommandBuffer(commandBuffer, beginInfo),
+                        "Could not begin Vulkan texture upload command buffer");
+                return commandBuffer;
             }
         }
 
-        private VulkanBufferAllocation createMappedHostVisibleBuffer(int size, int usage) {
-            VulkanBufferAllocation allocation = createHostVisibleBuffer(size, usage);
+        void endSingleTimeCommands(VkCommandBuffer commandBuffer) {
             try (MemoryStack stack = stackPush()) {
-                PointerBuffer mappedPointer = stack.mallocPointer(1);
-                check(vkMapMemory(device, allocation.memory(), 0L, size, 0, mappedPointer),
-                        "Could not map Vulkan uniform buffer");
-                ByteBuffer mapped = memByteBuffer(mappedPointer.get(0), size)
-                        .order(ByteOrder.nativeOrder());
-                return new VulkanBufferAllocation(allocation.buffer(), allocation.memory(), mapped);
-            } catch (RuntimeException error) {
-                allocation.dispose(device);
-                throw error;
+                VkFenceCreateInfo fenceInfo = VkFenceCreateInfo.calloc(stack)
+                        .sType(VK_STRUCTURE_TYPE_FENCE_CREATE_INFO);
+                LongBuffer pFence = stack.mallocLong(1);
+                check(vkCreateFence(deviceHandle(), fenceInfo, null, pFence),
+                        "Could not create Vulkan one-time command fence");
+                long fence = pFence.get(0);
+
+                check(vkEndCommandBuffer(commandBuffer), "Could not end Vulkan texture upload command buffer");
+                VkSubmitInfo submitInfo = VkSubmitInfo.calloc(stack)
+                        .sType(VK_STRUCTURE_TYPE_SUBMIT_INFO)
+                        .pCommandBuffers(stack.pointers(commandBuffer.address()));
+                try {
+                    check(vkQueueSubmit(graphicsQueue(), submitInfo, fence),
+                        "Could not submit Vulkan texture upload command buffer");
+                    waitForAllFences(resourceDomain(), deviceHandle(), new long[]{fence}, ONE_TIME_COMMAND_TIMEOUT_NS,
+                            "texture upload command");
+                } finally {
+                    vkDestroyFence(deviceHandle(), fence, null);
+                }
+                vkFreeCommandBuffers(deviceHandle(), commandPool(),
+                        stack.pointers(commandBuffer.address()));
             }
         }
 
@@ -2663,7 +2630,7 @@ public final class DesktopVulkanProvider implements GraphicsAttachmentProvider {
             return height;
         }
 
-        private int findMemoryType(int typeFilter, int properties) {
+        int findMemoryType(int typeFilter, int properties) {
             try (MemoryStack stack = stackPush()) {
                 VkPhysicalDeviceMemoryProperties memoryProperties = VkPhysicalDeviceMemoryProperties.malloc(stack);
                 vkGetPhysicalDeviceMemoryProperties(physicalDevice, memoryProperties);
@@ -3209,47 +3176,14 @@ public final class DesktopVulkanProvider implements GraphicsAttachmentProvider {
 
         void closePreparation() { if (preparation != null) preparation.close(); }
 
-        /**
-         * Creates a buffer.
-         *
-         * @param descriptor the descriptor
-         * @return the created value
-         */
         @Override
         public Buffer createBuffer(BufferDescriptor descriptor) {
-            if (descriptor == null) {
-                throw new FdxException("BufferDescriptor cannot be null");
-            }
-            context.requireDeviceUsable("create a buffer");
-            int usage = switch (descriptor.usage()) {
-                case VERTEX -> VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
-                case INDEX -> VK_BUFFER_USAGE_INDEX_BUFFER_BIT;
-                case UNIFORM -> VK10.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT;
-                case STORAGE -> VK10.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
-                case READBACK -> 0;
-            };
-            usage |= VK10.VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
-            if (!descriptor.dynamic() && descriptor.usage() != BufferUsage.READBACK) {
-                VulkanBufferAllocation allocation = createNativeBuffer(descriptor.size(),
-                        usage | VK_BUFFER_USAGE_TRANSFER_DST_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-                return new VulkanBufferHandle(context, allocation, descriptor.size(), usage, descriptor.usage());
-            }
-
-            VulkanBufferAllocation allocation = createMappedBuffer(descriptor.size(), usage);
-            return new VulkanBufferHandle(context, allocation, descriptor.size(), usage, descriptor.usage());
+            return context.buffers.create(descriptor);
         }
 
         @Override
         public ByteBuffer readBuffer(Buffer buffer, int offset, int size) {
-            context.requireDeviceUsable("read a buffer");
-            VulkanBufferHandle value = VulkanResources.requireBuffer(buffer, context.resourceDomain(), "Readback buffer");
-            if (value.usage() != BufferUsage.READBACK || offset < 0 || size < 0 || offset > value.size() - size) {
-                throw new FdxException("Invalid Vulkan readback buffer or range");
-            }
-            check(vkDeviceWaitIdle(context.deviceHandle()), "Could not wait for Vulkan readback");
-            ByteBuffer result = ByteBuffer.allocateDirect(size).order(ByteOrder.nativeOrder());
-            result.put(value.mappedMemory().duplicate().position(offset).limit(offset + size)).flip();
-            return result;
+            return context.buffers.read(buffer, offset, size);
         }
 
         @Override
@@ -3263,96 +3197,9 @@ public final class DesktopVulkanProvider implements GraphicsAttachmentProvider {
             return new VulkanComputePipeline(context, module, descriptor);
         }
 
-        private VulkanBufferAllocation createMappedBuffer(int size, int usage) {
-            try (MemoryStack stack = stackPush()) {
-                VkBufferCreateInfo bufferInfo = VkBufferCreateInfo.calloc(stack)
-                        .sType(VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO)
-                        .size(size)
-                        .usage(usage)
-                        .sharingMode(VK_SHARING_MODE_EXCLUSIVE);
-
-                LongBuffer pBuffer = stack.mallocLong(1);
-                check(vkCreateBuffer(context.deviceHandle(), bufferInfo, null, pBuffer),
-                        "Could not create Vulkan buffer");
-                long nativeBuffer = pBuffer.get(0);
-
-                VkMemoryRequirements memoryRequirements = VkMemoryRequirements.malloc(stack);
-                vkGetBufferMemoryRequirements(context.deviceHandle(), nativeBuffer, memoryRequirements);
-
-                VkMemoryAllocateInfo allocationInfo = VkMemoryAllocateInfo.calloc(stack)
-                        .sType(VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO)
-                        .allocationSize(memoryRequirements.size())
-                        .memoryTypeIndex(findMemoryType(memoryRequirements.memoryTypeBits(),
-                                VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT));
-
-                LongBuffer pMemory = stack.mallocLong(1);
-                int result = vkAllocateMemory(context.deviceHandle(), allocationInfo, null, pMemory);
-                if (result != VK_SUCCESS) {
-                    vkDestroyBuffer(context.deviceHandle(), nativeBuffer, null);
-                    check(result, "Could not allocate Vulkan buffer memory");
-                }
-                long memory = pMemory.get(0);
-                result = vkBindBufferMemory(context.deviceHandle(), nativeBuffer, memory, 0L);
-                if (result != VK_SUCCESS) {
-                    vkFreeMemory(context.deviceHandle(), memory, null);
-                    vkDestroyBuffer(context.deviceHandle(), nativeBuffer, null);
-                    check(result, "Could not bind Vulkan buffer memory");
-                }
-
-                PointerBuffer mappedPointer = stack.mallocPointer(1);
-                result = vkMapMemory(context.deviceHandle(), memory, 0L, size, 0, mappedPointer);
-                if (result != VK_SUCCESS) {
-                    vkDestroyBuffer(context.deviceHandle(), nativeBuffer, null);
-                    vkFreeMemory(context.deviceHandle(), memory, null);
-                    check(result, "Could not map Vulkan buffer memory");
-                }
-                ByteBuffer mappedMemory = memByteBuffer(mappedPointer.get(0), size)
-                        .order(ByteOrder.nativeOrder());
-
-                return new VulkanBufferAllocation(nativeBuffer, memory, mappedMemory);
-            }
-        }
-
-        /**
-         * Runs the write buffer step.
-         *
-         * @param buffer the buffer
-         * @param data the data
-         */
         @Override
         public void writeBuffer(Buffer buffer, ByteBuffer data) {
-            if (buffer == null) {
-                throw new FdxException("Buffer cannot be null");
-            }
-            if (data == null) {
-                throw new FdxException("Buffer data cannot be null");
-            }
-            context.requireDeviceUsable("write a buffer");
-            VulkanBufferHandle vulkanBuffer = VulkanResources.requireBuffer(buffer, context.resourceDomain(),
-                    "Buffer");
-            if (data.remaining() > vulkanBuffer.size()) {
-                throw new FdxException("Buffer data is larger than the destination buffer");
-            }
-
-            ByteBuffer source = data.duplicate();
-            ByteBuffer mapped = vulkanBuffer.mappedMemory();
-            if (vulkanBuffer.resource().hasRecordingReferences()) {
-                VulkanBufferAllocation replacement = mapped != null
-                        ? createMappedBuffer(vulkanBuffer.size(), vulkanBuffer.nativeUsage())
-                        : createNativeBuffer(vulkanBuffer.size(),
-                                vulkanBuffer.nativeUsage() | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-                                VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-                vulkanBuffer.nativeAllocation(replacement);
-                mapped = vulkanBuffer.mappedMemory();
-            }
-            if (mapped != null) {
-                mapped.clear();
-                mapped.limit(source.remaining());
-                mapped.put(source);
-                mapped.clear();
-                return;
-            }
-            writeStaticBuffer(vulkanBuffer, source);
+            context.buffers.write(buffer, data);
         }
 
         /**
@@ -3436,7 +3283,7 @@ public final class DesktopVulkanProvider implements GraphicsAttachmentProvider {
                 VkMemoryAllocateInfo allocationInfo = VkMemoryAllocateInfo.calloc(stack)
                         .sType(VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO)
                         .allocationSize(memoryRequirements.size())
-                        .memoryTypeIndex(findMemoryType(memoryRequirements.memoryTypeBits(),
+                        .memoryTypeIndex(context.findMemoryType(memoryRequirements.memoryTypeBits(),
                                 VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT));
 
                 LongBuffer pMemory = stack.mallocLong(1);
@@ -3512,8 +3359,7 @@ public final class DesktopVulkanProvider implements GraphicsAttachmentProvider {
                 vulkanTexture.nativeAllocation(replacement);
             }
 
-            VulkanBufferAllocation staging = createNativeBuffer(byteCount, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-                    VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+            VulkanBuffers.Allocation staging = context.buffers.staging(byteCount);
             try {
                 try (MemoryStack stack = stackPush()) {
                     PointerBuffer mappedPointer = stack.mallocPointer(1);
@@ -3528,7 +3374,7 @@ public final class DesktopVulkanProvider implements GraphicsAttachmentProvider {
                     vkUnmapMemory(context.deviceHandle(), staging.memory());
                 }
 
-                VkCommandBuffer commandBuffer = beginSingleTimeCommands();
+                VkCommandBuffer commandBuffer = context.beginSingleTimeCommands();
                 long offset = 0;
                 for (int level = 0; level < texture.mipLevelCount(); level++) {
                     transitionImageLayout(commandBuffer, vulkanTexture, level, vulkanTexture.layout(level),
@@ -3539,102 +3385,20 @@ public final class DesktopVulkanProvider implements GraphicsAttachmentProvider {
                                     : VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
                     offset += TextureUploads.byteCount(texture, level);
                 }
-                endSingleTimeCommands(commandBuffer);
+                context.endSingleTimeCommands(commandBuffer);
             } finally {
                 staging.dispose(context.deviceHandle());
             }
         }
 
-        private VulkanBufferAllocation createNativeBuffer(int size, int usage, int memoryProperties) {
-            try (MemoryStack stack = stackPush()) {
-                VkBufferCreateInfo bufferInfo = VkBufferCreateInfo.calloc(stack)
-                        .sType(VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO)
-                        .size(size)
-                        .usage(usage)
-                        .sharingMode(VK_SHARING_MODE_EXCLUSIVE);
-
-                LongBuffer pBuffer = stack.mallocLong(1);
-                check(vkCreateBuffer(context.deviceHandle(), bufferInfo, null, pBuffer),
-                        "Could not create Vulkan buffer");
-                long nativeBuffer = pBuffer.get(0);
-
-                VkMemoryRequirements memoryRequirements = VkMemoryRequirements.malloc(stack);
-                vkGetBufferMemoryRequirements(context.deviceHandle(), nativeBuffer, memoryRequirements);
-
-                VkMemoryAllocateInfo allocationInfo = VkMemoryAllocateInfo.calloc(stack)
-                        .sType(VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO)
-                        .allocationSize(memoryRequirements.size())
-                        .memoryTypeIndex(findMemoryType(memoryRequirements.memoryTypeBits(), memoryProperties));
-
-                LongBuffer pMemory = stack.mallocLong(1);
-                int result = vkAllocateMemory(context.deviceHandle(), allocationInfo, null, pMemory);
-                if (result != VK_SUCCESS) {
-                    vkDestroyBuffer(context.deviceHandle(), nativeBuffer, null);
-                    check(result, "Could not allocate Vulkan buffer memory");
-                }
-                long memory = pMemory.get(0);
-                result = vkBindBufferMemory(context.deviceHandle(), nativeBuffer, memory, 0L);
-                if (result != VK_SUCCESS) {
-                    vkFreeMemory(context.deviceHandle(), memory, null);
-                    vkDestroyBuffer(context.deviceHandle(), nativeBuffer, null);
-                    check(result, "Could not bind Vulkan buffer memory");
-                }
-                return new VulkanBufferAllocation(nativeBuffer, memory);
-            }
-        }
-
         @Override
-        public boolean supportsBufferRangeInitialization() { return true; }
+        public boolean supportsBufferRangeInitialization() {
+            return true;
+        }
 
         @Override
         public void initializeBufferRange(Buffer buffer, int offset, ByteBuffer data) {
-            context.requireDeviceUsable("initialize a buffer");
-            VulkanBufferHandle target = VulkanResources.requireBuffer(buffer, context.resourceDomain(), "Buffer");
-            io.github.libfdx.graphics.BufferInitialization.validate(target, offset, data);
-            if (target.resource().hasRecordingReferences())
-                throw new FdxException("Cannot initialize a buffer referenced by recorded commands");
-            ByteBuffer mapped = target.mappedMemory();
-            if (mapped != null) mapped.duplicate().position(offset).put(data.duplicate());
-            else writeStaticBuffer(target, data.duplicate(), offset);
-        }
-
-        private void writeStaticBuffer(VulkanBufferHandle destination, ByteBuffer source) {
-            writeStaticBuffer(destination, source, 0);
-        }
-
-        private void writeStaticBuffer(VulkanBufferHandle destination, ByteBuffer source, int offset) {
-            int byteCount = source.remaining();
-            VulkanBufferAllocation staging = createNativeBuffer(byteCount, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-                    VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-            try {
-                try (MemoryStack stack = stackPush()) {
-                    PointerBuffer mappedPointer = stack.mallocPointer(1);
-                    check(vkMapMemory(context.deviceHandle(), staging.memory(), 0L, byteCount, 0,
-                            mappedPointer), "Could not map Vulkan static buffer staging memory");
-                    ByteBuffer mapped = memByteBuffer(mappedPointer.get(0), byteCount);
-                    mapped.put(source);
-                    vkUnmapMemory(context.deviceHandle(), staging.memory());
-                }
-                copyBuffer(staging.buffer(), destination.buffer(), offset, byteCount);
-            } finally {
-                staging.dispose(context.deviceHandle());
-            }
-        }
-
-        private void copyBuffer(long sourceBuffer, long destinationBuffer, long byteCount) {
-            copyBuffer(sourceBuffer, destinationBuffer, 0, byteCount);
-        }
-
-        private void copyBuffer(long sourceBuffer, long destinationBuffer, int offset, long byteCount) {
-            VkCommandBuffer commandBuffer = beginSingleTimeCommands();
-            try (MemoryStack stack = stackPush()) {
-                VkBufferCopy.Buffer copyRegion = VkBufferCopy.calloc(1, stack)
-                        .srcOffset(0L)
-                        .dstOffset(offset)
-                        .size(byteCount);
-                vkCmdCopyBuffer(commandBuffer, sourceBuffer, destinationBuffer, copyRegion);
-            }
-            endSingleTimeCommands(commandBuffer);
+            context.buffers.initializeRange(buffer, offset, data);
         }
 
         private long createTextureImageView(long image, TextureFormat format, int baseMip, int mipCount) {
@@ -3736,52 +3500,6 @@ public final class DesktopVulkanProvider implements GraphicsAttachmentProvider {
             }
         }
 
-        private VkCommandBuffer beginSingleTimeCommands() {
-            try (MemoryStack stack = stackPush()) {
-                VkCommandBufferAllocateInfo allocateInfo = VkCommandBufferAllocateInfo.calloc(stack)
-                        .sType(VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO)
-                        .level(VK_COMMAND_BUFFER_LEVEL_PRIMARY)
-                        .commandPool(context.commandPool())
-                        .commandBufferCount(1);
-                PointerBuffer pCommandBuffer = stack.mallocPointer(1);
-                check(vkAllocateCommandBuffers(context.deviceHandle(), allocateInfo, pCommandBuffer),
-                        "Could not allocate Vulkan texture upload command buffer");
-                VkCommandBuffer commandBuffer = new VkCommandBuffer(pCommandBuffer.get(0), context.deviceHandle());
-                VkCommandBufferBeginInfo beginInfo = VkCommandBufferBeginInfo.calloc(stack)
-                        .sType(VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO)
-                        .flags(VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT);
-                check(vkBeginCommandBuffer(commandBuffer, beginInfo),
-                        "Could not begin Vulkan texture upload command buffer");
-                return commandBuffer;
-            }
-        }
-
-        private void endSingleTimeCommands(VkCommandBuffer commandBuffer) {
-            try (MemoryStack stack = stackPush()) {
-                VkFenceCreateInfo fenceInfo = VkFenceCreateInfo.calloc(stack)
-                        .sType(VK_STRUCTURE_TYPE_FENCE_CREATE_INFO);
-                LongBuffer pFence = stack.mallocLong(1);
-                check(vkCreateFence(context.deviceHandle(), fenceInfo, null, pFence),
-                        "Could not create Vulkan one-time command fence");
-                long fence = pFence.get(0);
-
-                check(vkEndCommandBuffer(commandBuffer), "Could not end Vulkan texture upload command buffer");
-                VkSubmitInfo submitInfo = VkSubmitInfo.calloc(stack)
-                        .sType(VK_STRUCTURE_TYPE_SUBMIT_INFO)
-                        .pCommandBuffers(stack.pointers(commandBuffer.address()));
-                try {
-                    check(vkQueueSubmit(context.graphicsQueue(), submitInfo, fence),
-                        "Could not submit Vulkan texture upload command buffer");
-                    waitForAllFences(context.resourceDomain(), context.deviceHandle(), new long[]{fence}, ONE_TIME_COMMAND_TIMEOUT_NS,
-                            "texture upload command");
-                } finally {
-                    vkDestroyFence(context.deviceHandle(), fence, null);
-                }
-                vkFreeCommandBuffers(context.deviceHandle(), context.commandPool(),
-                        stack.pointers(commandBuffer.address()));
-            }
-        }
-
         private void transitionImageLayout(VkCommandBuffer commandBuffer, VulkanTextureHandle texture,
                 int mipLevel, int oldLayout, int newLayout) {
             try (MemoryStack stack = stackPush()) {
@@ -3858,20 +3576,6 @@ public final class DesktopVulkanProvider implements GraphicsAttachmentProvider {
                 vkCmdCopyBufferToImage(commandBuffer, buffer, texture.image(),
                         VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, region);
             }
-        }
-
-        private int findMemoryType(int typeFilter, int properties) {
-            try (MemoryStack stack = stackPush()) {
-                VkPhysicalDeviceMemoryProperties memoryProperties = VkPhysicalDeviceMemoryProperties.malloc(stack);
-                vkGetPhysicalDeviceMemoryProperties(context.physicalDeviceHandle(), memoryProperties);
-                for (int i = 0; i < memoryProperties.memoryTypeCount(); i++) {
-                    if ((typeFilter & (1 << i)) != 0
-                            && (memoryProperties.memoryTypes(i).propertyFlags() & properties) == properties) {
-                        return i;
-                    }
-                }
-            }
-            throw new FdxException("Could not find suitable Vulkan memory type");
         }
 
         /**
@@ -4240,7 +3944,7 @@ public final class DesktopVulkanProvider implements GraphicsAttachmentProvider {
      * @author xpenatan
      */
     /** Cached attachment snapshots; framebuffer and images survive all recording frame slots. */
-    private static final class VulkanMultipleTargets extends VulkanRecordedResource {
+    static final class VulkanMultipleTargets extends VulkanRecordedResource {
         private final VulkanContext context;
         private final RenderPassCompatibility compatibility;
         private final VulkanTextureViewHandle[] colors, resolves;
@@ -4367,6 +4071,22 @@ public final class DesktopVulkanProvider implements GraphicsAttachmentProvider {
             VulkanTextureViewHandle result = VulkanResources.requireTextureView(view, context, "Render attachment");
             if (!result.textureBacked() || !result.texture.usage().renderAttachment()) throw new FdxException("Vulkan multiple targets require attachment textures");
             return result;
+        }
+
+        void rejectSampling(VulkanTextureHandle texture) {
+            for (int i = 0; i < colors.length; i++) {
+                if (colors[i].texture == texture || (resolves[i] != null && resolves[i].texture == texture)) {
+                    throw new FdxException("Cannot sample an active color or resolve attachment");
+                }
+            }
+        }
+
+        void validateAttachments() {
+            for (int i = 0; i < colors.length; i++) {
+                require(colors[i]);
+                if (resolves[i] != null) require(resolves[i]);
+            }
+            if (depth != null) require(depth);
         }
 
         private boolean stale() {
@@ -4834,8 +4554,7 @@ public final class DesktopVulkanProvider implements GraphicsAttachmentProvider {
                 VulkanMultipleTargets targets = VulkanMultipleTargets.acquire(context, descriptor, compatibility);
                 targets.begin(descriptor);
                 VulkanRenderPass pass = nextRenderPass();
-                pass.begin(null, null, compatibility.height(), compatibility);
-                pass.multipleTargets = targets;
+                pass.begin(null, null, compatibility.height(), compatibility, targets);
                 renderPassCount++;
                 return pass;
             }
@@ -4918,7 +4637,7 @@ public final class DesktopVulkanProvider implements GraphicsAttachmentProvider {
             }
             VulkanRenderPass pooledPass = nextRenderPass();
             pooledPass.begin(textureBacked ? attachment : null, renderTargetAllocation, passHeight,
-                    RenderPassCompatibility.of(compatibility.targetLayout(), passWidth, passHeight));
+                    RenderPassCompatibility.of(compatibility.targetLayout(), passWidth, passHeight), null);
             renderPassCount++;
             return pooledPass;
         }
@@ -4981,759 +4700,15 @@ public final class DesktopVulkanProvider implements GraphicsAttachmentProvider {
     }
 
     /**
-     * Represents a vulkan render pass.
-     *
-     * @author xpenatan
-     */
-    private static final class VulkanRenderPass implements RenderPass {
-        private VulkanMultipleTargets multipleTargets;
-        private final VulkanContext context;
-        private VulkanTextureViewHandle colorAttachment;
-        private VulkanTextureAllocation renderTargetAllocation;
-        private int renderTargetHeight;
-        private final ByteBuffer uniformBytes = ByteBuffer.allocateDirect(MAX_UNIFORM_BYTE_COUNT)
-                .order(ByteOrder.nativeOrder());
-        private ShaderParameterBlock compatibilityUniformBlock;
-        private VulkanRenderPipelineHandle pipeline;
-        private RenderPassCompatibility compatibility;
-        private VulkanBufferHandle vertexBuffer;
-        private VulkanBufferHandle indexBuffer;
-        private VulkanTextureHandle[] textures = new VulkanTextureHandle[0];
-        private long uniformDescriptorSet;
-        private boolean uniformDataDirty;
-        private boolean hasUniformData;
-        private boolean ended = true;
-
-        VulkanRenderPass(VulkanContext context) {
-            this.context = context;
-        }
-
-        void begin(VulkanTextureViewHandle colorAttachment, VulkanTextureAllocation renderTargetAllocation,
-                int renderTargetHeight, RenderPassCompatibility compatibility) {
-            if (!ended) {
-                throw new FdxException("Cannot reuse an active Vulkan render pass");
-            }
-            this.colorAttachment = colorAttachment;
-            multipleTargets = null;
-            this.renderTargetAllocation = renderTargetAllocation;
-            this.renderTargetHeight = renderTargetHeight;
-            this.compatibility = compatibility;
-            pipeline = null;
-            vertexBuffer = null;
-            indexBuffer = null;
-            Arrays.fill(textures, null);
-            uniformDescriptorSet = VK_NULL_HANDLE;
-            uniformDataDirty = false;
-            hasUniformData = false;
-            compatibilityUniformBlock = null;
-            ended = false;
-        }
-
-        boolean isEnded() {
-            return ended;
-        }
-
-        @Override
-        public RenderPassCompatibility compatibility() {
-            ensureOpen();
-            return compatibility;
-        }
-
-        /**
-         * Sets the pipeline.
-         *
-         * @param pipeline the pipeline
-         */
-        @Override
-        public void setPipeline(RenderPipeline pipeline) {
-            ensureOpen();
-            this.pipeline = VulkanResources.requirePipeline(pipeline, context.resourceDomain(), "Render pipeline");
-            if (!compatibility.isCompatible(this.pipeline.targetLayout())) {
-                this.pipeline = null;
-                throw new FdxException(
-                        "Desktop Vulkan render pipeline target layout is incompatible with the active pass");
-            }
-            context.markRecordedResource(this.pipeline.allocation());
-            prepareTextureSlots(this.pipeline.sampledTextureCount());
-            uniformDescriptorSet = VK_NULL_HANDLE;
-            uniformDataDirty = true;
-            hasUniformData = false;
-            compatibilityUniformBlock = null;
-            vkCmdBindPipeline(context.commandBuffer(), VK_PIPELINE_BIND_POINT_GRAPHICS, this.pipeline.pipeline());
-        }
-
-        /**
-         * Sets the vertex buffer.
-         *
-         * @param buffer the buffer
-         */
-        @Override
-        public void setVertexBuffer(Buffer buffer) {
-            setVertexBuffer(0, buffer);
-        }
-
-        /**
-         * Sets the vertex buffer.
-         *
-         * @param slot the slot
-         * @param buffer the buffer
-         */
-        @Override
-        public void setVertexBuffer(int slot, Buffer buffer) {
-            ensureOpen();
-            if (buffer == null) {
-                throw new FdxException("Vertex buffer cannot be null");
-            }
-            vertexBuffer = VulkanResources.requireBuffer(buffer, context.resourceDomain(), "Vertex buffer");
-            if (vertexBuffer.usage() != BufferUsage.VERTEX) {
-                throw new FdxException("RenderPass.setVertexBuffer requires a vertex buffer");
-            }
-            try (MemoryStack stack = stackPush()) {
-                LongBuffer buffers = stack.longs(vertexBuffer.buffer());
-                LongBuffer offsets = stack.longs(0L);
-                vkCmdBindVertexBuffers(context.commandBuffer(), slot, buffers, offsets);
-            }
-            context.markRecordedResource(vertexBuffer.resource());
-        }
-
-        /**
-         * Sets the index buffer.
-         *
-         * @param buffer the buffer
-         */
-        @Override
-        public void setIndexBuffer(Buffer buffer) {
-            ensureOpen();
-            if (buffer == null) {
-                throw new FdxException("Index buffer cannot be null");
-            }
-            indexBuffer = VulkanResources.requireBuffer(buffer, context.resourceDomain(), "Index buffer");
-            if (indexBuffer.usage() != BufferUsage.INDEX) {
-                throw new FdxException("RenderPass.setIndexBuffer requires an index buffer");
-            }
-            vkCmdBindIndexBuffer(context.commandBuffer(), indexBuffer.buffer(), 0L, VK_INDEX_TYPE_UINT16);
-            context.markRecordedResource(indexBuffer.resource());
-        }
-
-        /**
-         * Sets the texture.
-         *
-         * @param slot the slot
-         * @param texture the texture
-         */
-        @Override
-        public void setTexture(int slot, Texture texture) {
-            ensureOpen();
-            if (pipeline == null) {
-                throw new FdxException("Render pipeline must be set before binding a texture");
-            }
-            if (texture == null) {
-                throw new FdxException("Texture cannot be null");
-            }
-            if (slot < 0 || slot >= pipeline.sampledTextureCount()) {
-                throw new FdxException("Texture slot is not declared by the active Vulkan pipeline: " + slot);
-            }
-            VulkanTextureHandle vulkanTexture = VulkanResources.requireTexture(texture, context.resourceDomain(),
-                    "Texture");
-            if (colorAttachment != null && colorAttachment.texture == texture) throw new FdxException("Cannot sample the active render target");
-            if (multipleTargets != null) {
-                for (int i = 0; i < multipleTargets.colors.length; i++) {
-                    if (multipleTargets.colors[i].texture == texture
-                            || (multipleTargets.resolves[i] != null && multipleTargets.resolves[i].texture == texture)) {
-                        throw new FdxException("Cannot sample an active color or resolve attachment");
-                    }
-                }
-            }
-            textures[slot] = vulkanTexture;
-        }
-
-        @Override
-        public void setTextureBinding(int group, int binding, Texture texture) {
-            requirePipeline();
-            int slot = pipeline.resourceBindings().textureSlot(group, binding);
-            if (slot < 0) {
-                throw new FdxException("Texture binding is not declared by the active Vulkan pipeline: "
-                        + group + ':' + binding);
-            }
-            setTexture(slot, texture);
-        }
-
-        @Override
-        public void setTextureSamplerBinding(int group, int binding, Texture texture) {
-            requirePipeline();
-            int slot = pipeline.resourceBindings().samplerSlot(group, binding);
-            if (slot < 0) {
-                throw new FdxException("Sampler binding is not declared by the active Vulkan pipeline: "
-                        + group + ':' + binding);
-            }
-            setTexture(slot, texture);
-        }
-
-        @Override
-        public void setSamplerBinding(int group, int binding, Sampler sampler) {
-            throw new FdxException("Separate sampler objects are not supported by this Vulkan render path");
-        }
-
-        @Override
-        public void setParameterBlock(int group, int binding, ShaderParameterBlock block) {
-            requirePipeline();
-            pipeline.resourceBindings().requireParameterBlock(group, binding, block);
-            block.copyTo(uniformBytes, 0);
-            markUniformDirty();
-            uniformDescriptorSet = VK_NULL_HANDLE;
-        }
-
-        /**
-         * Sets the scissor.
-         *
-         * @param x the x coordinate
-         * @param y the y coordinate
-         * @param width the width in pixels
-         * @param height the height in pixels
-         */
-        @Override
-        public void setScissor(int x, int y, int width, int height) {
-            ensureOpen();
-            if (width <= 0 || height <= 0) {
-                throw new FdxException("Scissor size must be greater than zero");
-            }
-            try (MemoryStack stack = stackPush()) {
-                VkRect2D.Buffer scissor = VkRect2D.calloc(1, stack);
-                scissor.offset().set(x, renderTargetHeight - y - height);
-                scissor.extent().set(width, height);
-                vkCmdSetScissor(context.commandBuffer(), 0, scissor);
-            }
-        }
-
-        /**
-         * Sets the viewport.
-         *
-         * @param x the x coordinate
-         * @param y the y coordinate
-         * @param width the width in pixels
-         * @param height the height in pixels
-         */
-        @Override
-        public void setViewport(int x, int y, int width, int height) {
-            ensureOpen();
-            if (width <= 0 || height <= 0) {
-                throw new FdxException("Viewport size must be greater than zero");
-            }
-            try (MemoryStack stack = stackPush()) {
-                VkViewport.Buffer viewport = VkViewport.calloc(1, stack)
-                        .x(x)
-                        // The public origin is bottom-left; negative height starts at the native bottom edge.
-                        .y(renderTargetHeight - y)
-                        .width(width)
-                        .height(-height)
-                        .minDepth(0.0f)
-                        .maxDepth(1.0f);
-                vkCmdSetViewport(context.commandBuffer(), 0, viewport);
-            }
-        }
-
-        /**
-         * Sets the uniform1i.
-         *
-         * @param name the name
-         * @param value the value
-         */
-        @Override
-        public void setUniform1i(String name, int value) {
-            throw namedUniformUnsupported(name);
-        }
-
-        @Override
-        public void setUniform1i(ShaderParameterHandle parameter, int value) {
-            ShaderParameterBlock block = compatibilityUniformBlock();
-            switch (parameter.valueType().scalarType()) {
-                case F32 -> block.setFloat(parameter, value);
-                case I32 -> block.setInt(parameter, value);
-                case U32 -> block.setUnsignedInt(parameter, value);
-                case BOOL -> block.setBoolean(parameter, value != 0);
-                default -> throw new FdxException("Uniform handle is not integer-compatible: "
-                        + parameter.path());
-            }
-            snapshotCompatibilityBlock();
-        }
-
-        /**
-         * Sets the uniform1f.
-         *
-         * @param name the name
-         * @param value the value
-         */
-        @Override
-        public void setUniform1f(String name, float value) {
-            throw namedUniformUnsupported(name);
-        }
-
-        @Override
-        public void setUniform1f(ShaderParameterHandle parameter, float value) {
-            compatibilityUniformBlock().setFloat(parameter, value);
-            snapshotCompatibilityBlock();
-        }
-
-        /**
-         * Sets the uniform3f.
-         *
-         * @param name the name
-         * @param x the x coordinate
-         * @param y the y coordinate
-         * @param z the z coordinate
-         */
-        @Override
-        public void setUniform3f(String name, float x, float y, float z) {
-            throw namedUniformUnsupported(name);
-        }
-
-        @Override
-        public void setUniform3f(ShaderParameterHandle parameter, float x, float y, float z) {
-            ShaderParameterBlock block = compatibilityUniformBlock();
-            block.setFloat(parameter.component(0), x);
-            block.setFloat(parameter.component(1), y);
-            block.setFloat(parameter.component(2), z);
-            snapshotCompatibilityBlock();
-        }
-
-        /**
-         * Sets the uniform4f.
-         *
-         * @param name the name
-         * @param x the x coordinate
-         * @param y the y coordinate
-         * @param z the z coordinate
-         * @param w the w
-         */
-        @Override
-        public void setUniform4f(String name, float x, float y, float z, float w) {
-            throw namedUniformUnsupported(name);
-        }
-
-        @Override
-        public void setUniform4f(ShaderParameterHandle parameter, float x, float y, float z, float w) {
-            compatibilityUniformBlock().setFloat4(parameter, x, y, z, w);
-            snapshotCompatibilityBlock();
-        }
-
-        /**
-         * Sets the uniform matrix4.
-         *
-         * @param name the name
-         * @param values the values
-         */
-        @Override
-        public void setUniformMatrix4(String name, float[] values) {
-            throw namedUniformUnsupported(name);
-        }
-
-        @Override
-        public void setUniformMatrix4(ShaderParameterHandle parameter, float[] values) {
-            compatibilityUniformBlock().setFloatMatrix(parameter, values, 0);
-            snapshotCompatibilityBlock();
-        }
-
-        /**
-         * Draws the current content.
-         *
-         * @param vertexCount the vertex count
-         * @param instanceCount the instance count
-         * @param firstVertex the first vertex
-         * @param firstInstance the first instance
-         */
-        @Override
-        public void draw(int vertexCount, int instanceCount, int firstVertex, int firstInstance) {
-            ensureOpen();
-            validateBoundResources(false);
-            bindTextures();
-            bindUniforms();
-            vkCmdDraw(context.commandBuffer(), vertexCount, instanceCount, firstVertex, firstInstance);
-        }
-
-        /**
-         * Draws indexed.
-         *
-         * @param indexCount the index count
-         * @param instanceCount the instance count
-         * @param firstIndex the first index
-         * @param baseVertex the base vertex
-         * @param firstInstance the first instance
-         */
-        @Override
-        public void drawIndexed(int indexCount, int instanceCount, int firstIndex, int baseVertex, int firstInstance) {
-            ensureOpen();
-            validateBoundResources(true);
-            bindTextures();
-            bindUniforms();
-            vkCmdDrawIndexed(context.commandBuffer(), indexCount, instanceCount, firstIndex, baseVertex, firstInstance);
-        }
-
-        /**
-         * Ends the operation.
-         */
-        @Override
-        public void end() {
-            if (ended) {
-                return;
-            }
-            ended = true;
-            if (!context.resourceDomain.isLost()) {
-                vkCmdEndRenderPass(context.commandBuffer());
-                if (multipleTargets != null) multipleTargets.end();
-            }
-            multipleTargets = null;
-            if (colorAttachment != null && !context.resourceDomain.isLost()) {
-                colorAttachment.markRenderPassEnded(renderTargetAllocation);
-            }
-            pipeline = null;
-            vertexBuffer = null;
-            indexBuffer = null;
-            Arrays.fill(textures, null);
-            colorAttachment = null;
-            renderTargetAllocation = null;
-            compatibility = null;
-        }
-
-        private void ensureOpen() {
-            context.requireDeviceUsable("use a render pass");
-            if (ended) {
-                throw new FdxException("Render pass has already ended");
-            }
-            if (!context.frameStarted()) {
-                throw new FdxException("Cannot use a Vulkan render pass outside its active frame");
-            }
-            if (colorAttachment != null && colorAttachment.texture.isDisposed()) {
-                throw new FdxException("Render target texture has been disposed");
-            }
-            if (multipleTargets != null) {
-                for (int i = 0; i < multipleTargets.colors.length; i++) {
-                    multipleTargets.require(multipleTargets.colors[i]);
-                    if (multipleTargets.resolves[i] != null) multipleTargets.require(multipleTargets.resolves[i]);
-                }
-                if (multipleTargets.depth != null) multipleTargets.require(multipleTargets.depth);
-            }
-        }
-
-        private void validateBoundResources(boolean indexed) {
-            if (pipeline == null) {
-                throw new FdxException("Render pipeline must be set before drawing");
-            }
-            VulkanResources.requirePipeline(pipeline, context.resourceDomain(), "Render pipeline");
-            if (vertexBuffer != null) {
-                VulkanResources.requireBuffer(vertexBuffer, context.resourceDomain(), "Vertex buffer");
-            }
-            if (indexed) {
-                if (indexBuffer == null) {
-                    throw new FdxException("Index buffer must be set before drawIndexed");
-                }
-                VulkanResources.requireBuffer(indexBuffer, context.resourceDomain(), "Index buffer");
-            }
-        }
-
-        private void bindTextures() {
-            int sampledTextureCount = pipeline.sampledTextureCount();
-            if (sampledTextureCount == 0) {
-                return;
-            }
-            for (int i = 0; i < sampledTextureCount; i++) {
-                if (textures[i] == null) {
-                    throw new FdxException("Texture slot " + i + " must be set before drawing with Vulkan pipeline");
-                }
-                VulkanTextureHandle texture = VulkanResources.requireTexture(textures[i], context.resourceDomain(),
-                        "Texture slot " + i);
-                context.markRecordedResource(texture.allocation());
-            }
-            long descriptorSet = context.textureDescriptorSet(textures, sampledTextureCount);
-            try (MemoryStack stack = stackPush()) {
-                vkCmdBindDescriptorSets(context.commandBuffer(), VK_PIPELINE_BIND_POINT_GRAPHICS,
-                        pipeline.pipelineLayout(), 0, stack.longs(descriptorSet), null);
-            }
-        }
-
-        private void prepareTextureSlots(int sampledTextureCount) {
-            if (textures.length < sampledTextureCount) {
-                textures = new VulkanTextureHandle[sampledTextureCount];
-            }
-            Arrays.fill(textures, null);
-        }
-
-        private void bindUniforms() {
-            if (!pipeline.uniformBufferEnabled()) {
-                return;
-            }
-            if (!hasUniformData) {
-                throw new FdxException("Vulkan uniform parameter block must be bound before drawing");
-            }
-            if (uniformDescriptorSet == VK_NULL_HANDLE || uniformDataDirty) {
-                uniformDescriptorSet = context.uniformDescriptorSet(uniformBytes,
-                        pipeline.resourceBindings().uniformByteCount());
-                uniformDataDirty = false;
-            }
-            try (MemoryStack stack = stackPush()) {
-                vkCmdBindDescriptorSets(context.commandBuffer(), VK_PIPELINE_BIND_POINT_GRAPHICS,
-                        pipeline.pipelineLayout(), pipeline.uniformDescriptorSetIndex(),
-                        stack.longs(uniformDescriptorSet), null);
-            }
-        }
-
-        private void markUniformDirty() {
-            hasUniformData = true;
-            uniformDataDirty = true;
-        }
-
-        private void requirePipeline() {
-            ensureOpen();
-            if (pipeline == null) {
-                throw new FdxException("Render pipeline must be set before binding resources");
-            }
-            VulkanResources.requirePipeline(pipeline, context.resourceDomain(), "Render pipeline");
-        }
-
-        private ShaderParameterBlock compatibilityUniformBlock() {
-            requirePipeline();
-            if (!pipeline.resourceBindings().hasUniformBuffer()) {
-                throw new FdxException("Active Vulkan pipeline has no reflected uniform buffer");
-            }
-            if (compatibilityUniformBlock == null) {
-                compatibilityUniformBlock = ShaderParameterBlock.allocate(
-                        pipeline.resourceBindings().uniformBuffer().bufferLayout());
-            }
-            return compatibilityUniformBlock;
-        }
-
-        private void snapshotCompatibilityBlock() {
-            setParameterBlock(pipeline.resourceBindings().uniformGroup(),
-                    pipeline.resourceBindings().uniformBinding(), compatibilityUniformBlock);
-        }
-
-        private FdxException namedUniformUnsupported(String name) {
-            ensureOpen();
-            return new FdxException("Vulkan named uniform '" + name
-                    + "' is not portable; bind a reflected ShaderParameterBlock");
-        }
-
-        /**
-         * Returns the identifier of the provider backing this object.
-         *
-         * @return the provider ID
-         */
-        @Override
-        public ProviderId providerId() {
-            return ID;
-        }
-
-        /**
-         * Returns the provider-specific representation requested by the caller.
-         *
-         * @param <T> the value type
-         * @return the as
-         */
-        @Override
-        @SuppressWarnings("unchecked")
-        public <T> T as() {
-            return (T) this;
-        }
-    }
-
-    /**
-     * Represents a vulkan buffer handle.
-     *
-     * @author xpenatan
-     */
-    private static final class VulkanBufferHandle implements Buffer {
-        private final VulkanContext context;
-        private VulkanBufferResource resource;
-        private final int size;
-        private final int nativeUsage;
-        private final BufferUsage usage;
-        private boolean disposed;
-
-        VulkanBufferHandle(VulkanContext context, VulkanBufferAllocation allocation, int size,
-                int nativeUsage, BufferUsage usage) {
-            this.context = context;
-            resource = new VulkanBufferResource(context.resourceDomain(), allocation);
-            this.size = size;
-            this.nativeUsage = nativeUsage;
-            this.usage = usage != null ? usage : BufferUsage.VERTEX;
-        }
-
-        long buffer() {
-            return resource.allocation().buffer();
-        }
-
-        long memory() {
-            return resource.allocation().memory();
-        }
-
-        ByteBuffer mappedMemory() {
-            return resource.allocation().mappedMemory();
-        }
-
-        int nativeUsage() {
-            return nativeUsage;
-        }
-
-        VulkanBufferResource resource() {
-            return resource;
-        }
-
-        void nativeAllocation(VulkanBufferAllocation allocation) {
-            VulkanBufferResource previous = resource;
-            resource = new VulkanBufferResource(context.resourceDomain(), allocation);
-            previous.retire();
-        }
-
-        /**
-         * Returns the size.
-         *
-         * @return the size
-         */
-        @Override
-        public int size() {
-            return size;
-        }
-
-        /**
-         * Returns the usage.
-         *
-         * @return the usage
-         */
-        @Override
-        public BufferUsage usage() {
-            return usage;
-        }
-
-        /**
-         * Returns the identifier of the provider backing this object.
-         *
-         * @return the provider ID
-         */
-        @Override
-        public ProviderId providerId() {
-            return ID;
-        }
-
-        /**
-         * Returns the provider-specific representation requested by the caller.
-         *
-         * @param <T> the value type
-         * @return the as
-         */
-        @Override
-        @SuppressWarnings("unchecked")
-        public <T> T as() {
-            return (T) this;
-        }
-
-        /**
-         * Releases resources held by this instance.
-         */
-        @Override
-        public void dispose() {
-            if (disposed) {
-                return;
-            }
-            disposed = true;
-            resource.retire();
-        }
-
-        /**
-         * Returns whether this instance has already been disposed.
-         *
-         * @return true if disposed is enabled or true; false otherwise
-         */
-        @Override
-        public boolean isDisposed() {
-            return disposed;
-        }
-    }
-
-    private static final class VulkanBufferResource extends VulkanRecordedResource {
-        private final VulkanBufferAllocation allocation;
-
-        VulkanBufferResource(VulkanResourceDomain resourceDomain, VulkanBufferAllocation allocation) {
-            super(resourceDomain);
-            if (allocation == null) {
-                throw new FdxException("Desktop Vulkan buffer allocation cannot be null");
-            }
-            this.allocation = allocation;
-        }
-
-        VulkanBufferAllocation allocation() {
-            return allocation;
-        }
-
-        @Override
-        protected void releaseNative(VkDevice device) {
-            allocation.dispose(device);
-        }
-    }
-
-    /**
-     * Represents a vulkan buffer allocation.
-     *
-     * @author xpenatan
-     */
-    private static final class VulkanBufferAllocation {
-        private final long buffer;
-        private final long memory;
-        private final ByteBuffer mappedMemory;
-
-        VulkanBufferAllocation(long buffer, long memory) {
-            this(buffer, memory, null);
-        }
-
-        VulkanBufferAllocation(long buffer, long memory, ByteBuffer mappedMemory) {
-            this.buffer = buffer;
-            this.memory = memory;
-            this.mappedMemory = mappedMemory;
-        }
-
-        long buffer() {
-            return buffer;
-        }
-
-        long memory() {
-            return memory;
-        }
-
-        ByteBuffer mappedMemory() {
-            return mappedMemory;
-        }
-
-        void dispose(VkDevice device) {
-            Throwable firstFailure = null;
-            if (mappedMemory != null) {
-                try {
-                    vkUnmapMemory(device, memory);
-                } catch (RuntimeException | Error failure) {
-                    firstFailure = VulkanCleanup.merge(firstFailure, failure);
-                }
-            }
-            try {
-                vkDestroyBuffer(device, buffer, null);
-            } catch (RuntimeException | Error failure) {
-                firstFailure = VulkanCleanup.merge(firstFailure, failure);
-            }
-            try {
-                vkFreeMemory(device, memory, null);
-            } catch (RuntimeException | Error failure) {
-                firstFailure = VulkanCleanup.merge(firstFailure, failure);
-            }
-            VulkanCleanup.rethrow(firstFailure);
-        }
-    }
-
-    /**
      * Represents a vulkan uniform allocation.
      *
      * @author xpenatan
      */
     private static final class VulkanUniformAllocation {
-        private final VulkanBufferAllocation buffer;
+        private final VulkanBuffers.Allocation buffer;
         private final long descriptorSet;
 
-        VulkanUniformAllocation(VulkanBufferAllocation buffer, long descriptorSet) {
+        VulkanUniformAllocation(VulkanBuffers.Allocation buffer, long descriptorSet) {
             this.buffer = buffer;
             this.descriptorSet = descriptorSet;
         }
@@ -5848,7 +4823,7 @@ public final class DesktopVulkanProvider implements GraphicsAttachmentProvider {
         }
     }
 
-    private static final class VulkanTextureAllocation extends VulkanRecordedResource {
+    static final class VulkanTextureAllocation extends VulkanRecordedResource {
         private final long image;
         private final long memory;
         private final long imageView;
@@ -5988,7 +4963,7 @@ public final class DesktopVulkanProvider implements GraphicsAttachmentProvider {
      *
      * @author xpenatan
      */
-    private static final class VulkanTextureHandle implements Texture {
+    static final class VulkanTextureHandle implements Texture {
         private final VulkanContext context;
         private VulkanTextureAllocation allocation;
         private final VulkanTextureViewHandle view;
@@ -6366,7 +5341,7 @@ public final class DesktopVulkanProvider implements GraphicsAttachmentProvider {
      *
      * @author xpenatan
      */
-    private static final class VulkanTextureViewHandle implements TextureView {
+    static final class VulkanTextureViewHandle implements TextureView {
         @Override
         public int sampleCount() { return texture != null ? texture.sampleCount() : 1; }
         private final VulkanContext context;
@@ -6388,6 +5363,10 @@ public final class DesktopVulkanProvider implements GraphicsAttachmentProvider {
             this.context = null;
             this.texture = texture;
             this.mipLevel = mipLevel;
+        }
+
+        VulkanTextureHandle texture() {
+            return texture;
         }
 
         long nativeView() {
@@ -6684,7 +5663,7 @@ public final class DesktopVulkanProvider implements GraphicsAttachmentProvider {
      *
      * @author xpenatan
      */
-    private static final class VulkanRenderPipelineHandle implements RenderPipeline {
+    static final class VulkanRenderPipelineHandle implements RenderPipeline {
         private final VulkanContext context;
         private final VulkanRenderPipelineAllocation allocation;
         private final PrimitiveTopology primitiveTopology;

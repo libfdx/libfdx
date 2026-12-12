@@ -222,6 +222,37 @@ final class UiCustomSurfaceTest {
     }
 
     @Test
+    void disposingOneRootDoesNotCancelAnotherRootsCaptureOrFocus() {
+        RecordingSurfaceInput first = new RecordingSurfaceInput();
+        RecordingSurfaceInput second = new RecordingSurfaceInput();
+        UiRoot left = new UiRoot(null, null, null, null);
+        UiRoot right = new UiRoot(null, null, null, null);
+        try {
+            left.resize(200, 100);
+            right.resize(200, 100);
+            left.setContent(new StableSurfaceContent(first));
+            right.setContent(new StableSurfaceContent(second));
+            assertTrue(left.handlePointerDown(POINTER_DOWN));
+            assertTrue(right.handlePointerDown(POINTER_DOWN));
+            assertTrue(left.handlePointerMoved(POINTER_MOVE));
+            left.dispose();
+
+            assertEquals(1, first.cancelCount);
+            assertEquals(1, first.focusLost);
+            assertEquals(180.0f, first.lastX, 0.001f);
+            assertEquals(0, second.cancelCount);
+            assertEquals(0, second.focusLost);
+            assertTrue(right.handleKeyDown(new KeyEvent(5L, Key.A, false)));
+            assertTrue(right.handlePointerUp(POINTER_UP));
+            assertEquals(UiPointerPhase.UP, second.lastPhase);
+            assertTrue(second.lastCaptured);
+        } finally {
+            left.dispose();
+            right.dispose();
+        }
+    }
+
+    @Test
     void removingCapturedSurfaceDeliversCancelAndFocusLoss() {
         RecordingSurfaceInput input = new RecordingSurfaceInput();
         StableSurfaceContent content = new StableSurfaceContent(input);
