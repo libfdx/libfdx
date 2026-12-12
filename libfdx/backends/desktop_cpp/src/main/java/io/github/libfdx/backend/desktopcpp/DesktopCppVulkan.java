@@ -4,30 +4,87 @@ import com.github.xpenatan.jnative.interop.NativeImport;
 import com.github.xpenatan.jnative.interop.NativeInclude;
 
 import io.github.libfdx.core.FdxException;
+import io.github.libfdx.graphics.vulkan.internal.NativeVulkanBindings;
 
 import java.nio.ByteBuffer;
 
-/**
- * Represents a jNative vulkan.
- *
- * @author xpenatan
- */
+/** jNative Vulkan bindings and shader preparation workers. */
 @NativeInclude("libfdx_jnative.hpp")
-final class DesktopCppVulkan {
-    private DesktopCppVulkan() {}
+final class DesktopCppVulkan implements NativeVulkanBindings {
+    static final DesktopCppVulkan INSTANCE = new DesktopCppVulkan();
+
+    private DesktopCppVulkan() {
+    }
+
+    @Override
+    public String backendName() {
+        return "jNative";
+    }
+
+    @Override
+    public Workers createWorkers(int workers, int capacity) {
+        return new PreparationWorkers(new DesktopCppAssetExecutor(workers, capacity));
+    }
+
+    private static final class PreparationWorkers implements Workers {
+        private final DesktopCppAssetExecutor executor;
+
+        PreparationWorkers(DesktopCppAssetExecutor executor) {
+            this.executor = executor;
+        }
+
+        @Override
+        public boolean submit(Runnable task) {
+            return executor.submit(task);
+        }
+
+        @Override
+        public void dispose() {
+            // The worker threads drain independently during the native context wait.
+            executor.dispose();
+        }
+
+    }
+
+    @Override
+    public void waitPreparations(long context) {
+        native_waitPreparations(context);
+    }
 
     @NativeImport("fdx_desktop_vulkan_wait_preparations")
-    static native void waitPreparations(long context);
+    private static native void native_waitPreparations(long context);
+
+    @Override
+    public long createCompute(long context, int[] words, String entry, int[] bindings) {
+        return native_createCompute(context, words, entry, bindings);
+    }
 
     @NativeImport("fdx_jn_vulkan_create_compute")
-    static native long createCompute(long context, int[] words, String entry, int[] bindings);
+    private static native long native_createCompute(long context, int[] words, String entry, int[] bindings);
+
+    @Override
+    public void dispatchCompute(
+            long context, long pipeline, long[] resources, int count, int x, int y, int z) {
+        native_dispatchCompute(context, pipeline, resources, count, x, y, z);
+    }
 
     @NativeImport("fdx_jn_vulkan_dispatch_compute")
-    static native void dispatchCompute(
+    private static native void native_dispatchCompute(
             long context, long pipeline, long[] resources, int count, int x, int y, int z);
 
+    @Override
+    public void copyBuffer(
+            long context,
+            long source,
+            int sourceOffset,
+            long destination,
+            int destinationOffset,
+            int size) {
+        native_copyBuffer(context, source, sourceOffset, destination, destinationOffset, size);
+    }
+
     @NativeImport("fdx_desktop_vulkan_copy_buffer")
-    static native void copyBuffer(
+    private static native void native_copyBuffer(
             long context,
             long source,
             int sourceOffset,
@@ -35,18 +92,24 @@ final class DesktopCppVulkan {
             int destinationOffset,
             int size);
 
-    @NativeImport("fdx_jn_vulkan_read_buffer")
-    static native void readBuffer(long source, int offset, ByteBuffer output, int size);
+    @Override
+    public void readBuffer(long source, int offset, ByteBuffer output, int size) {
+        native_readBuffer(source, offset, output, size);
+    }
 
-    static boolean vulkanSupported() {
+    @NativeImport("fdx_jn_vulkan_read_buffer")
+    private static native void native_readBuffer(long source, int offset, ByteBuffer output, int size);
+
+    private static boolean vulkanSupported() {
         return glfwVulkanSupported();
     }
 
-    static int requiredInstanceExtensionCount() {
+    private static int requiredInstanceExtensionCount() {
         return glfwGetRequiredInstanceExtensions();
     }
 
-    static String supportFailureReason() {
+    @Override
+    public String supportFailureReason() {
         if (!vulkanSupported()) {
             return "Vulkan is not supported by GLFW on this system";
         }
@@ -60,7 +123,8 @@ final class DesktopCppVulkan {
         return null;
     }
 
-    static long create(
+    @Override
+    public long create(
             long windowHandle,
             int width,
             int height,
@@ -78,37 +142,45 @@ final class DesktopCppVulkan {
                 "Could not create jNative Vulkan context");
     }
 
-    static void resize(long context, int width, int height) {
+    @Override
+    public void resize(long context, int width, int height) {
         fdxDesktopVulkanResize(context, width, height);
     }
 
-    static boolean beginFrame(long context) {
+    @Override
+    public boolean beginFrame(long context) {
         return fdxDesktopVulkanBeginFrame(context) != 0;
     }
 
-    static void endFrame(long context) {
+    @Override
+    public void endFrame(long context) {
         fdxDesktopVulkanEndFrame(context);
     }
 
-    static void readPixelsRgba8(long context, ByteBuffer target, int byteCount) {
+    @Override
+    public void readPixelsRgba8(long context, ByteBuffer target, int byteCount) {
         fdxDesktopVulkanReadPixelsRgba8(context, target, byteCount);
     }
 
-    static void clear(long context, float red, float green, float blue, float alpha) {
+    @Override
+    public void clear(long context, float red, float green, float blue, float alpha) {
         fdxDesktopVulkanClear(context, red, green, blue, alpha);
     }
 
-    static long createBuffer(long context, int size, int usage) {
+    @Override
+    public long createBuffer(long context, int size, int usage) {
         return requireHandle(
                 fdxDesktopVulkanCreateBuffer(context, size, usage),
                 "Could not create jNative Vulkan buffer");
     }
 
-    static void writeBuffer(long buffer, ByteBuffer data, int byteCount) {
+    @Override
+    public void writeBuffer(long buffer, ByteBuffer data, int byteCount) {
         fdxDesktopVulkanWriteBuffer(buffer, data, byteCount);
     }
 
-    static long createTexture(
+    @Override
+    public long createTexture(
             long context,
             int width,
             int height,
@@ -128,12 +200,14 @@ final class DesktopCppVulkan {
                 "Could not create jNative Vulkan texture");
     }
 
-    static void writeTexture(long texture, int level, ByteBuffer data, int byteCount) {
+    @Override
+    public void writeTexture(long texture, int level, ByteBuffer data, int byteCount) {
         if (fdxDesktopVulkanWriteTexture(texture, level, data, byteCount) == 0)
             throw new FdxException("Could not upload Vulkan texture; see native stderr");
     }
 
-    static long createShaderModule(
+    @Override
+    public long createShaderModule(
             long context,
             int[] vertexWords,
             int[] fragmentWords,
@@ -154,7 +228,8 @@ final class DesktopCppVulkan {
                 "Could not create jNative Vulkan shader module");
     }
 
-    static long createRenderPipeline(
+    @Override
+    public long createRenderPipeline(
             long context,
             long shaderModule,
             int primitiveTopology,
@@ -194,36 +269,44 @@ final class DesktopCppVulkan {
                 "Could not create jNative Vulkan render pipeline");
     }
 
-    static void beginRenderPass(long context, int[] state, long[] textures, float[] clears) {
+    @Override
+    public void beginRenderPass(long context, int[] state, long[] textures, float[] clears) {
         if (fdxDesktopVulkanBeginRenderPass(context, state, textures, clears) == 0)
             throw new FdxException("Could not begin Vulkan render pass; see native stderr");
     }
 
-    static void setPipeline(long context, long pipeline) {
+    @Override
+    public void setPipeline(long context, long pipeline) {
         fdxDesktopVulkanSetPipeline(context, pipeline);
     }
 
-    static void setVertexBuffer(long context, int slot, long buffer) {
+    @Override
+    public void setVertexBuffer(long context, int slot, long buffer) {
         fdxDesktopVulkanSetVertexBuffer(context, slot, buffer);
     }
 
-    static void setIndexBuffer(long context, long buffer) {
+    @Override
+    public void setIndexBuffer(long context, long buffer) {
         fdxDesktopVulkanSetIndexBuffer(context, buffer);
     }
 
-    static void setScissor(long context, int x, int y, int width, int height) {
+    @Override
+    public void setScissor(long context, int x, int y, int width, int height) {
         fdxDesktopVulkanSetScissor(context, x, y, width, height);
     }
 
-    static void setViewport(long context, int x, int y, int width, int height) {
+    @Override
+    public void setViewport(long context, int x, int y, int width, int height) {
         fdxDesktopVulkanSetViewport(context, x, y, width, height);
     }
 
-    static void bindTextures(long context, long pipeline, long[] textures, int count) {
+    @Override
+    public void bindTextures(long context, long pipeline, long[] textures, int count) {
         fdxDesktopVulkanBindTextures(context, pipeline, textures, count);
     }
 
-    static void bindUniforms(long context, long pipeline, ByteBuffer data, int byteCount) {
+    @Override
+    public void bindUniforms(long context, long pipeline, ByteBuffer data, int byteCount) {
         if (data == null || byteCount <= 0 || byteCount > data.remaining()) {
             throw new FdxException("jNative Vulkan uniform upload exceeds the ByteBuffer data");
         }
@@ -232,12 +315,14 @@ final class DesktopCppVulkan {
         }
     }
 
-    static void draw(
+    @Override
+    public void draw(
             long context, int vertexCount, int instanceCount, int firstVertex, int firstInstance) {
         fdxDesktopVulkanDraw(context, vertexCount, instanceCount, firstVertex, firstInstance);
     }
 
-    static void drawIndexed(
+    @Override
+    public void drawIndexed(
             long context,
             int indexCount,
             int instanceCount,
@@ -248,35 +333,43 @@ final class DesktopCppVulkan {
                 context, indexCount, instanceCount, firstIndex, baseVertex, firstInstance);
     }
 
-    static void endRenderPass(long context) {
+    @Override
+    public void endRenderPass(long context) {
         fdxDesktopVulkanEndRenderPass(context);
     }
 
-    static int surfaceFormat(long context) {
+    @Override
+    public int surfaceFormat(long context) {
         return fdxDesktopVulkanSurfaceFormat(context);
     }
 
-    static void destroyShaderModule(long shaderModule) {
+    @Override
+    public void destroyShaderModule(long shaderModule) {
         fdxDesktopVulkanDestroyShaderModule(shaderModule);
     }
 
-    static void destroyRenderPipeline(long pipeline, boolean published) {
+    @Override
+    public void destroyRenderPipeline(long pipeline, boolean published) {
         fdxDesktopVulkanDestroyRenderPipeline(pipeline, bool(published));
     }
 
-    static void destroyBuffer(long buffer) {
+    @Override
+    public void destroyBuffer(long buffer) {
         fdxDesktopVulkanDestroyBuffer(buffer);
     }
 
-    static void destroyTexture(long texture) {
+    @Override
+    public void destroyTexture(long texture) {
         fdxDesktopVulkanDestroyTexture(texture);
     }
 
-    static void destroy(long context) {
+    @Override
+    public void destroy(long context) {
         fdxDesktopVulkanDestroy(context);
     }
 
-    static void retain(long context) {
+    @Override
+    public void retain(long context) {
         fdxDesktopVulkanRetain(context);
     }
 
@@ -454,4 +547,5 @@ final class DesktopCppVulkan {
 
     @NativeImport("fdx_jn_fdx_desktop_vulkan_retain")
     private static native void fdxDesktopVulkanRetain(long context);
+
 }
