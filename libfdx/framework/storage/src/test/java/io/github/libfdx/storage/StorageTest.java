@@ -1,5 +1,7 @@
 package io.github.libfdx.storage;
 
+import io.github.libfdx.core.FdxException;
+import io.github.libfdx.core.ProviderId;
 import io.github.libfdx.files.DefaultFileSystem;
 import io.github.libfdx.json.Json;
 import io.github.libfdx.json.JsonCodec;
@@ -14,6 +16,7 @@ import java.nio.file.Path;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public final class StorageTest {
@@ -49,6 +52,110 @@ public final class StorageTest {
         assertArrayEquals(new byte[] { 1, 2, 3 }, reopened.getBytes("blob", null));
         assertEquals("Ada", reopened.getJson("profile", JsonValue.object()).stringValue("name", ""));
         assertFalse(reopened.dirty());
+    }
+
+    @Test
+    void transientReadFailureCannotErasePersistedKeysOnTheNextWrite() {
+        var backend = new StorageBackend() {
+            byte[] data;
+            boolean failNextRead;
+
+            @Override
+            public byte[] read(StorageScope scope, String path) {
+                if (failNextRead) {
+                    failNextRead = false;
+                    throw new FdxException("Temporary read failure");
+                }
+                return data;
+            }
+
+            @Override
+            public void write(StorageScope scope, String path, byte[] bytes) {
+                data = bytes;
+            }
+
+            @Override
+            public ProviderId providerId() {
+                return ProviderId.of("memory");
+            }
+
+            @Override
+            @SuppressWarnings("unchecked")
+            public <T> T as() {
+                return (T) this;
+            }
+
+        };
+        Storage storage = new DefaultStorage(backend);
+        KeyValueStore save = storage.local("save").putInt("level", 9).flush();
+        backend.failNextRead = true;
+        assertThrows(FdxException.class, save::load);
+        assertTrue(save.loaded());
+        assertFalse(save.dirty());
+        assertEquals(9, save.getInt("level", -1));
+        save.putInt("score", 3).flush();
+        KeyValueStore reopened = storage.local("save").load();
+        assertEquals(9, reopened.getInt("level", -1));
+        assertEquals(3, reopened.getInt("score", -1));
+    }
+
+    @Test
+    void failedReloadKeepsTheLastSaveAndUnsavedEditsUntilTheNextFlush() throws Exception {
+        Storage storage = storage(temp);
+        KeyValueStore save = storage.local("save").putInt("level", 9).flush();
+        Path file = temp.resolve("local/storage/save.json");
+        Files.writeString(file, """
+                {"version":1,"entries":{
+                  "level":{"type":"int","value":2},
+                  "blob":{"type":"bytes","value":"!"}
+                }}
+                """);
+
+        assertThrows(IllegalArgumentException.class, save::load);
+        assertTrue(save.loaded());
+        assertFalse(save.dirty());
+        assertEquals(9, save.getInt("level", -1));
+
+        save.putInt("score", 3);
+        assertThrows(IllegalArgumentException.class, save::load);
+        assertTrue(save.dirty());
+        save.flush();
+
+        KeyValueStore reopened = storage.local("save").load();
+        assertEquals(9, reopened.getInt("level", -1));
+        assertEquals(3, reopened.getInt("score", -1));
+        assertFalse(reopened.contains("blob"));
+    }
+
+    @Test
+    void failedFirstLoadCanRetryAndSuccessfulReloadReplacesEdits() {
+        Storage storage = storage(temp);
+        storage.local("save").putInt("level", 9).flush();
+        KeyValueStore save = storage.local("save", new StorageCodec() {
+            private boolean first = true;
+
+            @Override
+            public byte[] encode(byte[] bytes) {
+                return bytes;
+            }
+
+            @Override
+            public byte[] decode(byte[] bytes) {
+                if (first) {
+                    first = false;
+                    throw new IllegalStateException("Decode failed");
+                }
+                return bytes;
+            }
+
+        });
+        assertThrows(IllegalStateException.class, save::load);
+        assertFalse(save.loaded());
+        assertFalse(save.dirty());
+        assertEquals(9, save.getInt("level", -1));
+        save.putInt("score", 3).load();
+        assertFalse(save.contains("score"));
+        assertFalse(save.dirty());
     }
 
     @Test

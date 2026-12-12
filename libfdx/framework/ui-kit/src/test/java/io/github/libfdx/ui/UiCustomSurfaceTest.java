@@ -1,5 +1,8 @@
 package io.github.libfdx.ui;
 
+import io.github.libfdx.input.DefaultInput;
+import io.github.libfdx.input.InputAdapter;
+import io.github.libfdx.input.InputRouter;
 import io.github.libfdx.input.Key;
 import io.github.libfdx.input.KeyEvent;
 import io.github.libfdx.input.MouseButton;
@@ -11,9 +14,100 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class UiCustomSurfaceTest {
+    @Test
+    void rejectedRouteKeepsPreviousInputAndCanBeRetried() {
+        DefaultInput previous = new DefaultInput();
+        DefaultInput next = new DefaultInput();
+        InputRouter router = new InputRouter(1);
+        InputAdapter occupant = new InputAdapter();
+        router.add(occupant);
+        next.addProcessor(router);
+        RecordingSurfaceInput surface = new RecordingSurfaceInput();
+        UiRoot root = new UiRoot(null, null, null, null);
+        root.resize(200, 100);
+        root.setContent(new StableSurfaceContent(surface));
+        root.input(previous);
+        root.update(0);
+        try {
+            assertThrows(IllegalStateException.class, () -> root.input(next, router));
+            assertSame(previous, root.input());
+            assertTrue(previous.dispatchPointerDown(MouseButton.LEFT, 10, 10));
+            previous.dispatchPointerUp(MouseButton.LEFT, 10, 10);
+            router.remove(occupant);
+            root.input(next, router);
+            assertFalse(previous.dispatchPointerDown(MouseButton.LEFT, 10, 10));
+            assertTrue(next.dispatchPointerDown(MouseButton.LEFT, 10, 10));
+            next.dispatchPointerUp(MouseButton.LEFT, 10, 10);
+            assertEquals(4, surface.pointerCount);
+        } finally {
+            root.dispose();
+        }
+        router.add(occupant);
+    }
+
+    @Test
+    void throwingSurfaceCallbacksCannotPreventDetachmentOrRendererDisposal() {
+        DefaultInput input = new DefaultInput();
+        UiRoot root = new UiRoot(null, null, null, null);
+        IllegalStateException cancel = new IllegalStateException("cancel");
+        IllegalStateException lostFocus = new IllegalStateException("focus");
+        IllegalStateException rendererFailure = new IllegalStateException("renderer");
+        int[] moves = {0};
+        int[] disposals = {0};
+        UiSurfaceInput surface = new UiSurfaceInput() {
+            @Override
+            public UiPointerResult pointer(UiPointerEvent event) {
+                if (event.phase() == UiPointerPhase.CANCEL) throw cancel;
+                if (event.phase() == UiPointerPhase.MOVE) moves[0]++;
+                return UiPointerResult.CAPTURE;
+            }
+
+            @Override
+            public void focusChanged(boolean focused) {
+                if (!focused) throw lostFocus;
+            }
+
+        };
+        root.renderer(new UiRenderer() {
+            @Override
+            public void render(UiRoot owner, UiNode node) {
+            }
+
+            @Override
+            public void dispose() {
+                disposals[0]++;
+                throw rendererFailure;
+            }
+
+            @Override
+            public boolean isDisposed() {
+                return disposals[0] > 0;
+            }
+
+        });
+        root.input(input);
+        root.resize(200, 100);
+        root.setContent(ui -> ui.custom("canvas", SURFACE_MODIFIER, context -> context.input(surface)));
+        root.update(0);
+        assertTrue(input.dispatchPointerDown(MouseButton.LEFT, 10, 10));
+        assertSame(cancel, assertThrows(IllegalStateException.class, root::dispose));
+        assertEquals(2, cancel.getSuppressed().length);
+        assertSame(lostFocus, cancel.getSuppressed()[0]);
+        assertSame(rendererFailure, cancel.getSuppressed()[1]);
+        root.dispose();
+        assertTrue(root.isDisposed());
+        assertNull(root.input());
+        assertNull(root.renderer());
+        assertEquals(1, disposals[0]);
+        assertFalse(input.dispatchPointerMoved(12, 14));
+        assertEquals(0, moves[0]);
+        assertThrows(IllegalStateException.class, () -> root.input(input));
+    }
+
     @Test
     void overlayRetainsEditingFocusUntilTheUserLeavesTheSurface() {
         var root = new UiRoot(null, null, null, null).allowFontFallback(true);

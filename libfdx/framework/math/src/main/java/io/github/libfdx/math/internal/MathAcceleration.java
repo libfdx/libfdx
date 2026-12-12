@@ -11,8 +11,13 @@ public final class MathAcceleration {
     private MathAcceleration() {
     }
 
+    /** Returns the registered accelerator, or null, so a backend can restore the previous registration. */
+    public static MathAccelerator current() {
+        return accelerator;
+    }
+
     /**
-     * Runs the register step.
+     * Registers an available accelerator or clears the registration.
      *
      * @param mathAccelerator the math accelerator
      */

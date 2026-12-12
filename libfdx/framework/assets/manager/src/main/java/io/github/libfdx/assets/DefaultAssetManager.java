@@ -442,6 +442,10 @@ public final class DefaultAssetManager implements AssetManager {
             disposeAsset(value);
             return;
         }
+        if (value == null) {
+            fail(handle, new FdxException("Asset loader returned a null asset: " + handle.key));
+            return;
+        }
         handle.context.discoveryClosed = true;
         handle.candidate = value;
         handle.candidateReady = true;

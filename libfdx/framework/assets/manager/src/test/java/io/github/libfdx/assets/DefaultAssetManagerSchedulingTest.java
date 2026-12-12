@@ -294,6 +294,40 @@ final class DefaultAssetManagerSchedulingTest {
     }
 
     @Test
+    void nullAssetFailsDirectRequestsAndLeasesAndBlocksParentFinalization() {
+        register((context, descriptor) -> {
+            if (descriptor.path().equals("child")) {
+                return FdxFuture.completed(null);
+            }
+            context.dependency(descriptor("child"));
+            return context.completeOnUpdate(() -> asset("parent"));
+        });
+        AssetHandle<Asset> parent = manager.load(descriptor("parent"));
+        AssetHandle<Asset> child = manager.load(descriptor("child"));
+        AssetLease<Asset> lease = manager.acquire(descriptor("child"));
+        drainOneStepAtATime();
+
+        assertEquals(AssetStatus.FAILED, child.status());
+        FdxException failure = assertThrows(FdxException.class, child.future()::get);
+        assertTrue(failure.getMessage().contains("child"));
+        assertSame(failure, assertThrows(FdxException.class, lease.future()::get));
+        assertSame(failure, assertThrows(FdxException.class, () -> manager.get("child", Asset.class)).getCause());
+        assertEquals(AssetStatus.FAILED, parent.status());
+        assertTrue(parent.future().isFailed());
+        assertFalse(built.containsKey("parent"));
+    }
+
+    @Test
+    void nullFinalizationResultFailsThroughTheUpdateQueue() {
+        register((context, descriptor) -> context.completeOnUpdate(() -> null));
+        AssetHandle<Asset> handle = manager.load(descriptor("queued"));
+        assertFalse(handle.future().isDone());
+        drainOneStepAtATime();
+        assertEquals(AssetStatus.FAILED, handle.status());
+        assertTrue(handle.future().isFailed());
+    }
+
+    @Test
     void dependencyFailurePreventsFinalizationAndReleasesPrematureLegacyResult() {
         FdxFuture<Asset> dependency = FdxFuture.pending();
         register((context, descriptor) -> {

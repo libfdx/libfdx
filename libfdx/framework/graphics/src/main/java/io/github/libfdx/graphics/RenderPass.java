@@ -285,7 +285,7 @@ public interface RenderPass extends ProviderHandle {
      * Draws the current content.
      *
      * @param vertexCount the vertex count
-     * @param instanceCount the instance count
+     * @param instanceCount nonnegative number of instances, with zero producing no primitives
      * @param firstVertex the first vertex
      * @param firstInstance the first instance
      */
@@ -295,7 +295,7 @@ public interface RenderPass extends ProviderHandle {
      * Draws indexed.
      *
      * @param indexCount the index count
-     * @param instanceCount the instance count
+     * @param instanceCount nonnegative number of instances, with zero producing no primitives
      * @param firstIndex the first index
      * @param baseVertex the base vertex
      * @param firstInstance the first instance

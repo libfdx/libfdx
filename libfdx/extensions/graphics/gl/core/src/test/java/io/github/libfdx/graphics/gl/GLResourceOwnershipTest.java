@@ -576,6 +576,144 @@ final class GLResourceOwnershipTest {
     }
 
     @Test
+    void resourceCreationAndUploadsPreserveBindingsAcrossIndexedDraws() {
+        FakeGL gl = new FakeGL();
+        GLGraphicsAttachment attachment = attachment(gl, new FakeSurface());
+        GraphicsDevice device = attachment.device();
+        GLShaderModuleHandle shader = shader(attachment, gl, 251);
+        GLRenderPipelineHandle pipeline = pipeline(attachment, gl, shader, 2);
+        Texture first = device.createTexture(TextureDescriptor.rgba8("first", 2, 2));
+        Texture second = device.createTexture(TextureDescriptor.rgba8("second", 2, 2));
+        Buffer indices = device.createBuffer(BufferDescriptor.index("indices", 6));
+        RenderPass pass = beginSurfacePass(attachment);
+        pass.setPipeline(pipeline);
+        pass.setIndexBuffer(indices);
+        pass.setTexture(0, first);
+        pass.setTexture(1, second);
+        int slot0 = gl.textureBindings[0];
+        int slot1 = gl.textureBindings[1];
+        int index = gl.elementBinding;
+        assertTrue(slot0 != 0 && slot1 != 0 && slot0 != slot1 && index != 0);
+
+        Texture other = device.createTexture(TextureDescriptor.rgba8("other", 2, 2));
+        Texture mips = device.createTexture(TextureDescriptor.rgba8("mips", 2, 2).mipLevelCount(2));
+        Buffer otherIndices = device.createBuffer(BufferDescriptor.index("other", 6));
+        assertEquals(slot1, gl.textureBindings[1]);
+        assertEquals(index, gl.elementBinding);
+        device.writeTexture(other, ByteBuffer.allocate(16));
+        device.writeBuffer(otherIndices, ByteBuffer.allocate(6));
+        pass.drawIndexed(3, 1, 0, 0, 0);
+        assertEquals(slot0, gl.textureBindings[0]);
+        assertEquals(slot1, gl.textureBindings[1]);
+        assertEquals(index, gl.elementBinding);
+
+        device.writeTextureMipLevels(mips, ByteBuffer.allocate(16), ByteBuffer.allocate(4));
+        pass.setTexture(1, second);
+        pass.setIndexBuffer(indices);
+        pass.drawIndexed(3, 1, 0, 0, 0);
+        assertEquals(slot1, gl.textureBindings[1]);
+        assertEquals(index, gl.elementBinding);
+        pass.end();
+        attachment.endFrame();
+
+        device.writeTexture(other, ByteBuffer.allocate(16));
+        device.writeBuffer(otherIndices, ByteBuffer.allocate(6));
+        assertEquals(0, gl.textureBindings[1]);
+        assertEquals(0, gl.elementBinding);
+        otherIndices.dispose();
+        mips.dispose();
+        other.dispose();
+        indices.dispose();
+        second.dispose();
+        first.dispose();
+        pipeline.dispose();
+        shader.dispose();
+        attachment.dispose();
+    }
+
+    @Test
+    void failedUploadsAndCreationRestoreOnlyLivePassBindings() {
+        FakeGL gl = new FakeGL();
+        GLGraphicsAttachment attachment = attachment(gl, new FakeSurface());
+        GraphicsDevice device = attachment.device();
+        GLShaderModuleHandle shader = shader(attachment, gl, 252);
+        GLRenderPipelineHandle pipeline = pipeline(attachment, gl, shader, 1);
+        Texture texture = device.createTexture(TextureDescriptor.rgba8("sampled", 2, 2));
+        Buffer indices = device.createBuffer(BufferDescriptor.index("indices", 6));
+        Texture other = device.createTexture(TextureDescriptor.rgba8("other", 2, 2));
+        Buffer otherIndices = device.createBuffer(BufferDescriptor.index("other", 6));
+        RenderPass pass = beginSurfacePass(attachment);
+        pass.setPipeline(pipeline);
+        pass.setTexture(0, texture);
+        pass.setIndexBuffer(indices);
+        int slot = gl.textureBindings[0];
+        int index = gl.elementBinding;
+
+        gl.resetCalls();
+        gl.failOn("texImage2D", 1);
+        assertThrows(IllegalStateException.class, () -> device.createTexture(TextureDescriptor.rgba8("bad", 2, 2)));
+        gl.failOn("elementBufferData", 1);
+        assertThrows(IllegalStateException.class, () -> device.createBuffer(BufferDescriptor.index("bad", 6)));
+        assertEquals(slot, gl.textureBindings[0]);
+        assertEquals(index, gl.elementBinding);
+        gl.failOn("texSubImage2D", 1);
+        assertThrows(IllegalStateException.class, () -> device.writeTexture(other, ByteBuffer.allocate(16)));
+        gl.failOn("elementBufferSubData", 1);
+        assertThrows(IllegalStateException.class, () -> device.writeBuffer(otherIndices, ByteBuffer.allocate(6)));
+        assertEquals(slot, gl.textureBindings[0]);
+        assertEquals(index, gl.elementBinding);
+
+        texture.dispose();
+        indices.dispose();
+        device.writeTexture(other, ByteBuffer.allocate(16));
+        device.writeBuffer(otherIndices, ByteBuffer.allocate(6));
+        assertEquals(0, gl.textureBindings[0]);
+        assertEquals(0, gl.elementBinding);
+        pass.end();
+        attachment.endFrame();
+        other.dispose();
+        otherIndices.dispose();
+        pipeline.dispose();
+        shader.dispose();
+        attachment.dispose();
+    }
+
+    @Test
+    void instanceCountControlsBothDrawPathsAndCannotBypassPassLifetime() {
+        FakeGL gl = new FakeGL();
+        GLGraphicsAttachment attachment = attachment(gl, new FakeSurface());
+        GLShaderModuleHandle shader = shader(attachment, gl, 253);
+        GLRenderPipelineHandle pipeline = pipeline(attachment, gl, shader);
+        Buffer indices = attachment.device().createBuffer(BufferDescriptor.index("indices", 6));
+        RenderPass pass = beginSurfacePass(attachment);
+        pass.setPipeline(pipeline);
+        pass.setIndexBuffer(indices);
+        gl.resetCalls();
+        assertThrows(FdxException.class, () -> pass.draw(3, -1, 0, 0));
+        assertThrows(FdxException.class, () -> pass.drawIndexed(3, -1, 0, 0, 0));
+        pass.draw(3, 0, 0, 0);
+        pass.drawIndexed(3, 0, 0, 0, 0);
+        assertEquals(0, gl.calls());
+
+        pass.draw(3, 1, 0, 0);
+        pass.draw(3, 2, 0, 0);
+        pass.drawIndexed(3, 1, 0, 0, 0);
+        pass.drawIndexed(3, 2, 0, 0, 0);
+        assertEquals(1, gl.calls("drawArrays"));
+        assertEquals(1, gl.calls("drawArraysInstanced"));
+        assertEquals(1, gl.calls("drawElementsBaseVertex"));
+        assertEquals(1, gl.calls("drawElementsInstancedBaseVertex"));
+        pass.end();
+        assertThrows(FdxException.class, () -> pass.draw(3, 0, 0, 0));
+        assertThrows(FdxException.class, () -> pass.drawIndexed(3, 0, 0, 0, 0));
+        attachment.endFrame();
+        indices.dispose();
+        pipeline.dispose();
+        shader.dispose();
+        attachment.dispose();
+    }
+
+    @Test
     void drawRejectsTextureDisposedAfterBindingBeforeCallingGl() {
         FakeGL fakeGl = new FakeGL();
         GLGraphicsAttachment attachment = attachment(fakeGl, new FakeSurface());
@@ -1001,6 +1139,9 @@ final class GLResourceOwnershipTest {
         private final GLApi api = (GLApi) Proxy.newProxyInstance(
                 GLApi.class.getClassLoader(), new Class<?>[] { GLApi.class }, this);
         private int nextHandle = 1;
+        private int activeTexture;
+        private final int[] textureBindings = new int[16];
+        private int elementBinding;
         private int calls;
         private final Map<String, Integer> callsByMethod = new HashMap<>();
         private String failingMethod;
@@ -1036,6 +1177,11 @@ final class GLResourceOwnershipTest {
 
         @Override
         public Object invoke(Object proxy, Method method, Object[] args) {
+            switch (method.getName()) {
+                case "activeTexture" -> activeTexture = (Integer) args[0];
+                case "bindTexture2D" -> textureBindings[activeTexture] = (Integer) args[0];
+                case "bindElementArrayBuffer" -> elementBinding = (Integer) args[0];
+            }
             if (method.getName().equals("bufferSubData") && args.length == 2) {
                 bufferOffset = (Integer) args[0]; bufferRemaining = ((ByteBuffer) args[1]).remaining();
             }

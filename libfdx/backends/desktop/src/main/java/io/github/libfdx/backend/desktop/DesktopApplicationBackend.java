@@ -13,6 +13,7 @@ import io.github.libfdx.core.FdxException;
 import io.github.libfdx.core.Logger;
 import io.github.libfdx.core.ProviderId;
 import io.github.libfdx.core.SystemLogger;
+import io.github.libfdx.core.internal.Cleanup;
 import io.github.libfdx.display.Display;
 import io.github.libfdx.display.DisplayConfig;
 import io.github.libfdx.display.Displays;
@@ -122,13 +123,18 @@ public final class DesktopApplicationBackend implements ApplicationBackend, Appl
     }
 
     /**
-     * Runs the start step.
+     * Runs the desktop application. Startup failure releases the resources acquired so far.
+     * Listener pause and disposal run only after create succeeds. Cleanup failures are
+     * suppressed on the first failure.
      *
      * @param config the configuration
      * @param listener the listener
      */
     @Override
     public void start(ApplicationConfig config, ApplicationListener listener) {
+        if (!disposed) {
+            throw new FdxException("Desktop backend is already active");
+        }
         if (listener == null) {
             throw new FdxException("ApplicationListener cannot be null");
         }
@@ -149,39 +155,45 @@ public final class DesktopApplicationBackend implements ApplicationBackend, Appl
         this.graphicsProvider = graphicsProvider;
         this.graphicsRequirements = graphicsRequirements;
 
-        initializeGlfw();
-        RuntimeCore.registerProvider(new DesktopRuntimeCoreProvider());
-        long windowHandle = createWindow(displayConfig, graphicsRequirements);
-        display = new DesktopDisplay(windowHandle, displayConfig.title());
-        display.refreshSizes();
-        cursor = new DesktopCursor(windowHandle);
-        gamepads = new DesktopGamepads();
-        input = new DefaultInput(ProviderId.of("desktop_input"), new DefaultInputCapabilities(true,true,false,true,true,true),
-                cursor, gamepads.registry, null, new DesktopClipboard(windowHandle));
-        installCallbacks(listener);
-
-        DefaultFileSystem files = new DefaultFileSystem()
-                .classpathResourceResolver(
-                        new DesktopClasspathResourceResolver());
-
-        graphics = graphicsProvider.create(new DesktopGraphicsEnvironment(display, createNativeWindow(windowHandle)));
-        if (graphicsRequirements.clientApi() == GraphicsClientApi.OPENGL) {
-            GLFW.glfwSwapInterval(displayConfig.vSync() ? 1 : 0);
-        }
-        // Publish the range this device clips against. The other backends get
-        // this from DefaultGraphics; this one has its own Graphics, so it has
-        // to say so itself or the default is never corrected for OpenGL.
-        ClipDepthRange.setDefault(graphics.device().capabilities().clipDepthRange());
-
+        Cleanup cleanup = new Cleanup();
+        var previousRuntime = RuntimeCore.provider();
+        var previousAccelerator = MathAcceleration.current();
+        ClipDepthRange previousDepth = ClipDepthRange.deviceDefault();
+        GLFWErrorCallback previousCallback = null;
+        boolean glfwInitialized = false;
         disposed = false;
-        running = true;
-        lifecycle = ApplicationLifecycle.CREATED;
-
-        if (displayConfig.visible()) {
-            GLFW.glfwShowWindow(windowHandle);
-        }
-
         try {
+            errorCallback = GLFWErrorCallback.createPrint(System.err);
+            previousCallback = GLFW.glfwSetErrorCallback(errorCallback);
+            if (!GLFW.glfwInit()) {
+                throw new FdxException("Unable to initialize GLFW");
+            }
+            glfwInitialized = true;
+            RuntimeCore.registerProvider(new DesktopRuntimeCoreProvider());
+            long windowHandle = createWindow(displayConfig, graphicsRequirements);
+            display = new DesktopDisplay(windowHandle, displayConfig.title());
+            display.refreshSizes();
+            cursor = new DesktopCursor(windowHandle);
+            gamepads = new DesktopGamepads();
+            input = new DefaultInput(ProviderId.of("desktop_input"),
+                    new DefaultInputCapabilities(true, true, false, true, true, true),
+                    cursor, gamepads.registry, null, new DesktopClipboard(windowHandle));
+            installCallbacks(listener);
+
+            DefaultFileSystem files = new DefaultFileSystem()
+                    .classpathResourceResolver(new DesktopClasspathResourceResolver());
+            graphics = graphicsProvider.create(new DesktopGraphicsEnvironment(display, createNativeWindow(windowHandle)));
+            if (graphicsRequirements.clientApi() == GraphicsClientApi.OPENGL) {
+                GLFW.glfwSwapInterval(displayConfig.vSync() ? 1 : 0);
+            }
+            // Desktop supplies its own Graphics implementation, so publish the device's clip range here.
+            ClipDepthRange.setDefault(graphics.device().capabilities().clipDepthRange());
+            running = true;
+            lifecycle = ApplicationLifecycle.CREATED;
+            if (displayConfig.visible()) {
+                GLFW.glfwShowWindow(windowHandle);
+            }
+
             if (actualConfig.audio() != null) audio = actualConfig.audio().create();
             fdx = new DefaultFdx(this, new DesktopDisplays(), new DesktopGraphics(), input, files,
                     new DefaultStorage(files), null, audio, logger);
@@ -190,9 +202,25 @@ public final class DesktopApplicationBackend implements ApplicationBackend, Appl
             listener.resize(display.width(), display.height());
             lifecycle = ApplicationLifecycle.RUNNING;
             loop(listener, displayConfig);
+        } catch (RuntimeException | Error failure) {
+            cleanup.record(failure);
         } finally {
-            shutdown(listener);
+            shutdown(listener, cleanup);
+            if (glfwInitialized) {
+                cleanup.run(GLFW::glfwTerminate);
+                RuntimeCore.registerProvider(previousRuntime);
+                cleanup.run(() -> MathAcceleration.register(previousAccelerator));
+                ClipDepthRange.setDefault(previousDepth);
+            }
+            if (errorCallback != null) {
+                GLFWErrorCallback restore = previousCallback;
+                cleanup.run(() -> GLFW.glfwSetErrorCallback(restore));
+                cleanup.run(errorCallback::free);
+                errorCallback = null;
+            }
+            disposed = true;
         }
+        cleanup.throwIfFailed();
     }
 
     private DesktopApplicationConfig toDesktopConfig(ApplicationConfig config) {
@@ -203,14 +231,6 @@ public final class DesktopApplicationBackend implements ApplicationBackend, Appl
             return (DesktopApplicationConfig) config;
         }
         throw new FdxException("DesktopApplicationBackend requires DesktopApplicationConfig");
-    }
-
-    private void initializeGlfw() {
-        errorCallback = GLFWErrorCallback.createPrint(System.err);
-        GLFW.glfwSetErrorCallback(errorCallback);
-        if (!GLFW.glfwInit()) {
-            throw new FdxException("Unable to initialize GLFW");
-        }
     }
 
     private long createWindow(DisplayConfig config, GraphicsAttachmentRequirements graphicsRequirements) {
@@ -848,103 +868,83 @@ public final class DesktopApplicationBackend implements ApplicationBackend, Appl
         }
     }
 
-    private void shutdown(ApplicationListener listener) {
-        if (disposed) {
-            return;
-        }
-        lifecycle = ApplicationLifecycle.PAUSED;
-        try {
-            if (listenerCreated) {
-                try { listener.pause(); }
-                finally { listener.dispose(); }
-            }
-        } finally {
-            lifecycle = ApplicationLifecycle.DISPOSED;
+    private void shutdown(ApplicationListener listener, Cleanup cleanup) {
+        if (listenerCreated) {
+            lifecycle = ApplicationLifecycle.PAUSED;
+            cleanup.run(listener::pause);
+            cleanup.run(listener::dispose);
             listenerCreated = false;
-            if (audio != null) {
-                try { audio.dispose(); }
-                catch (RuntimeException | Error failure) { logger.error("Audio shutdown failed", failure); }
-                audio = null;
-            }
-            destroySecondaryResources();
-            if (graphics != null) {
-                graphics.dispose();
-                graphics = null;
-            }
-            if (display != null) {
-                GLFW.glfwSetFramebufferSizeCallback(display.windowHandle(), null);
-                GLFW.glfwSetWindowSizeCallback(display.windowHandle(), null);
-                GLFW.glfwSetWindowCloseCallback(display.windowHandle(), null);
-                GLFW.glfwSetKeyCallback(display.windowHandle(), null);
-                GLFW.glfwSetCharCallback(display.windowHandle(), null);
-                GLFW.glfwSetCursorPosCallback(display.windowHandle(), null);
-                GLFW.glfwSetMouseButtonCallback(display.windowHandle(), null);
-                GLFW.glfwSetScrollCallback(display.windowHandle(), null);
-                GLFW.glfwDestroyWindow(display.windowHandle());
-                display = null;
-            }
-            if (framebufferSizeCallback != null) {
-                framebufferSizeCallback.free();
-                framebufferSizeCallback = null;
-            }
-            if (windowSizeCallback != null) {
-                windowSizeCallback.free();
-                windowSizeCallback = null;
-            }
-            if (closeCallback != null) {
-                closeCallback.free();
-                closeCallback = null;
-            }
-            if (keyCallback != null) {
-                keyCallback.free();
-                keyCallback = null;
-            }
-            if (charCallback != null) {
-                charCallback.free();
-                charCallback = null;
-            }
-            if (cursorPosCallback != null) {
-                cursorPosCallback.free();
-                cursorPosCallback = null;
-            }
-            if (mouseButtonCallback != null) {
-                mouseButtonCallback.free();
-                mouseButtonCallback = null;
-            }
-            if (scrollCallback != null) {
-                scrollCallback.free();
-                scrollCallback = null;
-            }
-            if (gamepads != null) {
-                try { gamepads.dispose(); } catch (RuntimeException | Error failure) { logger.error("Gamepad shutdown failed",failure); }
-                gamepads = null;
-            }
-            input = null;
-            cursor = null;
-            GLFW.glfwTerminate();
-            RuntimeCore.registerProvider(null);
-            MathAcceleration.register(null);
-            if (errorCallback != null) {
-                // A subsequent backend can install another callback in this same process.
-                GLFW.glfwSetErrorCallback(null);
-                errorCallback.free();
-                errorCallback = null;
-            }
-            running = false;
-            disposed = true;
-            fdx = null;
-            graphicsProvider = null;
-            graphicsRequirements = null;
         }
-    }
-
-    private void destroySecondaryResources() {
-        for (GraphicsAttachment attachment : new ArrayList<GraphicsAttachment>(secondaryGraphics.keySet())) {
-            destroySecondaryGraphics(attachment);
+        lifecycle = ApplicationLifecycle.DISPOSED;
+        running = false;
+        if (audio != null) {
+            cleanup.run(audio::dispose);
+            audio = null;
         }
-        for (DesktopDisplay secondaryDisplay : new ArrayList<DesktopDisplay>(secondaryWindows.keySet())) {
-            destroySecondaryDisplay(secondaryDisplay);
+        for (GraphicsAttachment attachment : new ArrayList<>(secondaryGraphics.keySet())) {
+            cleanup.run(() -> destroySecondaryGraphics(attachment));
         }
+        for (DesktopDisplay secondaryDisplay : new ArrayList<>(secondaryWindows.keySet())) {
+            cleanup.run(() -> destroySecondaryDisplay(secondaryDisplay));
+        }
+        if (graphics != null) {
+            cleanup.run(graphics::dispose);
+            graphics = null;
+        }
+        if (gamepads != null) {
+            cleanup.run(gamepads::dispose);
+            gamepads = null;
+        }
+        if (display != null) {
+            long window = display.windowHandle();
+            cleanup.run(() -> GLFW.glfwSetFramebufferSizeCallback(window, null));
+            cleanup.run(() -> GLFW.glfwSetWindowSizeCallback(window, null));
+            cleanup.run(() -> GLFW.glfwSetWindowCloseCallback(window, null));
+            cleanup.run(() -> GLFW.glfwSetKeyCallback(window, null));
+            cleanup.run(() -> GLFW.glfwSetCharCallback(window, null));
+            cleanup.run(() -> GLFW.glfwSetCursorPosCallback(window, null));
+            cleanup.run(() -> GLFW.glfwSetMouseButtonCallback(window, null));
+            cleanup.run(() -> GLFW.glfwSetScrollCallback(window, null));
+            cleanup.run(() -> GLFW.glfwDestroyWindow(window));
+            display = null;
+        }
+        if (framebufferSizeCallback != null) {
+            cleanup.run(framebufferSizeCallback::free);
+            framebufferSizeCallback = null;
+        }
+        if (windowSizeCallback != null) {
+            cleanup.run(windowSizeCallback::free);
+            windowSizeCallback = null;
+        }
+        if (closeCallback != null) {
+            cleanup.run(closeCallback::free);
+            closeCallback = null;
+        }
+        if (keyCallback != null) {
+            cleanup.run(keyCallback::free);
+            keyCallback = null;
+        }
+        if (charCallback != null) {
+            cleanup.run(charCallback::free);
+            charCallback = null;
+        }
+        if (cursorPosCallback != null) {
+            cleanup.run(cursorPosCallback::free);
+            cursorPosCallback = null;
+        }
+        if (mouseButtonCallback != null) {
+            cleanup.run(mouseButtonCallback::free);
+            mouseButtonCallback = null;
+        }
+        if (scrollCallback != null) {
+            cleanup.run(scrollCallback::free);
+            scrollCallback = null;
+        }
+        input = null;
+        cursor = null;
+        fdx = null;
+        graphicsProvider = null;
+        graphicsRequirements = null;
     }
 
     /**
