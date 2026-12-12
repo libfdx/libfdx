@@ -62,9 +62,14 @@ Configuration changes reset held state and transitions. Direct `clearBindings` a
 
 ## UI routing
 
-`DefaultInput` broadcasts to its independent processors and combines their handled
-results. For ordered consumption, register one `InputRouter` and put UI before
-gameplay inside it:
+`DefaultInput` visits direct processors in registration order and combines their
+handled results. A processor can remove itself without hiding a release from
+the next processor. Additions and removals take effect in call order when the
+outermost broadcast exits, even if a callback throws. Nested events still use
+the original list.
+
+For ordered consumption, register one `InputRouter` and put UI before gameplay
+inside it.
 
 ```java
 InputRouter router = new InputRouter();

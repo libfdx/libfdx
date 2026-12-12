@@ -1,88 +1,91 @@
 package io.github.libfdx.input;
 
 /**
- * Defines the contract for input processor implementations.
+ * Receives input callbacks. Returning true marks an event handled.
+ * {@link DefaultInput} continues broadcasting to other direct processors.
+ * An {@link InputRouter} stops at the first handler except on releases,
+ * which reach all children so they can clear held state.
  *
  * @author xpenatan
  */
 public interface InputProcessor {
     /**
-     * Runs the key down step.
+     * A key was pressed. Check {@link KeyEvent#repeat()} to distinguish a repeat.
      *
-     * @param event the event
-     * @return true if key down succeeds or is active; false otherwise
+     * @param event the key and repeat flag
+     * @return true if this processor handled the event
      */
     boolean keyDown(KeyEvent event);
 
     /**
-     * Runs the key up step.
+     * A key was released. Clear held state even if another processor handled the press.
      *
-     * @param event the event
-     * @return true if key up succeeds or is active; false otherwise
+     * @param event the released key
+     * @return true if this processor handled the event
      */
     boolean keyUp(KeyEvent event);
 
     /**
-     * Runs the pointer down step.
+     * A pointer button was pressed.
      *
-     * @param event the event
-     * @return true if pointer down succeeds or is active; false otherwise
+     * @param event the button and press position
+     * @return true if this processor handled the event
      */
     boolean pointerDown(PointerEvent event);
 
     /**
-     * Runs the pointer up step.
+     * A pointer button was released. Clear any matching held state.
      *
-     * @param event the event
-     * @return true if pointer up succeeds or is active; false otherwise
+     * @param event the button and release position
+     * @return true if this processor handled the event
      */
     boolean pointerUp(PointerEvent event);
 
     /**
-     * Runs the pointer moved step.
+     * The pointer moved, including movement with a button held.
      *
-     * @param event the event
-     * @return true if pointer moved succeeds or is active; false otherwise
+     * @param event the new pointer position
+     * @return true if this processor handled the event
      */
     boolean pointerMoved(PointerEvent event);
 
     /**
-     * Runs the scrolled step.
+     * A scroll gesture or wheel movement occurred.
      *
-     * @param event the event
-     * @return true if scrolled succeeds or is active; false otherwise
+     * @param event the pointer position and horizontal and vertical scroll amounts
+     * @return true if this processor handled the event
      */
     boolean scrolled(PointerEvent event);
 
     /**
-     * Runs the touch down step.
+     * A new touch began. Track its identifier to follow the same contact.
      *
-     * @param event the event
-     * @return true if touch down succeeds or is active; false otherwise
+     * @param event the initial contact
+     * @return true if this processor handled the event
      */
     boolean touchDown(TouchEvent event);
 
     /**
-     * Runs the touch up step.
+     * A touch ended. Release any state associated with this contact.
      *
-     * @param event the event
-     * @return true if touch up succeeds or is active; false otherwise
+     * @param event the final contact position and identifier
+     * @return true if this processor handled the event
      */
     boolean touchUp(TouchEvent event);
 
     /**
-     * Runs the touch moved step.
+     * An active touch moved.
      *
-     * @param event the event
-     * @return true if touch moved succeeds or is active; false otherwise
+     * @param event the updated contact position and pressure
+     * @return true if this processor handled the event
      */
     boolean touchMoved(TouchEvent event);
 
     /**
-     * Runs the text input step.
+     * Text input arrived. Use {@link TextInputEvent#composition()} to identify text still being composed.
      *
-     * @param event the event
-     * @return true if text input succeeds or is active; false otherwise
+     * @param event the text and composition flag
+     * @return true if this processor handled the event
      */
     boolean textInput(TextInputEvent event);
 }

@@ -4,10 +4,16 @@ import io.github.libfdx.collections.Array;
 import java.util.function.Consumer;
 
 /**
- * Represents a fdx future.
+ * A single result or failure. The first completion wins. Both {@link #get()} and
+ * {@link #join()} throw immediately while the result is pending. To continue when
+ * the result arrives, register {@link #onSuccess} and {@link #onFailure} callbacks.
  *
- * @param <T> the value type
+ * By default, the completing thread invokes matching callbacks in registration
+ * order outside the future's lock. Registrations during delivery join the end of
+ * the queue. After delivery, the registering thread invokes a matching callback
+ * immediately. Use {@link #pending(Consumer)} to dispatch callbacks elsewhere.
  *
+ * @param <T> the result type
  * @author xpenatan
  */
 public final class FdxFuture<T> {
@@ -28,21 +34,24 @@ public final class FdxFuture<T> {
     }
 
     /**
-     * Returns the pending.
+     * Creates a pending future with inline callback delivery.
      *
-     * @param <T> the value type
-     * @return the pending
+     * @param <T> the result type
+     * @return a new future that the producer must complete
      */
     public static <T> FdxFuture<T> pending() {
         return new FdxFuture<T>();
     }
 
     /**
-     * Creates a future whose callbacks, including listeners registered after completion, are
-     * submitted to the supplied dispatcher. Completion/get do not wait for callback execution.
-     * The dispatcher must accept every callback exactly once and must not throw or drop work.
-     * It owns execution order, thread, and callback exception handling. This overload does not
-     * create threads; an application service can enqueue callbacks for its event-loop update.
+     * Submits each matching callback to the dispatcher, including callbacks
+     * registered after completion. The result is available before queued callbacks
+     * run. The dispatcher controls execution order, thread and exception handling.
+     *
+     * @param <T> the result type
+     * @param callbackDispatcher accepts each runnable exactly once without throwing or dropping work
+     * @return a new pending future
+     * @throws NullPointerException if the dispatcher is null
      */
     public static <T> FdxFuture<T> pending(Consumer<Runnable> callbackDispatcher) {
         if (callbackDispatcher == null) throw new NullPointerException("callbackDispatcher");
@@ -50,11 +59,11 @@ public final class FdxFuture<T> {
     }
 
     /**
-     * Runs the completed step.
+     * Creates a successful future whose value is immediately available.
      *
-     * @param <T> the value type
-     * @param value the value
-     * @return the completed
+     * @param <T> the result type
+     * @param value the result, which may be null
+     * @return a completed future
      */
     public static <T> FdxFuture<T> completed(T value) {
         FdxFuture<T> future = new FdxFuture<T>();
@@ -63,11 +72,11 @@ public final class FdxFuture<T> {
     }
 
     /**
-     * Runs the failed step.
+     * Creates a failed future. Failure listeners receive the original cause.
      *
-     * @param <T> the value type
-     * @param error the error
-     * @return the failed
+     * @param <T> the result type
+     * @param error the failure, or null to use a new {@link FdxException}
+     * @return a completed, failed future
      */
     public static <T> FdxFuture<T> failed(Throwable error) {
         FdxFuture<T> future = new FdxFuture<T>();
@@ -76,11 +85,13 @@ public final class FdxFuture<T> {
     }
 
     /**
-     * Runs the supply step.
+     * Runs the task synchronously on the calling thread. A thrown exception or
+     * error becomes the failure of the returned future.
      *
-     * @param <T> the value type
-     * @param task the task
-     * @return the supply
+     * @param <T> the result type
+     * @param task the work to run
+     * @return an already completed future
+     * @throws FdxException if the task is null
      */
     public static <T> FdxFuture<T> supply(FdxTask<T> task) {
         if (task == null) {
@@ -94,10 +105,11 @@ public final class FdxFuture<T> {
     }
 
     /**
-     * Handles the success event.
+     * Registers a callback for successful completion. If success delivery has already
+     * finished, the callback runs or is submitted before this method returns.
      *
-     * @param callback the callback to invoke
-     * @return the on success
+     * @param callback receives the result, possibly null. A null callback is ignored.
+     * @return this future
      */
     public FdxFuture<T> onSuccess(Consumer<T> callback) {
         if (callback == null) {
@@ -128,10 +140,11 @@ public final class FdxFuture<T> {
     }
 
     /**
-     * Handles the failure event.
+     * Registers a callback for exceptional completion. If failure delivery has already
+     * finished, the callback runs or is submitted before this method returns.
      *
-     * @param callback the callback to invoke
-     * @return the on failure
+     * @param callback receives the failure cause. A null callback is ignored.
+     * @return this future
      */
     public FdxFuture<T> onFailure(Consumer<Throwable> callback) {
         if (callback == null) {
@@ -162,36 +175,41 @@ public final class FdxFuture<T> {
     }
 
     /**
-     * Returns whether done is enabled or true.
+     * Checks whether a result or failure is available. Callback delivery may still be in progress.
      *
-     * @return true if done is enabled or true; false otherwise
+     * @return true after either kind of completion
      */
     public synchronized boolean isDone() {
         return done;
     }
 
     /**
-     * Returns whether failed is enabled or true.
+     * Checks whether the future completed exceptionally.
      *
-     * @return true if failed is enabled or true; false otherwise
+     * @return false while pending or after successful completion
      */
     public synchronized boolean isFailed() {
         return done && error != null;
     }
 
     /**
-     * Returns the join.
+     * Reads the result using {@link #get()}. A pending future throws immediately.
      *
-     * @return the join
+     * @return the successful result, possibly null
+     * @throws FdxException if pending or if the failure is not a runtime exception
+     * @throws RuntimeException if the future failed with that runtime exception
      */
     public T join() {
         return get();
     }
 
     /**
-     * Returns the get.
+     * Reads the result without waiting for completion or callback delivery.
+     * A pending future throws immediately and remains pending.
      *
-     * @return the get
+     * @return the successful result, possibly null
+     * @throws FdxException if pending, or wrapping a failure other than a runtime exception
+     * @throws RuntimeException if the future failed with that runtime exception
      */
     public synchronized T get() {
         if (!done) {
@@ -207,9 +225,11 @@ public final class FdxFuture<T> {
     }
 
     /**
-     * Runs the complete step.
+     * Publishes a successful result unless this future has already completed.
+     * If inline callbacks throw, delivery continues and the first failure is rethrown
+     * with later failures suppressed. The result remains successful.
      *
-     * @param value the value
+     * @param value the result, which may be null
      */
     public void complete(T value) {
         Array<Consumer<T>> callbacks;
@@ -246,9 +266,10 @@ public final class FdxFuture<T> {
     }
 
     /**
-     * Runs the complete exceptionally step.
+     * Publishes a failure unless this future has already completed. Inline callback
+     * failures follow the same rules as {@link #complete} and leave the original cause intact.
      *
-     * @param error the error
+     * @param error the failure, or null to use a new {@link FdxException}
      */
     public void completeExceptionally(Throwable error) {
         Throwable actualError = error != null ? error : new FdxException("Future failed");

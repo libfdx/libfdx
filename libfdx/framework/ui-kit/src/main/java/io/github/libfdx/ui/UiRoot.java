@@ -26,7 +26,9 @@ import io.github.libfdx.graphics.g2d.BitmapFontLayout;
 import java.util.Arrays;
 
 /**
- * Represents an ui root.
+ * Owns a UI tree, its retained state and the installed renderer. Create, update,
+ * render and dispose the root on the application thread. The root borrows the
+ * input service and detaches its own handler on disposal.
  *
  * @author xpenatan
  */
@@ -223,9 +225,9 @@ public final class UiRoot implements Disposable, UiStateListener {
     }
 
     /**
-     * Sets the content.
+     * Replaces the content used for the next composition and calls {@link #requestCompose()}.
      *
-     * @param content the content
+     * @param content the new content, or null to clear the tree's children
      */
     public void setContent(UiContent content) {
         this.content = content;
@@ -233,16 +235,19 @@ public final class UiRoot implements Disposable, UiStateListener {
     }
 
     /**
-     * Runs the request compose step.
+     * Marks the tree dirty. Multiple requests before the next composition coalesce.
+     * {@link #update(float)}, {@link #render()} and {@link #rootNode()} each process
+     * pending composition before using the tree.
      */
     public void requestCompose() {
         dirty = true;
     }
 
     /**
-     * Updates this instance.
+     * Refreshes layout and input state, composes pending content and advances
+     * animations. Call before {@link #render()} to draw the updated state.
      *
-     * @param deltaSeconds the delta seconds
+     * @param deltaSeconds elapsed time in seconds
      */
     public void update(float deltaSeconds) {
         syncDisplayMetrics();
@@ -281,7 +286,8 @@ public final class UiRoot implements Disposable, UiStateListener {
     }
 
     /**
-     * Renders the current content.
+     * Composes pending changes and draws the tree with the installed renderer.
+     * With no renderer, the root still processes pending composition.
      */
     public void render() {
         syncDisplayMetrics();
@@ -362,9 +368,9 @@ public final class UiRoot implements Disposable, UiStateListener {
     }
 
     /**
-     * Runs the theme step.
+     * Selects the theme for the next composition and marks the tree dirty.
      *
-     * @param theme the theme
+     * @param theme the new theme, or null to restore {@link UiTheme#dark()}
      */
     public void theme(UiTheme theme) {
         this.theme = theme != null ? theme : UiTheme.dark();
@@ -460,40 +466,44 @@ public final class UiRoot implements Disposable, UiStateListener {
     }
 
     /**
-     * Runs the display x step.
+     * Converts a logical UI x coordinate to display coordinates using the UI scale
+     * and viewport offset.
      *
-     * @param uiX the UI x
-     * @return the display x
+     * @param uiX the logical x coordinate
+     * @return the nearest integer display x coordinate
      */
     public int displayX(float uiX) {
         return Math.round(uiX * logicalUiScale() + viewportOffset(true));
     }
 
     /**
-     * Runs the display y step.
+     * Converts a logical UI y coordinate to display coordinates using the UI scale
+     * and viewport offset.
      *
-     * @param uiY the UI y
-     * @return the display y
+     * @param uiY the logical y coordinate
+     * @return the nearest integer display y coordinate
      */
     public int displayY(float uiY) {
         return Math.round(uiY * logicalUiScale() + viewportOffset(false));
     }
 
     /**
-     * Runs the UI x step.
+     * Converts a display x coordinate to logical UI coordinates by removing the
+     * viewport offset and applying the inverse UI scale.
      *
-     * @param displayX the display x
-     * @return the UI x
+     * @param displayX the display x coordinate
+     * @return the logical x coordinate
      */
     public float uiX(int displayX) {
         return (displayX - viewportOffset(true)) / logicalUiScale();
     }
 
     /**
-     * Runs the UI y step.
+     * Converts a display y coordinate to logical UI coordinates by removing the
+     * viewport offset and applying the inverse UI scale.
      *
-     * @param displayY the display y
-     * @return the UI y
+     * @param displayY the display y coordinate
+     * @return the logical y coordinate
      */
     public float uiY(int displayY) {
         return (displayY - viewportOffset(false)) / logicalUiScale();
@@ -535,9 +545,10 @@ public final class UiRoot implements Disposable, UiStateListener {
     }
 
     /**
-     * Returns the root node.
+     * Processes pending composition and returns the current tree. Nodes belong
+     * to this root and may be reused or disposed during a later composition.
      *
-     * @return the root node
+     * @return the root node of the current composition
      */
     public UiNode rootNode() {
         ensureComposed();
@@ -545,18 +556,22 @@ public final class UiRoot implements Disposable, UiStateListener {
     }
 
     /**
-     * Returns the renderer.
+     * Returns the installed renderer as a borrowed reference. The root disposes it
+     * on replacement or shutdown.
      *
-     * @return the renderer
+     * @return the current renderer, or null when rendering is disabled
      */
     public UiRenderer renderer() {
         return renderer;
     }
 
     /**
-     * Renders er.
+     * Transfers ownership of the new renderer to this live root. Replacing or
+     * clearing a renderer disposes the previous one before installing the new
+     * value. Passing the same instance again leaves it in place. The root disposes
+     * the current renderer when {@link #dispose()} runs.
      *
-     * @param renderer the renderer
+     * @param renderer a renderer exclusively owned by this root, or null to disable drawing
      */
     public void renderer(UiRenderer renderer) {
         if (this.renderer != null && this.renderer != renderer) {
@@ -566,10 +581,12 @@ public final class UiRoot implements Disposable, UiStateListener {
     }
 
     /**
-     * Sets the input and returns this UI root.
+     * Attaches this root's handler directly to the input service, replacing any
+     * previous registration. For ordered consumption, use {@link #input(Input, InputRouter)}.
      *
-     * @param input the input
-     * @return this UI root for chaining
+     * @param input the borrowed input service, or null to detach
+     * @return this root
+     * @throws IllegalStateException if attaching to a disposed root
      */
     public UiRoot input(Input input) {
         return input(input, null);
@@ -718,9 +735,9 @@ public final class UiRoot implements Disposable, UiStateListener {
     }
 
     /**
-     * Runs the state changed step.
+     * Requests composition and refreshes platform text input for the focused node.
      *
-     * @param state the state
+     * @param state the observed state that changed
      */
     @Override
     public void stateChanged(UiObservableState state) {
@@ -729,8 +746,9 @@ public final class UiRoot implements Disposable, UiStateListener {
     }
 
     /**
-     * Detaches input and releases owned resources. If a callback or disposer throws,
-     * cleanup continues and the first failure is rethrown with later failures suppressed.
+     * Detaches input and releases the tree, current renderer and text engine.
+     * Repeated calls have no effect. Cleanup continues after a callback or renderer
+     * fails and rethrows the first failure with later failures suppressed.
      */
     @Override
     public void dispose() {

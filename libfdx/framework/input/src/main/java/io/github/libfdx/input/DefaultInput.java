@@ -2,9 +2,14 @@ package io.github.libfdx.input;
 
 import io.github.libfdx.collections.Array;
 import io.github.libfdx.core.ProviderId;
+import java.util.function.BiPredicate;
 
 /**
- * Provides the default implementation of an input.
+ * Tracks input state and broadcasts events synchronously on the calling thread.
+ * Register and dispatch on the same thread. All processors see the event in registration
+ * order even when one handles it. A thrown exception stops delivery and propagates.
+ * Changes to registration take effect after the outermost broadcast exits, including
+ * when a callback throws. Nested broadcasts use the original processor list.
  *
  * @author xpenatan
  */
@@ -15,7 +20,10 @@ public final class DefaultInput implements Input {
     private final Gamepads gamepads;
     private final TextInputController textInputController;
     private final Clipboard clipboard;
-    private final Array<InputProcessor> processors = new Array<InputProcessor>();
+    private Array<InputProcessor> processors = new Array<>();
+    private Array<InputProcessor> nextProcessors = new Array<>();
+    private int dispatchDepth;
+    private boolean registrationsChanged;
     private final boolean[] keys = new boolean[Key.values().length];
     private final boolean[] buttons = new boolean[MouseButton.values().length];
     private int pointerX;
@@ -78,93 +86,78 @@ public final class DefaultInput implements Input {
         this.clipboard = clipboard != null ? clipboard : new MemoryClipboard();
     }
 
-    /**
-     * Returns the capabilities.
-     *
-     * @return the capabilities
-     */
     @Override
     public InputCapabilities capabilities() {
         return capabilities;
     }
 
-    /**
-     * Adds the processor.
-     *
-     * @param processor the processor
-     */
     @Override
     public void addProcessor(InputProcessor processor) {
-        if (processor != null && !processors.contains(processor)) {
-            processors.add(processor);
+        if (processor == null) return;
+        Array<InputProcessor> target = editableProcessors();
+        if (!target.contains(processor)) target.add(processor);
+    }
+
+    @Override
+    public void removeProcessor(InputProcessor processor) {
+        if (processor != null) editableProcessors().removeValue(processor);
+    }
+
+    private Array<InputProcessor> editableProcessors() {
+        if (dispatchDepth == 0) return processors;
+        // Copy only on the first edit. Reuse the two lists across broadcasts.
+        if (!registrationsChanged) {
+            nextProcessors.addAll(processors);
+            registrationsChanged = true;
+        }
+        return nextProcessors;
+    }
+
+    private <E extends InputEvent> boolean broadcast(E event, BiPredicate<InputProcessor, E> deliver) {
+        dispatchDepth++;
+        try {
+            boolean handled = false;
+            for (int i = 0; i < processors.size(); i++) {
+                handled |= deliver.test(processors.get(i), event);
+            }
+            return handled;
+        } finally {
+            dispatchDepth--;
+            if (dispatchDepth == 0 && registrationsChanged) {
+                Array<InputProcessor> previous = processors;
+                processors = nextProcessors;
+                nextProcessors = previous;
+                nextProcessors.clear();
+                registrationsChanged = false;
+            }
         }
     }
 
-    /**
-     * Removes the processor.
-     *
-     * @param processor the processor
-     */
-    @Override
-    public void removeProcessor(InputProcessor processor) {
-        processors.removeValue(processor);
-    }
-
-    /**
-     * Runs the show text input step.
-     *
-     * @param request the request
-     */
     @Override
     public void showTextInput(TextInputRequest request) {
         textInputController.showTextInput(request != null ? request : TextInputRequest.builder().build());
     }
 
-    /**
-     * Runs the update text input step.
-     *
-     * @param request the request
-     */
     @Override
     public void updateTextInput(TextInputRequest request) {
         textInputController.updateTextInput(request != null ? request : TextInputRequest.builder().build());
     }
 
-    /**
-     * Runs the hide text input step.
-     */
     @Override
     public void hideTextInput() {
         textInputController.hideTextInput();
     }
 
-    /**
-     * Returns the text clipboard.
-     *
-     * @return the clipboard
-     */
     @Override
     public Clipboard clipboard() {
         return clipboard;
     }
 
-    /**
-     * Returns whether key pressed is enabled or true.
-     *
-     * @param key the key
-     * @return true if key pressed is enabled or true; false otherwise
-     */
     @Override
     public boolean isKeyPressed(Key key) {
         return key != null && keys[key.ordinal()];
     }
 
-    /**
-     * Returns whether mouse button pressed is enabled or true.
-     *
-     * @param button the button
-     * @return true if mouse button pressed is enabled or true; false otherwise
-     */
     @Override
     public boolean isMouseButtonPressed(MouseButton button) {
         if (button == MouseButton.LEFT && activeTouches > 0) {
@@ -173,123 +166,86 @@ public final class DefaultInput implements Input {
         return button != null && buttons[button.ordinal()];
     }
 
-    /**
-     * Returns the pointer x.
-     *
-     * @return the pointer x
-     */
     @Override
     public int pointerX() {
         return pointerX;
     }
 
-    /**
-     * Returns the pointer y.
-     *
-     * @return the pointer y
-     */
     @Override
     public int pointerY() {
         return pointerY;
     }
 
-    /**
-     * Returns the pointer x position in screen coordinates.
-     *
-     * @return the screen x position
-     */
     @Override
     public int pointerScreenX() {
         return pointerScreenX;
     }
 
-    /**
-     * Returns the pointer y position in screen coordinates.
-     *
-     * @return the screen y position
-     */
     @Override
     public int pointerScreenY() {
         return pointerScreenY;
     }
 
-    /**
-     * Returns the cursor.
-     *
-     * @return the cursor
-     */
     @Override
     public Cursor cursor() {
         return cursor;
     }
 
-    /**
-     * Returns the gamepads.
-     *
-     * @return the gamepads
-     */
     @Override
     public Gamepads gamepads() {
         return gamepads;
     }
 
     /**
-     * Runs the dispatch key down step.
+     * Marks the key pressed before broadcasting. A second press while held sets
+     * {@link KeyEvent#repeat()}.
      *
-     * @param key the key
-     * @return true if dispatch key down succeeds or is active; false otherwise
+     * @param key the pressed key, or null for {@link Key#UNKNOWN}
+     * @return true if any processor handled the event
      */
     public boolean dispatchKeyDown(Key key) {
         KeyEvent event = new KeyEvent(System.nanoTime(), key, isKeyPressed(key));
         if (event.key() != null) {
             keys[event.key().ordinal()] = true;
         }
-        boolean handled = false;
-        for (int i = 0; i < processors.size(); i++) {
-            handled = processors.get(i).keyDown(event) || handled;
-        }
-        return handled;
+        return broadcast(event, InputProcessor::keyDown);
     }
 
     /**
-     * Runs the dispatch key up step.
+     * Clears the pressed state before broadcasting a key release.
      *
-     * @param key the key
-     * @return true if dispatch key up succeeds or is active; false otherwise
+     * @param key the released key, or null for {@link Key#UNKNOWN}
+     * @return true if any processor handled the event
      */
     public boolean dispatchKeyUp(Key key) {
         KeyEvent event = new KeyEvent(System.nanoTime(), key, false);
         if (event.key() != null) {
             keys[event.key().ordinal()] = false;
         }
-        boolean handled = false;
-        for (int i = 0; i < processors.size(); i++) {
-            handled = processors.get(i).keyUp(event) || handled;
-        }
-        return handled;
+        return broadcast(event, InputProcessor::keyUp);
     }
 
     /**
-     * Runs the dispatch pointer down step.
+     * Broadcasts a button press using the window position as the screen position.
      *
-     * @param button the button
-     * @param x the x coordinate
-     * @param y the y coordinate
-     * @return true if dispatch pointer down succeeds or is active; false otherwise
+     * @param button the mouse button, or null for {@link MouseButton#UNKNOWN}
+     * @param x the window x coordinate
+     * @param y the window y coordinate
+     * @return true if any processor handled the event
      */
     public boolean dispatchPointerDown(MouseButton button, int x, int y) {
         return dispatchPointerDown(button, x, y, x, y);
     }
 
     /**
-     * Dispatches a pointer-down event with both window and screen coordinates.
+     * Updates window and screen coordinates and the button state before broadcasting a button press.
      *
-     * @param button the button
+     * @param button the mouse button, or null for {@link MouseButton#UNKNOWN}
      * @param x the window x coordinate
      * @param y the window y coordinate
      * @param screenX the screen x coordinate
      * @param screenY the screen y coordinate
-     * @return true when handled
+     * @return true if any processor handled the event
      */
     public boolean dispatchPointerDown(MouseButton button, int x, int y, int screenX, int screenY) {
         pointerX = x;
@@ -300,34 +256,30 @@ public final class DefaultInput implements Input {
         if (event.button() != null) {
             buttons[event.button().ordinal()] = true;
         }
-        boolean handled = false;
-        for (int i = 0; i < processors.size(); i++) {
-            handled = processors.get(i).pointerDown(event) || handled;
-        }
-        return handled;
+        return broadcast(event, InputProcessor::pointerDown);
     }
 
     /**
-     * Runs the dispatch pointer up step.
+     * Broadcasts a button release using the window position as the screen position.
      *
-     * @param button the button
-     * @param x the x coordinate
-     * @param y the y coordinate
-     * @return true if dispatch pointer up succeeds or is active; false otherwise
+     * @param button the mouse button, or null for {@link MouseButton#UNKNOWN}
+     * @param x the window x coordinate
+     * @param y the window y coordinate
+     * @return true if any processor handled the event
      */
     public boolean dispatchPointerUp(MouseButton button, int x, int y) {
         return dispatchPointerUp(button, x, y, x, y);
     }
 
     /**
-     * Dispatches a pointer-up event with both window and screen coordinates.
+     * Updates window and screen coordinates and the button state before broadcasting a button release.
      *
-     * @param button the button
+     * @param button the mouse button, or null for {@link MouseButton#UNKNOWN}
      * @param x the window x coordinate
      * @param y the window y coordinate
      * @param screenX the screen x coordinate
      * @param screenY the screen y coordinate
-     * @return true when handled
+     * @return true if any processor handled the event
      */
     public boolean dispatchPointerUp(MouseButton button, int x, int y, int screenX, int screenY) {
         pointerX = x;
@@ -338,32 +290,28 @@ public final class DefaultInput implements Input {
         if (event.button() != null) {
             buttons[event.button().ordinal()] = false;
         }
-        boolean handled = false;
-        for (int i = 0; i < processors.size(); i++) {
-            handled = processors.get(i).pointerUp(event) || handled;
-        }
-        return handled;
+        return broadcast(event, InputProcessor::pointerUp);
     }
 
     /**
-     * Runs the dispatch pointer moved step.
+     * Broadcasts a pointer movement using the window position as the screen position.
      *
-     * @param x the x coordinate
-     * @param y the y coordinate
-     * @return true if dispatch pointer moved succeeds or is active; false otherwise
+     * @param x the window x coordinate
+     * @param y the window y coordinate
+     * @return true if any processor handled the event
      */
     public boolean dispatchPointerMoved(int x, int y) {
         return dispatchPointerMoved(x, y, x, y);
     }
 
     /**
-     * Dispatches a pointer-move event with both window and screen coordinates.
+     * Updates window and screen coordinates before broadcasting a pointer movement.
      *
      * @param x the window x coordinate
      * @param y the window y coordinate
      * @param screenX the screen x coordinate
      * @param screenY the screen y coordinate
-     * @return true when handled
+     * @return true if any processor handled the event
      */
     public boolean dispatchPointerMoved(int x, int y, int screenX, int screenY) {
         pointerX = x;
@@ -371,28 +319,24 @@ public final class DefaultInput implements Input {
         pointerScreenX = screenX;
         pointerScreenY = screenY;
         PointerEvent event = PointerEvent.pointer(System.nanoTime(), x, y);
-        boolean handled = false;
-        for (int i = 0; i < processors.size(); i++) {
-            handled = processors.get(i).pointerMoved(event) || handled;
-        }
-        return handled;
+        return broadcast(event, InputProcessor::pointerMoved);
     }
 
     /**
-     * Runs the dispatch scrolled step.
+     * Broadcasts a scroll event using the window position as the screen position.
      *
-     * @param x the x coordinate
-     * @param y the y coordinate
-     * @param scrollX the scroll x
-     * @param scrollY the scroll y
-     * @return true if dispatch scrolled succeeds or is active; false otherwise
+     * @param x the window x coordinate
+     * @param y the window y coordinate
+     * @param scrollX the horizontal scroll amount
+     * @param scrollY the vertical scroll amount
+     * @return true if any processor handled the event
      */
     public boolean dispatchScrolled(int x, int y, float scrollX, float scrollY) {
         return dispatchScrolled(x, y, x, y, scrollX, scrollY);
     }
 
     /**
-     * Dispatches a scroll event with both window and screen coordinates.
+     * Updates window and screen coordinates before broadcasting a scroll event.
      *
      * @param x the window x coordinate
      * @param y the window y coordinate
@@ -400,7 +344,7 @@ public final class DefaultInput implements Input {
      * @param screenY the screen y coordinate
      * @param scrollX the horizontal scroll amount
      * @param scrollY the vertical scroll amount
-     * @return true when handled
+     * @return true if any processor handled the event
      */
     public boolean dispatchScrolled(int x, int y, int screenX, int screenY, float scrollX, float scrollY) {
         pointerX = x;
@@ -408,42 +352,34 @@ public final class DefaultInput implements Input {
         pointerScreenX = screenX;
         pointerScreenY = screenY;
         PointerEvent event = PointerEvent.scroll(System.nanoTime(), x, y, scrollX, scrollY);
-        boolean handled = false;
-        for (int i = 0; i < processors.size(); i++) {
-            handled = processors.get(i).scrolled(event) || handled;
-        }
-        return handled;
+        return broadcast(event, InputProcessor::scrolled);
     }
 
     /**
-     * Runs the dispatch touch down step.
+     * Begins a touch and marks the left button held before broadcasting.
      *
-     * @param id the identifier
-     * @param x the x coordinate
-     * @param y the y coordinate
-     * @param pressure the pressure
-     * @return true if dispatch touch down succeeds or is active; false otherwise
+     * @param id the contact identifier
+     * @param x the window x coordinate
+     * @param y the window y coordinate
+     * @param pressure the reported contact pressure
+     * @return true if any processor handled the event
      */
     public boolean dispatchTouchDown(int id, int x, int y, float pressure) {
         pointerX = x;
         pointerY = y;
         activeTouches++;
         TouchEvent event = new TouchEvent(System.nanoTime(), new TouchPoint(id, x, y, pressure));
-        boolean handled = false;
-        for (int i = 0; i < processors.size(); i++) {
-            handled = processors.get(i).touchDown(event) || handled;
-        }
-        return handled;
+        return broadcast(event, InputProcessor::touchDown);
     }
 
     /**
-     * Runs the dispatch touch up step.
+     * Ends a touch before broadcasting. Other active touches keep the left button held.
      *
-     * @param id the identifier
-     * @param x the x coordinate
-     * @param y the y coordinate
-     * @param pressure the pressure
-     * @return true if dispatch touch up succeeds or is active; false otherwise
+     * @param id the contact identifier
+     * @param x the window x coordinate
+     * @param y the window y coordinate
+     * @param pressure the reported contact pressure
+     * @return true if any processor handled the event
      */
     public boolean dispatchTouchUp(int id, int x, int y, float pressure) {
         pointerX = x;
@@ -452,46 +388,34 @@ public final class DefaultInput implements Input {
             activeTouches--;
         }
         TouchEvent event = new TouchEvent(System.nanoTime(), new TouchPoint(id, x, y, pressure));
-        boolean handled = false;
-        for (int i = 0; i < processors.size(); i++) {
-            handled = processors.get(i).touchUp(event) || handled;
-        }
-        return handled;
+        return broadcast(event, InputProcessor::touchUp);
     }
 
     /**
-     * Runs the dispatch touch moved step.
+     * Updates the window pointer position and broadcasts the movement of an active touch.
      *
-     * @param id the identifier
-     * @param x the x coordinate
-     * @param y the y coordinate
-     * @param pressure the pressure
-     * @return true if dispatch touch moved succeeds or is active; false otherwise
+     * @param id the contact identifier
+     * @param x the window x coordinate
+     * @param y the window y coordinate
+     * @param pressure the reported contact pressure
+     * @return true if any processor handled the event
      */
     public boolean dispatchTouchMoved(int id, int x, int y, float pressure) {
         pointerX = x;
         pointerY = y;
         TouchEvent event = new TouchEvent(System.nanoTime(), new TouchPoint(id, x, y, pressure));
-        boolean handled = false;
-        for (int i = 0; i < processors.size(); i++) {
-            handled = processors.get(i).touchMoved(event) || handled;
-        }
-        return handled;
+        return broadcast(event, InputProcessor::touchMoved);
     }
 
     /**
-     * Runs the dispatch text input step.
+     * Broadcasts committed text with {@link TextInputEvent#composition()} set to false.
      *
-     * @param text the text
-     * @return true if dispatch text input succeeds or is active; false otherwise
+     * @param text the committed text, or null for an empty string
+     * @return true if any processor handled the event
      */
     public boolean dispatchTextInput(String text) {
         TextInputEvent event = new TextInputEvent(System.nanoTime(), text, false);
-        boolean handled = false;
-        for (int i = 0; i < processors.size(); i++) {
-            handled = processors.get(i).textInput(event) || handled;
-        }
-        return handled;
+        return broadcast(event, InputProcessor::textInput);
     }
 
     /**

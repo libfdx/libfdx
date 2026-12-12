@@ -58,8 +58,9 @@ public final class Menu extends ApplicationAdapter {
 }
 ```
 
-Disposing a root releases its owned runtime/render resources but not arbitrary
-borrowed game assets.
+Installing a renderer with `root.renderer(renderer)` transfers ownership to the
+root. Give each root its own renderer. The root disposes it on replacement,
+removal or shutdown. Borrowed game assets remain the application's responsibility.
 
 ## Composition And State
 
