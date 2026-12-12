@@ -10,6 +10,30 @@ plugins {
     alias(libs.plugins.android.library) apply false
 }
 
+// Platform adapters have their own toolchains and launch tasks.
+val jvmTestProjects = project(":libfdx:framework").subprojects +
+    project(":libfdx:extensions").subprojects +
+    project(":libfdx:backends").subprojects.filter {
+        it.name.startsWith("desktop") || it.name.endsWith("_shared")
+    }
+
+tasks.register("test_jvm") {
+    group = "verification"
+    description = "Runs framework, extension and desktop JVM tests without the GPU lifecycle suite."
+    // Use task paths so Gradle discovers the suites even with configuration on demand.
+    val suites = jvmTestProjects
+        .filter { ":platform:" !in it.path && it.file("src/test").isDirectory }
+        .map { "${it.path}:test" }
+    check(suites.isNotEmpty()) { "No libFDX JVM test suites found" }
+    // The Kotlin DSL needs each parent classloader before Gradle evaluates a nested project on demand.
+    jvmTestProjects.flatMap { generateSequence(it.parent) { parent -> parent.parent } }
+        .distinct()
+        .sortedBy { it.depth }
+        .filter { it != rootProject }
+        .forEach { rootProject.evaluationDependsOn(it.path) }
+    dependsOn(suites)
+}
+
 listOf("desktop", "android", "web").forEach { platform ->
     tasks.register("validate_${platform}_graphics") {
         group = "verification"

@@ -57,13 +57,39 @@ dependencies {
     }
 }
 
-tasks.withType<Test>().configureEach {
-    useJUnitPlatform()
-    if (System.getProperty("libfdx.test.nativePreparationLifecycle") == "true") {
-        systemProperty("libfdx.test.nativePreparationLifecycle", "true")
-        jvmArgs("--enable-native-access=ALL-UNNAMED")
+val nativeLifecycleProperty = "libfdx.test.nativePreparationLifecycle"
+val nativeLifecycleTag = "native-preparation"
+
+fun Test.enableNativeLifecycle() {
+    systemProperty(nativeLifecycleProperty, "true")
+    jvmArgs("--enable-native-access=ALL-UNNAMED")
+    doNotTrackState("Driver and device state can change between runs.")
+}
+
+tasks.test {
+    val includeNative = providers.systemProperty(nativeLifecycleProperty).orNull == "true"
+    useJUnitPlatform {
+        if (!includeNative) excludeTags(nativeLifecycleTag)
+    }
+    if (includeNative) enableNativeLifecycle()
+}
+
+tasks.register<Test>("test_desktop_native_lifecycle") {
+    group = "verification"
+    description = "Runs the Windows OpenGL, Vulkan and D3D12 driver lifecycle and shader preparation tests."
+    val tests = sourceSets.test.get()
+    testClassesDirs = tests.output.classesDirs
+    classpath = tests.runtimeClasspath
+    useJUnitPlatform { includeTags(nativeLifecycleTag) }
+    enableNativeLifecycle()
+
+    if (System.getProperty("os.name").startsWith("Windows")) {
+        dependsOn(":libfdx:framework:fdx:platform:desktop:generate_runtime_fdx_windows_native_prebuilt")
+    } else {
+        doFirst { throw GradleException("Desktop native lifecycle tests require Windows and working graphics drivers.") }
     }
 }
+
 java {
     withSourcesJar()
     withJavadocJar()

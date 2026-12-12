@@ -40,9 +40,6 @@ import java.util.function.BooleanSupplier;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
-import org.junit.jupiter.api.condition.EnabledOnOs;
-import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.lwjgl.system.MemoryStack;
@@ -50,8 +47,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Opt-in real-driver stress. Stack samples must bracket the lifecycle action inside the same
  * native pipeline call. Merely seeing PIPELINE, or cancelling source/translation, is not a pass. */
-@EnabledOnOs(OS.WINDOWS)
-@EnabledIfSystemProperty(named = "libfdx.test.nativePreparationLifecycle", matches = "true")
+@NativePreparationLifecycle
 @Timeout(90)
 final class DesktopNativeCompilationStressTest {
     private static final ThreadMXBean THREADS = ManagementFactory.getThreadMXBean();

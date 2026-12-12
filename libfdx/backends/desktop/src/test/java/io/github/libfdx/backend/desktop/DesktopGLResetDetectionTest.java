@@ -4,9 +4,6 @@ import io.github.libfdx.Fdx;
 import io.github.libfdx.application.ApplicationAdapter;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
-import org.junit.jupiter.api.condition.EnabledOnOs;
-import org.junit.jupiter.api.condition.OS;
 import org.lwjgl.glfw.GLFW;
 import org.lwjgl.opengl.ARBRobustness;
 import org.lwjgl.opengl.GL;
@@ -16,8 +13,7 @@ import org.lwjgl.opengl.KHRRobustness;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Native smoke test, not an induced GPU reset. Requires the desktop driver. */
-@EnabledOnOs(OS.WINDOWS)
-@EnabledIfSystemProperty(named = "libfdx.test.nativePreparationLifecycle", matches = "true")
+@NativePreparationLifecycle
 @Timeout(20)
 class DesktopGLResetDetectionTest {
     @Test
