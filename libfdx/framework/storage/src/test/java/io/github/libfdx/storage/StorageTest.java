@@ -24,6 +24,28 @@ public final class StorageTest {
     Path temp;
 
     @Test
+    void missingBytesUseACopiedFallbackAndNullMeansEmpty() {
+        KeyValueStore store = storage(temp).local("bytes");
+        byte[] fallback = { 1, 2 };
+        assertArrayEquals(new byte[0], store.getBytes("missing", null));
+        assertFalse(store.contains("missing"));
+        store.putString("name", "Ada");
+        byte[] result = store.getBytes("name", fallback);
+        assertArrayEquals(fallback, result);
+        result[0] = 9;
+        assertEquals(1, fallback[0]);
+
+        store.putBytes("empty", null).putBytes("blob", fallback).flush();
+        fallback[0] = 3;
+        assertArrayEquals(new byte[] { 1, 2 }, store.getBytes("blob", null));
+        store.getBytes("blob", null)[0] = 4;
+        assertArrayEquals(new byte[] { 1, 2 }, store.getBytes("blob", null));
+        KeyValueStore reopened = storage(temp).local("bytes").load();
+        assertTrue(reopened.contains("empty"));
+        assertArrayEquals(new byte[0], reopened.getBytes("empty", fallback));
+    }
+
+    @Test
     void storesValuesAcrossInstances() {
         Storage storage = storage(temp);
         JsonValue profile = JsonValue.object()

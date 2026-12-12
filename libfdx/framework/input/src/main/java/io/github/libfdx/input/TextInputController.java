@@ -1,7 +1,8 @@
 package io.github.libfdx.input;
 
 /**
- * Defines the contract for text input controller implementations.
+ * Backend bridge for platform text entry. Applications should request changes
+ * through {@link Input}. Backends without a platform editor use {@link #NONE}.
  *
  * @author xpenatan
  */
@@ -21,21 +22,21 @@ public interface TextInputController {
     };
 
     /**
-     * Runs the show text input step.
+     * Requests a platform editor for the focused control.
      *
-     * @param request the request
+     * @param request the text, selection and editor settings supplied by the control
      */
     void showTextInput(TextInputRequest request);
 
     /**
-     * Runs the update text input step.
+     * Synchronizes the platform editor with the control's latest state.
      *
-     * @param request the request
+     * @param request the current text, selection, settings and bounds
      */
     void updateTextInput(TextInputRequest request);
 
     /**
-     * Runs the hide text input step.
+     * Dismisses the platform editor when editing ends.
      */
     void hideTextInput();
 }

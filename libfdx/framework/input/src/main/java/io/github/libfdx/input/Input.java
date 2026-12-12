@@ -4,7 +4,9 @@ import io.github.libfdx.core.FdxService;
 import io.github.libfdx.core.ProviderHandle;
 
 /**
- * Defines the contract for input implementations.
+ * Exposes current input state and delivers events on the application thread.
+ * Direct processors receive broadcasts in registration order. Use an
+ * {@link InputRouter} for ordered consumption within a group of processors.
  *
  * @author xpenatan
  */
@@ -17,35 +19,41 @@ public interface Input extends FdxService, ProviderHandle {
     InputCapabilities capabilities();
 
     /**
-     * Adds the processor.
+     * Registers a borrowed processor. During a broadcast, additions and removals
+     * take effect in call order after the outermost broadcast exits. Even nested
+     * events use the original list. Registering a processor twice has no effect.
      *
-     * @param processor the processor
+     * @param processor the processor to append, or null to ignore
      */
     void addProcessor(InputProcessor processor);
 
     /**
-     * Removes the processor.
+     * Unregisters a processor without disposing it. During a broadcast the processor
+     * remains eligible for the current and nested events until the outermost call
+     * exits. See {@link #addProcessor(InputProcessor)}.
      *
-     * @param processor the processor
+     * @param processor the processor to remove, ignored if null or absent
      */
     void removeProcessor(InputProcessor processor);
 
     /**
-     * Runs the show text input step.
+     * Requests platform text entry for the focused control. Availability and
+     * keyboard visibility depend on the backend.
      *
-     * @param request the request
+     * @param request the current text, selection and editor settings, or null for defaults
      */
     void showTextInput(TextInputRequest request);
 
     /**
-     * Runs the update text input step.
+     * Synchronizes the platform editor after the focused control changes its
+     * text, selection or bounds.
      *
-     * @param request the request
+     * @param request the updated editor state, or null for defaults
      */
     void updateTextInput(TextInputRequest request);
 
     /**
-     * Runs the hide text input step.
+     * Requests dismissal of the platform text editor when the control loses focus.
      */
     void hideTextInput();
 
@@ -57,32 +65,33 @@ public interface Input extends FdxService, ProviderHandle {
     Clipboard clipboard();
 
     /**
-     * Returns whether key pressed is enabled or true.
+     * Checks the current key state independently of whether a processor handled the event.
      *
-     * @param key the key
-     * @return true if key pressed is enabled or true; false otherwise
+     * @param key the key to query
+     * @return true while the key is held, or false for null
      */
     boolean isKeyPressed(Key key);
 
     /**
-     * Returns whether mouse button pressed is enabled or true.
+     * Checks the current button state. {@link DefaultInput} also treats an active
+     * touch as a held left mouse button.
      *
-     * @param button the button
-     * @return true if mouse button pressed is enabled or true; false otherwise
+     * @param button the button to query
+     * @return true while held, or false for null
      */
     boolean isMouseButtonPressed(MouseButton button);
 
     /**
-     * Returns the pointer x.
+     * Returns the last pointer or touch position relative to the window.
      *
-     * @return the pointer x
+     * @return the window x coordinate
      */
     int pointerX();
 
     /**
-     * Returns the pointer y.
+     * Returns the last pointer or touch position relative to the window.
      *
-     * @return the pointer y
+     * @return the window y coordinate
      */
     int pointerY();
 

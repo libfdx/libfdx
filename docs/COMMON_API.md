@@ -96,11 +96,12 @@ ordinary application, UI, or scenario callbacks directly.
 - Success and failure callbacks run once, in registration order for the active
   completion path.
 - Callback registration returns the same future for chaining.
-- A callback failure does not change the completed result or prevent later
-  queued callbacks. The first callback failure propagates after dispatch and
-  later failures are suppressed on it.
-- Blocking access is valid only after completion. Portable code does not assume
-  that blocking threads exist.
+- Inline callback failures leave the completed result intact. Delivery continues
+  and the first failure propagates with later failures suppressed. An explicit
+  callback dispatcher owns execution and exception handling for submitted callbacks.
+- `get()` and `join()` read the result without waiting. Both throw `FdxException`
+  immediately if the future is pending. Use `onSuccess` and `onFailure` to
+  continue when the outcome is available.
 - Cancellation is not implied unless a more specific API defines it.
 
 Provider completion paths report propagated callback failures through their

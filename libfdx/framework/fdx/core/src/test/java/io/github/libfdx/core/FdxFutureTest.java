@@ -8,6 +8,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -22,6 +23,34 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * @author xpenatan
  */
 final class FdxFutureTest {
+    @Test
+    @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void pendingReadsFailWithoutCompletingTheFuture() {
+        FdxFuture<String> future = FdxFuture.pending();
+        assertThrows(FdxException.class, future::get);
+        assertThrows(FdxException.class, future::join);
+        assertFalse(future.isDone());
+        assertFalse(future.isFailed());
+
+        future.complete(null);
+        assertTrue(future.isDone());
+        assertNull(future.get());
+        assertNull(future.join());
+    }
+
+    @Test
+    void getAndJoinPreserveRuntimeFailuresAndWrapCheckedFailures() {
+        IllegalArgumentException runtime = new IllegalArgumentException("runtime");
+        FdxFuture<String> direct = FdxFuture.failed(runtime);
+        assertSame(runtime, assertThrows(IllegalArgumentException.class, direct::get));
+        assertSame(runtime, assertThrows(IllegalArgumentException.class, direct::join));
+
+        Exception checked = new Exception("checked");
+        FdxFuture<String> wrapped = FdxFuture.failed(checked);
+        assertSame(checked, assertThrows(FdxException.class, wrapped::get).getCause());
+        assertSame(checked, assertThrows(FdxException.class, wrapped::join).getCause());
+    }
+
     @Test
     void dispatchedSuccessDefersEarlyLateAndNestedListenersWithoutDelayingResult() {
         var queue = new ArrayDeque<Runnable>();
