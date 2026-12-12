@@ -4,6 +4,7 @@ import io.github.libfdx.Fdx;
 import io.github.libfdx.application.ApplicationAdapter;
 import io.github.libfdx.backend.desktop.DesktopApplicationBackend;
 import io.github.libfdx.backend.desktop.DesktopApplicationConfig;
+import io.github.libfdx.backend.desktop.NativePreparationLifecycle;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.graphics.BufferDescriptor;
 import io.github.libfdx.graphics.GraphicsDevice;
@@ -46,16 +47,12 @@ import java.util.function.BooleanSupplier;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
-import org.junit.jupiter.api.condition.EnabledOnOs;
-import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Actual process-local removal, never a GPU reset or an intentionally invalid GPU command. */
-@EnabledOnOs(OS.WINDOWS)
-@EnabledIfSystemProperty(named = "libfdx.test.nativePreparationLifecycle", matches = "true")
+@NativePreparationLifecycle
 @Timeout(45)
 final class D3D12DeviceLossTest {
     private static final ThreadMXBean THREADS = ManagementFactory.getThreadMXBean();
@@ -226,6 +223,7 @@ final class D3D12DeviceLossTest {
         StackTraceElement[] before = {}, after = {};
 
         NativeRemoval(int steps) { this.steps = steps; }
+
         @Override
         public void create(Fdx fdx) {
             D3D12Context context = fdx.graphics().main().as();
@@ -236,23 +234,28 @@ final class D3D12DeviceLossTest {
                 worker = Thread.currentThread();
                 return ShaderModuleDescriptor.wgsl("remove during native creation", source);
             })));
+            if (removeDevice(context, this)) {
+                assertNotSame(domain, device.resourceDomain());
+                assertThrows(FdxException.class, () -> device.prepareRenderPipeline(packet(context,
+                        ShaderModuleSource.fixed(ShaderModuleDescriptor.wgsl("late native request", SIMPLE)))));
+            } else {
+                operation.cancel();
+            }
+            fdx.app().requestExit();
+        }
+
+        private boolean awaitNativeCall() {
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
             while (!operation.isDone() && System.nanoTime() < deadline) {
                 if (operation.phase() == ShaderPreparationPhase.PIPELINE) {
                     before = nativePipelineStack(worker);
-                    if (before.length > 0) break;
+                    if (before.length > 0) return true;
                 }
                 LockSupport.parkNanos(100_000);
             }
-            if (before.length > 0) {
-                removeDevice(context);
-                after = nativePipelineStack(worker);
-                assertNotSame(domain, device.resourceDomain());
-                assertThrows(FdxException.class, () -> device.prepareRenderPipeline(packet(context,
-                        ShaderModuleSource.fixed(ShaderModuleDescriptor.wgsl("late native request", SIMPLE)))));
-            } else operation.cancel();
-            fdx.app().requestExit();
+            return false;
         }
+
     }
 
     private static StackTraceElement[] nativePipelineStack(Thread worker) {
@@ -342,6 +345,10 @@ final class D3D12DeviceLossTest {
     }
 
     private static void removeDevice(D3D12Context context) {
+        removeDevice(context, null);
+    }
+
+    private static boolean removeDevice(D3D12Context context, NativeRemoval sample) {
         MemorySegment device = D3D12Native.retainPreparationDevice(context.nativeHandle());
         try (Arena arena = Arena.ofConfined()) {
             // ID3D12Device5 GUID and Windows vtable slots verified against Microsoft's d3d12.h.
@@ -356,10 +363,14 @@ final class D3D12DeviceLossTest {
             MemorySegment device5 = output.get(ValueLayout.ADDRESS, 0);
             try {
                 assertEquals(0, D3D12Ffm.comIntA(device, 37), "Device was already removed");
+                // Keep COM setup, logging and resource release outside the two worker samples.
+                if (sample != null && !sample.awaitNativeCall()) return false;
                 D3D12Ffm.comVoidA(device5, 58); // ID3D12Device5.RemoveDevice, test only.
                 int reason = D3D12Ffm.comIntA(device, 37);
+                if (sample != null) sample.after = nativePipelineStack(sample.worker);
                 assertTrue(reason < 0, "RemoveDevice did not report native device loss");
                 System.out.println("D3D12_REMOVED reason=0x" + Integer.toHexString(reason));
+                return true;
             } finally { D3D12Ffm.release(device5); }
         } finally { D3D12Ffm.release(device); }
     }

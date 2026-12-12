@@ -32,17 +32,13 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.LockSupport;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
-import org.junit.jupiter.api.condition.EnabledOnOs;
-import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Explicit opt-in because this check needs actual desktop drivers and hidden native windows. */
-@EnabledOnOs(OS.WINDOWS)
-@EnabledIfSystemProperty(named = "libfdx.test.nativePreparationLifecycle", matches = "true")
+@NativePreparationLifecycle
 @Timeout(20)
 final class DesktopPreparationLifecycleTest {
     static Stream<Arguments> providers() {

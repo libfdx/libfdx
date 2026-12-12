@@ -19,14 +19,10 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
-import org.junit.jupiter.api.condition.EnabledOnOs;
-import org.junit.jupiter.api.condition.OS;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Uses real Vulkan allocation/merge after the backend's owner context has been disposed. */
-@EnabledOnOs(OS.WINDOWS)
-@EnabledIfSystemProperty(named = "libfdx.test.nativePreparationLifecycle", matches = "true")
+@NativePreparationLifecycle
 @Timeout(30)
 final class DesktopVulkanCacheMergeLifecycleTest {
     @Test

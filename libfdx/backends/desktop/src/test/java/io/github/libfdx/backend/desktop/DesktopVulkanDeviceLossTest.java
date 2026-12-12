@@ -45,9 +45,6 @@ import java.util.function.BooleanSupplier;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
-import org.junit.jupiter.api.condition.EnabledOnOs;
-import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.lwjgl.vulkan.VkDevice;
@@ -56,8 +53,7 @@ import static org.lwjgl.vulkan.VK10.*;
 
 /** Injected VkResult at the LWJGL dispatch boundary. The real GPU remains healthy;
  * no invalid GPU command is submitted and no actual device-loss claim is made. */
-@EnabledOnOs(OS.WINDOWS)
-@EnabledIfSystemProperty(named = "libfdx.test.nativePreparationLifecycle", matches = "true")
+@NativePreparationLifecycle
 @Timeout(30)
 class DesktopVulkanDeviceLossTest {
     private static final FunctionDescriptor PIPELINE = FunctionDescriptor.of(ValueLayout.JAVA_INT,
