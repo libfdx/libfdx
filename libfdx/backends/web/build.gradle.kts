@@ -1,18 +1,9 @@
 plugins {
-    id("maven-publish")
-    id("java-library")
+    id("libfdx.java-library")
+    id("libfdx.junit")
 }
 
-java {
-    sourceCompatibility = JavaVersion.toVersion(25)
-    targetCompatibility = JavaVersion.toVersion(25)
-}
-
-val moduleName = "backend_web"
-
-base {
-    archivesName.set(moduleName)
-}
+libfdxArtifact("backend_web")
 
 dependencies {
     implementation(project(":libfdx:backends:c_shared"))
@@ -80,21 +71,4 @@ val compileLodWorker = tasks.register<JavaExec>("compileLodWorker") {
 tasks.named<ProcessResources>("processResources") {
     dependsOn(compileLodWorker)
     from(lodWorkerResources)
-}
-
-tasks.test {
-    useJUnitPlatform()
-}
-java {
-    withSourcesJar()
-    withJavadocJar()
-}
-
-publishing {
-    publications {
-        create<MavenPublication>("maven") {
-            artifactId = moduleName
-            from(components["java"])
-        }
-    }
 }

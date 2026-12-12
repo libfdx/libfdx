@@ -2,30 +2,17 @@ import org.gradle.api.GradleException
 import org.gradle.api.tasks.JavaExec
 
 plugins {
-    id("maven-publish")
-    id("java-library")
+    id("libfdx.java-library")
+    id("libfdx.junit")
 }
 
-java {
-    sourceCompatibility = JavaVersion.toVersion(25)
-    targetCompatibility = JavaVersion.toVersion(25)
-}
-
-val moduleName = "collections"
-
-base {
-    archivesName.set(moduleName)
-}
+libfdxArtifact("collections")
 
 dependencies {
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.jmh.core)
     testAnnotationProcessor(libs.jmh.generator.annprocess)
     testRuntimeOnly(libs.junit.platform.launcher)
-}
-
-tasks.named<Test>("test") {
-    useJUnitPlatform()
 }
 
 val collectionBenchmarkNames = listOf(
@@ -125,18 +112,4 @@ tasks.register<JavaExec>("benchmarkCollectionsQuick") {
         "-r", "100ms",
         "-v", "SILENT",
     )
-}
-
-java {
-    withSourcesJar()
-    withJavadocJar()
-}
-
-publishing {
-    publications {
-        create<MavenPublication>("maven") {
-            artifactId = moduleName
-            from(components["java"])
-        }
-    }
 }

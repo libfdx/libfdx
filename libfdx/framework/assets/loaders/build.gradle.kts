@@ -1,22 +1,11 @@
-
 import org.gradle.api.attributes.java.TargetJvmVersion
 
 plugins {
-    id("maven-publish")
-    id("java-library")
+    id("libfdx.java-library")
+    id("libfdx.junit")
 }
 
-java {
-    sourceCompatibility = JavaVersion.toVersion(25)
-    targetCompatibility = JavaVersion.toVersion(25)
-}
-
-
-val moduleName = "asset_loaders"
-
-base {
-    archivesName.set(moduleName)
-}
+libfdxArtifact("asset_loaders")
 
 dependencies {
     api(project(":libfdx:framework:assets:manager"))
@@ -29,23 +18,8 @@ dependencies {
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 
-tasks.named<Test>("test") { useJUnitPlatform() }
-
 configurations.compileClasspath {
     attributes {
         attribute(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 25)
-    }
-}
-java {
-    withSourcesJar()
-    withJavadocJar()
-}
-
-publishing {
-    publications {
-        create<MavenPublication>("maven") {
-            artifactId = moduleName
-            from(components["java"])
-        }
     }
 }

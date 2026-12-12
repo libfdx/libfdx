@@ -1,18 +1,8 @@
 plugins {
-    id("maven-publish")
-    id("java-library")
+    id("libfdx.java-library")
 }
 
-java {
-    sourceCompatibility = JavaVersion.toVersion(25)
-    targetCompatibility = JavaVersion.toVersion(25)
-}
-
-val moduleName = "backend_ios_c"
-
-base {
-    archivesName.set(moduleName)
-}
+libfdxArtifact("backend_ios_c")
 
 dependencies {
     implementation(project(":libfdx:backends:c_shared"))
@@ -27,17 +17,4 @@ dependencies {
     api(libs.teavm.interop)
 
     runtimeOnly(project(":libfdx:framework:fdx:platform:shared"))
-}
-java {
-    withSourcesJar()
-    withJavadocJar()
-}
-
-publishing {
-    publications {
-        create<MavenPublication>("maven") {
-            artifactId = moduleName
-            from(components["java"])
-        }
-    }
 }

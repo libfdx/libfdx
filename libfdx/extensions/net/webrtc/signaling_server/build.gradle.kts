@@ -1,45 +1,17 @@
 import org.gradle.jvm.toolchain.JavaLanguageVersion
 
 plugins {
-    id("maven-publish")
-    id("java-library")
+    id("libfdx.java-library")
+    id("libfdx.junit")
 }
 
-java {
-    sourceCompatibility = JavaVersion.toVersion(25)
-    targetCompatibility = JavaVersion.toVersion(25)
-}
-
-
-val moduleName = "webrtc_signaling_server"
-
-base {
-    archivesName.set(moduleName)
-}
+libfdxArtifact("webrtc_signaling_server")
 
 dependencies {
     api(project(":libfdx:extensions:net:webrtc:core"))
     api(libs.java.websocket)
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
-}
-
-tasks.named<Test>("test") {
-    useJUnitPlatform()
-}
-
-java {
-    withSourcesJar()
-    withJavadocJar()
-}
-
-publishing {
-    publications {
-        create<MavenPublication>("maven") {
-            artifactId = moduleName
-            from(components["java"])
-        }
-    }
 }
 
 val signalingMainClass = "io.github.libfdx.net.webrtc.signaling.server.WebRtcSignalingServerLauncher"

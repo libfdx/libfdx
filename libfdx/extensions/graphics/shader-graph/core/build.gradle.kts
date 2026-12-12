@@ -1,31 +1,18 @@
 plugins {
-    id("maven-publish")
-    id("java-library")
+    id("libfdx.java-library")
+    id("libfdx.junit")
 }
+
+libfdxArtifact("shader_graph_core")
 
 // Portable graph data/compiler contracts; checked with framework production dependencies.
 extra["libfdx.portable"] = true
-
-java {
-    sourceCompatibility = JavaVersion.toVersion(25)
-    targetCompatibility = JavaVersion.toVersion(25)
-}
-
-val moduleName = "shader_graph_core"
-
-base {
-    archivesName.set(moduleName)
-}
 
 dependencies {
     api(project(":libfdx:framework:graphics"))
     api(project(":libfdx:framework:json"))
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
-}
-
-tasks.test {
-    useJUnitPlatform()
 }
 
 val runtimeFdxBuildProject = project(":libfdx:framework:fdx:fdx-build")
@@ -57,19 +44,5 @@ tasks.register<JavaExec>("validate_shader_graph_tint") {
     inputs.file(hostReflectCli)
     doFirst {
         args = listOf(hostReflectCli.get().asFile.absolutePath)
-    }
-}
-
-java {
-    withSourcesJar()
-    withJavadocJar()
-}
-
-publishing {
-    publications {
-        create<MavenPublication>("maven") {
-            artifactId = moduleName
-            from(components["java"])
-        }
     }
 }

@@ -1,16 +1,9 @@
 plugins {
-    id("java-library")
-    id("maven-publish")
+    id("libfdx.java-library")
+    id("libfdx.junit")
 }
 
-java {
-    sourceCompatibility = JavaVersion.toVersion(25)
-    targetCompatibility = JavaVersion.toVersion(25)
-    withSourcesJar()
-    withJavadocJar()
-}
-
-base { archivesName.set("tools_ui_preview") }
+libfdxArtifact("tools_ui_preview")
 
 dependencies {
     api(project(":libfdx:framework:ui-kit"))
@@ -22,18 +15,8 @@ dependencies {
 }
 
 tasks.named<Test>("test") {
-    useJUnitPlatform()
     val temporary = layout.buildDirectory.dir("tmp/test-runtime").get().asFile
     doFirst { temporary.mkdirs() }
     systemProperty("java.io.tmpdir", temporary.absolutePath)
     systemProperty("preview.testClasses", sourceSets.test.get().output.classesDirs.asPath)
-}
-
-publishing {
-    publications {
-        create<MavenPublication>("maven") {
-            artifactId = "tools_ui_preview"
-            from(components["java"])
-        }
-    }
 }

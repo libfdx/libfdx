@@ -1,18 +1,9 @@
 plugins {
-    `java-library`
-    `maven-publish`
+    id("libfdx.java-library")
+    id("libfdx.junit")
 }
 
-java {
-    sourceCompatibility = JavaVersion.toVersion(25)
-    targetCompatibility = JavaVersion.toVersion(25)
-    withSourcesJar()
-    withJavadocJar()
-}
-
-base {
-    archivesName.set("backend_desktop_cpp")
-}
+libfdxArtifact("backend_desktop_cpp")
 
 val nativeClasses = sourceSets.create("native")
 
@@ -38,10 +29,6 @@ dependencies {
         files(tasks.named<JavaCompile>("compileJava").flatMap { it.destinationDirectory }))
 }
 
-tasks.test {
-    useJUnitPlatform()
-}
-
 tasks.processResources {
     from(nativeClasses.output.classesDirs) {
         into("libfdx-native-classes")
@@ -63,14 +50,5 @@ tasks.processResources {
 tasks.named<Jar>("sourcesJar") {
     from("src/native/java") {
         into("native")
-    }
-}
-
-publishing {
-    publications {
-        create<MavenPublication>("maven") {
-            artifactId = "backend_desktop_cpp"
-            from(components["java"])
-        }
     }
 }

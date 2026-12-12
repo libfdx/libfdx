@@ -3,21 +3,10 @@ import org.gradle.api.tasks.Copy
 import org.gradle.language.jvm.tasks.ProcessResources
 
 plugins {
-    id("maven-publish")
-    id("java-library")
+    id("libfdx.java-library")
 }
 
-
-java {
-    sourceCompatibility = JavaVersion.toVersion(25)
-    targetCompatibility = JavaVersion.toVersion(25)
-}
-
-val moduleName = "fdx_desktop"
-
-base {
-    archivesName.set(moduleName)
-}
+libfdxArtifact("fdx_desktop")
 
 val fdxBuildProject = project(":libfdx:framework:fdx:fdx-build")
 val runtimeFdxDesktopGeneratedResources = layout.buildDirectory.dir("generated/resources/runtimeFdxDesktop")
@@ -166,20 +155,7 @@ tasks.register("validate_runtime_fdx_desktop_c_resources") {
         }
     }
 }
-java {
-    withSourcesJar()
-    withJavadocJar()
-}
 
 tasks.named("sourcesJar") {
     mustRunAfter(generateRuntimeFdxWindowsNative, generateRuntimeFdxLinuxNative, generateRuntimeFdxMacosNative)
-}
-
-publishing {
-    publications {
-        create<MavenPublication>("maven") {
-            artifactId = moduleName
-            from(components["java"])
-        }
-    }
 }

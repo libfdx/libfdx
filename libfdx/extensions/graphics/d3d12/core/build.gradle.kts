@@ -6,23 +6,11 @@ import java.util.Properties
 import java.util.zip.ZipFile
 
 plugins {
-    id("maven-publish")
-    id("java-library")
+    id("libfdx.java-library")
+    id("libfdx.junit")
 }
 
-java {
-    sourceCompatibility = JavaVersion.toVersion(25)
-    targetCompatibility = JavaVersion.toVersion(25)
-    withSourcesJar()
-    withJavadocJar()
-}
-
-
-val moduleName = "d3d12_core"
-
-base {
-    archivesName.set(moduleName)
-}
+libfdxArtifact("d3d12_core")
 
 dependencies {
     api(project(":libfdx:framework:fdx:core"))
@@ -32,7 +20,6 @@ dependencies {
 }
 
 tasks.test {
-    useJUnitPlatform()
     jvmArgs("--enable-native-access=ALL-UNNAMED")
 }
 
@@ -75,12 +62,3 @@ val packageDxc by tasks.registering {
     }
 }
 sourceSets.main { resources.srcDir(packageDxc) }
-
-publishing {
-    publications {
-        create<MavenPublication>("maven") {
-            artifactId = moduleName
-            from(components["java"])
-        }
-    }
-}

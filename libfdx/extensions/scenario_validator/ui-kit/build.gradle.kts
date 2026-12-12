@@ -1,35 +1,10 @@
-
 plugins {
-    id("maven-publish")
-    id("java-library")
+    id("libfdx.java-library")
 }
 
-java {
-    sourceCompatibility = JavaVersion.toVersion(25)
-    targetCompatibility = JavaVersion.toVersion(25)
-}
-
-val moduleName = "scenario_validator_ui_kit"
-
-
-base {
-    archivesName.set(moduleName)
-}
+libfdxArtifact("scenario_validator_ui_kit")
 
 dependencies {
     api(project(":libfdx:extensions:scenario_validator:core"))
     api(project(":libfdx:framework:ui-kit"))
-}
-java {
-    withSourcesJar()
-    withJavadocJar()
-}
-
-publishing {
-    publications {
-        create<MavenPublication>("maven") {
-            artifactId = moduleName
-            from(components["java"])
-        }
-    }
 }
