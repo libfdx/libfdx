@@ -1,20 +1,10 @@
 import org.gradle.api.tasks.Copy
 
 plugins {
-    id("maven-publish")
-    id("java-library")
+    id("libfdx.java-library")
 }
 
-java {
-    sourceCompatibility = JavaVersion.toVersion(25)
-    targetCompatibility = JavaVersion.toVersion(25)
-}
-
-val moduleName = "backend_c_shared"
-
-base {
-    archivesName.set(moduleName)
-}
+libfdxArtifact("backend_c_shared")
 
 val runtimeFdxSharedNativeSourceDir =
     rootProject.layout.projectDirectory.dir("libfdx/framework/fdx/platform/shared/src/main/cpp")
@@ -48,20 +38,7 @@ dependencies {
     api(libs.teavm.tooling)
     api(libs.teavm.classlib)
 }
-java {
-    withSourcesJar()
-    withJavadocJar()
-}
 
 tasks.named("sourcesJar") {
     dependsOn(copyRuntimeFdxSharedNativeResources)
-}
-
-publishing {
-    publications {
-        create<MavenPublication>("maven") {
-            artifactId = moduleName
-            from(components["java"])
-        }
-    }
 }

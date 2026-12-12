@@ -1,16 +1,11 @@
 import org.gradle.api.tasks.testing.Test
 
 plugins {
-    id("maven-publish")
-    id("java-library")
+    id("libfdx.java-library")
 }
 
-java {
-    sourceCompatibility = JavaVersion.toVersion(25)
-    targetCompatibility = JavaVersion.toVersion(25)
-}
+libfdxArtifact("backend_desktop")
 
-val moduleName = "backend_desktop"
 val lwjglVersion = libs.versions.lwjgl.get()
 val lwjglNativeClassifiers = arrayOf(
     "natives-windows",
@@ -18,10 +13,6 @@ val lwjglNativeClassifiers = arrayOf(
     "natives-macos",
     "natives-macos-arm64"
 )
-
-base {
-    archivesName.set(moduleName)
-}
 
 dependencies {
     api(project(":libfdx:framework:fdx:core"))
@@ -87,19 +78,5 @@ tasks.register<Test>("test_desktop_native_lifecycle") {
         dependsOn(":libfdx:framework:fdx:platform:desktop:generate_runtime_fdx_windows_native_prebuilt")
     } else {
         doFirst { throw GradleException("Desktop native lifecycle tests require Windows and working graphics drivers.") }
-    }
-}
-
-java {
-    withSourcesJar()
-    withJavadocJar()
-}
-
-publishing {
-    publications {
-        create<MavenPublication>("maven") {
-            artifactId = moduleName
-            from(components["java"])
-        }
     }
 }

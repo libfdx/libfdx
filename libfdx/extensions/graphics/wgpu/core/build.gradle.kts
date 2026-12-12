@@ -1,20 +1,9 @@
-
 plugins {
-    id("maven-publish")
-    id("java-library")
+    id("libfdx.java-library")
+    id("libfdx.junit")
 }
 
-java {
-    sourceCompatibility = JavaVersion.toVersion(25)
-    targetCompatibility = JavaVersion.toVersion(25)
-}
-
-
-val moduleName = "wgpu_core"
-
-base {
-    archivesName.set(moduleName)
-}
+libfdxArtifact("wgpu_core")
 
 dependencies {
     api(project(":libfdx:framework:fdx:core"))
@@ -24,21 +13,4 @@ dependencies {
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.jwebgpu.core)
     testRuntimeOnly(libs.junit.platform.launcher)
-}
-
-tasks.test {
-    useJUnitPlatform()
-}
-java {
-    withSourcesJar()
-    withJavadocJar()
-}
-
-publishing {
-    publications {
-        create<MavenPublication>("maven") {
-            artifactId = moduleName
-            from(components["java"])
-        }
-    }
 }

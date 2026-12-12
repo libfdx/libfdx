@@ -1,20 +1,8 @@
-
 plugins {
-    id("maven-publish")
-    id("java-library")
+    id("libfdx.java-library")
 }
 
-java {
-    sourceCompatibility = JavaVersion.toVersion(25)
-    targetCompatibility = JavaVersion.toVersion(25)
-}
-
-
-val moduleName = "gl_web"
-
-base {
-    archivesName.set(moduleName)
-}
+libfdxArtifact("gl_web")
 
 dependencies {
     api(project(":libfdx:extensions:graphics:gl:core"))
@@ -22,17 +10,4 @@ dependencies {
     implementation(libs.teavm.jso)
     implementation(libs.teavm.jso.apis)
     implementation(libs.teavm.jso.impl)
-}
-java {
-    withSourcesJar()
-    withJavadocJar()
-}
-
-publishing {
-    publications {
-        create<MavenPublication>("maven") {
-            artifactId = moduleName
-            from(components["java"])
-        }
-    }
 }

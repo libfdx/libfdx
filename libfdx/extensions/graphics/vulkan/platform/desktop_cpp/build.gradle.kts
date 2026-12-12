@@ -1,20 +1,10 @@
 import org.gradle.jvm.tasks.Jar
 
 plugins {
-    `java-library`
-    `maven-publish`
+    id("libfdx.java-library")
 }
 
-java {
-    sourceCompatibility = JavaVersion.toVersion(25)
-    targetCompatibility = JavaVersion.toVersion(25)
-    withSourcesJar()
-    withJavadocJar()
-}
-
-base {
-    archivesName.set("vulkan_desktop_cpp")
-}
+libfdxArtifact("vulkan_desktop_cpp")
 
 dependencies {
     api(project(":libfdx:extensions:graphics:vulkan:core"))
@@ -33,14 +23,5 @@ tasks.processResources {
 tasks.named<Jar>("sourcesJar") {
     from(desktopVulkanSources) {
         into("libfdx-native/desktop/vulkan_cpp")
-    }
-}
-
-publishing {
-    publications {
-        create<MavenPublication>("maven") {
-            artifactId = "vulkan_desktop_cpp"
-            from(components["java"])
-        }
     }
 }

@@ -1,21 +1,10 @@
 import org.gradle.api.tasks.Copy
 
 plugins {
-    id("maven-publish")
-    id("java-library")
+    id("libfdx.java-library")
 }
 
-
-java {
-    sourceCompatibility = JavaVersion.toVersion(25)
-    targetCompatibility = JavaVersion.toVersion(25)
-}
-
-val moduleName = "fdx_shared"
-
-base {
-    archivesName.set(moduleName)
-}
+libfdxArtifact("fdx_shared")
 
 val runtimeFdxSharedNativeResources = layout.buildDirectory.dir("generated/resources/runtimeFdxSharedNative")
 val runtimeFdxSharedNativeSourceDir = layout.projectDirectory.dir("src/main/cpp")
@@ -44,20 +33,7 @@ sourceSets {
 tasks.named("processResources") {
     dependsOn(copyRuntimeFdxSharedNativeSources)
 }
-java {
-    withSourcesJar()
-    withJavadocJar()
-}
 
 tasks.named("sourcesJar") {
     dependsOn(copyRuntimeFdxSharedNativeSources)
-}
-
-publishing {
-    publications {
-        create<MavenPublication>("maven") {
-            artifactId = moduleName
-            from(components["java"])
-        }
-    }
 }

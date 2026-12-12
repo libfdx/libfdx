@@ -1,6 +1,7 @@
 import java.util.Properties
 
 pluginManagement {
+    includeBuild("build-logic")
     includeBuild("libfdx/tools/gradle-plugin")
 
     repositories {

@@ -1,8 +1,10 @@
 plugins {
+    id("libfdx.java-library")
+    id("libfdx.junit")
     application
-    id("java-library")
-    `maven-publish`
 }
+
+libfdxArtifact("tools_shader_graph_editor")
 
 application {
     mainClass.set("io.github.libfdx.tools.shadergraph.ShaderGraphDesktopEditor")
@@ -28,17 +30,6 @@ tasks.startScripts {
     }
 }
 
-java {
-    sourceCompatibility = JavaVersion.toVersion(25)
-    targetCompatibility = JavaVersion.toVersion(25)
-    withSourcesJar()
-    withJavadocJar()
-}
-
-base {
-    archivesName.set("tools_shader_graph_editor")
-}
-
 dependencies {
     api(project(":libfdx:extensions:graphics:shader-graph:core"))
     api(project(":libfdx:framework:application"))
@@ -56,10 +47,6 @@ dependencies {
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 
-tasks.test {
-    useJUnitPlatform()
-}
-
 tasks.register<JavaExec>("verify_node_picker") {
     group = "verification"
     description = "Opens a graph on OpenGL, searches for a node and captures the rendered picker."
@@ -68,13 +55,4 @@ tasks.register<JavaExec>("verify_node_picker") {
     workingDir = rootProject.file("samples/graphics/shader-graph")
     jvmArgs("--enable-native-access=ALL-UNNAMED")
     args(layout.buildDirectory.file("reports/node-picker/search.ppm").get().asFile.absolutePath)
-}
-
-publishing {
-    publications {
-        create<MavenPublication>("maven") {
-            artifactId = base.archivesName.get()
-            from(components["java"])
-        }
-    }
 }
