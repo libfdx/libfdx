@@ -1,13 +1,15 @@
 pluginManagement {
     repositories {
-        google {
-            content { excludeGroupByRegex("org\\.teavm(\\..*)?") }
+        gradlePluginPortal {
+            content { includeGroupAndSubgroups("org.gradle.kotlin") }
         }
-        mavenCentral()
+        mavenCentral {
+            mavenContent { releasesOnly() }
+        }
         maven {
             url = uri("https://central.sonatype.com/repository/maven-snapshots/")
+            mavenContent { snapshotsOnly() }
         }
-        gradlePluginPortal()
     }
 }
 
@@ -16,22 +18,23 @@ dependencyResolutionManagement {
     repositories {
         maven {
             url = uri("../../../build/staging-deploy")
+            content { includeGroupAndSubgroups("io.github.libfdx") }
         }
         maven {
             url = uri("../../../build/snapshot-deploy")
+            content { includeGroupAndSubgroups("io.github.libfdx") }
         }
-        google {
-            content { excludeGroupByRegex("org\\.teavm(\\..*)?") }
+        mavenCentral {
+            mavenContent { releasesOnly() }
         }
-        mavenCentral()
         maven {
             url = uri("https://teavm.org/maven/repository")
-            content { includeGroupByRegex("org\\.teavm(\\..*)?") }
+            content { includeVersionByRegex("org\\.teavm(\\..*)?", ".+", ".+-.*") }
         }
         maven {
             url = uri("https://central.sonatype.com/repository/maven-snapshots/")
+            mavenContent { snapshotsOnly() }
         }
-        gradlePluginPortal()
     }
     versionCatalogs {
         create("libs") {

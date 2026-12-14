@@ -6,17 +6,20 @@ pluginManagement {
 
     repositories {
         google {
-            content { excludeGroupByRegex("org\\.teavm(\\..*)?") }
+            content {
+                includeGroupAndSubgroups("com.android")
+                includeGroupAndSubgroups("androidx")
+                includeGroupAndSubgroups("com.google.android")
+                includeGroup("com.google.testing.platform")
+            }
         }
-        mavenCentral()
-        maven {
-            url = uri("https://teavm.org/maven/repository")
-            content { includeGroupByRegex("org\\.teavm(\\..*)?") }
+        mavenCentral {
+            mavenContent { releasesOnly() }
         }
         maven {
             url = uri("https://central.sonatype.com/repository/maven-snapshots/")
+            mavenContent { snapshotsOnly() }
         }
-        gradlePluginPortal()
     }
 }
 

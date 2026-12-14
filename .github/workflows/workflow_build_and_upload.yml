@@ -42,7 +42,8 @@ jobs:
           arch: x64
 
       - name: Build runtime fdx Windows native
-        run: .\gradlew.bat libfdx_build_windows_native_artifact_prebuilt
+        shell: bash
+        run: bash .github/scripts/gradle.sh libfdx_build_windows_native_artifact_prebuilt
 
       - name: Upload runtime fdx Windows native
         uses: actions/upload-artifact@v7
@@ -69,11 +70,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential cmake libgl1-mesa-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev
 
-      - name: Change wrapper permissions
-        run: chmod +x ./gradlew
-
       - name: Build runtime fdx Linux native
-        run: ./gradlew libfdx_build_linux_native_artifact_prebuilt
+        run: bash .github/scripts/gradle.sh libfdx_build_linux_native_artifact_prebuilt
 
       - name: Upload runtime fdx Linux native
         uses: actions/upload-artifact@v7
@@ -95,11 +93,8 @@ jobs:
           distribution: temurin
           java-version: 25
 
-      - name: Change wrapper permissions
-        run: chmod +x ./gradlew
-
       - name: Build runtime fdx macOS x64 native
-        run: ./gradlew libfdx_build_macos_native_artifact_prebuilt
+        run: bash .github/scripts/gradle.sh libfdx_build_macos_native_artifact_prebuilt
 
       - name: Upload runtime fdx macOS x64 native
         uses: actions/upload-artifact@v7
@@ -121,11 +116,8 @@ jobs:
           distribution: temurin
           java-version: 25
 
-      - name: Change wrapper permissions
-        run: chmod +x ./gradlew
-
       - name: Build runtime fdx macOS arm64 native
-        run: ./gradlew libfdx_build_macos_native_artifact_prebuilt
+        run: bash .github/scripts/gradle.sh libfdx_build_macos_native_artifact_prebuilt
 
       - name: Upload runtime fdx macOS arm64 native
         uses: actions/upload-artifact@v7
@@ -152,11 +144,8 @@ jobs:
         with:
           version: 6.0.3
 
-      - name: Change wrapper permissions
-        run: chmod +x ./gradlew
-
       - name: Build web native artifacts
-        run: ./gradlew libfdx_build_web_native_artifacts_prebuilt
+        run: bash .github/scripts/gradle.sh libfdx_build_web_native_artifacts_prebuilt
 
       - name: Upload runtime fdx web natives
         uses: actions/upload-artifact@v7
@@ -191,11 +180,8 @@ jobs:
           set -o pipefail
           sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
 
-      - name: Change wrapper permissions
-        run: chmod +x ./gradlew
-
       - name: Build Android library artifacts
-        run: ./gradlew libfdx_build_android_native_artifacts_prebuilt
+        run: bash .github/scripts/gradle.sh libfdx_build_android_native_artifacts_prebuilt
 
       - name: Upload Android library artifacts
         uses: actions/upload-artifact@v7
@@ -233,8 +219,8 @@ jobs:
         id: version
         shell: bash
         run: |
-          chmod +x ./gradlew
-          value="$(./gradlew -q printFdxVersion | tail -n 1)"
+          output="$(bash .github/scripts/gradle.sh -q printFdxVersion)" || { echo "$output" >&2; exit 1; }
+          value="$(tail -n 1 <<< "$output")"
           if [ -z "$value" ]; then
             echo "Could not read fdxVersion from Gradle output"
             exit 1
@@ -340,7 +326,7 @@ jobs:
         env:
           SIGNING_KEY: ${{ secrets.PGP_SECRET }}
           SIGNING_PASSWORD: ${{ secrets.PGP_PASSPHRASE }}
-        run: ./gradlew prepareRelease
+        run: bash .github/scripts/gradle.sh prepareRelease
 
       - name: Upload release staging files artifact
         uses: actions/upload-artifact@v7
@@ -349,22 +335,19 @@ jobs:
           name: release-staging-${{ steps.version.outputs.value }}
           path: ./build/staging-deploy/
 
+      # Publication can already have written remote artifacts when it fails.
       - name: Upload release to repository
-        uses: nick-fields/retry@v4
+        timeout-minutes: 50
         if: ${{ inputs.shouldUpload && inputs.isRelease }}
         env:
           SIGNING_KEY: ${{ secrets.PGP_SECRET }}
           SIGNING_PASSWORD: ${{ secrets.PGP_PASSPHRASE }}
           CENTRAL_PUBLISHING_TYPE: ${{ inputs.autoPublish && 'AUTOMATIC' || 'USER_MANAGED' }}
-        with:
-          max_attempts: 6
-          timeout_minutes: 50
-          retry_on: error
-          command: ./gradlew publishRelease
+        run: ./gradlew publishRelease
 
       - name: Prepare snapshot staging files
         if: ${{ !inputs.isRelease }}
-        run: ./gradlew prepareSnapshot
+        run: bash .github/scripts/gradle.sh prepareSnapshot
 
       - name: Upload snapshot staging files artifact
         uses: actions/upload-artifact@v7
@@ -374,30 +357,22 @@ jobs:
           path: ./build/snapshot-deploy/
 
       - name: Upload snapshot to repository
-        uses: nick-fields/retry@v4
+        timeout-minutes: 50
         if: ${{ inputs.shouldUpload && !inputs.isRelease }}
-        with:
-          max_attempts: 6
-          timeout_minutes: 50
-          retry_on: error
-          command: ./gradlew publishSnapshot --parallel --max-workers=4
+        run: ./gradlew publishSnapshot --parallel --max-workers=4
 
       - name: Export Starter against the published snapshot
         if: ${{ inputs.shouldUpload && !inputs.isRelease }}
         run: |
-          ./gradlew :libfdx:tools:project-generator:platform:desktop:test_export_project
+          bash .github/scripts/gradle.sh :libfdx:tools:project-generator:platform:desktop:test_export_project
           starter=libfdx/tools/project-generator/platform/desktop/build/tmp/project-generator-export-smoke/base-starter-project
           grep -Fx "libfdxVersion=$ORG_GRADLE_PROJECT_libfdxSnapshot" "$starter/gradle.properties"
           cp -R "$starter" "$RUNNER_TEMP/libfdx-starter"
 
       - name: Run the standalone Starter from Sonatype
         if: ${{ inputs.shouldUpload && !inputs.isRelease }}
-        uses: nick-fields/retry@v4
-        with:
-          max_attempts: 4
-          retry_wait_seconds: 30
-          timeout_minutes: 12
-          command: xvfb-run -a ./gradlew --refresh-dependencies -p "$RUNNER_TEMP/libfdx-starter" :platform:desktop:libfdx_desktop_jvm_gl_run -Dlibfdx.sample.exitAfterFrames=30
+        timeout-minutes: 12
+        run: xvfb-run -a bash .github/scripts/gradle.sh -p "$RUNNER_TEMP/libfdx-starter" :platform:desktop:libfdx_desktop_jvm_gl_run -Dlibfdx.sample.exitAfterFrames=30
 
       - name: Create Git tag
         uses: actions/github-script@v9
