@@ -469,6 +469,10 @@ public final class SceneryMesh {
         }
 
         Indexed upload(GraphicsDevice device) {
+            return upload(device, inspection);
+        }
+
+        Indexed upload(GraphicsDevice device, IndexSink sink) {
             int length = triangles.remaining() / 2;
             Buffer v = device.createBuffer(BufferDescriptor.staticVertex("Shore prototype", vertices.remaining()));
             Buffer index = null;
@@ -476,8 +480,8 @@ public final class SceneryMesh {
                 index = device.createBuffer(BufferDescriptor.staticIndex("Shore triangles", triangles.remaining()));
                 device.writeBuffer(v, vertices);
                 device.writeBuffer(index, triangles);
-                if (inspection != null) inspection.register(index, triangles, level);
-                if (lod != null) lod.upload(device, distant, inspection);
+                if (sink != null) sink.register(index, triangles, level);
+                if (lod != null) lod.upload(device, distant, sink);
                 return new Indexed(v, index, length);
             } catch (RuntimeException | Error e) {
                 v.dispose();

@@ -180,6 +180,64 @@ class SceneryLodTest {
     }
 
     @Test
+    void retryPreservesPackedAttributesAndLodOrderWithoutPublishingRejectedBuffers() {
+        var published = new ArrayList<Integer>();
+        var mesh = new SceneryMesh((buffer, data, level) -> published.add(level));
+        for (int i = 0; i < 10; i++)
+            mesh.box(.01, .51, .01 + .20 * i, 1.64, .05, .19, SceneryMesh.CEDAR, SceneryMesh.WHITE);
+        var cells = mesh.cells(0, mesh.count(), 5);
+        cells.pack(mesh, 0, .21f, 1, null);
+        var writes = new ArrayList<ByteBuffer>();
+        var device = recordingDevice(writes);
+        try {
+            assertTrue(cells.uploadPage(device, true, null));
+            assertTrue(published.isEmpty());
+            cells.finishTrial(false);
+            assertTrue(cells.uploadPage(device, false, SceneryCells.expansionScratch()));
+            assertEquals(5, writes.size());
+            assertTrue(published.isEmpty());
+            assertTrue(writes.get(3).remaining() > writes.get(4).remaining());
+            for (int level = 0; level <= 1; level++) {
+                var indices = writes.get(1 + level).asShortBuffer();
+                var direct = writes.get(3 + level);
+                assertEquals(indices.remaining() * SceneryMesh.VERTEX_BYTES, direct.remaining());
+                while (indices.hasRemaining()) {
+                    int start = Short.toUnsignedInt(indices.get()) * SceneryMesh.VERTEX_BYTES;
+                    for (int j = 0; j < SceneryMesh.VERTEX_BYTES; j++)
+                        assertEquals(writes.get(0).get(start + j), direct.get());
+                }
+            }
+            var camera = new Camera().projection(CameraProjection.PERSPECTIVE).viewport(1280, 960)
+                    .nearFar(.1f, 100).fieldOfView(50).position(0, 0, 30).lookAt(0, 0, 0).update();
+            var draws = new ArrayList<Integer>();
+            var pass = (RenderPass) Proxy.newProxyInstance(getClass().getClassLoader(),
+                    new Class<?>[]{RenderPass.class}, (p, method, args) -> {
+                        if (method.getName().equals("draw")) draws.add((int) args[0]);
+                        else assertEquals("setVertexBuffer", method.getName());
+                        return null;
+                    });
+            cells.drawLayer(pass, camera, false, 0, 0, 0, 0);
+            cells.drawLayer(pass, camera, true, 0, 0, 0, 0, 80);
+            assertEquals(List.of(writes.get(1).remaining() / 2, writes.get(2).remaining() / 2), draws);
+            assertEquals(draws.get(1), cells.lastElements());
+        } finally {
+            cells.dispose();
+        }
+    }
+
+    @Test
+    void sceneryCheckRequiresActualCoverageInBothViews() {
+        var pixels = ByteBuffer.allocate(64 * 32 * 4);
+        assertFalse(SceneryCheck.result(pixels, 3, 3).visible());
+        for (int i = 0; i < 32; i++) pixels.put(i * 4, (byte) 255);
+        assertFalse(SceneryCheck.result(pixels, 3, 3).visible());
+        for (int i = 32; i < 64; i++) pixels.put(i * 4, (byte) 255);
+        assertTrue(SceneryCheck.result(pixels, 3, 3).visible());
+        pixels.limit(pixels.limit() - 1);
+        assertThrows(IllegalStateException.class, () -> SceneryCheck.result(pixels, 3, 3));
+    }
+
+    @Test
     void reducedReflectionChoosesSimplerGeometryWithoutChangingTheMainCamera() {
         var mesh = new SceneryMesh();
         for (int i = 0; i < 10; i++)
@@ -282,7 +340,8 @@ class SceneryLodTest {
         return (GraphicsDevice) Proxy.newProxyInstance(loader, new Class<?>[] {GraphicsDevice.class}, (p, method, args) -> {
             if (method.getName().equals("createBuffer")) return buffer;
             if (method.getName().equals("writeBuffer")) {
-                writes.add(((ByteBuffer) args[1]).duplicate().order(ByteOrder.nativeOrder()));
+                var data = ((ByteBuffer) args[1]).duplicate();
+                writes.add(ByteBuffer.allocate(data.remaining()).order(ByteOrder.nativeOrder()).put(data).flip());
                 return null;
             }
             throw new AssertionError(method.getName());

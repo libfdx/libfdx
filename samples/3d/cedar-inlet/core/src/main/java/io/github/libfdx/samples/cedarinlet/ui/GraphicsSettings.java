@@ -57,6 +57,8 @@ public final class GraphicsSettings {
     private final UiFloatState clearing = Ui.state(0f);
     private boolean morning;
     private final UiBooleanState wireframe = Ui.state(false);
+    private final UiBooleanState forceDirect = Ui.state(false);
+    private boolean savedDirect;
     private final UiState<String> fpsText = Ui.state("… FPS");
     private final UiState<String> frameTiming = Ui.state("");
     private long timingStart;
@@ -86,6 +88,12 @@ public final class GraphicsSettings {
         savedScale = resolution.get();
         savedQuality = quality();
         savedRelief = relief();
+        savedDirect = forceDirect.get();
+    }
+
+    /** Debug override sampled only when building the world. Normal startup tests the indexed path first. */
+    public boolean forceDirectScenery() {
+        return forceDirect.get();
     }
 
     private void loadPreferences() {
@@ -97,6 +105,7 @@ public final class GraphicsSettings {
                     disabled |= feature.bit;
                 }
             }
+            forceDirect.set(store.getInt("directScenery", 0) == 1);
             int scale = store.getInt("resolution", 100);
             for (int choice : SCALES) {
                 if (choice == scale) resolution.set(scale);
@@ -137,7 +146,9 @@ public final class GraphicsSettings {
             if (!switches[feature.ordinal()].get()) next |= feature.bit;
         }
         int changed = disabled ^ next;
-        if (changed == 0 && savedScale == resolution.get() && savedQuality == quality() && savedRelief == relief()) return;
+        if (changed == 0 && savedScale == resolution.get() && savedQuality == quality() && savedRelief == relief()
+                && savedDirect == forceDirect.get()) return;
+        savedDirect = forceDirect.get();
         disabled = next;
         timingStart = 0;
         savedScale = resolution.get();
@@ -149,7 +160,7 @@ public final class GraphicsSettings {
                     if ((changed & feature.bit) != 0) store.putInt(feature.name(), enabled(feature) ? 1 : 0);
                 }
                 store.putInt("resolution", savedScale).putString("quality", savedQuality.name())
-                        .putString("relief", savedRelief.name()).flush();
+                        .putString("relief", savedRelief.name()).putInt("directScenery", savedDirect ? 1 : 0).flush();
             } catch (RuntimeException failure) {
                 fdx.logger().warn("Could not save Cedar Inlet graphics settings: " + failure.getMessage());
             }
@@ -342,7 +353,8 @@ public final class GraphicsSettings {
         float inset = width < 300 ? 8 : 16;
         float inner = width - 2 * inset;
         int columns = width >= 440 ? 2 : 1;
-        int rows = 1 + (FEATURES.length + columns - 1) / columns;
+        int controls = store != null ? 2 : 1;
+        int rows = (controls + FEATURES.length + columns - 1) / columns;
         float listHeight = rows * 34;
         boolean stackedHeader = inner < 290;
         float listTop = stackedHeader ? 70 : 46;
@@ -357,10 +369,12 @@ public final class GraphicsSettings {
                     panel.scroll(Ui.modifier().offset(inset, listTop).size(inner, Math.max(1, height - listTop - 58)), scroll ->
                             scroll.stack(Ui.modifier().size(listWidth, listHeight), grid -> {
                                 grid.toggleSwitch("Wireframe (I)", Ui.modifier().size(cell, 32), wireframe);
+                                if (store != null) grid.toggleSwitch("Direct on reload",
+                                        Ui.modifier().offset(columns == 2 ? cell : 0, columns == 2 ? 0 : 34).size(cell, 32), forceDirect);
                                 for (Feature feature : FEATURES) {
-                                    int i = feature.ordinal();
+                                    int i = feature.ordinal() + controls;
                                     grid.toggleSwitch(feature.label, Ui.modifier()
-                                            .offset(i % columns * cell, (1 + i / columns) * 34).size(cell, 32), switches[i]);
+                                            .offset(i % columns * cell, (i / columns) * 34).size(cell, 32), switches[feature.ordinal()]);
                                 }
                             }));
                     panel.button("Enable all", Ui.modifier().offset(inset, height - 48).size(Math.min(112, inner - 78), 36)

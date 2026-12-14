@@ -66,10 +66,15 @@ class WireframeTest {
         wire.configure(token(RenderPipeline.class), token(RenderPipeline.class), token(RenderPipeline.class),
                 token(RenderPipeline.class), lake, fringe, params, layout.requireHandle("options"), null, null, survey);
         var ranges = new ArrayList<List<Integer>>();
+        var direct = new ArrayList<List<Integer>>();
         var bindings = new ArrayList<Buffer>();
         var pass = proxy(RenderPass.class, (p, method, args) -> {
             if (method.getName().equals("setTextureBinding") && (int) args[1] == 20) surveys.add((Texture) args[2]);
             if (method.getName().equals("setIndexBuffer")) bindings.add((Buffer) args[0]);
+            if (method.getName().equals("draw")) {
+                var uniform = params.readOnlyData().order(ByteOrder.nativeOrder());
+                direct.add(List.of((int) args[0], (int) args[2], (int) uniform.getFloat(0), (int) uniform.getFloat(4)));
+            }
             if (method.getName().equals("drawIndexed")) {
                 var uniform = params.readOnlyData().order(ByteOrder.nativeOrder());
                 ranges.add(List.of((int) args[0], (int) args[1], (int) args[2], (int) uniform.getFloat(4)));
@@ -82,6 +87,7 @@ class WireframeTest {
         wire.setPipeline(token(RenderPipeline.class));
         wire.setVertexBuffer(token(Buffer.class));
         wire.setVertexBuffer(1, token(Buffer.class));
+        wire.directTriangles(12, 9, 1);
         wire.setIndexBuffer(full);
         wire.drawIndexed(6, 5, 0, 0, 0);
         wire.setIndexBuffer(reduced);
@@ -95,7 +101,8 @@ class WireframeTest {
         assertEquals(2, surveys.size());
         for (Texture bound : surveys) assertSame(survey, bound);
         assertEquals(10, wire.primaryTriangles());
-        assertEquals(3, wire.reducedTriangles());
+        assertEquals(7, wire.reducedTriangles());
+        assertEquals(List.of(List.of(12, 9, 4, 1)), direct);
         assertEquals(1, wire.waterTriangles());
         assertEquals(14, wire.originalTerrain());
         assertEquals(10, wire.submittedTerrain());

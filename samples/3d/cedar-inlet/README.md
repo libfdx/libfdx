@@ -181,11 +181,15 @@ Open **Settings → Scene debug** to switch individual parts of the running scen
 
 **Inspect mesh detail** with **I** during play or **Settings → Scene debug → Wireframe**. Press **F**, rise with **E** and look down as you back away from the dock. Turn off **Trees** to see the terrain behind the distant crown meshes. **H** hides the legend. Wireframe is session-only and **Enable all** returns to shaded rendering.
 
-- **LOD 0** counts the highest-detail indexed meshes, shown in pale blue and green. **LOD 1+** counts lower-detail index ranges and alternative models in orange, shading toward red at coarser levels.
+- **LOD 0** counts the highest-detail meshes, shown in pale blue and green. **LOD 1+** counts lower-detail triangle ranges and alternative models in orange, shading toward red at coarser levels.
 - **Lake** counts submitted water triangles. Cyan marks closely spaced vertices and deeper blue marks wider spacing. Each patch covers an 8 × 8 grid of quads. The renderer omits dry patches, so pointing straight down over a mountain can reduce the count to zero.
 - **Terrain** compares submitted shoreline and mountain triangles with the original count for the same visible cells. The percentage measures the reduction in triangles. The terrain counts are already included in the LOD columns.
 
-Counts include instances before depth testing and update four times a second. Wireframe draws opaque faces followed by depth-tested edges for the main camera. It shows the geometry of foliage cards before alpha clipping and skips sky, glass, particles, reflection and material effects. Cached scenery is drawn live for inspection. Use shaded mode for performance measurements. The inspector retains the original CPU index data and creates GPU line buffers on demand, releasing them when switched off.
+Counts include instances before depth testing and update four times a second. Wireframe shows the geometry of foliage cards before alpha clipping and skips sky, glass, particles, reflection and material effects. Cached scenery is drawn live for inspection. Use shaded mode for performance measurements. Indexed meshes use on-demand line buffers released when inspection ends. Direct triangles draw their edges in the face shader.
+
+**Missing scenery**. During loading, renderers with offscreen readback check two overhead views of the cabin. The console reports the number of vertices submitted and pixels covered in each view. If indexed draws submit geometry but leave a view empty, Cedar Inlet retries with direct triangles and checks the result before continuing. This preserves the geometry and LODs at the cost of additional vertex memory. The check runs only during loading.
+
+If scenery disappears later, turn on **Settings → Scene debug → Direct on reload** and reload the page or restart the sample. Press **I** during play to confirm **Direct scenery** and see the terrain counts. Turn the switch off and reload to restore automatic selection. The switch requires writable preferences.
 
 On the web, **Use WebGPU** and **Use WebGL** relaunch the scene with that renderer. A direct link can select WebGPU with `?graphics=webgpu`. Browsers without a working WebGPU device fall back to WebGL. Both renderers respect the same saved graphics settings and reuse validated shader artifacts across visits when browser storage is available.
 

@@ -3310,15 +3310,26 @@ fn waveSurface(position:vec3f,odd:vec2f,patchInfo:vec4f,lod:vec2f)->WaterSurface
 struct WirePixel {
     @builtin(position) clip:vec4f,
     @location(0) color:vec3f,
+    @location(1) corner:vec3f,
 };
 
 // Wireframe reuses the otherwise idle relief parameters for the vertex path,
 // the submitted mesh level and the fill/edge phase, respectively.
-@vertex fn wireVertex(v:Input)->WirePixel {
+@vertex fn wireVertex(v:Input,@builtin(vertex_index) id:u32)->WirePixel {
     var o:WirePixel;
+    o.corner=vec3f(0.);
     let path=scene.surfaceRelief.x;
     var ink=vec3f(.68,.84,.94);
-    if(path==3.){
+    if(path==4.){
+        // Direct triangle lists always start at a multiple of three, including LOD subranges.
+        o.clip=worldSurface(WorldVertex(v.position,v.packedNormal,v.uv,v.paint)).clip;
+        // Pages have at most 65535 vertices. Float modulo is exact here and avoids
+        // the integer mix helper emitted for unsigned remainder on GLSL ES 3.00.
+        let i=f32(id)%3.;
+        if(i<1.){o.corner.x=1.;}
+        else if(i<2.){o.corner.y=1.;}
+        else{o.corner.z=1.;}
+    }else if(path==3.){
         o.clip=waveSurface(v.position,v.uv,v.placement,v.rotation).clip;
         ink=mix(vec3f(.015,.84,1.23),vec3f(.035,.14,.90),smoothstep(-1.,5.,log2(v.placement.y)));
     }else if(path==2.){
@@ -3334,7 +3345,9 @@ struct WirePixel {
         ink=vec3f(1.37,.34,.028);
         if(scene.surfaceRelief.y>1.5){ink=mix(vec3f(1.13,.16,.022),vec3f(.7,.035,.012),(scene.surfaceRelief.y-2.)*.5);}
     }
-    if(scene.surfaceRelief.z>.5){
+    if(path==4.){
+        o.color=ink*mix(1.,.28,smoothstep(10.,160.,o.clip.w));
+    }else if(scene.surfaceRelief.z>.5){
         // Constant clip-space bias decays with distance after division by w.
         o.clip.z+=(scene.passInfo.z-scene.passInfo.w)*select(.00035,.00085,path==3.);
         o.color=ink*mix(1.,.28,smoothstep(10.,160.,o.clip.w));
@@ -3345,6 +3358,11 @@ struct WirePixel {
 }
 
 @fragment fn wireFragment(v:WirePixel)->@location(0) vec4f {
+    let width=max(fwidth(v.corner),vec3f(.000001));
+    if(scene.surfaceRelief.x==4.){
+        let face=smoothstep(vec3f(.1),vec3f(.95),v.corner/width);
+        return vec4f(mix(v.color,vec3f(.005,.009,.014),min(face.x,min(face.y,face.z))),1.);
+    }
     return vec4f(v.color,1.);
 }
 

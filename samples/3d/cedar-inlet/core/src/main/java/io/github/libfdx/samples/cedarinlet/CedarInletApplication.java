@@ -29,6 +29,7 @@ import io.github.libfdx.samples.cedarinlet.world.OpeningBudget;
 import io.github.libfdx.samples.cedarinlet.world.OpeningScene;
 import io.github.libfdx.samples.cedarinlet.world.PebbleRidge;
 import io.github.libfdx.samples.cedarinlet.world.SceneryCells;
+import io.github.libfdx.samples.cedarinlet.world.SceneryCheck;
 import io.github.libfdx.samples.cedarinlet.world.SceneryMesh;
 import io.github.libfdx.samples.cedarinlet.world.ShoreWalk;
 import io.github.libfdx.samples.cedarinlet.world.Warehouse;
@@ -255,6 +256,8 @@ public final class CedarInletApplication extends ApplicationAdapter {
     private DefaultAssetManager imageManager;
     private OpeningScene openingScene;
     private SceneryCells uploading;
+    private ByteBuffer expansionScratch;
+    private boolean directScenery;
     private FdxFuture<byte[]> mammalData, eveningData;
     private SceneryCells groundCover;
     private SceneryCells shoreSedges;
@@ -654,6 +657,8 @@ public final class CedarInletApplication extends ApplicationAdapter {
         try {
             GraphicsDevice device = fdx.graphics().main().device();
             graphicsSettings = new GraphicsSettings(fdx, !referenceRun);
+            directScenery = graphicsSettings.forceDirectScenery();
+            if (directScenery) expansionScratch = SceneryCells.expansionScratch();
             menuLandscape = new TextureRegion(load(device, "ui/inlet-menu.png", false, false, true));
             materials[5] = load(device, "sky/evening-sky.jpg", true, false, false);
             browser = fdx.app().providerId().value().equals("web");
@@ -912,7 +917,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
         openingTarget = own(new OffscreenTarget(device, true));
     }
 
-    private void uploadGeometry(GraphicsDevice device) {
+    private void uploadGeometry(GraphicsDevice device, GraphicsFrame frame) {
         if (layerIndex >= LAYERS.length) return;
         var layer = LAYERS[layerIndex];
         if (uploading == null) {
@@ -920,7 +925,24 @@ public final class CedarInletApplication extends ApplicationAdapter {
             if (next == null) return;
             uploading = own(next);
         }
-        if (!uploading.uploadPage(device)) return;
+        boolean check = layer == OpeningScene.Layer.DOCK && frame.supportsOffscreenReadback();
+        if (!uploading.uploadPage(device, check && !directScenery, expansionScratch)) return;
+        if (check) {
+            var result = SceneryCheck.checkDock(device, frame, uploading);
+            String report = "Cedar scenery check on " + device.providerId().value()
+                    + (directScenery ? " (direct) " : " (indexed) ") + result.describe();
+            if (result.nearVertices() == 0 || result.farVertices() == 0)
+                throw new IllegalStateException(report + ". Cabin geometry missing before rasterization.");
+            if (!directScenery) uploading.finishTrial(result.visible());
+            if (!result.visible()) {
+                if (directScenery) throw new IllegalStateException(report + ". Direct scenery failed to render.");
+                fdx.logger().warn(report + ". Retrying with direct triangles.");
+                directScenery = true;
+                expansionScratch = SceneryCells.expansionScratch();
+                return;
+            }
+            fdx.logger().info(report);
+        }
         switch (layer) {
             case DOCK -> buildingsAndDock = uploading;
             case FITTINGS -> fittings = uploading;
@@ -974,7 +996,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
         }
     }
 
-    private void loadOpening(GraphicsDevice device) {
+    private void loadOpening(GraphicsDevice device, GraphicsFrame frame) {
         long deadline = System.nanoTime() + 4_000_000L;
         imageManager.update(32, 1_500_000L);
         openingScene.startWhenReady(assetExecutor);
@@ -1002,7 +1024,12 @@ public final class CedarInletApplication extends ApplicationAdapter {
             queueImages();
         }
         while (layerIndex < LAYERS.length && openingScene.layer(LAYERS[layerIndex]) != null
-                && System.nanoTime() < deadline) uploadGeometry(device);
+                && System.nanoTime() < deadline) {
+            boolean check = layerIndex == 0 && frame.supportsOffscreenReadback();
+            uploadGeometry(device, frame);
+            // A readback ends the current frame. Resume uploads on the next animation frame.
+            if (check) return;
+        }
         if (System.nanoTime() >= deadline) return;
         // Device work stays on the frame thread. Never expose partially uploaded pages.
         switch (loadingStep) {
@@ -1053,6 +1080,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
                 imageManager = null;
                 openingScene = null;
                 openingMesh = null;
+                expansionScratch = null;
                 shoreSource = cloudSource = null;
                 if (preparingRelief(graphicsSettings.relief()))
                     activeRelief = GraphicsSettings.Relief.SCREEN;
@@ -1462,6 +1490,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
                 + "   Day / Snow / Night";
         benchmarkHeader = "Cedar Inlet benchmark " + BenchmarkTour.VERSION + "   " + benchmarkLabel
                 + "   " + activeRelief + "   disabled=" + graphicsSettings.disabledFeatures()
+                + "   scenery=" + (directScenery ? "direct" : "indexed")
                 + "   sun=" + BenchmarkTour.AZIMUTH + "," + BenchmarkTour.ELEVATION
                 + "   clouds=" + skyCoverage + "," + skyClearing;
         fdx.logger().info(benchmarkHeader);
@@ -1524,7 +1553,8 @@ public final class CedarInletApplication extends ApplicationAdapter {
         float height = wireActive ? 104 : 30;
         ui.stack(Ui.modifier().offset(12, 90).size(width, height), bar -> {
             bar.panel(Ui.modifier().size(width, height).style("settingsPanel"), null);
-            bar.text(wireActive ? "Wireframe (I)   /   Submitted triangles" : "Preparing wireframe…",
+            bar.text(wireActive ? (directScenery ? "Wireframe (I)   /   Direct scenery" : "Wireframe (I)   /   Submitted triangles")
+                    : "Preparing wireframe…",
                     Ui.modifier().offset(10, 5).size(width - 16, 20).style("canoeText"));
             if (wireActive) {
                 float cell = (width - 12) / 3;
@@ -2083,14 +2113,14 @@ public final class CedarInletApplication extends ApplicationAdapter {
         graphicsSettings.saveChanges();
         if (!ready) {
             boolean first = loadingStep == -1;
-            if (first) loadOpening(fdx.graphics().main().device());
+            if (first) loadOpening(fdx.graphics().main().device(), frame);
             drawOpening(frame, dt);
             var backdrop = frame.commandEncoder().beginRenderPass(mainPass.colorLoadOp(LoadOp.clear(.046f, .096f, .104f, 1))
                     .colorAttachment(frame.colorAttachment()));
             backdrop.end();
             hud.update(dt);
             hud.render();
-            if (!first) loadOpening(fdx.graphics().main().device());
+            if (!first) loadOpening(fdx.graphics().main().device(), frame);
             return;
         }
         advanceBenchmark(frame);

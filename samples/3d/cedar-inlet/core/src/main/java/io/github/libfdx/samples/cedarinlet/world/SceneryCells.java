@@ -3,6 +3,8 @@ package io.github.libfdx.samples.cedarinlet.world;
 import io.github.libfdx.samples.cedarinlet.render.Backdrop;
 
 import io.github.libfdx.core.Disposable;
+import io.github.libfdx.graphics.Buffer;
+import io.github.libfdx.graphics.BufferDescriptor;
 import io.github.libfdx.graphics.GraphicsDevice;
 import io.github.libfdx.graphics.RenderPass;
 import io.github.libfdx.graphics.camera.Camera;
@@ -10,6 +12,8 @@ import io.github.libfdx.graphics.g3d.FrustumCuller3D;
 import io.github.libfdx.math.BoundingBox;
 import io.github.libfdx.math.Vector3;
 
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.util.ArrayList;
 
 public final class SceneryCells implements Disposable {
@@ -17,11 +21,15 @@ public final class SceneryCells implements Disposable {
     public interface TerrainInspection {
         void terrainRange(int originalTriangles, int submittedTriangles);
 
+        void directTriangles(int count, int first, int level);
+
     }
 
     // A whole number of triangles, addressable by unsigned 16-bit indices on every provider.
     private static final int PAGE_VERTICES = 65535;
     private SceneryMesh.Indexed[] pages;
+    private Buffer[] direct;
+    private int lastElements;
     private SceneryMesh.Packed[] pending;
     private int uploaded;
     private SceneryLod[] reduced;
@@ -220,13 +228,78 @@ public final class SceneryCells implements Disposable {
 
     /** Upload one 16-bit page on the rendering thread. Publish only after the final page. */
     public boolean uploadPage(GraphicsDevice device) {
+        return uploadPage(device, false, null);
+    }
+
+    /** Keep the first layer's source until its pixels have been checked. Never publish trial indices to wireframe. */
+    public boolean uploadPage(GraphicsDevice device, boolean trial, ByteBuffer scratch) {
         if (uploaded < pages.length) {
-            pages[uploaded] = pending[uploaded].upload(device);
-            pending[uploaded++] = null;
+            var source = pending[uploaded];
+            if (scratch != null) {
+                if (direct == null) direct = new Buffer[2 * pages.length];
+                direct[2 * uploaded] = expand(device, source.vertices(), source.triangles(), scratch);
+                if (source.distant() != null && source.distant().hasRemaining())
+                    direct[2 * uploaded + 1] = expand(device, source.vertices(), source.distant(), scratch);
+            } else {
+                pages[uploaded] = trial ? source.upload(device, null) : source.upload(device);
+            }
+            if (!trial) pending[uploaded] = null;
+            uploaded++;
         }
         if (uploaded < pages.length) return false;
-        pending = null;
+        if (!trial) pending = null;
         return true;
+    }
+
+    /** A failed probe discards only its private GPU buffers. Retry from the original packed bytes. */
+    public void finishTrial(boolean accepted) {
+        if (pending == null || uploaded != pages.length || direct != null)
+            throw new IllegalStateException("No complete indexed scenery trial");
+        for (int i = 0; i < pages.length; i++) {
+            var source = pending[i];
+            var lod = source.lod();
+            if (!accepted) {
+                pages[i].dispose();
+                pages[i] = null;
+                if (lod != null && lod.indices != null) {
+                    lod.indices.dispose();
+                    lod.indices = null;
+                }
+            } else if (source.inspection() != null) {
+                source.inspection().register(pages[i].indices(), source.triangles(), source.level());
+                if (lod != null && lod.indices != null)
+                    source.inspection().register(lod.indices, source.distant(), 1);
+            }
+        }
+        if (accepted) pending = null;
+        else uploaded = 0;
+    }
+
+    public static ByteBuffer expansionScratch() {
+        return ByteBuffer.allocateDirect(PAGE_VERTICES * SceneryMesh.VERTEX_BYTES).order(ByteOrder.nativeOrder());
+    }
+
+    // Copy packed bytes verbatim, including normalized bytes that would be NaNs interpreted as floats.
+    private static Buffer expand(GraphicsDevice device, ByteBuffer vertices, ByteBuffer indices, ByteBuffer scratch) {
+        scratch.clear();
+        for (int i = 0; i < indices.limit(); i += 2) {
+            int offset = Short.toUnsignedInt(indices.getShort(i)) * SceneryMesh.VERTEX_BYTES;
+            for (int j = 0; j < SceneryMesh.VERTEX_BYTES; j += 4) scratch.putInt(vertices.getInt(offset + j));
+        }
+        scratch.flip();
+        Buffer buffer = device.createBuffer(BufferDescriptor.staticVertex("Direct scenery triangles", scratch.remaining()));
+        try {
+            device.writeBuffer(buffer, scratch);
+            return buffer;
+        } catch (RuntimeException | Error failure) {
+            buffer.dispose();
+            throw failure;
+        }
+    }
+
+    /** Number of triangle vertices sent by the most recent camera or survey draw. */
+    public int lastElements() {
+        return lastElements;
     }
 
     private int drawRange(RenderPass pass, int begin, int end, boolean distant, int boundPageAndLod) {
@@ -238,9 +311,9 @@ public final class SceneryCells implements Disposable {
             int index = (begin - origin) / PAGE_VERTICES;
             int offset = (begin - origin) % PAGE_VERTICES;
             var page = pages[index];
-            int count = Math.min(end - begin, page.count() - offset);
+            int count = Math.min(end - begin, (direct == null ? page.count() : PAGE_VERTICES) - offset);
             int start = offset, elements = count;
-            var indices = page.indices();
+            Buffer indices = direct == null ? page.indices() : null;
             if (distant) {
                 var lod = reduced[index];
                 start = lod.offsets[offset / 3];
@@ -251,10 +324,17 @@ public final class SceneryCells implements Disposable {
                 inspection.terrainRange(count / 3, elements / 3);
             if (elements > 0) {
                 int binding = 2 * index + (distant ? 1 : 0);
-                if ((boundPageAndLod >> 1) != index) pass.setVertexBuffer(page.vertices());
-                if (binding != boundPageAndLod) pass.setIndexBuffer(indices);
+                if (direct != null) {
+                    if (binding != boundPageAndLod) pass.setVertexBuffer(direct[binding]);
+                    if (pass instanceof TerrainInspection inspection) inspection.directTriangles(elements, start, distant ? 1 : 0);
+                    else pass.draw(elements, 1, start, 0);
+                } else {
+                    if ((boundPageAndLod >> 1) != index) pass.setVertexBuffer(page.vertices());
+                    if (binding != boundPageAndLod) pass.setIndexBuffer(indices);
+                    pass.drawIndexed(elements, 1, start, 0, 0);
+                }
+                lastElements += elements;
                 boundPageAndLod = binding;
-                pass.drawIndexed(elements, 1, start, 0, 0);
             }
             begin += count;
         }
@@ -269,6 +349,7 @@ public final class SceneryCells implements Disposable {
     @Override
     public void dispose() {
         if (disposed) return;
+        if (direct != null) for (var buffer : direct) if (buffer != null) buffer.dispose();
         if (reduced != null) for (var lod : reduced) if (lod != null && lod.indices != null) lod.indices.dispose();
         if (pages != null)
             for (var page : pages)
@@ -320,6 +401,7 @@ public final class SceneryCells implements Disposable {
 
     private void draw(RenderPass pass, Camera camera, boolean reflection, boolean shadow,
             float x, float z, float range, int layer, float liveRadius, float focalPixels, ForestStands.LocalProjection volume) {
+        lastElements = 0;
         if (cells.isEmpty() || layer < 0 && liveRadius == 0) return;
         if (!shadow) view.update(camera);
         boolean useLod = !shadow && reduced != null;

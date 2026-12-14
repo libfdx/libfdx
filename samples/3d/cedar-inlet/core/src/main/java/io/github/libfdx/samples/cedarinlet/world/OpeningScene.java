@@ -111,6 +111,8 @@ public final class OpeningScene {
 
     private void pack(Layer layer, SceneryMesh mesh, int start, int cell, float spacing, float range) {
         budget.checkpoint();
+        if (mesh.count() <= start || (mesh.count() - start) % 3 != 0)
+            throw new IllegalStateException("Incomplete Cedar geometry for " + layer + " (" + (mesh.count() - start) + " vertices)");
         var result = layer == Layer.NEEDLES || layer == Layer.TRUNKS
                 ? mesh.treeCells(start, mesh.count(), cell) : mesh.cells(start, mesh.count(), cell);
         boolean soil = layer == Layer.MOUNTAINS || layer == Layer.GROUND;

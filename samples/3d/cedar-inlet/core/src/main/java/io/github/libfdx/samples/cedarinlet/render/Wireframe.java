@@ -23,7 +23,7 @@ import java.util.IdentityHashMap;
  * Owns only the generated line buffers. Geometry, pipeline and instance bindings are borrowed.
  */
 public final class Wireframe implements SceneryMesh.IndexSink, SceneryCells.TerrainInspection, RenderPass, Disposable {
-    private static final int STATIC = 0, ANIMATED = 1, GRASS = 2, WATER = 3, SKIP = -1;
+    private static final int STATIC = 0, ANIMATED = 1, GRASS = 2, WATER = 3, DIRECT = 4, SKIP = -1;
 
     private static final class Page {
         final Buffer triangles;
@@ -42,7 +42,7 @@ public final class Wireframe implements SceneryMesh.IndexSink, SceneryCells.Terr
     private static final class Draw {
         Page page;
         Buffer vertices, instances;
-        int kind, first, count, copies;
+        int kind, first, count, copies, level;
     }
 
     private final IdentityHashMap<Buffer, Page> pages = new IdentityHashMap<>();
@@ -166,10 +166,20 @@ public final class Wireframe implements SceneryMesh.IndexSink, SceneryCells.Terr
         if (kind == SKIP) return; // Duplicate antialiased foliage fringes.
         if (page == null || page.lines == null || baseVertex != 0 || firstInstance != 0)
             throw new IllegalStateException("Unexpected Cedar Inlet mesh binding");
+        record(page, kind, count, copies, first, page.level);
+    }
+
+    @Override
+    public void directTriangles(int count, int first, int level) {
+        if (kind != SKIP) record(null, DIRECT, count, 1, first, level);
+    }
+
+    private void record(Page page, int kind, int count, int copies, int first, int level) {
         if (size == draws.size()) draws.add(new Draw());
         Draw draw = draws.get(size++);
         draw.page = page;
         draw.kind = kind;
+        draw.level = level;
         draw.vertices = vertices;
         draw.instances = instances;
         draw.first = first;
@@ -177,7 +187,7 @@ public final class Wireframe implements SceneryMesh.IndexSink, SceneryCells.Terr
         draw.copies = copies;
         int triangles = count / 3 * copies;
         if (kind == WATER) waterTriangles += triangles;
-        else if (page.level > 0) reducedTriangles += triangles;
+        else if (level > 0) reducedTriangles += triangles;
         else primaryTriangles += triangles;
     }
 
@@ -199,7 +209,9 @@ public final class Wireframe implements SceneryMesh.IndexSink, SceneryCells.Terr
         int scale = lines ? 2 : 1;
         for (int i = 0; i < size; i++) {
             Draw draw = draws.get(i);
-            int level = lines ? draw.page.level : 0;
+            // Expanded triangles carry their own three corners. Draw their edges in the fill pass.
+            if (lines && draw.kind == DIRECT) continue;
+            int level = lines || draw.kind == DIRECT ? draw.level : 0;
             if (draw.kind != previousKind || level != previousLevel) {
                 parameters.setFloat4(options, draw.kind, level, lines ? 1 : 0, 0);
                 target.setParameterBlock(0, 0, parameters);
@@ -209,8 +221,12 @@ public final class Wireframe implements SceneryMesh.IndexSink, SceneryCells.Terr
             }
             target.setVertexBuffer(draw.vertices);
             target.setVertexBuffer(1, draw.instances);
-            target.setIndexBuffer(lines ? draw.page.lines : draw.page.triangles);
-            target.drawIndexed(draw.count * scale, draw.copies, draw.first * scale, 0, 0);
+            if (draw.kind == DIRECT) {
+                target.draw(draw.count, 1, draw.first, 0);
+            } else {
+                target.setIndexBuffer(lines ? draw.page.lines : draw.page.triangles);
+                target.drawIndexed(draw.count * scale, draw.copies, draw.first * scale, 0, 0);
+            }
         }
     }
 

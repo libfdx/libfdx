@@ -160,7 +160,11 @@ class GLPreparationTest {
         assertFalse(f.operation.isDone());
         f.gl.linkComplete = true; f.gl.linkValid = false;
         assertTrue(f.operation.isDone());
-        assertThrows(FdxException.class, f.operation::finish);
+        var failure = assertThrows(FdxException.class, f.operation::finish);
+        assertTrue(failure.getMessage().contains("invalid test link"));
+        assertTrue(failure.getMessage().contains("invalid test shader"));
+        assertTrue(failure.getMessage().contains("Vertex "));
+        assertTrue(failure.getMessage().contains("Fragment "));
         assertEquals(1, f.gl.links); assertEquals(2, f.gl.deletedShaders);
         f.operation.dispose(); f.attachment.dispose();
         assertEquals(2, f.gl.deletedShaders);
