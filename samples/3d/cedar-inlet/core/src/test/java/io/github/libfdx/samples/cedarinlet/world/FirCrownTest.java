@@ -82,6 +82,35 @@ final class FirCrownTest {
     }
 
     @Test
+    void oneSidedBarkFacesOutwardAndNeverIncludesNeedleFans() {
+        int stride = SceneryMesh.FLOATS;
+        for (var form : FirCrown.FORMS) {
+            var mesh = new SceneryMesh();
+            MODELS.append(mesh, form.model);
+            int firstNeedle = mesh.partitionNeedles(0);
+            assertTrue(firstNeedle > 0 && firstNeedle < mesh.count());
+            var vertices = mesh.copyVertices();
+            for (int i = 0; i < mesh.count(); i++) {
+                int material = i < firstNeedle ? SceneryMesh.BARK : SceneryMesh.PINE;
+                assertEquals((float) material, vertices[i * stride + 8], form.model);
+            }
+            for (int i = 0; i < firstNeedle * stride; i += 3 * stride) {
+                var a = point(vertices, i);
+                var b = point(vertices, i + stride);
+                var c = point(vertices, i + 2 * stride);
+                var face = b.minus(a).cross(c.minus(a));
+                var normal = point(vertices, i + 3).add(point(vertices, i + stride + 3))
+                        .add(point(vertices, i + 2 * stride + 3));
+                assertTrue(face.x() * normal.x() + face.y() * normal.y() + face.z() * normal.z() > 0, form.model);
+            }
+        }
+    }
+
+    private static SceneryMesh.Point point(float[] vertices, int offset) {
+        return SceneryMesh.p(vertices[offset], vertices[offset + 1], vertices[offset + 2]);
+    }
+
+    @Test
     void rigPreservesEveryFormsBarkAndNeedleCoordinatesAndPinsItsRoot() {
         var root = SceneryMesh.p(0, 0, 0);
         var geometries = new java.util.HashSet<Long>();

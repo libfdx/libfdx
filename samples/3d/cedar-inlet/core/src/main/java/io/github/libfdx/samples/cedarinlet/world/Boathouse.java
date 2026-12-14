@@ -22,18 +22,23 @@ public final class Boathouse {
         }
     }
 
-    static void glazing(SceneryMesh mesh, int material) {
-        // Sash centres in the cabin's local frame, just inside the milk-painted stops.
-        sash(mesh, material, 1, -6.13, -4, -4.88, -4);
-        sash(mesh, material, 2, -10, -5.54, -10, -4.59);
-        sash(mesh, material, 3, -10, -8.95, -10, -7.70);
-        sash(mesh, material, 4, -4, -5.05, -4, -6.35);
-        sash(mesh, material, 5, -4, -7.35, -4, -8.65);
-    }
+    record Opening(double x, double z, double x1, double z1) {}
 
-    private static void sash(SceneryMesh mesh, int material, int id, double x, double z, double x1, double z1) {
-        double low = Landing.PORCH_Y + .97, high = Landing.PORCH_Y + 2.13;
-        Warehouse.sash(mesh, material, id, world(x, low, z), world(x1, high, z1), 3, 2);
+    // Sash centres in the cabin's local frame, just inside the milk-painted stops.
+    static final Opening[] WINDOWS = {
+        new Opening(-6.13, -4, -4.88, -4),
+        new Opening(-10, -5.54, -10, -4.59),
+        new Opening(-10, -8.95, -10, -7.70),
+        new Opening(-4, -5.05, -4, -6.35),
+        new Opening(-4, -7.35, -4, -8.65)
+    };
+    static final double SILL = Landing.PORCH_Y + .97, LINTEL = Landing.PORCH_Y + 2.13;
+
+    static void glazing(SceneryMesh mesh, int material) {
+        for (int i = 0; i < WINDOWS.length; i++) {
+            Opening w = WINDOWS[i];
+            Warehouse.sash(mesh, material, i + 1, world(w.x, SILL, w.z), world(w.x1, LINTEL, w.z1), 3, 2);
+        }
     }
 
     public static Point world(double x, double y, double z) {

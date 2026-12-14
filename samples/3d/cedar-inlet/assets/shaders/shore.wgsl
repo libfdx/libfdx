@@ -2270,7 +2270,9 @@ fn sampleCrown(v:Surface,uv:vec2f,dx:vec2f,dy:vec2f)->Crown{
         if(blendAzimuth){let c3=textureSampleGrad(cedar,woodSampler,b+up,gx,gy);upper=mix(upper,vec4f(c3.rgb*c3.a,c3.a),t);}
         base=mix(base,upper,elevation);
     }
-    if(base.a<mix(.25,.37,distant)){discard;}
+    // Discard demotes the invocation. Return explicitly so masked pixels skip
+    // the normal atlas and lighting after translation to browser shaders.
+    if(base.a<mix(.25,.37,distant)){return Crown();}
     var surface=textureSampleGrad(reflection,lakeSampler,a,gx,gy);
     if(blendAzimuth){surface=mix(surface,textureSampleGrad(reflection,lakeSampler,b,gx,gy),t);}
     if(blend){
@@ -2451,7 +2453,7 @@ fn sedgeColor(v:Surface,leaf:vec3f)->vec3f {
     let uv=v.uvMaterial.xy;let leaf=plantTexel(uv,dpdx(uv),dpdy(uv));
     let mirror=scene.passInfo.x==1.;
     let weight=select(sedgeEdgeWeight(v.world),0.,mirror);
-    if(leaf.a<mix(SEDGE_DISTANT,SEDGE_OPAQUE,weight) || (mirror && v.world.y < -.015)){discard;}
+    if(leaf.a<mix(SEDGE_DISTANT,SEDGE_OPAQUE,weight) || (mirror && v.world.y < -.015)){discard;return vec4f(0.);}
     let color=sedgeColor(v,leaf.rgb);
     if(mirror || scene.flue.w>.5){return vec4f(color,min(1.,sqrt(distance(eyePosition(),v.world)/32768.)));}
     return vec4f(color,1.);
@@ -2461,7 +2463,7 @@ fn sedgeColor(v:Surface,leaf:vec3f)->vec3f {
     let leaf=plantTexel(uv,dpdx(uv),dpdy(uv));
     let weight=sedgeEdgeWeight(v.world);
     let cutoff=mix(SEDGE_DISTANT,SEDGE_OPAQUE,weight);
-    if(weight<=0. || leaf.a<=.035 || leaf.a>=cutoff || (v.uvMaterial.z==38. && v.tree.x<1.)){discard;}
+    if(weight<=0. || leaf.a<=.035 || leaf.a>=cutoff || (v.uvMaterial.z==38. && v.tree.x<1.)){discard;return vec4f(0.);}
     return vec4f(sedgeColor(v,leaf.rgb),weight*(leaf.a-.035)/(cutoff-.035));
 }
 // Keep the transition mask attached to the object as the camera moves.
@@ -2477,20 +2479,23 @@ fn insideCabin(p:vec3f)->bool {
 }
 @fragment fn crownFragment(v:Surface)->@location(0) vec4f {
     let uv=v.uvMaterial.xy;let dx=dpdx(uv);let dy=dpdy(uv);
-    if(insideCabin(v.world)){discard;}
+    if(insideCabin(v.world)){discard;return vec4f(0.);}
     let noise=lodPattern(v);
     let raw=floor(v.uvMaterial.z+.5);
-    if((raw==30. && noise>=v.tree.x) || (raw==31. && noise<v.tree.x) || (scene.passInfo.x==1. && v.world.y < -.015)){discard;}
-    var color:vec4f;var world=v.world;
+    if((raw==30. && noise>=v.tree.x) || (raw==31. && noise<v.tree.x) || (scene.passInfo.x==1. && v.world.y < -.015)){discard;return vec4f(0.);}
+    var world=v.world;var normal:vec3f;var pigment:vec3f;
     if(raw==30.){
         let crown=sampleCrown(v,uv,dx,dy);
+        if(crown.leaf.a==0.){discard;return vec4f(0.);}
         world=crown.world;
-        color=foliageLight(world,crown.normal,linear(crown.leaf.rgb*v.tint),0.);
+        normal=crown.normal;pigment=crown.leaf.rgb*v.tint;
     }else{
         let leaf=plantTexel(uv,dx,dy);
-        if(leaf.a<needleCutoff(v.world)){discard;}
-        color=foliageLight(v.world,normalize(v.normal),linear(v.tint*leaf.rgb*vec3f(.90,.96,.90)),0.);
+        if(leaf.a<needleCutoff(v.world)){discard;return vec4f(0.);}
+        normal=normalize(v.normal);pigment=v.tint*leaf.rgb*vec3f(.90,.96,.90);
     }
+    // Share one lighting and mist evaluation across the mesh and the directional card.
+    let color=foliageLight(world,normal,linear(pigment),0.);
     if(scene.flue.w>.5 || scene.passInfo.x==1.) {return vec4f(color.rgb,min(1.,sqrt(distance(eyePosition(),world)/32768.)));}
     return color;
 }
@@ -2612,56 +2617,121 @@ fn shoreMaterial(v:Surface,shift:MaterialOffset,px:vec3f,py:vec3f,mat:f32)->Grou
     return material;
 }
 
-fn shade(v:Surface,shift:MaterialOffset,px:vec3f,py:vec3f,material:GroundSample)->vec4f {
-    let raw=floor(v.uvMaterial.z+.5);
-    wildlifeCoverage(v,raw);
-    let mat=sceneryMaterial(raw);
-    if(raw>=35. && raw<=39. && !propLodVisible(v,raw)){discard;}
-    var uv=v.uvMaterial.xy;
-    let dx=dpdx(uv); let dy=dpdy(uv);
-    let plankDx=dpdx(v.lodPlane.xy);let plankDy=dpdy(v.lodPlane.xy);
-    let du=vec2f(max(.002,min(.016,abs(dx.x)+abs(dy.x))),0.);
-    let dv=vec2f(0.,max(.002,min(.016,abs(dx.y)+abs(dy.y))));
-    let luminance=vec3f(.30,.49,.21);
-    var leaf=vec4f(0.);var crownNormal=vec3f(0.,1.,0.);var canopyWorld=v.world;
-    if(raw>=30 && raw<=32){
-        let noise=lodPattern(v);
-        if((raw==30 && noise>=v.tree.x) || (raw!=30 && noise<v.tree.x)){discard;}
-        if(raw==30){
-            let crown=sampleCrown(v,uv,dx,dy);leaf=crown.leaf;crownNormal=crown.normal;canopyWorld=crown.world;
+// Keep wetting, frost, probes and the lighting model shared across solid surfaces.
+fn lightSurface(v:Surface,mat:f32,sample:GroundSample,metal:f32,unfinishedWood:bool,floorLight:vec3f)->vec4f {
+    var base=sample.base;var n=sample.normal;var rough=sample.rough;
+    let occlusion=sample.ao;let forestSun=sample.sun;
+    let bottom=mat==2. || mat==12. || mat==17.;
+    var frost=0.;
+    if(mat==12.){frost=snowLine(v.world,n,.5);}
+    if(mat==17.){frost=scene.vegetation.x*smoothstep(.41,.73,n.y)*smoothstep(.04,.36,v.world.y);}
+    if(mat==16. || mat==13. || mat==2. || mat==3.){
+        let winter=scene.vegetation.x;
+        if(winter>.01){
+            let cap=(valueNoise(v.world.xz*1.4+v.world.y)-.5)*.281;
+            frost=winter*smoothstep(.23,.67,normalize(v.normal).y+cap)*smoothstep(.03,.24,v.world.y+cap);
+            base=mix(base,vec3f(.88,.93,.98)+.26*cap,frost);
+            n=normalize(mix(n,normalize(v.normal),.74*frost));
+            rough=mix(rough,.86,frost);
         }
     }
-    let photographedFloor=mat==9. && uv.x<-.5;
-    if(mat==4 || photographedFloor) {
-        if(insideCabin(v.world)){discard;}
-        leaf=plantTexel(uv,dx,dy);
-        var cutoff=select(.16,SEDGE_DISTANT,uv.x < -2.5 || fernChart(uv.x));
-        if(mat==4.){cutoff=needleCutoff(v.world);}
-        if(raw==38. && (uv.x < -4.5 || fernChart(uv.x)) && v.tree.x>=1. && scene.passInfo.x==0.){
-            cutoff=mix(SEDGE_DISTANT,SEDGE_OPAQUE,sedgeEdgeWeight(v.world));
+    let light=sunlight();
+    let view=normalize(eyePosition()-v.world);
+    if((mat==26 || mat>=40) && dot(n,view)<0.) {n=-n;}
+    let hemi=clamp(n.y*.5+.5,0.,1.);
+    // Damp gravel and rock retain the scanned surface normal and roughness.
+    // Darken the diffuse response and narrow its existing specular lobe at the waterline.
+    let shore=mat==2 || mat==3 || mat==12 || mat==16 || mat==17;
+    // Porous dock piles wick moisture above the wave crests.
+    // A little permanent discoloration remains on tidal rock. The wet
+    // film and the slower capillary stain follow actual wave and wake hits.
+    let stain=select(0.,.20+.08*n.y,mat==2 || mat==16);
+    var wet=select(select(0.,1.-smoothstep(.02,.32+.12*rough,v.world.y),mat==15),
+            1.-smoothstep(-.08+.61*stain,.17+.20*rough+stain,v.world.y),shore);
+    let sand=select(0.,v.tint.r*(1.-scene.vegetation.x),mat==17.);
+    wet*=1.-sand;
+    var sheen=0.;
+    var saturation=0.;
+    if(shore && scene.swash.z>0. && v.world.y>-.65 && v.world.y<1.5){
+        let uv=(v.world.xz-scene.swash.xy)/scene.swash.z;
+        let extent=max(abs(uv.x),abs(uv.y));
+        if(extent<.5){
+            let edge=(1.-smoothstep(.34,.5,extent))*smoothstep(-.65,-.32,v.world.y);
+            let levels=v.tree.yz-1.-scene.swash.w*DRAINAGE;
+            let grain=.061*(rough-.6)+.031*(n.y-.63)+.022*(occlusion-.75);
+            let y=v.world.y+grain;
+            let soaked=smoothstep(-.065,.045,levels.y-y);
+            saturation=edge*soaked;
+            sheen=edge*smoothstep(-.054,.016,levels.x-y);
+            wet=mix(wet,max(.14*wet,soaked),edge);
+            if(sand>.001){
+                let history=washLevels(textureSampleLevel(stoneColor,rockSampler,uv+.5,0.));
+                let remaining=clamp(1.+history.x-scene.swash.w/SAND_DRY_SECONDS,0.,1.);
+                // The reflective film drains first, then the grains lighten.
+                let damp=edge*remaining*mix(.59,1.,remaining);
+                wet=mix(wet,damp,sand);
+                saturation=mix(saturation,damp,sand);
+                sheen=mix(sheen,edge*smoothstep(.76,.99,remaining-grain),sand);
+            }
+            n=normalize(mix(n,normalize(v.normal),.38*sheen));
         }
-        if(leaf.a<cutoff){discard;}
     }
-    if(mat==26 && textureSampleGrad(detail,detailSampler,uv,dx,dy).a<.5) {discard;}
-    if(scene.passInfo.x>.5 && v.world.y < select(-.015,-.30,mat==7 || mat==11 || mat==23) && mat!=5) { discard; }
-    if(mat==21) { return vec4f(vec3f(8.,10.,14.)*scene.illumination.w,1.); }
-    if(raw==30. || mat==9. || mat==4.){
-        let blade=mat==9.;let normal=select(normalize(v.normal),crownNormal,raw==30.);
-        var pigment=leaf.rgb;
-        if(photographedFloor && fernChart(uv.x)){pigment=fernPigment(pigment);}
-        let tint=v.tint*pigment*select(vec3f(1.),vec3f(.90,.96,.90),mat==4.);
-        var albedo=linear(select(tint,v.tint,blade && !photographedFloor));
-        if(raw==30. || raw==31.){
-            // Fine shaded needles and sunlit shoots average together within a distant crown.
-            let value=dot(albedo,vec3f(.22,.66,.12));
-            albedo=mix(albedo,vec3f(value),.32)*vec3f(.91,.95,1.12);
-        }
-        var cover=0.;
-        if(blade){cover=standCover(v.world);}
-        return foliageLight(canopyWorld,normal,albedo,cover);
+    let coat=select(0.,.85,mat==7 || mat==23 || mat==11);
+    let top=normalize(v.normal);
+    var visibility=0.;
+    if(dot(n,light)>0. || (coat>.001 && dot(top,light)>0.)){
+        visibility=shadowAt(v.world,n);
     }
-    if(mat==14) { return vec4f(aerial(linear(v.tint)*4.8,v.world),1.); }
+    let dampRough=min(rough,max(.34,.80*rough));
+    // Raised fibres on dry, unsealed wood scatter both sunlight and skylight.
+    // Saturated piles expose the smoother wet surface at the waterline.
+    let fibres=select(0.,.68*(1.-wet),unfinishedWood);
+    if(unfinishedWood){rough=clamp(rough+.32,.70,.97);}
+    rough=mix(mix(rough,dampRough,wet),.23+.09*rough,sheen);
+    let albedo=linear(base)*(1.-.36*wet-.26*saturation-.10*sheen);
+    let surfaceSun=pbrLightContribution(n,view,light,albedo,metal,rough,scene.sunRadiance.rgb);
+    let diffuseSun=albedo*(max(dot(n,light),0.)/PI)*scene.sunRadiance.rgb;
+    let direct=mix(surfaceSun,diffuseSun,fibres);
+    let irradiance=localIrradiance(v.world,n,standCover(v.world));
+    let skyLight=irradiance.a;
+    let bounce=albedo*(1.-metal)*irradiance.rgb*scene.sunRadiance.rgb*cloudLight(v.world);
+    let ambient=(indirect(n,view,albedo,metal,rough,fibres)*skyLight+bounce)*occlusion;
+    let lamp=scene.illumination.xyz-v.world;
+    let lampDist=max(.03,dot(lamp,lamp));
+    let lamplight=vec3f(1.25,.52,.14)*max(0.,dot(n,normalize(lamp)))/(1.+lampDist*2.)
+            *(1.-smoothstep(4.,9.,lampDist));
+    let flash=scene.illumination.w*vec3f(.46,.62,.87)*(.3+.7*hemi);
+    // A separate varnish layer covers the painted hull, woodwork and paddle.
+    let coatRough=select(.105,.17,mat==11 || mat==23);
+    var coating=vec3f(0.);
+    if(coat>.001){
+        coating=indirect(top,view,vec3f(0.),0.,coatRough,0.)*skyLight
+           +pbrLightContribution(top,view,light,vec3f(0.),0.,coatRough,scene.sunRadiance.rgb)*visibility;
+    }
+    // A sun below the local horizon cannot block illumination from the rest of the sky.
+    // Average Schlick reflectance over a cosine-weighted hemisphere is F0 + (1-F0)/21.
+    let fresnelView=.04+.96*pow(1.-clamp(abs(dot(top,view)),0.,1.),5.);
+    let fresnelSun=.04+.96*pow(1.-clamp(dot(top,light),0.,1.),5.);
+    let skylit=ambient*(1.-coat*(.04+.96/21.))*mix(vec3f(1.),vec3f(.368,.633,1.091),frost);
+    let sunlit=direct*visibility*forestSun*(1.-coat*fresnelSun);
+    let color=(skylit+sunlit+albedo*(lamplight+flash))*(1.-coat*fresnelView)+coat*coating
+        +flashlight(v.world,n,view,albedo,metal,rough);
+    let haze=1.-exp(-length(eyePosition()-v.world)*.000125);
+    let contact=scene.weather.w>.5 && (mat==17. || mat==16. || mat==13.);
+    let alpha=select(1.,-distance(eyePosition(),v.world),contact);
+    var result=floorLight;
+    if(immersion()>0. && !bottom){result=throughWater(color,v.world);}
+    if(immersion()<1.){
+        let clear=aerial(mix(color,vec3f(.24,.30,.34)*scene.exterior.rgb,haze*.42),v.world);
+        result=mix(clear,result,waterline(-view));
+    }
+    return vec4f(result,alpha);
+}
 
+// Terrain has no alpha-tested leaves, hulls or hardware. Keep these paths
+// outside its fragment stage, including on drivers that inline every branch.
+fn terrainColor(v:Surface,shift:MaterialOffset,px:vec3f,py:vec3f,mat:f32,dx:vec2f,dy:vec2f)->vec4f {
+    if(scene.passInfo.x>.5 && v.world.y<-.015){discard;return vec4f(0.);}
     // Ground needs one continuous sediment material across all three survey regions.
     let bottom=mat==2. || mat==12. || mat==17.;
     var floorLight=vec3f(0.);
@@ -2670,46 +2740,9 @@ fn shade(v:Surface,shift:MaterialOffset,px:vec3f,py:vec3f,material:GroundSample)
         if(immersion()==1.){return vec4f(floorLight,1.);}
     }
     var n=sceneryNormal(v,mat);
-
-    var base=v.tint;
-    let cover=standCover(v.world);
     let materialPoint=v.world+shift.world;
-    uv+=shift.uv;
-    var occlusion=1.;
-    var forestSun=1.;
-    var rough=.79;
-    var metal=0.;
-    var unfinishedWood=false;
-    if(mat==41.){
-        let part=v.tree.y;
-        if(part<2.5 || part>5.5){
-            let vane=part>.5 && part<6.5;
-            // Contour feathers cover the body and wing roots. Each long vane has its own shaft.
-            let contourRepeat=select(vec2f(5.,4.),vec2f(3.2,1.1),part>6.5);
-            let repeat=select(contourRepeat,vec2f(1.),vane);
-            let local=select(1.-abs(fract(uv*repeat*.5)*2.-1.),uv,vane);
-            let chart=vec2f(select(0.,.5,vane)+.004+.492*local.x,.006+.988*local.y);
-            let direction=select(sign(1.-2.*fract(uv*repeat*.5)),vec2f(1.),vane);
-            let uvScale=repeat*direction*vec2f(.492,.988);
-            let gx=dx*uvScale;let gy=dy*uvScale;
-            let grain=textureSampleGrad(cedar,woodSampler,chart,gx,gy).r;
-            base*=.46+1.21*grain;
-            if(max(length(gx),length(gy))<.036){
-                let sx=textureSampleGrad(cedar,woodSampler,chart+vec2f(.002,0.),gx,gy).r-grain;
-                let sy=textureSampleGrad(cedar,woodSampler,chart+vec2f(0.,.002),gx,gy).r-grain;
-                n=bump(n,px,py,gx,gy,vec2f(sx,sy)*.70);
-            }
-            rough=select(.86,.69,vane);
-        }else if(part<3.5){
-            let glint=uv-vec2f(.40,.66);
-            base+=vec3f(.63,.66,.66)*exp(-115.*dot(glint,glint));rough=.17;
-        }else if(part<4.5){rough=.52;}
-    }
-    if(mat==44 || mat==45){
-        let coatUv=vec2f((uv.x+mat-44.)*.5,uv.y);
-        base=textureSampleGrad(cedar,woodSampler,coatUv,dx*vec2f(.5,1.),dy*vec2f(.5,1.)).rgb;rough=.91;
-    }
-    if(mat==22) { metal=.93; rough=.32; }
+    let uv=v.uvMaterial.xy+shift.uv;
+    var base=v.tint;var rough=.79;var occlusion=1.;var forestSun=1.;
     if(mat==12){
         let relief=textureSampleGrad(reflection,lakeSampler,uv,dx,dy);
         let slopeXZ=relief.rg*2.-1.;
@@ -2769,7 +2802,8 @@ fn shade(v:Surface,shift:MaterialOffset,px:vec3f,py:vec3f,material:GroundSample)
             forestSun=1.-local*.55*max(shaded,.39*relief.a);
             base*=mix(vec3f(1.),vec3f(.79,.83,.78),local*relief.a);
         }
-    }else if(mat==2 || mat==17 || mat==3) {
+    }else{
+        let material=shoreMaterial(v,shift,px,py,mat);
         base=material.base;n=material.normal;rough=material.rough;occlusion=material.ao;forestSun=material.sun;
         if(mat==2 && v.tint.g<.998){
             // Fallen and flattened leaves meet the gravel on the ground's own surface.
@@ -2782,8 +2816,100 @@ fn shade(v:Surface,shift:MaterialOffset,px:vec3f,py:vec3f,material:GroundSample)
             occlusion*=v.tint.g;
         }
         if(mat==3){base*=v.tint;}
-
     }
+    return lightSurface(v,mat,GroundSample(base,n,rough,occlusion,forestSun),0.,false,floorLight);
+}
+
+fn shade(raw:f32,v:Surface,shift:MaterialOffset,px:vec3f,py:vec3f,gx:vec4f,gy:vec4f)->vec4f {
+    wildlifeCoverage(v,raw);
+    let mat=sceneryMaterial(raw);
+    var uv=v.uvMaterial.xy;
+    let dx=gx.xy;let dy=gy.xy;
+    let plankDx=gx.zw;let plankDy=gy.zw;
+    if(raw>=35. && raw<=39. && !propLodVisible(v,raw)){discard;return vec4f(0.);}
+    let du=vec2f(max(.002,min(.016,abs(dx.x)+abs(dy.x))),0.);
+    let dv=vec2f(0.,max(.002,min(.016,abs(dx.y)+abs(dy.y))));
+    let luminance=vec3f(.30,.49,.21);
+    var leaf=vec4f(0.);var crownNormal=vec3f(0.,1.,0.);var canopyWorld=v.world;
+    if(raw>=30 && raw<=32){
+        let noise=lodPattern(v);
+        if((raw==30 && noise>=v.tree.x) || (raw!=30 && noise<v.tree.x)){discard;return vec4f(0.);}
+        if(raw==30){
+            let crown=sampleCrown(v,uv,dx,dy);
+            if(crown.leaf.a==0.){discard;return vec4f(0.);}
+            leaf=crown.leaf;crownNormal=crown.normal;canopyWorld=crown.world;
+        }
+    }
+    let photographedFloor=mat==9. && uv.x<-.5;
+    if(mat==4 || photographedFloor) {
+        if(insideCabin(v.world)){discard;return vec4f(0.);}
+        leaf=plantTexel(uv,dx,dy);
+        var cutoff=select(.16,SEDGE_DISTANT,uv.x < -2.5 || fernChart(uv.x));
+        if(mat==4.){cutoff=needleCutoff(v.world);}
+        if(raw==38. && (uv.x < -4.5 || fernChart(uv.x)) && v.tree.x>=1. && scene.passInfo.x==0.){
+            cutoff=mix(SEDGE_DISTANT,SEDGE_OPAQUE,sedgeEdgeWeight(v.world));
+        }
+        if(leaf.a<cutoff){discard;return vec4f(0.);}
+    }
+    if(mat==26 && textureSampleGrad(detail,detailSampler,uv,dx,dy).a<.5) {discard;return vec4f(0.);}
+    if(scene.passInfo.x>.5 && v.world.y < select(-.015,-.30,mat==7 || mat==11 || mat==23) && mat!=5) { discard;return vec4f(0.); }
+    if(mat==21) { return vec4f(vec3f(8.,10.,14.)*scene.illumination.w,1.); }
+    if(raw==30. || mat==9. || mat==4.){
+        let blade=mat==9.;let normal=select(normalize(v.normal),crownNormal,raw==30.);
+        var pigment=leaf.rgb;
+        if(photographedFloor && fernChart(uv.x)){pigment=fernPigment(pigment);}
+        let tint=v.tint*pigment*select(vec3f(1.),vec3f(.90,.96,.90),mat==4.);
+        var albedo=linear(select(tint,v.tint,blade && !photographedFloor));
+        if(raw==30. || raw==31.){
+            // Fine shaded needles and sunlit shoots average together within a distant crown.
+            let value=dot(albedo,vec3f(.22,.66,.12));
+            albedo=mix(albedo,vec3f(value),.32)*vec3f(.91,.95,1.12);
+        }
+        var cover=0.;
+        if(blade){cover=standCover(v.world);}
+        return foliageLight(canopyWorld,normal,albedo,cover);
+    }
+    if(mat==14) { return vec4f(aerial(linear(v.tint)*4.8,v.world),1.); }
+
+    var n=sceneryNormal(v,mat);
+
+    var base=v.tint;
+    uv+=shift.uv;
+    var occlusion=1.;
+    var forestSun=1.;
+    var rough=.79;
+    var metal=0.;
+    var unfinishedWood=false;
+    if(mat==41.){
+        let part=v.tree.y;
+        if(part<2.5 || part>5.5){
+            let vane=part>.5 && part<6.5;
+            // Contour feathers cover the body and wing roots. Each long vane has its own shaft.
+            let contourRepeat=select(vec2f(5.,4.),vec2f(3.2,1.1),part>6.5);
+            let repeat=select(contourRepeat,vec2f(1.),vane);
+            let local=select(1.-abs(fract(uv*repeat*.5)*2.-1.),uv,vane);
+            let chart=vec2f(select(0.,.5,vane)+.004+.492*local.x,.006+.988*local.y);
+            let direction=select(sign(1.-2.*fract(uv*repeat*.5)),vec2f(1.),vane);
+            let uvScale=repeat*direction*vec2f(.492,.988);
+            let gx=dx*uvScale;let gy=dy*uvScale;
+            let grain=textureSampleGrad(cedar,woodSampler,chart,gx,gy).r;
+            base*=.46+1.21*grain;
+            if(max(length(gx),length(gy))<.036){
+                let sx=textureSampleGrad(cedar,woodSampler,chart+vec2f(.002,0.),gx,gy).r-grain;
+                let sy=textureSampleGrad(cedar,woodSampler,chart+vec2f(0.,.002),gx,gy).r-grain;
+                n=bump(n,px,py,gx,gy,vec2f(sx,sy)*.70);
+            }
+            rough=select(.86,.69,vane);
+        }else if(part<3.5){
+            let glint=uv-vec2f(.40,.66);
+            base+=vec3f(.63,.66,.66)*exp(-115.*dot(glint,glint));rough=.17;
+        }else if(part<4.5){rough=.52;}
+    }
+    if(mat==44 || mat==45){
+        let coatUv=vec2f((uv.x+mat-44.)*.5,uv.y);
+        base=textureSampleGrad(cedar,woodSampler,coatUv,dx*vec2f(.5,1.),dy*vec2f(.5,1.)).rgb;rough=.91;
+    }
+    if(mat==22) { metal=.93; rough=.32; }
     if(raw==30){base=leaf.rgb;n=crownNormal;}
     if(mat==40){
         let flank=v.uvMaterial.xy;
@@ -2902,110 +3028,7 @@ fn shade(v:Surface,shift:MaterialOffset,px:vec3f,py:vec3f,material:GroundSample)
 
 
     }
-    var frost=0.;
-    if(mat==12.){frost=snowLine(v.world,n,.5);}
-    if(mat==17.){frost=scene.vegetation.x*smoothstep(.41,.73,n.y)*smoothstep(.04,.36,v.world.y);}
-    if(mat==16. || mat==13. || mat==2. || mat==3.){
-        let winter=scene.vegetation.x;
-        if(winter>.01){
-            let cap=(valueNoise(v.world.xz*1.4+v.world.y)-.5)*.281;
-            frost=winter*smoothstep(.23,.67,normalize(v.normal).y+cap)*smoothstep(.03,.24,v.world.y+cap);
-            base=mix(base,vec3f(.88,.93,.98)+.26*cap,frost);
-            n=normalize(mix(n,normalize(v.normal),.74*frost));
-            rough=mix(rough,.86,frost);
-        }
-    }
-    let light=sunlight();
-    let view=normalize(eyePosition()-v.world);
-    if((mat==26 || mat>=40) && dot(n,view)<0.) {n=-n;}
-    let hemi=clamp(n.y*.5+.5,0.,1.);
-    // Damp gravel and rock retain the scanned surface normal and roughness.
-    // Darken the diffuse response and narrow its existing specular lobe at the waterline.
-    let shore=mat==2 || mat==3 || mat==12 || mat==16 || mat==17;
-    // Porous dock piles wick moisture above the wave crests.
-    // A little permanent discoloration remains on tidal rock. The wet
-    // film and the slower capillary stain follow actual wave and wake hits.
-    let stain=select(0.,.20+.08*n.y,mat==2 || mat==16);
-    var wet=select(select(0.,1.-smoothstep(.02,.32+.12*rough,v.world.y),mat==15),
-            1.-smoothstep(-.08+.61*stain,.17+.20*rough+stain,v.world.y),shore);
-    let sand=select(0.,v.tint.r*(1.-scene.vegetation.x),mat==17.);
-    wet*=1.-sand;
-    var sheen=0.;
-    var saturation=0.;
-    if(shore && scene.swash.z>0. && v.world.y>-.65 && v.world.y<1.5){
-        let uv=(v.world.xz-scene.swash.xy)/scene.swash.z;
-        let extent=max(abs(uv.x),abs(uv.y));
-        if(extent<.5){
-            let edge=(1.-smoothstep(.34,.5,extent))*smoothstep(-.65,-.32,v.world.y);
-            let levels=v.tree.yz-1.-scene.swash.w*DRAINAGE;
-            let grain=.061*(rough-.6)+.031*(n.y-.63)+.022*(occlusion-.75);
-            let y=v.world.y+grain;
-            let soaked=smoothstep(-.065,.045,levels.y-y);
-            saturation=edge*soaked;
-            sheen=edge*smoothstep(-.054,.016,levels.x-y);
-            wet=mix(wet,max(.14*wet,soaked),edge);
-            if(sand>.001){
-                let history=washLevels(textureSampleLevel(stoneColor,rockSampler,uv+.5,0.));
-                let remaining=clamp(1.+history.x-scene.swash.w/SAND_DRY_SECONDS,0.,1.);
-                // The reflective film drains first, then the grains lighten.
-                let damp=edge*remaining*mix(.59,1.,remaining);
-                wet=mix(wet,damp,sand);
-                saturation=mix(saturation,damp,sand);
-                sheen=mix(sheen,edge*smoothstep(.76,.99,remaining-grain),sand);
-            }
-            n=normalize(mix(n,normalize(v.normal),.38*sheen));
-        }
-    }
-    let coat=select(0.,.85,mat==7 || mat==23 || mat==11);
-    let top=normalize(v.normal);
-    var visibility=0.;
-    if(dot(n,light)>0. || (coat>.001 && dot(top,light)>0.)){
-        visibility=shadowAt(v.world,n);
-    }
-    let dampRough=min(rough,max(.34,.80*rough));
-    // Raised fibres on dry, unsealed wood scatter both sunlight and skylight.
-    // Saturated piles expose the smoother wet surface at the waterline.
-    let fibres=select(0.,.68*(1.-wet),unfinishedWood);
-    if(unfinishedWood){rough=clamp(rough+.32,.70,.97);}
-    rough=mix(mix(rough,dampRough,wet),.23+.09*rough,sheen);
-    let albedo=linear(base)*(1.-.36*wet-.26*saturation-.10*sheen);
-    let surfaceSun=pbrLightContribution(n,view,light,albedo,metal,rough,scene.sunRadiance.rgb);
-    let diffuseSun=albedo*(max(dot(n,light),0.)/PI)*scene.sunRadiance.rgb;
-    let direct=mix(surfaceSun,diffuseSun,fibres);
-    let irradiance=localIrradiance(v.world,n,cover);
-    let skyLight=irradiance.a;
-    let bounce=albedo*(1.-metal)*irradiance.rgb*scene.sunRadiance.rgb*cloudLight(v.world);
-    let ambient=(indirect(n,view,albedo,metal,rough,fibres)*skyLight+bounce)*occlusion;
-    let lamp=scene.illumination.xyz-v.world;
-    let lampDist=max(.03,dot(lamp,lamp));
-    let lamplight=vec3f(1.25,.52,.14)*max(0.,dot(n,normalize(lamp)))/(1.+lampDist*2.)
-            *(1.-smoothstep(4.,9.,lampDist));
-    let flash=scene.illumination.w*vec3f(.46,.62,.87)*(.3+.7*hemi);
-    // A separate varnish layer covers the painted hull, woodwork and paddle.
-    let coatRough=select(.105,.17,mat==11 || mat==23);
-    var coating=vec3f(0.);
-    if(coat>.001){
-        coating=indirect(top,view,vec3f(0.),0.,coatRough,0.)*skyLight
-           +pbrLightContribution(top,view,light,vec3f(0.),0.,coatRough,scene.sunRadiance.rgb)*visibility;
-    }
-    // A sun below the local horizon cannot block illumination from the rest of the sky.
-    // Average Schlick reflectance over a cosine-weighted hemisphere is F0 + (1-F0)/21.
-    let fresnelView=.04+.96*pow(1.-clamp(abs(dot(top,view)),0.,1.),5.);
-    let fresnelSun=.04+.96*pow(1.-clamp(dot(top,light),0.,1.),5.);
-    let skylit=ambient*(1.-coat*(.04+.96/21.))*mix(vec3f(1.),vec3f(.368,.633,1.091),frost);
-    let sunlit=direct*visibility*forestSun*(1.-coat*fresnelSun);
-    let color=(skylit+sunlit+albedo*(lamplight+flash))*(1.-coat*fresnelView)+coat*coating
-        +flashlight(v.world,n,view,albedo,metal,rough);
-    let haze=1.-exp(-length(eyePosition()-v.world)*.000125);
-    let contact=scene.weather.w>.5 && (mat==17. || mat==16. || mat==13.);
-    let alpha=select(1.,-distance(eyePosition(),v.world),contact);
-    var result=floorLight;
-    if(immersion()>0. && !bottom){result=throughWater(color,v.world);}
-    if(immersion()<1.){
-        let clear=aerial(mix(color,vec3f(.24,.30,.34)*scene.exterior.rgb,haze*.42),v.world);
-        result=mix(clear,result,waterline(-view));
-    }
-    return vec4f(result,alpha);
+    return lightSurface(v,mat,GroundSample(base,n,rough,occlusion,forestSun),metal,unfinishedWood,vec3f(0.));
 }
 
 @fragment fn surveyFragment(v:Surface)->@location(0) vec4f {
@@ -3016,17 +3039,21 @@ fn shade(v:Surface,shift:MaterialOffset,px:vec3f,py:vec3f,material:GroundSample)
     if(raw>=30. && raw<=39.){
         let noise=fract(52.9829189*fract(dot(floor(v.clip.xy),vec2f(.06711056,.00583715))));
         let first=raw==30. || raw==35. || raw==38. || raw==39.;
-        if((first && noise>=v.tree.x)||(!first && noise<v.tree.x)){discard;}
+        if((first && noise>=v.tree.x)||(!first && noise<v.tree.x)){discard;return vec4f(0.);}
     }
     var crownColor=vec3f(0.);
     var caster=v.world;
-    if(raw==30.){let crown=sampleCrown(v,uv,dx,dy);crownColor=crown.leaf.rgb;caster=crown.world;}
+    if(raw==30.){
+        let crown=sampleCrown(v,uv,dx,dy);
+        if(crown.leaf.a==0.){discard;return vec4f(0.);}
+        crownColor=crown.leaf.rgb;caster=crown.world;
+    }
     let maskedPlant=raw==4. || raw==31. || ((raw==9. || raw==37. || raw==38.) && uv.x<-.5);
     var plantColor=vec4f(1.);
-    if(maskedPlant){plantColor=plantTexel(uv,dx,dy);if(insideCabin(v.world) || plantColor.a<select(.16,.36,uv.x < -2.5)){discard;}}
-    if(mat==26. && textureSampleGrad(detail,detailSampler,uv,dx,dy).a<.5){discard;}
+    if(maskedPlant){plantColor=plantTexel(uv,dx,dy);if(insideCabin(v.world) || plantColor.a<select(.16,.36,uv.x < -2.5)){discard;return vec4f(0.);}}
+    if(mat==26. && textureSampleGrad(detail,detailSampler,uv,dx,dy).a<.5){discard;return vec4f(0.);}
     if(scene.passInfo.x==4. || scene.passInfo.x==6.) {
-        if(mat!=2 && mat!=3 && mat!=16 && mat!=17 && mat!=12) {discard;}
+        if(mat!=2 && mat!=3 && mat!=16 && mat!=17 && mat!=12) {discard;return vec4f(0.);}
         var bedColor=geoColor(v.world.xz*.39,vec2f(1.,1.),px.xz*.39,py.xz*.39);
         if(mat==16) {bedColor=textureSampleGrad(stoneColor,rockSampler,uv,dx,dy).rgb;}
         if(mat==17.){bedColor=mix(bedColor,sedimentTint(v.world),v.tint.r);}
@@ -3113,16 +3140,16 @@ fn shade(v:Surface,shift:MaterialOffset,px:vec3f,py:vec3f,material:GroundSample)
     return vec4f(0.);
 }
 
-fn clipBed(v:Surface)->bool {
+fn submergedSurface(v:Surface)->bool {
+    return scene.passInfo.x==0. && scene.vegetation.w>=0. && v.world.y<0. && v.uvMaterial.z!=5.;
+}
+
+fn hiddenBed(v:Surface)->bool {
     // Distant water is level. Resolve the bank in world space before either
     // projected depth or the cached half-float range can round the bed above
     // the lake. Near waves need the full trough. Refraction surveys keep the bed.
-    let underwaterGround=scene.passInfo.x==0. && scene.vegetation.w>=0. && v.world.y<0. && v.uvMaterial.z!=5.;
-    if(underwaterGround){
-        let delta=v.world.xz-scene.eyeTime.xz;
-        if(dot(delta,delta)>=scene.vegetation.w || (scene.flue.w>.5 && v.world.y < -WATER_HEIGHT_BOUND)){discard;}
-    }
-    return underwaterGround;
+    let delta=v.world.xz-scene.eyeTime.xz;
+    return dot(delta,delta)>=scene.vegetation.w || (scene.flue.w>.5 && v.world.y < -WATER_HEIGHT_BOUND);
 }
 
 fn encodeSurface(v:Surface,color:vec4f,underwaterGround:bool)->vec4f {
@@ -3137,20 +3164,50 @@ fn encodeSurface(v:Surface,color:vec4f,underwaterGround:bool)->vec4f {
     return color;
 }
 
+// Bark is split from two-sided needles at upload. The static shore trees have
+// zero LOD fade and use the same bark material as instanced trees (32).
+@fragment fn trunkFragment(v:Surface,@builtin(front_facing) front:bool)->@location(0) vec4f {
+    let uv=vec4f(v.uvMaterial.xy,v.lodPlane.xy);
+    let gx=dpdx(uv);let gy=dpdy(uv);let px=dpdx(v.world);let py=dpdy(v.world);
+    // WebGL's portable raster state keeps both faces. Stop the back faces here.
+    if(!front){discard;return vec4f(0.);}
+    let underwater=submergedSurface(v);
+    if(underwater && hiddenBed(v)){discard;return vec4f(0.);}
+    return encodeSurface(v,shade(32.,v,MaterialOffset(),px,py,gx,gy),underwater);
+}
+
 // Boats, wildlife and lightning never need the shoreline material graph.
 @fragment fn movingFragment(v:Surface)->@location(0) vec4f {
-    let underwater=clipBed(v);
-    return encodeSurface(v,shade(v,MaterialOffset(),dpdx(v.world),dpdy(v.world),GroundSample()),underwater);
+    let uv=vec4f(v.uvMaterial.xy,v.lodPlane.xy);
+    let gx=dpdx(uv);let gy=dpdy(uv);let px=dpdx(v.world);let py=dpdy(v.world);
+    let underwater=submergedSurface(v);
+    if(underwater && hiddenBed(v)){discard;return vec4f(0.);}
+    return encodeSurface(v,shade(floor(v.uvMaterial.z+.5),v,MaterialOffset(),px,py,gx,gy),underwater);
 }
 
 fn sceneColorAt(v:Surface,shift:MaterialOffset,px:vec3f,py:vec3f)->vec4f {
-    let underwater=clipBed(v);
-    let mat=sceneryMaterial(floor(v.uvMaterial.z+.5));
-    var material:GroundSample;
-    if(mat==3. || ((mat==2. || mat==17.) && immersion()<1.)){
-        material=shoreMaterial(v,shift,px,py,mat);
+    // Capture gradients before divergent exits. Do not run sediment, cliff or
+    // pebble filtering on the clipped bed of either the mirror or the main view.
+    let uv=vec4f(v.uvMaterial.xy,v.lodPlane.xy);
+    let gx=dpdx(uv);let gy=dpdy(uv);
+    let underwater=submergedSurface(v);
+    if(underwater && hiddenBed(v)){discard;return vec4f(0.);}
+    let raw=floor(v.uvMaterial.z+.5);
+    if(raw==2. || raw==3. || raw==12. || raw==17.){
+        return encodeSurface(v,terrainColor(v,shift,px,py,raw,gx.xy,gy.xy),underwater);
     }
-    return encodeSurface(v,shade(v,shift,px,py,material),underwater);
+    return encodeSurface(v,shade(raw,v,shift,px,py,gx,gy),underwater);
+}
+
+@fragment fn terrainFragment(v:Surface)->@location(0) vec4f {
+    let px=dpdx(v.world);let py=dpdy(v.world);
+    let dx=dpdx(v.uvMaterial.xy);let dy=dpdy(v.uvMaterial.xy);
+    let mat=floor(v.uvMaterial.z+.5);
+    let underwater=submergedSurface(v);
+    if(underwater && hiddenBed(v)){discard;return vec4f(0.);}
+    if(scene.surfaceRelief.w>0. && mat==2. && ridgeWindow(v.world.xz)>0.
+        && ridgeDistance(distance(eyePosition(),v.world))>0.){discard;return vec4f(0.);}
+    return encodeSurface(v,terrainColor(v,MaterialOffset(),px,py,mat,dx,dy),underwater);
 }
 
 fn sceneColor(v:Surface,shift:MaterialOffset)->vec4f {
@@ -3350,14 +3407,14 @@ fn underside(v:WaterSurface,px:vec3f,py:vec3f)->vec3f {
 }
 @fragment fn waterFragment(v:WaterSurface)->@location(0) vec4f {
     let px=dpdx(v.world);let py=dpdy(v.world);
-    if(insideCanoe(v.world)){discard;}
+    if(insideCanoe(v.world)){discard;return vec4f(0.);}
     var shoreY=-17.;
     if(v.bank>.5){
         shoreY=shoreline(v.world.xz);
         // Cover the edge texel of the lower-resolution terrain capture.
         // Dry ground still wins its own depth test.
         let margin=select(.09,clamp(max(length(px.xz),length(py.xz)),.09,6.),scene.vegetation.w==0.);
-        if(shoreY>v.world.y+margin){discard;}
+        if(shoreY>v.world.y+margin){discard;return vec4f(0.);}
     }
     var dive=immersion();
     // Let the lit, damp grains show through the last centimetres. Only the
@@ -3366,7 +3423,7 @@ fn underside(v:WaterSurface,px:vec3f,py:vec3f)->vec3f {
     if(scene.debugLake.w>1.5 && v.surf.w>0.){
         let nearby=1.-smoothstep(.5*SHEET_RANGE,SHEET_RANGE,distance(v.world,scene.eyeTime.xyz));
         sheet=v.surf.w*nearby*(1.-dive)*(1.-smoothstep(.008,.155,v.world.y-shoreY));
-        if(sheet>=1.){discard;}
+        if(sheet>=1.){discard;return vec4f(0.);}
     }
     var below=vec3f(0.);
     if(dive>0.){

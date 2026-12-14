@@ -276,6 +276,21 @@ final class BenchmarkTour {
                     + "  maxFPS=" + tenth(maxFps()) + "  p99ms=" + p99Millis() + "  worstMs=" + tenth(longest / 1e6);
         }
 
+        private void appendRow(StringBuilder out) {
+            out.append('\n').append(name).append('\t').append(tenth(minFps())).append('\t').append(tenth(averageFps()))
+                    .append('\t').append(tenth(maxFps())).append('\t').append(p99Millis())
+                    .append('\t').append(frames).append('\t').append(tenth(longest / 1e6));
+        }
+
+    }
+
+    /** Build the complete table on demand, independently of the scroll window and compact layout. */
+    String reportText(String header) {
+        var out = new StringBuilder(2048).append(header)
+                .append("\nLocation\tMin FPS\tAvg FPS\tMax FPS\tP99 ms\tFrames\tWorst ms");
+        overall.appendRow(out);
+        for (var section : sections) section.appendRow(out);
+        return out.toString();
     }
 
     static String tenth(double n) {

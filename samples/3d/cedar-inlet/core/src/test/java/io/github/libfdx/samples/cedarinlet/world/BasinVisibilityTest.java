@@ -97,6 +97,20 @@ class BasinVisibilityTest {
     }
 
     @Test
+    void detailCullingKeepsWindAndCameraTravelOnBothSidesOfTheHorizon() {
+        var tree = new SceneryMesh.FirBounds(3, 8, 8);
+        assertTrue(ForestStands.beyondFir(7, 0, 1, tree));
+        assertFalse(ForestStands.beyondFir(7, 0, 1.5, tree));
+        for (int degrees = -90; degrees <= 90; degrees++) {
+            double y = Math.sin(Math.toRadians(degrees));
+            double reach = 3 * Math.cos(Math.toRadians(degrees)) + 8 * Math.abs(y);
+            // The camera can travel 2.5 m before rebuilding a reflected batch.
+            assertFalse(ForestStands.beyondFir(reach + 2.5 + 1, y, 1, tree));
+            assertTrue(ForestStands.beyondFir(reach + 4, y, 1, tree));
+        }
+    }
+
+    @Test
     void localLightingKeepsTreesWhoseCrownsCanReachTheMap() {
         var projection = new ForestStands.LocalProjection();
         assertTrue(projection.update(0, 0, 1, 0));

@@ -596,6 +596,19 @@ public final class ForestStands implements Disposable {
                     || Math.abs(x * ux + y * uy + z * uz) > depth * tanY + radius * padY;
         }
 
+        // The broad sphere also has to enclose a tilted impostor. Test just the
+        // expensive upright branch mesh against its own measured cylinder.
+        boolean outsideFir(double x, double y, double z, double scale, SceneryMesh.FirBounds bounds) {
+            double depth = x * fx + y * fy + z * fz;
+            double side = x * rx + y * ry + z * rz;
+            double rise = x * ux + y * uy + z * uz;
+            double horizontal = (Math.abs(side) - depth * tanX) / padX;
+            double vertical = (Math.abs(rise) - depth * tanY) / padY;
+            if (horizontal <= 0 && vertical <= 0) return false;
+            return (horizontal > 0 && beyondFir(horizontal, ((side >= 0 ? ry : -ry) - fy * tanX) / padX, scale, bounds))
+                    || (vertical > 0 && beyondFir(vertical, ((rise >= 0 ? uy : -uy) - fy * tanY) / padY, scale, bounds));
+        }
+
         void collectTalus(boolean reflected) {
             if (terrain.talus == null) return;
             for (var batch : rocks) batch.values.clear();
@@ -906,8 +919,20 @@ public final class ForestStands implements Disposable {
             if (batch.visible[i] == null || batch.visible[i].count == 0) continue;
             int type = i % prototypes.length;
             boolean captured = i < 2 * prototypes.length && staticInstance(type) && (local && !firTypeId(type) || i >= prototypes.length);
-            if (layer == 0 || captured == (layer > 0))
+            if (!firTypeId(type) && (layer == 0 || captured == (layer > 0)))
                 drawPrototype(pass, type, batch.visible[i].instances, batch.visible[i].count);
+        }
+    }
+
+    /** Solid bark uses the same split and transforms as the two-sided needle sprays. */
+    public void drawTrunks(RenderPass pass, boolean reflected, int layer) {
+        var view = views[reflected ? 1 : 0];
+        for (int i = 0; i < view.visible.length; i++) {
+            int type = i % prototypes.length;
+            if (!firTypeId(type) || view.visible[i] == null || view.visible[i].count == 0) continue;
+            boolean captured = i >= prototypes.length && i < 2 * prototypes.length;
+            if (layer == 0 || captured == (layer > 0))
+                drawPrototype(pass, type, view.visible[i].instances, view.visible[i].count);
         }
     }
 
@@ -1067,7 +1092,11 @@ public final class ForestStands implements Disposable {
                         view.liveCards.add(records, i, 6);
                     }
                     if (16 * scale * treeFocal * 1.012 > FirCrown.CARD_HEIGHT * (distance - 2.5)) {
-                        int detailType = firType((int) ((records[i + 4] + 1.5f) * .25f));
+                        int form = (int) ((records[i + 4] + 1.5f) * .25f);
+                        var bounds = firBounds[form];
+                        double center = records[i + 1] + bounds.center() * scale;
+                        if (view.outsideFir(dx, (reflected ? -center : center) - ey, dz, scale, bounds)) continue;
+                        int detailType = firType(form);
                         if (splitFir) view.put(detailType + firBatch - type, records, i);
                         else if (16 * scale * treeFocal < FirCrown.MESH_HEIGHT * 1.012 * (distance + 2.5))
                             view.put(detailType + prototypes.length, records, i);
@@ -1160,6 +1189,15 @@ public final class ForestStands implements Disposable {
                 view.addCover(tile.kind[i], records, off, Math.max(.05, Math.sqrt(range2)), true);
             }
         }
+    }
+
+    // Project the cylinder onto a unit frustum plane. Include the 2.5 m batch
+    // reuse margin and the full unscaled wind bend and flutter from vegetationPose.
+    static boolean beyondFir(double distance, double normalY, double scale, SceneryMesh.FirBounds bounds) {
+        double horizontal = Math.sqrt(Math.max(0, 1 - normalY * normalY));
+        double extent = bounds.radius() * horizontal + bounds.halfHeight() * Math.abs(normalY);
+        double wind = .8 + .073 * bounds.radius();
+        return distance > 2.6 + wind + scale * extent;
     }
 
     public float liveCanopyRadius(boolean reflected) {

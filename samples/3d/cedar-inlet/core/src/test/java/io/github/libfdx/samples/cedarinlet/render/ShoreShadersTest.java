@@ -17,12 +17,12 @@ class ShoreShadersTest {
         for (boolean webGpu : new boolean[]{false, true}) {
             var stages = ShoreShaders.read(data, code, webGpu);
             assertNotNull(stages, "Run bakeShoreShaders after changing the source");
-            for (String fragment : new String[]{"movingFragment", "fragmentMain", "parallaxFragment", "reliefField", "ridgeFragment",
-                    "ridgeMapFragment", "waterFragment", "warehouseFragment", "glassFragment", "wireFragment",
+            for (String fragment : new String[]{"movingFragment", "fragmentMain", "trunkFragment", "terrainFragment",
+                    "parallaxFragment", "reliefField", "ridgeFragment", "ridgeMapFragment", "waterFragment", "warehouseFragment", "glassFragment", "wireFragment",
                     "floorFragment", "contactFragment", "relightFragment", "filterProbesFragment", "swashFragment", "airFragment"}) {
                 String vertex = switch (fragment) {
                     case "movingFragment" -> "vertexMain";
-                    case "fragmentMain", "parallaxFragment" -> "groundVertex";
+                    case "fragmentMain", "trunkFragment", "terrainFragment", "parallaxFragment" -> "groundVertex";
                     case "wireFragment" -> "wireVertex";
                     case "warehouseFragment", "floorFragment", "glassFragment" -> "freightVertex";
                     case "contactFragment", "relightFragment", "filterProbesFragment", "swashFragment" -> "reliefResolveVertex";
@@ -40,8 +40,17 @@ class ShoreShadersTest {
                 if (!webGpu) {
                     String glsl = result.glslFragmentSource();
                     assertTrue(glsl.contains(fragment));
-                    if (fragment.equals("movingFragment")) assertFalse(glsl.contains("pebbleGround("));
-                    if (fragment.equals("fragmentMain") || fragment.equals("parallaxFragment")
+                    if (fragment.equals("movingFragment") || fragment.equals("trunkFragment")) {
+                        assertFalse(glsl.contains("pebbleGround("));
+                        assertFalse(glsl.contains("f_floorMap_"));
+                    }
+                    if (fragment.equals("trunkFragment")) assertTrue(glsl.contains("gl_FrontFacing"));
+                    if (fragment.equals("terrainFragment")) {
+                        assertTrue(glsl.contains("pebbleGround("));
+                        assertFalse(glsl.contains("sampleCrown("));
+                    }
+                    if (fragment.equals("terrainFragment") || fragment.equals("trunkFragment")
+                            || fragment.equals("fragmentMain") || fragment.equals("parallaxFragment")
                             || fragment.equals("warehouseFragment")) {
                         long textures = glsl.lines().filter(line -> line.startsWith("uniform ") && line.contains("sampler2D")).count();
                         assertTrue(textures > 0 && textures <= 15, fragment + " uses " + textures + " fragment samplers");

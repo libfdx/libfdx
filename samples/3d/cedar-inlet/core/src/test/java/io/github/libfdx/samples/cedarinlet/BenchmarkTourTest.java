@@ -18,6 +18,23 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class BenchmarkTourTest {
     @Test
+    void copiesEveryLocationAndAllMetricsInDisplayOrder() {
+        var tour = new BenchmarkTour();
+        tour.overall.record(12_750_000);
+        for (var section : tour.sections) section.record(20_000_000);
+        String header = "Cedar Inlet benchmark " + BenchmarkTour.VERSION + "   webgl   FULL   2546 × 1349";
+        String[] lines = tour.reportText(header).split("\n");
+        assertEquals(header, lines[0]);
+        assertEquals("Location\tMin FPS\tAvg FPS\tMax FPS\tP99 ms\tFrames\tWorst ms", lines[1]);
+        assertEquals("All\t78.4\t78.4\t78.4\t12.75\t1\t12.8", lines[2]);
+        assertEquals(tour.sections.length + 3, lines.length);
+        for (int i = 0; i < tour.sections.length; i++) {
+            assertEquals(tour.sections[i].name + "\t50.0\t50.0\t50.0\t20.0\t1\t20.0", lines[i + 3]);
+        }
+        assertTrue(lines[lines.length - 1].startsWith("Moon & stars\t"));
+    }
+
+    @Test
     void reportsElapsedTimeWeightedRateAndIncludesOutliers() {
         var section = new BenchmarkTour.Section("test", 10);
         assertEquals(0, section.averageFps());

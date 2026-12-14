@@ -137,6 +137,8 @@ For a graphics issue, note the location, timestamp, renderer and quality setting
 
 ### Measure an uninterrupted run
 
+After the tour finishes, choose **Copy all** above the results. Paste the tab-separated text into a message or spreadsheet. It includes the run settings, the overall result and every location in route order, including rows outside the scroll area and columns hidden on narrow screens. On the web, allow clipboard access for the site.
+
 For a repeatable desktop Vulkan measurement, run the task below. It requests an uncapped 1280 × 800 window, uses factory graphics settings without reading or saving your preferences, writes results to the log and exits automatically.
 
 ```shell

@@ -6,12 +6,14 @@ import io.github.libfdx.ui.*;
 final class BenchmarkOverlay {
     private static final String LENGTH = " / " + BenchmarkTour.clock(BenchmarkTour.DURATION);
     private final UiFloatState playhead = Ui.state(0f);
+    private final UiState<String> copyLabel = Ui.state("Copy all");
     private int published;
     private boolean paused, seeking;
 
     void reset() {
         published = 0;
         playhead.set(0);
+        copyLabel.set("Copy all");
         paused = seeking = false;
     }
 
@@ -34,7 +36,7 @@ final class BenchmarkOverlay {
     }
 
     void compose(UiScope ui, BenchmarkTour tour, float width, float height, String fps,
-                 String device, Runnable stop, Runnable restart) {
+                 String device, Runnable stop, Runnable restart, Runnable copy) {
         if (!tour.results()) {
             float w = Math.min(558, width - 18);
             boolean narrow = w < 490;
@@ -66,8 +68,12 @@ final class BenchmarkOverlay {
         ui.modal(Ui.modal("benchmark").dismissOnEscape(false).scrim(UiColor.rgba8888(0x0a171c26)), modal ->
                 modal.stack(Ui.modifier().size(width - 2 * inset, h), card -> {
                     card.panel(Ui.modifier().size(w, h).style("settingsPanel"), null);
-                    card.text("Benchmark  /  " + BenchmarkTour.VERSION,
-                            Ui.modifier().offset(16, 12).size(inner, 31).style("loadingTitle"));
+                    card.text(inner < 330 ? BenchmarkTour.VERSION : "Benchmark  /  " + BenchmarkTour.VERSION,
+                            Ui.modifier().offset(16, 12).size(inner - 108, 31).style("loadingTitle"));
+                    card.button(copyLabel.get(), Ui.modifier().offset(w - 116, 8).size(100, 36).style("inletSettings"), () -> {
+                        copy.run();
+                        copyLabel.set("Copied");
+                    });
                     card.text(device, Ui.modifier().offset(16, 44).size(inner, 23).style("canoeText"));
                     row(card, 70, inner, null);
                     row(card, 99, inner, tour.overall);
