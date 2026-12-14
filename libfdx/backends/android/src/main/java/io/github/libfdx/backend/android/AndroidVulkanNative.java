@@ -61,6 +61,8 @@ final class AndroidVulkanNative {
 
     static native void endFrame(long context);
 
+    static native boolean supportsReadPixelsRgba8(long context);
+
     static native void readPixelsRgba8(long context, ByteBuffer target, int size);
 
     static native void clear(long context, float red, float green, float blue, float alpha);

@@ -1,6 +1,7 @@
 package io.github.libfdx.graphics.vulkan.internal;
 
 import io.github.libfdx.core.FdxException;
+import io.github.libfdx.graphics.internal.DrawProbe;
 import io.github.libfdx.core.ProviderId;
 import io.github.libfdx.graphics.CommandEncoder;
 import io.github.libfdx.graphics.FrameBuffer;
@@ -117,6 +118,7 @@ public final class NativeVulkanAttachment implements GraphicsAttachment {
     private int pendingResizeWidth;
     private int pendingResizeHeight;
     private boolean frameStarted;
+    private boolean drawChecked;
     private boolean pendingResize;
     private volatile boolean disposed;
 
@@ -203,6 +205,14 @@ public final class NativeVulkanAttachment implements GraphicsAttachment {
 
     @Override
     public boolean beginFrame() {
+        if (!acquireFrame()) return false;
+        if (drawChecked || !DrawProbe.fits(currentFrame())) return true;
+        boolean consumed = DrawProbe.checkDrawable(device(), currentFrame());
+        drawChecked = true;
+        return !consumed || acquireFrame();
+    }
+
+    private boolean acquireFrame() {
         if (disposed || width <= 0 || height <= 0) {
             return false;
         }
@@ -419,6 +429,11 @@ public final class NativeVulkanAttachment implements GraphicsAttachment {
         @Override
         public int height() {
             return attachment.height;
+        }
+
+        @Override
+        public boolean supportsReadPixelsRgba8() {
+            return !attachment.disposed && attachment.api.supportsReadPixelsRgba8(attachment.context);
         }
 
         @Override

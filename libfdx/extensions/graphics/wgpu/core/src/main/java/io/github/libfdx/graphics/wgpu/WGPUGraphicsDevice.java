@@ -372,6 +372,10 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
      */
     @Override
     public Texture createTexture(TextureDescriptor descriptor) {
+        return createTexture(descriptor, false);
+    }
+
+    WGPUTextureHandle createTexture(TextureDescriptor descriptor, boolean copySource) {
         if (descriptor == null) {
             throw new FdxException("TextureDescriptor cannot be null");
         }
@@ -384,7 +388,8 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
         int mipLevelCount = descriptor.mipLevelCount();
         WGPUTextureAllocation allocation = createTextureAllocation(descriptor.label(), descriptor.width(),
                 descriptor.height(), mipLevelCount, descriptor.sampleCount(), descriptor.format(),
-                descriptor.usage(), descriptor.minFilter(), descriptor.magFilter(), descriptor.mipmapFilter(), descriptor.wrapS(), descriptor.wrapT());
+                descriptor.usage(), descriptor.minFilter(), descriptor.magFilter(), descriptor.mipmapFilter(),
+                descriptor.wrapS(), descriptor.wrapT(), copySource);
         return new WGPUTextureHandle(context.resourceDomain(), allocation, descriptor.label(), descriptor.width(),
                 descriptor.height(), mipLevelCount, descriptor.sampleCount(), descriptor.format(),
                 descriptor.usage(), descriptor.minFilter(), descriptor.magFilter(), descriptor.mipmapFilter(), descriptor.wrapS(), descriptor.wrapT());
@@ -392,8 +397,10 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
 
     private WGPUTextureAllocation createTextureAllocation(String label, int width, int height, int mipLevelCount,
             int sampleCount, TextureFormat format, TextureUsage usage, TextureFilter filter,
-            TextureFilter magFilter, TextureMipmapFilter mipmapFilter, TextureWrap wrapS, TextureWrap wrapT) {
+            TextureFilter magFilter, TextureMipmapFilter mipmapFilter, TextureWrap wrapS, TextureWrap wrapT,
+            boolean copySource) {
         WGPUTextureUsage nativeUsage = sampleCount == 1 ? WGPUTextureUsage.CopyDst : WGPUTextureUsage.None;
+        if (copySource) nativeUsage = nativeUsage.or(WGPUTextureUsage.CopySrc);
         if (usage.sampled()) {
             nativeUsage = nativeUsage.or(WGPUTextureUsage.TextureBinding);
         }
@@ -599,7 +606,7 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
         WGPUTextureAllocation destination = original.hasRecordingReferences()
                 ? createTextureAllocation(target.label(), target.width(), target.height(), target.mipLevelCount(),
                         target.sampleCount(), target.format(), target.usage(), target.filter(), target.magFilter(),
-                        target.mipmapFilter(), target.wrapS(), target.wrapT())
+                        target.mipmapFilter(), target.wrapS(), target.wrapT(), false)
                 : original;
         try {
             for (int level = 0; level < target.mipLevelCount(); level++) {

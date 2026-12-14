@@ -18,7 +18,9 @@ import io.github.libfdx.graphics.LoadOp;
 import io.github.libfdx.graphics.RenderPass;
 import io.github.libfdx.graphics.RenderPassCompatibility;
 import io.github.libfdx.graphics.RenderPassDescriptor;
+import io.github.libfdx.graphics.TextureDescriptor;
 import io.github.libfdx.graphics.TextureFormat;
+import io.github.libfdx.graphics.internal.DrawProbe;
 import io.github.libfdx.graphics.TextureView;
 import io.github.libfdx.graphics.shader.runtime.ShaderArtifactCache;
 import java.nio.ByteBuffer;
@@ -52,6 +54,7 @@ public final class GLGraphicsAttachment implements GraphicsAttachment {
     private int width;
     private int height;
     private boolean frameStarted;
+    private boolean drawChecked;
     private boolean disposed;
     private long submittedFrameId;
 
@@ -165,6 +168,10 @@ public final class GLGraphicsAttachment implements GraphicsAttachment {
             throw new FdxException("GL frame is already started");
         }
         makeCurrent();
+        if (!drawChecked) {
+            if (DrawProbe.supported(device)) checkDraws();
+            drawChecked = true;
+        }
         commandEncoder.beginFrame();
         gl.beginFrameMetrics(++submittedFrameId);
         gl.bindVertexArray(vertexArray);
@@ -379,6 +386,25 @@ public final class GLGraphicsAttachment implements GraphicsAttachment {
 
     GLResourceDomain resourceDomain() {
         return resourceDomain;
+    }
+
+    private void checkDraws() {
+        var target = (GLTextureHandle) device.createTexture(
+                TextureDescriptor.rgba8RenderTarget("libFDX startup check", DrawProbe.WIDTH, DrawProbe.HEIGHT));
+        try (var probe = new DrawProbe()) {
+            commandEncoder.beginFrame();
+            gl.bindVertexArray(vertexArray);
+            frameStarted = true;
+            probe.record(device, commandEncoder, target.view(), DrawProbe.HEIGHT, false);
+            gl.bindFramebuffer(framebuffer(target, 0, null));
+            ByteBuffer pixels = gl.readPixelsRgba8(DrawProbe.WIDTH, DrawProbe.HEIGHT);
+            DrawProbe.verify(providerId.value(), pixels, DrawProbe.WIDTH * 4, DrawProbe.HEIGHT, false);
+        } finally {
+            frameStarted = false;
+            gl.bindFramebuffer(0);
+            target.dispose();
+            cleanupDisposedRenderTargets();
+        }
     }
 
     private int framebuffer(GLTextureHandle texture, int level, GLTextureHandle depthTexture) {

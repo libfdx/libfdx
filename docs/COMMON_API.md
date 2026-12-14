@@ -128,13 +128,24 @@ application-owned unless another owner explicitly accepts them. Resources,
 descriptors, bindings, and commands reject disposed or incompatible values
 before native calls where possible.
 
-Games targeting desktop and web can check vertex layouts in a JVM test before
-creating a device. Supply the same layouts and shader reflection used by the
-game, then call `pipeline.validateVertexInputs(GraphicsLimits.conservativeRender())`
-on the `RenderPipelineDescriptor`. This checks stream counts, byte strides,
-locations and reflected vertex inputs. Pipeline creation always checks the
-actual device limits and features. See `VertexLayout` and `RenderPass` for
-alignment, binding lifetime and indexed draw requirements.
+Pipeline creation automatically checks vertex layouts against the device.
+Portable shaders must also fit `GraphicsLimits.conservativeRender()`, even on
+a more capable machine. The checks cover stream counts, byte strides, vertex
+locations and the inputs declared by complete shader reflection. A native
+shader profile uses the device limits. Draw calls validate required bindings
+and buffer ranges before dispatch. See `VertexLayout`, `RenderPipelineDescriptor`
+and `RenderPass` for the exact rules.
+
+Before the first game frame, programmable providers that support indexed
+instancing, runtime WGSL and readback render a small known pattern once per
+graphics context. A missing or incorrect result raises `FdxException` with the
+provider and failed draw. GL and WGPU use a private texture. Providers with
+drawable-only readback consume a separate startup frame. There is no per-frame
+pixel readback. A provider restricted to precompiled shaders or a surface
+without the required readback reports that limitation and keeps the API checks
+active. The startup pattern exercises packed geometry, multiple instances and
+one instance after switching pipelines. It cannot verify arbitrary game shaders
+or determine which objects a scene intended to display.
 
 Recorded-command providers retain native allocations referenced by recorded
 work until it is submitted or abandoned. Later CPU rewrites or resource

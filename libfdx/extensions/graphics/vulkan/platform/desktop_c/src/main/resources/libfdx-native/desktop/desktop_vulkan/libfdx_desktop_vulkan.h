@@ -55,6 +55,7 @@ int64_t fdx_desktop_vulkan_create(int64_t windowHandle, int32_t width, int32_t h
 void fdx_desktop_vulkan_resize(int64_t contextHandle, int32_t width, int32_t height);
 int32_t fdx_desktop_vulkan_begin_frame(int64_t contextHandle);
 void fdx_desktop_vulkan_end_frame(int64_t contextHandle);
+int32_t fdx_desktop_vulkan_supports_read_pixels_rgba8(int64_t contextHandle);
 void fdx_desktop_vulkan_read_pixels_rgba8(int64_t contextHandle, void* target, int32_t size);
 void fdx_desktop_vulkan_clear(int64_t contextHandle, float red, float green, float blue, float alpha);
 int64_t fdx_desktop_vulkan_create_buffer(int64_t contextHandle, int32_t size, int32_t usage);

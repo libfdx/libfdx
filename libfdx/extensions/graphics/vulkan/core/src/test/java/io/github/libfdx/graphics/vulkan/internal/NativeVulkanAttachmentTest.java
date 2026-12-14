@@ -37,6 +37,22 @@ class NativeVulkanAttachmentTest {
     private final List<String> calls = new ArrayList<>();
     private final NativeVulkanBindings api = bindings("test");
     private long handle;
+    private boolean canRead;
+
+    @Test
+    void reportsSwapchainReadbackAvailabilityWithoutConsumingTheFrame() {
+        GraphicsAttachment graphics = create(api);
+        assertTrue(graphics.beginFrame());
+        var surface = graphics.currentFrame().frameBuffer();
+        assertFalse(surface.supportsReadPixelsRgba8());
+        graphics.endFrame();
+        canRead = true;
+        assertTrue(graphics.beginFrame());
+        assertTrue(graphics.currentFrame().frameBuffer().supportsReadPixelsRgba8());
+        graphics.endFrame();
+        graphics.dispose();
+        assertFalse(surface.supportsReadPixelsRgba8());
+    }
 
     @Test
     void rejectsOverlappingPassesAndRequiresAnActiveFrame() {
@@ -175,6 +191,7 @@ class NativeVulkanAttachmentTest {
             case "supportFailureReason" -> null;
             case "create", "createBuffer", "createTexture" -> ++handle;
             case "surfaceFormat" -> 44;
+            case "supportsReadPixelsRgba8" -> canRead;
             case "createWorkers" -> new SingleSlotWorkers();
             case "beginFrame" -> calls.add(method.getName());
             case "resize", "beginRenderPass", "endRenderPass", "endFrame", "writeBuffer",

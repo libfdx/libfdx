@@ -680,6 +680,25 @@ final class GLResourceOwnershipTest {
     }
 
     @Test
+    void rejectsNonPortableStrideOnTheActualPipelineCreationPath() {
+        FakeGL gl = new FakeGL();
+        GLGraphicsAttachment attachment = attachment(gl, new FakeSurface());
+        GLShaderModuleHandle shader = shader(attachment, gl, 252);
+        try {
+            var layout = VertexLayout.of(256, VertexAttribute.of(0, VertexFormat.FLOAT32X3, 0));
+            var descriptor = RenderPipelineDescriptor.shader(shader, TextureFormat.RGBA8_UNORM)
+                    .label("world").vertexLayout(layout);
+            gl.resetCalls();
+            var error = assertThrows(FdxException.class, () -> attachment.device().createRenderPipeline(descriptor));
+            assertTrue(error.getMessage().contains("'world' vertex buffer slot 0 has stride 256 bytes"));
+            assertEquals(0, gl.calls());
+        } finally {
+            shader.dispose();
+            attachment.dispose();
+        }
+    }
+
+    @Test
     void checksEveryFetchBeforeDispatchAndUsesTheInstancedPathForOneRecord() {
         FakeGL gl = new FakeGL();
         GLGraphicsAttachment attachment = attachment(gl, new FakeSurface());

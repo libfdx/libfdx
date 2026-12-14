@@ -53,6 +53,8 @@ public interface NativeVulkanBindings {
 
     void endFrame(long context);
 
+    boolean supportsReadPixelsRgba8(long context);
+
     void readPixelsRgba8(long context, ByteBuffer target, int byteCount);
 
     void clear(long context, float red, float green, float blue, float alpha);

@@ -15,6 +15,7 @@ import io.github.libfdx.graphics.shader.reflection.ShaderStageVariable;
 import io.github.libfdx.graphics.shader.reflection.ShaderValueType;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.core.ProviderId;
+import io.github.libfdx.math.ClipDepthRange;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -101,6 +102,36 @@ final class RenderPipelineDescriptorTest {
         assertThrows(FdxException.class, () -> state.validate(caps));
         state.vertexLayout(VertexLayout.of(4, VertexAttribute.of(caps.limits().maxVertexAttributes(), VertexFormat.FLOAT32, 0)));
         assertThrows(FdxException.class, () -> state.validate(caps));
+    }
+
+    @Test
+    void creatingAPortablePipelineEnforcesWebLimitsOnMoreCapableDevices() {
+        var device = GraphicsCapabilities.builder().profile(ShaderProfile.PORTABLE_WEBGPU)
+                .profile(ShaderProfile.NATIVE).clipDepthRange(ClipDepthRange.ZERO_TO_ONE)
+                .colorFormats(TextureFormat.RGBA8_UNORM).sampleCounts(1)
+                .limits(GraphicsLimits.builder().maxVertexBufferStride(2048)
+                        .maxVertexBuffers(8).maxVertexAttributes(32).build()).build();
+        var position = VertexAttribute.of(0, VertexFormat.FLOAT32X3, 0);
+        var pipeline = RenderPipelineDescriptor.shader(new FakeShaderModule(ShaderReflection.empty()),
+                TextureFormat.RGBA8_UNORM).label("terrain").vertexLayout(VertexLayout.of(252, position));
+        pipeline.validate(device);
+        pipeline.vertexLayout(VertexLayout.of(256, position));
+        var stride = assertThrows(FdxException.class, () -> pipeline.validate(device));
+        assertTrue(stride.getMessage().contains("'terrain' vertex buffer slot 0 has stride 256 bytes, portable limit 255"));
+        var streams = new VertexLayout[5];
+        for (int i = 0; i < streams.length; i++) {
+            streams[i] = VertexLayout.of(4, VertexAttribute.of(i, VertexFormat.FLOAT32, 0));
+        }
+        pipeline.vertexLayouts(streams);
+        assertThrows(FdxException.class, () -> pipeline.validate(device));
+        pipeline.vertexLayout(VertexLayout.of(4, VertexAttribute.of(16, VertexFormat.FLOAT32, 0)));
+        assertThrows(FdxException.class, () -> pipeline.validate(device));
+
+        var nativeShader = new FakeShaderModule(ShaderReflection.builder(ShaderProfile.NATIVE).complete(false).build());
+        var nativePipeline = RenderPipelineDescriptor.shader(nativeShader, TextureFormat.RGBA8_UNORM)
+                .vertexLayout(VertexLayout.of(256, position));
+        nativePipeline.validate(device);
+        assertThrows(FdxException.class, () -> nativePipeline.validate(GraphicsCapabilities.conservativeRender()));
     }
 
     @Test

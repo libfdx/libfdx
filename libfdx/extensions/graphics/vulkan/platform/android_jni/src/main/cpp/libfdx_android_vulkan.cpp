@@ -3134,6 +3134,11 @@ Java_io_github_libfdx_backend_android_AndroidVulkanNative_retainPreparationDevic
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
+Java_io_github_libfdx_backend_android_AndroidVulkanNative_supportsReadPixelsRgba8(JNIEnv*, jclass, jlong contextHandle) {
+    return ptr<Context>(contextHandle)->swapchainTransferSrcSupported ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
 Java_io_github_libfdx_backend_android_AndroidVulkanNative_isDeviceLost(JNIEnv*, jclass, jlong contextHandle) {
     return ptr<Context>(contextHandle)->deviceLost.load(std::memory_order_acquire) ? JNI_TRUE : JNI_FALSE;
 }

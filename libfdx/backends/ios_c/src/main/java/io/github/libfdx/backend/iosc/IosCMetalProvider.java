@@ -2,6 +2,7 @@ package io.github.libfdx.backend.iosc;
 
 import io.github.libfdx.math.ClipDepthRange;
 import io.github.libfdx.core.FdxException;
+import io.github.libfdx.graphics.internal.DrawProbe;
 import io.github.libfdx.core.ProviderId;
 import io.github.libfdx.graphics.Buffer;
 import io.github.libfdx.graphics.BufferDescriptor;
@@ -165,6 +166,7 @@ public final class IosCMetalProvider implements GraphicsAttachmentProvider, Grap
         private int width;
         private int height;
         private boolean frameStarted;
+        private boolean drawChecked;
         private boolean disposed;
 
         IosCMetalGraphicsAttachment(int width, int height) {
@@ -203,6 +205,14 @@ public final class IosCMetalProvider implements GraphicsAttachmentProvider, Grap
          */
         @Override
         public boolean beginFrame() {
+            if (!acquireFrame()) return false;
+            if (drawChecked || !DrawProbe.fits(currentFrame())) return true;
+            boolean consumed = DrawProbe.checkDrawable(device(), currentFrame());
+            drawChecked = true;
+            return !consumed || acquireFrame();
+        }
+
+        private boolean acquireFrame() {
             ensureNotDisposed();
             if (frameStarted) {
                 throw new FdxException("iOS C Metal frame is already started");
