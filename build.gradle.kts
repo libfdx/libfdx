@@ -10,6 +10,12 @@ plugins {
     alias(libs.plugins.android.library) apply false
 }
 
+tasks.register<Exec>("test_ci_gradle") {
+    group = "verification"
+    description = "Tests the CI Gradle retry policy with a local wrapper and simulated network errors."
+    commandLine("bash", ".github/scripts/test-gradle.sh")
+}
+
 // Platform adapters have their own toolchains and launch tasks.
 val jvmTestProjects = project(":libfdx:framework").subprojects +
     project(":libfdx:extensions").subprojects +
@@ -182,15 +188,23 @@ allprojects {
 
     repositories {
         google {
-            content { excludeGroupByRegex("org\\.teavm(\\..*)?") }
+            content {
+                includeGroupAndSubgroups("com.android")
+                includeGroupAndSubgroups("androidx")
+                includeGroupAndSubgroups("com.google.android")
+                includeGroup("com.google.testing.platform")
+            }
         }
-        mavenCentral()
+        mavenCentral {
+            mavenContent { releasesOnly() }
+        }
         maven {
             url = uri("https://teavm.org/maven/repository")
-            content { includeGroupByRegex("org\\.teavm(\\..*)?") }
+            content { includeVersionByRegex("org\\.teavm(\\..*)?", ".+", ".+-.*") }
         }
         maven {
             url = uri("https://central.sonatype.com/repository/maven-snapshots/")
+            mavenContent { snapshotsOnly() }
         }
     }
 

@@ -27,7 +27,8 @@ jobs:
           java-version: 25
 
       - name: Run JVM tests
-        run: .\gradlew.bat :test_jvm --configure-on-demand --continue
+        shell: bash
+        run: bash .github/scripts/gradle.sh :test_ci_gradle :test_jvm --configure-on-demand --continue
 
       - name: Upload test reports on failure
         if: failure()
