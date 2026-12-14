@@ -70,6 +70,7 @@ import io.github.libfdx.core.Disposable;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.core.ProviderId;
 import io.github.libfdx.graphics.TextureDescriptor;
+import io.github.libfdx.graphics.TextureView;
 import io.github.libfdx.graphics.internal.DrawProbe;
 import io.github.libfdx.graphics.GraphicsContext;
 import io.github.libfdx.graphics.GraphicsDevice;
@@ -786,15 +787,12 @@ public final class WGPUContext implements GraphicsContext, Disposable {
     // Submit and map before acquiring a swap-chain texture. Browser textures
     // expire across the asynchronous wait, and some surfaces lack CopySrc.
     private void checkDraws() {
-        var target = graphicsDevice.createTexture(
-                TextureDescriptor.rgba8RenderTarget("libFDX startup check", DrawProbe.WIDTH, DrawProbe.HEIGHT), true);
-        int rowBytes = align(DrawProbe.WIDTH * 4, COPY_BYTES_PER_ROW_ALIGNMENT);
         try (var probe = new DrawProbe()) {
             commandEncoder.beginFrame();
             startEncoder();
-            probe.record(graphicsDevice, commandEncoder, target.view(), DrawProbe.HEIGHT, false);
-            ByteBuffer pixels = submitAndReadTexture(target.nativeTexture(), DrawProbe.WIDTH, DrawProbe.HEIGHT, rowBytes);
-            DrawProbe.verify(providerId().value(), pixels, rowBytes, DrawProbe.HEIGHT, false);
+            ByteBuffer pixels = readOffscreenRgba8(DrawProbe.WIDTH, DrawProbe.HEIGHT,
+                    target -> probe.record(graphicsDevice, commandEncoder, target, DrawProbe.HEIGHT, false));
+            DrawProbe.verify(providerId().value(), pixels, DrawProbe.WIDTH * 4, DrawProbe.HEIGHT, false);
         } catch (RuntimeException | Error failure) {
             // Before submission the private encoder still owns any recorded buffers.
             if (frameStarted) {
@@ -809,6 +807,22 @@ public final class WGPUContext implements GraphicsContext, Disposable {
                 }
             }
             throw failure;
+        }
+    }
+
+    ByteBuffer readOffscreenRgba8(int width, int height, Consumer<TextureView> record) {
+        if (!frameStarted) throw new FdxException("Offscreen readback requires an active frame");
+        commandEncoder.ensurePassesEnded();
+        var descriptor = TextureDescriptor.rgba8RenderTarget("libFDX offscreen readback", width, height);
+        int rowBytes = Math.multiplyExact(width, 4);
+        int stride = align(rowBytes, COPY_BYTES_PER_ROW_ALIGNMENT);
+        Math.multiplyExact(stride, height);
+        var target = graphicsDevice.createTexture(descriptor, true);
+        try {
+            record.accept(target.view());
+            commandEncoder.ensurePassesEnded();
+            ByteBuffer pixels = submitAndReadTexture(target.nativeTexture(), width, height, stride);
+            return packRows(pixels, rowBytes, stride, height, false);
         } finally {
             target.dispose();
         }

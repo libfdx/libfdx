@@ -1,6 +1,8 @@
 package io.github.libfdx.graphics;
 
 import io.github.libfdx.core.ProviderHandle;
+import java.nio.ByteBuffer;
+import java.util.function.Consumer;
 
 /**
  * Defines the contract for graphics frame implementations.
@@ -42,6 +44,29 @@ public interface GraphicsFrame extends ProviderHandle {
      * @return the height
      */
     int height();
+
+    /** Whether the provider can record and read a small offscreen pass at the end of this frame. */
+    default boolean supportsOffscreenReadback() {
+        return false;
+    }
+
+    /**
+     * Records into a temporary single-sample RGBA8_UNORM color target and reads it back.
+     * Intended for occasional checks during loading. Readback synchronizes with the GPU.
+     * Call on the render thread with all passes ended. The callback runs immediately and
+     * must use this frame's encoder, clear and store the target and end its passes. The
+     * view and texture are borrowed only during the callback. Do not retain or dispose them.
+     * Successful readback consumes this frame, including any previously recorded presentation.
+     *
+     * @param width positive target width
+     * @param height positive target height
+     * @param record records drawing commands into the borrowed target
+     * @return an owned, tightly packed RGBA8 snapshot at position zero, bottom row first
+     * @throws UnsupportedOperationException if {@link #supportsOffscreenReadback()} is false
+     */
+    default ByteBuffer readOffscreenRgba8(int width, int height, Consumer<TextureView> record) {
+        throw new UnsupportedOperationException("Offscreen frame readback is unavailable");
+    }
 
     /**
      * Returns exact compatibility metadata for the frame's render target.

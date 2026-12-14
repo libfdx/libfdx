@@ -5,6 +5,8 @@ import io.github.libfdx.graphics.CommandEncoder;
 import io.github.libfdx.graphics.FrameBuffer;
 import io.github.libfdx.graphics.GraphicsFrame;
 import io.github.libfdx.graphics.TextureView;
+import java.nio.ByteBuffer;
+import java.util.function.Consumer;
 
 /**
  * Represents a WGPU graphics frame.
@@ -33,6 +35,16 @@ final class WGPUGraphicsFrame implements GraphicsFrame {
     @Override
     public CommandEncoder commandEncoder() {
         return commandEncoder;
+    }
+
+    @Override
+    public boolean supportsOffscreenReadback() {
+        return true;
+    }
+
+    @Override
+    public ByteBuffer readOffscreenRgba8(int width, int height, Consumer<TextureView> record) {
+        return context.readOffscreenRgba8(width, height, record);
     }
 
     /**

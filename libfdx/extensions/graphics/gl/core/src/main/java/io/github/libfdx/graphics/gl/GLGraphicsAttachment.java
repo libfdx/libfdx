@@ -24,6 +24,7 @@ import io.github.libfdx.graphics.internal.DrawProbe;
 import io.github.libfdx.graphics.TextureView;
 import io.github.libfdx.graphics.shader.runtime.ShaderArtifactCache;
 import java.nio.ByteBuffer;
+import java.util.function.Consumer;
 import java.util.Arrays;
 
 /**
@@ -389,18 +390,30 @@ public final class GLGraphicsAttachment implements GraphicsAttachment {
     }
 
     private void checkDraws() {
-        var target = (GLTextureHandle) device.createTexture(
-                TextureDescriptor.rgba8RenderTarget("libFDX startup check", DrawProbe.WIDTH, DrawProbe.HEIGHT));
         try (var probe = new DrawProbe()) {
             commandEncoder.beginFrame();
             gl.bindVertexArray(vertexArray);
             frameStarted = true;
-            probe.record(device, commandEncoder, target.view(), DrawProbe.HEIGHT, false);
-            gl.bindFramebuffer(framebuffer(target, 0, null));
-            ByteBuffer pixels = gl.readPixelsRgba8(DrawProbe.WIDTH, DrawProbe.HEIGHT);
+            ByteBuffer pixels = capture(DrawProbe.WIDTH, DrawProbe.HEIGHT,
+                    target -> probe.record(device, commandEncoder, target, DrawProbe.HEIGHT, false));
             DrawProbe.verify(providerId.value(), pixels, DrawProbe.WIDTH * 4, DrawProbe.HEIGHT, false);
         } finally {
             frameStarted = false;
+        }
+    }
+
+    private ByteBuffer capture(int width, int height, Consumer<TextureView> record) {
+        if (!frameStarted) throw new FdxException("Offscreen readback requires an active frame");
+        commandEncoder.ensurePassesEnded();
+        Math.multiplyExact(Math.multiplyExact(width, 4), height);
+        var target = (GLTextureHandle) device.createTexture(
+                TextureDescriptor.rgba8RenderTarget("libFDX offscreen readback", width, height));
+        try {
+            record.accept(target.view());
+            commandEncoder.ensurePassesEnded();
+            gl.bindFramebuffer(framebuffer(target, 0, null));
+            return gl.readPixelsRgba8(width, height).position(0);
+        } finally {
             gl.bindFramebuffer(0);
             target.dispose();
             cleanupDisposedRenderTargets();
@@ -711,6 +724,19 @@ public final class GLGraphicsAttachment implements GraphicsAttachment {
      * @author xpenatan
      */
     private final class GLGraphicsFrame implements GraphicsFrame {
+        @Override
+        public boolean supportsOffscreenReadback() {
+            return true;
+        }
+
+        @Override
+        public ByteBuffer readOffscreenRgba8(int width, int height, Consumer<TextureView> record) {
+            makeCurrent();
+            ByteBuffer pixels = capture(width, height, record);
+            endFrame();
+            return pixels;
+        }
+
         /**
          * Returns the command encoder.
          *

@@ -204,7 +204,14 @@ final class GLPreparationOperation implements ShaderPreparationOperation {
             if (!binarySubmitted && polling && !gl.programCompilationComplete(program)) return false;
             if (!gl.programLinkStatus(program)) {
                 if (binarySubmitted) { rejectBinary(); return false; }
-                throw new FdxException("GL pipeline preparation failed: " + gl.programInfoLog(program));
+                // Some WebGL drivers only report "vertex shader is not compiled" at link time.
+                // Read stage diagnostics before cleanup, without synchronizing successful links.
+                String message = "GL pipeline preparation failed for " + request.passId() + ": " + gl.programInfoLog(program);
+                String vertexLog = gl.shaderInfoLog(vertex);
+                String fragmentLog = gl.shaderInfoLog(fragment);
+                if (vertexLog != null && !vertexLog.isBlank()) message += "\nVertex " + source.vertexEntryPoint() + ": " + vertexLog;
+                if (fragmentLog != null && !fragmentLog.isBlank()) message += "\nFragment " + source.fragmentEntryPoint() + ": " + fragmentLog;
+                throw new FdxException(message);
             }
             if (loading && retrievable) programCache.save(program, cachedProgram);
             GLShaderModuleHandle module = new GLShaderModuleHandle(provider, gl, domain, program, source.reflection(),
