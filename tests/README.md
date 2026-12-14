@@ -88,7 +88,9 @@ The browser version is logged. The final-page PNG helps diagnose failures.
 Headed Chromium is the default so graphics support reflects an ordinary
 desktop browser. Headless results can differ.
 
-For a focused check of silent geometry loss, run one of these tasks.
+Games automatically [validate graphics calls and check startup drawing](../docs/COMMON_API.md#graphics-and-frame-lifetime)
+during normal play. The following optional tests compare the displayed output
+across multiple providers and save evidence for debugging.
 On macOS or Linux use `./gradlew` in place of `.\gradlew.bat`.
 
 ```powershell

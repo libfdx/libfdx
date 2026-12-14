@@ -6,6 +6,7 @@ import io.github.libfdx.graphics.shader.reflection.ShaderBindingType;
 import io.github.libfdx.graphics.shader.reflection.ShaderReflection;
 import io.github.libfdx.graphics.shader.reflection.ShaderResourceLayout;
 import io.github.libfdx.graphics.shader.ShaderModule;
+import io.github.libfdx.graphics.shader.ShaderProfile;
 import io.github.libfdx.graphics.shader.ShaderStage;
 import io.github.libfdx.graphics.shader.reflection.ShaderScalarType;
 import io.github.libfdx.math.ClipDepthRange;
@@ -16,6 +17,8 @@ import io.github.libfdx.math.ClipDepthRange;
  * @author xpenatan
  */
 public final class RenderPipelineDescriptor {
+    private static final GraphicsLimits PORTABLE_INPUTS = GraphicsLimits.conservativeRender();
+
     private String label = "";
     private ShaderModule shaderModule;
     private String vertexEntryPoint = "vertexMain";
@@ -602,6 +605,9 @@ public final class RenderPipelineDescriptor {
      * creation. Locations must be unique across streams and below the device
      * limit. Complete shader reflection also checks that the selected vertex
      * entry has a compatible attribute for every location it consumes.
+     * Portable shaders must also fit the common vertex input limits, even on
+     * devices with larger buffers or more attributes. Native shaders use
+     * the provider's own limits.
      *
      * @param capabilities device capabilities
      */
@@ -649,7 +655,7 @@ public final class RenderPipelineDescriptor {
         if (resources != null) {
             resources.validate(capabilities);
         }
-        validateVertexInputs(capabilities.limits());
+        validateVertexInputs(capabilities.limits(), true);
         for (VertexLayout layout : vertexLayouts) {
             if (layout.stepMode() == VertexStepMode.INSTANCE) {
                 capabilities.require(GraphicsFeature.INSTANCED_DRAW);
@@ -668,19 +674,32 @@ public final class RenderPipelineDescriptor {
      * @throws FdxException if a limit is exceeded or reflected inputs are incompatible
      */
     public void validateVertexInputs(GraphicsLimits limits) {
+        validateVertexInputs(limits, false);
+    }
+
+    private void validateVertexInputs(GraphicsLimits limits, boolean creatingPipeline) {
         if (limits == null) {
             throw new FdxException("Vertex input limits cannot be null");
         }
-        if (vertexLayouts.length > limits.maxVertexBuffers()) {
-            throw new FdxException("Pipeline '" + label + "' requires " + vertexLayouts.length
-                    + " vertex buffers, limit " + limits.maxVertexBuffers());
-        }
+        ShaderReflection reflection = shaderReflection();
+        boolean portable = creatingPipeline && reflection.profile() != ShaderProfile.NATIVE;
+        int streams = limits.maxVertexBuffers();
+        int stride = limits.maxVertexBufferStride();
         int limit = limits.maxVertexAttributes();
+        if (portable) {
+            streams = Math.min(streams, PORTABLE_INPUTS.maxVertexBuffers());
+            stride = Math.min(stride, PORTABLE_INPUTS.maxVertexBufferStride());
+            limit = Math.min(limit, PORTABLE_INPUTS.maxVertexAttributes());
+        }
+        if (vertexLayouts.length > streams) {
+            throw new FdxException("Pipeline '" + label + "' requires " + vertexLayouts.length
+                    + " vertex buffers, " + (portable ? "portable " : "") + "limit " + streams);
+        }
         for (int slot = 0; slot < vertexLayouts.length; slot++) {
             VertexLayout layout = vertexLayouts[slot];
-            if (layout.arrayStride() > limits.maxVertexBufferStride()) {
+            if (layout.arrayStride() > stride) {
                 throw new FdxException("Pipeline '" + label + "' vertex buffer slot " + slot + " has stride "
-                        + layout.arrayStride() + " bytes, limit " + limits.maxVertexBufferStride());
+                        + layout.arrayStride() + " bytes, " + (portable ? "portable " : "") + "limit " + stride);
             }
             for (int i = 0; i < layout.attributeCount(); i++) {
                 int location = layout.attribute(i).location();
@@ -690,7 +709,6 @@ public final class RenderPipelineDescriptor {
                     throw new FdxException("Pipeline '" + label + "' repeats vertex location " + location + " in slot " + slot);
             }
         }
-        ShaderReflection reflection = shaderReflection();
         if (!reflection.complete()) return;
         var entry = reflection.requireEntryPoint(ShaderStage.VERTEX, vertexEntryPoint);
         for (int i = 0; i < entry.inputCount(); i++) {

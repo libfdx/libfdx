@@ -6,6 +6,7 @@ import io.github.libfdx.graphics.Buffer;
 import io.github.libfdx.graphics.BufferDescriptor;
 import io.github.libfdx.graphics.BufferUsage;
 import io.github.libfdx.core.FdxException;
+import io.github.libfdx.graphics.internal.DrawProbe;
 import io.github.libfdx.core.FdxFuture;
 import io.github.libfdx.core.ProviderId;
 import io.github.libfdx.graphics.CommandEncoder;
@@ -266,6 +267,7 @@ public final class AndroidVulkanProvider implements GraphicsAttachmentProvider, 
         private int pendingResizeWidth;
         private int pendingResizeHeight;
         private boolean frameStarted;
+        private boolean drawChecked;
         private boolean pendingResize;
         private volatile boolean disposed;
 
@@ -319,6 +321,14 @@ public final class AndroidVulkanProvider implements GraphicsAttachmentProvider, 
          */
         @Override
         public boolean beginFrame() {
+            if (!acquireFrame()) return false;
+            if (drawChecked || !DrawProbe.fits(currentFrame())) return true;
+            boolean consumed = DrawProbe.checkDrawable(device(), currentFrame());
+            drawChecked = true;
+            return !consumed || acquireFrame();
+        }
+
+        private boolean acquireFrame() {
             if (disposed || width <= 0 || height <= 0) {
                 return false;
             }
@@ -2004,11 +2014,11 @@ public final class AndroidVulkanProvider implements GraphicsAttachmentProvider, 
             return attachment.height;
         }
 
-        /**
-         * Returns the read pixels RGBA8.
-         *
-         * @return the read pixels RGBA8
-         */
+        @Override
+        public boolean supportsReadPixelsRgba8() {
+            return !attachment.disposed && AndroidVulkanNative.supportsReadPixelsRgba8(attachment.context);
+        }
+
         @Override
         public ByteBuffer readPixelsRgba8() {
             return attachment.readPixelsRgba8();

@@ -158,6 +158,11 @@ final class DesktopCppVulkan implements NativeVulkanBindings {
     }
 
     @Override
+    public boolean supportsReadPixelsRgba8(long context) {
+        return fdxDesktopVulkanSupportsReadPixelsRgba8(context) != 0;
+    }
+
+    @Override
     public void readPixelsRgba8(long context, ByteBuffer target, int byteCount) {
         fdxDesktopVulkanReadPixelsRgba8(context, target, byteCount);
     }
@@ -417,6 +422,9 @@ final class DesktopCppVulkan implements NativeVulkanBindings {
 
     @NativeImport("fdx_jn_fdx_desktop_vulkan_begin_frame")
     private static native int fdxDesktopVulkanBeginFrame(long context);
+
+    @NativeImport("fdx_jn_fdx_desktop_vulkan_supports_read_pixels_rgba8")
+    private static native int fdxDesktopVulkanSupportsReadPixelsRgba8(long context);
 
     @NativeImport("fdx_jn_fdx_desktop_vulkan_end_frame")
     private static native void fdxDesktopVulkanEndFrame(long context);

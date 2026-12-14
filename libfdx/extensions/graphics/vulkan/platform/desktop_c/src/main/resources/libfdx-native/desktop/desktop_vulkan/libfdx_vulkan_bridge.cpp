@@ -215,6 +215,10 @@ extern "C" void fdx_c_fdx_desktop_vulkan_end_render_pass(int64_t context) {
     fdx_desktop_vulkan_end_render_pass(context);
 }
 
+extern "C" int32_t fdx_c_fdx_desktop_vulkan_supports_read_pixels_rgba8(int64_t context) {
+    return fdx_desktop_vulkan_supports_read_pixels_rgba8(context);
+}
+
 extern "C" int32_t fdx_c_fdx_desktop_vulkan_surface_format(int64_t context) {
 
     return fdx_desktop_vulkan_surface_format(context);

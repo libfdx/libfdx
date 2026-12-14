@@ -1,6 +1,7 @@
 package io.github.libfdx.backend.desktop;
 
 import io.github.libfdx.core.FdxException;
+import io.github.libfdx.graphics.internal.DrawProbe;
 import io.github.libfdx.core.ProviderId;
 import io.github.libfdx.graphics.Buffer;
 import io.github.libfdx.graphics.BufferDescriptor;
@@ -1030,6 +1031,7 @@ public final class DesktopVulkanProvider implements GraphicsAttachmentProvider {
         private int currentFrameSlot;
         private int currentImageIndex = -1;
         private boolean frameStarted;
+        private boolean drawChecked;
         private boolean pendingResize;
         private int pendingResizeWidth;
         private int pendingResizeHeight;
@@ -1912,6 +1914,14 @@ public final class DesktopVulkanProvider implements GraphicsAttachmentProvider {
          */
         @Override
         public boolean beginFrame() {
+            if (!acquireFrame()) return false;
+            if (drawChecked || !DrawProbe.fits(currentFrame())) return true;
+            boolean consumed = DrawProbe.checkDrawable(device(), currentFrame());
+            drawChecked = true;
+            return !consumed || acquireFrame();
+        }
+
+        private boolean acquireFrame() {
             resourceDomain.requireUsable();
             if (disposed || swapchain == VK_NULL_HANDLE || width <= 0 || height <= 0) {
                 return false;
@@ -5317,11 +5327,11 @@ public final class DesktopVulkanProvider implements GraphicsAttachmentProvider {
             return context.height();
         }
 
-        /**
-         * Returns the read pixels RGBA8.
-         *
-         * @return the read pixels RGBA8
-         */
+        @Override
+        public boolean supportsReadPixelsRgba8() {
+            return context.swapchainTransferSrcSupported;
+        }
+
         @Override
         public ByteBuffer readPixelsRgba8() {
             return context.readPixelsRgba8();

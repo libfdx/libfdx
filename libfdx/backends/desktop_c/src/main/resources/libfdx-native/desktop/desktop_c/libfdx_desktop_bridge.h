@@ -120,6 +120,7 @@ void fdx_c_fdx_desktop_vulkan_bind_textures(int64_t context, int64_t pipeline, v
 void fdx_c_fdx_desktop_vulkan_draw(int64_t context, int32_t vertexCount, int32_t instanceCount, int32_t firstVertex, int32_t firstInstance);
 void fdx_c_fdx_desktop_vulkan_draw_indexed(int64_t context, int32_t indexCount, int32_t instanceCount, int32_t firstIndex, int32_t baseVertex, int32_t firstInstance);
 void fdx_c_fdx_desktop_vulkan_end_render_pass(int64_t context);
+int32_t fdx_c_fdx_desktop_vulkan_supports_read_pixels_rgba8(int64_t context);
 int32_t fdx_c_fdx_desktop_vulkan_surface_format(int64_t context);
 void fdx_c_fdx_desktop_vulkan_destroy_shader_module(int64_t shaderModule);
 void fdx_c_fdx_desktop_vulkan_destroy_render_pipeline(int64_t pipeline, int32_t published);

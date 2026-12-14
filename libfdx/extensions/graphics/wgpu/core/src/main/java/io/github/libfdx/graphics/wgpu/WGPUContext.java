@@ -69,6 +69,8 @@ import com.github.xpenatan.webgpu.WGPUVectorTextureFormat;
 import io.github.libfdx.core.Disposable;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.core.ProviderId;
+import io.github.libfdx.graphics.TextureDescriptor;
+import io.github.libfdx.graphics.internal.DrawProbe;
 import io.github.libfdx.graphics.GraphicsContext;
 import io.github.libfdx.graphics.GraphicsDevice;
 import io.github.libfdx.graphics.GraphicsFrame;
@@ -131,6 +133,7 @@ public final class WGPUContext implements GraphicsContext, Disposable {
     private WGPUGraphicsFrame currentFrame;
     private boolean surfaceConfigured;
     private boolean frameStarted;
+    private boolean drawChecked;
     private boolean frameTextureAcquired;
     private boolean pendingResize;
     private boolean disposed;
@@ -757,6 +760,10 @@ public final class WGPUContext implements GraphicsContext, Disposable {
         if (frameStarted) {
             throw new FdxException("WGPU frame is already started");
         }
+        if (!drawChecked) {
+            if (DrawProbe.supported(graphicsDevice)) checkDraws();
+            drawChecked = true;
+        }
         commandEncoder.beginFrame();
 
         // Browser canvas textures expire when execution yields to the event loop.
@@ -764,13 +771,47 @@ public final class WGPUContext implements GraphicsContext, Disposable {
             return false;
         }
 
+        startEncoder();
+        return true;
+    }
+
+    private void startEncoder() {
         WGPUCommandEncoderDescriptor encoderDescriptor = WGPUCommandEncoderDescriptor.obtain();
         encoderDescriptor.setLabel("libfdx frame command encoder");
         device.createCommandEncoder(encoderDescriptor, frameEncoder);
-
         uniformArena.beginFrame();
         frameStarted = true;
-        return true;
+    }
+
+    // Submit and map before acquiring a swap-chain texture. Browser textures
+    // expire across the asynchronous wait, and some surfaces lack CopySrc.
+    private void checkDraws() {
+        var target = graphicsDevice.createTexture(
+                TextureDescriptor.rgba8RenderTarget("libFDX startup check", DrawProbe.WIDTH, DrawProbe.HEIGHT), true);
+        int rowBytes = align(DrawProbe.WIDTH * 4, COPY_BYTES_PER_ROW_ALIGNMENT);
+        try (var probe = new DrawProbe()) {
+            commandEncoder.beginFrame();
+            startEncoder();
+            probe.record(graphicsDevice, commandEncoder, target.view(), DrawProbe.HEIGHT, false);
+            ByteBuffer pixels = submitAndReadTexture(target.nativeTexture(), DrawProbe.WIDTH, DrawProbe.HEIGHT, rowBytes);
+            DrawProbe.verify(providerId().value(), pixels, rowBytes, DrawProbe.HEIGHT, false);
+        } catch (RuntimeException | Error failure) {
+            // Before submission the private encoder still owns any recorded buffers.
+            if (frameStarted) {
+                frameStarted = false;
+                try {
+                    var cleanup = new WGPUCleanup();
+                    cleanup.run(frameEncoder::release);
+                    cleanup.run(recordedResources::releaseAll);
+                    cleanup.throwIfFailed();
+                } catch (RuntimeException | Error cleanupFailure) {
+                    WGPUCleanup.merge(failure, cleanupFailure);
+                }
+            }
+            throw failure;
+        } finally {
+            target.dispose();
+        }
     }
 
     private boolean acquireFrameTexture() {
@@ -937,13 +978,17 @@ public final class WGPUContext implements GraphicsContext, Disposable {
 
         int rowBytes = width * 4;
         int bytesPerRow = align(rowBytes, COPY_BYTES_PER_ROW_ALIGNMENT);
+        ByteBuffer paddedPixels = submitAndReadTexture(sourceTexture, width, height, bytesPerRow);
+        return packRows(paddedPixels, rowBytes, bytesPerRow, height, isBgraSurfaceFormat());
+    }
+
+    private ByteBuffer submitAndReadTexture(WGPUTexture source, int width, int height, int bytesPerRow) {
         int readbackSize = bytesPerRow * height;
         WGPUBuffer readbackBuffer = createReadbackBuffer(readbackSize);
         try {
-            copyTextureToBuffer(sourceTexture, readbackBuffer, bytesPerRow);
+            copyTextureToBuffer(source, readbackBuffer, bytesPerRow, width, height);
             submitCurrentFrame();
-            ByteBuffer paddedPixels = mapReadbackBuffer(readbackBuffer, readbackSize);
-            return packRows(paddedPixels, rowBytes, bytesPerRow, height, isBgraSurfaceFormat());
+            return mapReadbackBuffer(readbackBuffer, readbackSize);
         } finally {
             if (readbackBuffer.isValid()) {
                 readbackBuffer.destroy();
@@ -1059,7 +1104,8 @@ public final class WGPUContext implements GraphicsContext, Disposable {
         }
     }
 
-    private void copyTextureToBuffer(WGPUTexture sourceTexture, WGPUBuffer readbackBuffer, int bytesPerRow) {
+    private void copyTextureToBuffer(WGPUTexture sourceTexture, WGPUBuffer readbackBuffer, int bytesPerRow,
+            int width, int height) {
         WGPUTexelCopyTextureInfo source = WGPUTexelCopyTextureInfo.obtain();
         source.setTexture(sourceTexture);
         source.setMipLevel(0);
