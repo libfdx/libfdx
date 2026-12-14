@@ -67,8 +67,8 @@ Hosted tools and demos:
 - [Tests](https://libfdx.github.io/tests/)
 - [Play Cedar Inlet](https://libfdx.github.io/samples/3d/cedar-inlet/) or [browse all hosted samples](https://libfdx.github.io/samples/).
 
-For direct Maven or Gradle use, a successful Snapshot workflow publishes libFDX
-and its Gradle plugin as `<first-seven-commit-characters>-SNAPSHOT`. Generated
+For direct Maven or Gradle use, the development version of libFDX and its
+Gradle plugin is `<first-seven-commit-characters>-SNAPSHOT`. Generated
 development projects use the same version. Sonatype retains development
 snapshots for 90 days.
 

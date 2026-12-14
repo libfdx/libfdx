@@ -32,15 +32,24 @@ jobs:
           [[ "$latest" =~ ^[0-9]+$ ]]
           echo "number=$latest" >> "$GITHUB_OUTPUT"
 
-      - name: Deploy the verified commit on the website
+      - name: Trigger the website Pages workflow
+        id: dispatch
         if: github.event.workflow_run.run_number >= fromJSON(steps.latest.outputs.number)
         env:
           GH_TOKEN: ${{ secrets.PAGES_DISPATCH_TOKEN }}
         run: |
           if [[ -z "$GH_TOKEN" ]]; then
-            echo '::error::Set the PAGES_DISPATCH_TOKEN Actions secret in libfdx/libfdx, then rerun this job.'
+            echo '::error::PAGES_DISPATCH_TOKEN is unavailable in libfdx/libfdx.'
             exit 1
           fi
           [[ "$SNAPSHOT_SHA" =~ ^[0-9a-f]{40}$ ]]
-          gh workflow run pages.yml --repo libfdx/libfdx.github.io --ref master \
-            --field "libfdx_ref=$SNAPSHOT_SHA"
+          run_url=$(gh workflow run pages.yml --repo libfdx/libfdx.github.io --ref master \
+            --field "libfdx_ref=$SNAPSHOT_SHA")
+          echo "$run_url"
+          printf 'Requested [Pages build and deployment](%s) for `%s`.\n' \
+            "${run_url:-https://github.com/libfdx/libfdx.github.io/actions/workflows/pages.yml}" "$SNAPSHOT_SHA" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Report Pages dispatch failure
+        if: failure() && steps.dispatch.outcome == 'failure'
+        run: |
+          echo 'Could not start the Pages workflow. See the dispatch step for the error.' >> "$GITHUB_STEP_SUMMARY"
