@@ -636,7 +636,8 @@ final class GLRenderPass implements RenderPass {
     }
 
     private void ensureTextureSlots(int textureCount) {
-        if (textures.length != textureCount) {
+        // The active pipeline bounds the slots. Reuse capacity across smaller layouts.
+        if (textures.length < textureCount) {
             textures = new GLTextureHandle[textureCount];
             return;
         }

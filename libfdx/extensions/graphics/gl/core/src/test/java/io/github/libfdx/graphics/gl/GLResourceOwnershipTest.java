@@ -745,6 +745,46 @@ final class GLResourceOwnershipTest {
     }
 
     @Test
+    void switchingTextureLayoutsClearsBindingsAndUsesOnlyTheActiveSlots() {
+        FakeGL gl = new FakeGL();
+        GLGraphicsAttachment attachment = attachment(gl, new FakeSurface());
+        GLShaderModuleHandle shader = shader(attachment, gl, 250);
+        var wide = pipeline(attachment, gl, shader, 2);
+        var narrow = pipeline(attachment, gl, shader, 1);
+        var empty = pipeline(attachment, gl, shader, 0);
+        Texture texture = attachment.device().createTexture(TextureDescriptor.rgba8("sampled", 2, 2));
+        RenderPass pass = beginSurfacePass(attachment);
+        pass.setPipeline(wide);
+        pass.setTexture(0, texture);
+        pass.setTexture(1, texture);
+        pass.draw(3, 1, 0, 0);
+
+        pass.setPipeline(narrow);
+        assertThrows(FdxException.class, () -> pass.setTexture(1, texture));
+        assertThrows(FdxException.class, () -> pass.draw(3, 1, 0, 0));
+        pass.setTexture(0, texture);
+        pass.draw(3, 1, 0, 0);
+
+        pass.setPipeline(empty);
+        assertThrows(FdxException.class, () -> pass.setTexture(0, texture));
+        pass.draw(3, 1, 0, 0);
+        pass.setPipeline(wide);
+        pass.setTexture(0, texture);
+        assertThrows(FdxException.class, () -> pass.draw(3, 1, 0, 0));
+        pass.setTexture(1, texture);
+        pass.draw(3, 1, 0, 0);
+
+        pass.end();
+        attachment.endFrame();
+        texture.dispose();
+        empty.dispose();
+        narrow.dispose();
+        wide.dispose();
+        shader.dispose();
+        attachment.dispose();
+    }
+
+    @Test
     void pipelineSwitchAndPassEndDisableSharedVertexArrayAttributes() {
         FakeGL fakeGl = new FakeGL();
         GLGraphicsAttachment attachment = attachment(fakeGl, new FakeSurface());

@@ -549,12 +549,9 @@ final class WGPURenderPass implements RenderPass {
     }
 
     private void ensureTextureSlots(int textureCount) {
-        if (textureCount <= 0) {
-            Arrays.fill(textures, null);
-            Arrays.fill(textureAllocations, null);
-            return;
-        }
-        if (textures.length != textureCount) {
+        // Draws and validation use the current layout's counts. Keep capacity
+        // across pipeline switches, clearing even the slots that become inactive.
+        if (textures.length < textureCount) {
             textures = new WGPUTextureHandle[textureCount];
             textureAllocations = new WGPUTextureAllocation[textureCount];
             return;
@@ -564,14 +561,7 @@ final class WGPURenderPass implements RenderPass {
     }
 
     private void ensureSamplerSlots(int samplerCount) {
-        if (samplerCount <= 0) {
-            samplers = new WGPUSamplerHandle[0];
-            samplerAllocations = new WGPUSamplerAllocation[0];
-            samplerTextures = new WGPUTextureHandle[0];
-            samplerTextureAllocations = new WGPUTextureAllocation[0];
-            return;
-        }
-        if (samplers.length != samplerCount) {
+        if (samplers.length < samplerCount) {
             samplers = new WGPUSamplerHandle[samplerCount];
             samplerAllocations = new WGPUSamplerAllocation[samplerCount];
             samplerTextures = new WGPUTextureHandle[samplerCount];
@@ -644,10 +634,10 @@ final class WGPURenderPass implements RenderPass {
     }
 
     private void ensureUniformSlots(int count) {
-        if (uniformBytes.length == count) {
+        if (uniformBytes.length >= count) {
             return;
         }
-        uniformBytes = new ByteBuffer[count];
+        uniformBytes = Arrays.copyOf(uniformBytes, count);
         uniformStates = new byte[count];
     }
 
