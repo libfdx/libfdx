@@ -680,6 +680,62 @@ final class GLResourceOwnershipTest {
     }
 
     @Test
+    void checksEveryFetchBeforeDispatchAndUsesTheInstancedPathForOneRecord() {
+        FakeGL gl = new FakeGL();
+        GLGraphicsAttachment attachment = attachment(gl, new FakeSurface());
+        GLShaderModuleHandle shader = shader(attachment, gl, 253);
+        var position = VertexLayout.of(16, VertexAttribute.of(0, VertexFormat.FLOAT32X3, 0));
+        var transform = VertexLayout.instance(24, VertexAttribute.of(1, VertexFormat.FLOAT32X4, 0),
+                VertexAttribute.of(2, VertexFormat.FLOAT32X2, 16));
+        var pipeline = pipelineWithLayouts(attachment, gl, shader, position, transform);
+        var staticPipeline = pipelineWithLayouts(attachment, gl, shader, position);
+        // Last vertex has no trailing padding. Six indices can reference just three records.
+        Buffer vertices = attachment.device().createBuffer(BufferDescriptor.vertex("vertices", 44));
+        Buffer instances = attachment.device().createBuffer(BufferDescriptor.vertex("one identity", 24));
+        Buffer indices = attachment.device().createBuffer(BufferDescriptor.index("indices", 12));
+        RenderPass pass = beginSurfacePass(attachment);
+        pass.setPipeline(pipeline);
+        pass.setVertexBuffer(vertices);
+        pass.setIndexBuffer(indices);
+        assertThrows(FdxException.class, () -> pass.setVertexBuffer(Integer.MAX_VALUE, instances));
+        assertThrows(FdxException.class, () -> pass.drawIndexed(6, 1, 0, 0, 0));
+        pass.setVertexBuffer(1, instances);
+        gl.resetCalls();
+        assertThrows(FdxException.class, () -> pass.draw(-1, 1, 0, 0));
+        assertThrows(FdxException.class, () -> pass.draw(3, 1, -1, 0));
+        assertThrows(FdxException.class, () -> pass.draw(3, 1, 1, 0));
+        assertThrows(FdxException.class, () -> pass.draw(3, 1, Integer.MAX_VALUE, 0));
+        assertThrows(FdxException.class, () -> pass.drawIndexed(6, 1, 1, 0, 0));
+        assertThrows(FdxException.class, () -> pass.drawIndexed(1, 1, Integer.MAX_VALUE, 0, 0));
+        assertThrows(FdxException.class, () -> pass.drawIndexed(1, 1, 0, 3, 0));
+        assertThrows(FdxException.class, () -> pass.drawIndexed(1, 1, 0, -65536, 0));
+        assertThrows(FdxException.class, () -> pass.draw(3, 1, 0, -1));
+        var secondInstance = assertThrows(FdxException.class, () -> pass.draw(1, 1, 0, 1));
+        assertTrue(secondInstance.getMessage().contains("slot 1 requires 48 bytes"));
+        var shortStream = assertThrows(FdxException.class, () -> pass.drawIndexed(6, 2, 0, 0, 0));
+        assertTrue(shortStream.getMessage().contains("slot 1 requires 48 bytes"));
+        assertEquals(0, gl.calls());
+
+        pass.draw(3, 1, 0, 0);
+        pass.drawIndexed(6, 1, 0, 0, 0);
+        pass.setPipeline(staticPipeline);
+        pass.drawIndexed(3, 1, 3, 0, 0);
+        pass.setPipeline(pipeline);
+        pass.drawIndexed(3, 1, 3, 0, 0);
+        assertEquals(1, gl.calls("drawArraysInstanced"));
+        assertEquals(2, gl.calls("drawElementsInstancedBaseVertex"));
+        assertEquals(1, gl.calls("drawElementsBaseVertex"));
+        instances.dispose();
+        assertThrows(FdxException.class, () -> pass.draw(1, 1, 0, 0));
+        pass.end();
+        vertices.dispose();
+        indices.dispose();
+        pipeline.dispose();
+        staticPipeline.dispose();
+        shader.dispose();
+    }
+
+    @Test
     void instanceCountControlsBothDrawPathsAndCannotBypassPassLifetime() {
         FakeGL gl = new FakeGL();
         GLGraphicsAttachment attachment = attachment(gl, new FakeSurface());

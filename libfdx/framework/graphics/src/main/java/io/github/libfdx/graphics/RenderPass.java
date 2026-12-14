@@ -8,7 +8,15 @@ import io.github.libfdx.core.FdxException;
 import io.github.libfdx.core.ProviderHandle;
 
 /**
- * Defines the contract for render pass implementations.
+ * Records commands for the active pass. A pipeline change preserves vertex
+ * and index bindings. A nonempty draw requires a live buffer in every slot
+ * of the current pipeline. A {@link VertexStepMode#INSTANCE} stream supplies
+ * one record per instance, even for a single instance.
+ * <p>
+ * Counts and first offsets must be nonnegative. On a supported draw, a zero
+ * count produces no work. Implementations reject missing or undersized
+ * streams before dispatch where the range is known. Use zero for
+ * {@code firstInstance} and {@code baseVertex} for widest provider support.
  *
  * @author xpenatan
  */
@@ -50,7 +58,7 @@ public interface RenderPass extends ProviderHandle {
     }
 
     /**
-     * Sets the index buffer.
+     * Sets the buffer of unsigned 16-bit indices.
      *
      * @param buffer the buffer
      */
@@ -282,7 +290,8 @@ public interface RenderPass extends ProviderHandle {
     }
 
     /**
-     * Draws the current content.
+     * Draws consecutive vertices. The last attribute of the last requested
+     * vertex and instance must fit in their respective buffers.
      *
      * @param vertexCount the vertex count
      * @param instanceCount nonnegative number of instances, with zero producing no primitives
@@ -292,11 +301,14 @@ public interface RenderPass extends ProviderHandle {
     void draw(int vertexCount, int instanceCount, int firstVertex, int firstInstance);
 
     /**
-     * Draws indexed.
+     * Draws indexed geometry. The index range, instance range and minimum
+     * possible vertex fetch are checked without reading GPU memory. The caller
+     * must ensure every actual index plus the signed base vertex addresses a
+     * valid record in every vertex-step stream.
      *
      * @param indexCount the index count
      * @param instanceCount nonnegative number of instances, with zero producing no primitives
-     * @param firstIndex the first index
+     * @param firstIndex offset in indices from the beginning of the buffer
      * @param baseVertex the base vertex
      * @param firstInstance the first instance
      */

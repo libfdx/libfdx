@@ -55,6 +55,7 @@ import io.github.libfdx.graphics.VertexAttribute;
 import io.github.libfdx.graphics.VertexFormat;
 import io.github.libfdx.graphics.VertexLayout;
 import io.github.libfdx.graphics.VertexStepMode;
+import io.github.libfdx.graphics.internal.DrawValidation;
 import io.github.libfdx.graphics.internal.ShaderRenderBindings;
 import io.github.libfdx.graphics.vulkan.VulkanConfiguration;
 import io.github.libfdx.graphics.vulkan.VulkanProvider;
@@ -670,7 +671,7 @@ public final class AndroidVulkanProvider implements GraphicsAttachmentProvider, 
                     descriptor.vertexEntryPoint(), descriptor.fragmentEntryPoint(), false),
                     descriptor.primitiveTopology(), descriptor.sampledTextureCount(),
                     resourceBindings, resourceBindings.uniformSetIndex(),
-                    descriptor.renderTargetLayout());
+                    descriptor.renderTargetLayout(), new DrawValidation(descriptor));
         }
 
         /**
@@ -900,7 +901,7 @@ public final class AndroidVulkanProvider implements GraphicsAttachmentProvider, 
                     var descriptor = prepared.descriptor();
                     RenderPipeline pipeline = new AndroidVulkanRenderPipelineHandle(attachment, prepared.pipeline(),
                             descriptor.primitiveTopology(), descriptor.sampledTextureCount(), prepared.bindings(),
-                            prepared.bindings().uniformSetIndex(), descriptor.renderTargetLayout());
+                            prepared.bindings().uniformSetIndex(), descriptor.renderTargetLayout(), new DrawValidation(descriptor));
                     ShaderPreparedResult result = new ShaderPreparedResult(ResolvedShaderPass.of(request.passId(), pipeline,
                             prepared.bindings().layout(), request.providerRevision()), pipeline);
                     published = true; return result;
@@ -1145,7 +1146,7 @@ public final class AndroidVulkanProvider implements GraphicsAttachmentProvider, 
         private AndroidVulkanRenderPipelineHandle pipeline;
         private RenderPassCompatibility compatibility;
         private AndroidVulkanBufferHandle indexBuffer;
-        private AndroidVulkanBufferHandle[] vertexBuffers = new AndroidVulkanBufferHandle[0];
+        private final AndroidVulkanBufferHandle[] vertexBuffers = new AndroidVulkanBufferHandle[CAPABILITIES.limits().maxVertexBuffers()];
         private AndroidVulkanTextureHandle[] textures = new AndroidVulkanTextureHandle[0];
         private long[] textureHandles = new long[0];
         private boolean uniformDataDirty;
@@ -1229,15 +1230,13 @@ public final class AndroidVulkanProvider implements GraphicsAttachmentProvider, 
         @Override
         public void setVertexBuffer(int slot, Buffer buffer) {
             ensureOpen();
-            if (slot < 0) {
-                throw new FdxException("Vertex buffer slot cannot be negative");
-            }
+            DrawValidation.requireSlot(slot, vertexBuffers.length);
             AndroidVulkanBufferHandle vulkanBuffer = AndroidVulkanResources.requireBuffer(buffer, attachment,
                     "Vertex buffer");
             if (vulkanBuffer.usage() != BufferUsage.VERTEX) {
                 throw new FdxException("RenderPass.setVertexBuffer requires a vertex buffer");
             }
-            rememberVertexBuffer(slot, vulkanBuffer);
+            vertexBuffers[slot] = vulkanBuffer;
             AndroidVulkanNative.setVertexBuffer(attachment.context, slot, vulkanBuffer.handle());
         }
 
@@ -1249,11 +1248,12 @@ public final class AndroidVulkanProvider implements GraphicsAttachmentProvider, 
         @Override
         public void setIndexBuffer(Buffer buffer) {
             ensureOpen();
-            indexBuffer = AndroidVulkanResources.requireBuffer(buffer, attachment, "Index buffer");
-            if (indexBuffer.usage() != BufferUsage.INDEX) {
+            var nextIndex = AndroidVulkanResources.requireBuffer(buffer, attachment, "Index buffer");
+            if (nextIndex.usage() != BufferUsage.INDEX) {
                 throw new FdxException("RenderPass.setIndexBuffer requires an index buffer");
             }
-            AndroidVulkanNative.setIndexBuffer(attachment.context, indexBuffer.handle());
+            AndroidVulkanNative.setIndexBuffer(attachment.context, nextIndex.handle());
+            indexBuffer = nextIndex;
         }
 
         /**
@@ -1460,10 +1460,12 @@ public final class AndroidVulkanProvider implements GraphicsAttachmentProvider, 
         @Override
         public void draw(int vertexCount, int instanceCount, int firstVertex, int firstInstance) {
             ensureOpen();
+            if (!DrawValidation.hasWork(vertexCount, instanceCount, firstVertex, firstInstance)) return;
             if (pipeline == null) {
                 throw new FdxException("Render pipeline must be set before draw");
             }
             validateBoundResources(false);
+            pipeline.draws.draw(vertexBuffers, vertexCount, instanceCount, firstVertex, firstInstance);
             bindTextures();
             bindUniforms();
             AndroidVulkanNative.draw(attachment.context, vertexCount, instanceCount, firstVertex, firstInstance);
@@ -1481,6 +1483,7 @@ public final class AndroidVulkanProvider implements GraphicsAttachmentProvider, 
         @Override
         public void drawIndexed(int indexCount, int instanceCount, int firstIndex, int baseVertex, int firstInstance) {
             ensureOpen();
+            if (!DrawValidation.hasWork(indexCount, instanceCount, firstIndex, firstInstance)) return;
             if (pipeline == null) {
                 throw new FdxException("Render pipeline must be set before drawIndexed");
             }
@@ -1488,6 +1491,7 @@ public final class AndroidVulkanProvider implements GraphicsAttachmentProvider, 
                 throw new FdxException("Index buffer must be set before drawIndexed");
             }
             validateBoundResources(true);
+            pipeline.draws.drawIndexed(vertexBuffers, indexBuffer, indexCount, instanceCount, firstIndex, baseVertex, firstInstance);
             bindTextures();
             bindUniforms();
             AndroidVulkanNative.drawIndexed(attachment.context, indexCount, instanceCount, firstIndex,
@@ -1530,12 +1534,6 @@ public final class AndroidVulkanProvider implements GraphicsAttachmentProvider, 
 
         private void validateBoundResources(boolean indexed) {
             AndroidVulkanResources.requirePipeline(pipeline, attachment, "Render pipeline");
-            for (int i = 0; i < vertexBuffers.length; i++) {
-                if (vertexBuffers[i] != null) {
-                    AndroidVulkanResources.requireBuffer(vertexBuffers[i], attachment,
-                            "Vertex buffer at slot " + i);
-                }
-            }
             if (indexed) {
                 AndroidVulkanResources.requireBuffer(indexBuffer, attachment, "Index buffer");
             }
@@ -1568,15 +1566,6 @@ public final class AndroidVulkanProvider implements GraphicsAttachmentProvider, 
             }
         }
 
-        private void rememberVertexBuffer(int slot, AndroidVulkanBufferHandle buffer) {
-            if (slot >= vertexBuffers.length) {
-                int nextLength = Math.max(slot + 1, Math.max(1, vertexBuffers.length * 2));
-                AndroidVulkanBufferHandle[] grown = new AndroidVulkanBufferHandle[nextLength];
-                System.arraycopy(vertexBuffers, 0, grown, 0, vertexBuffers.length);
-                vertexBuffers = grown;
-            }
-            vertexBuffers[slot] = buffer;
-        }
 
         private void bindUniforms() {
             if (!pipeline.uniformBufferEnabled()) {
@@ -2204,6 +2193,7 @@ public final class AndroidVulkanProvider implements GraphicsAttachmentProvider, 
      * @author xpenatan
      */
     private static final class AndroidVulkanRenderPipelineHandle implements RenderPipeline {
+        private final DrawValidation draws;
         private final AndroidVulkanGraphicsAttachment attachment;
         private final long handle;
         private final PrimitiveTopology primitiveTopology;
@@ -2216,7 +2206,7 @@ public final class AndroidVulkanProvider implements GraphicsAttachmentProvider, 
         AndroidVulkanRenderPipelineHandle(AndroidVulkanGraphicsAttachment attachment, long handle,
                 PrimitiveTopology primitiveTopology, int sampledTextureCount,
                 ShaderRenderBindings resourceBindings,
-                int uniformDescriptorSetIndex, RenderTargetLayout targetLayout) {
+                int uniformDescriptorSetIndex, RenderTargetLayout targetLayout, DrawValidation draws) {
             this.attachment = attachment;
             this.handle = handle;
             this.primitiveTopology = primitiveTopology;
@@ -2224,6 +2214,7 @@ public final class AndroidVulkanProvider implements GraphicsAttachmentProvider, 
             this.resourceBindings = resourceBindings;
             this.uniformDescriptorSetIndex = uniformDescriptorSetIndex;
             this.targetLayout = targetLayout;
+            this.draws = draws;
         }
 
         long handle() {

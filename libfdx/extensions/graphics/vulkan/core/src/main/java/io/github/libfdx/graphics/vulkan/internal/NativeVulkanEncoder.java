@@ -3,6 +3,7 @@ package io.github.libfdx.graphics.vulkan.internal;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.core.ProviderId;
 import io.github.libfdx.graphics.Buffer;
+import io.github.libfdx.graphics.internal.DrawValidation;
 import io.github.libfdx.graphics.BufferUsage;
 import io.github.libfdx.graphics.CommandEncoder;
 import io.github.libfdx.graphics.ComputePass;
@@ -223,7 +224,7 @@ final class NativeVulkanEncoder implements CommandEncoder {
         private PipelineHandle pipeline;
         private RenderPassCompatibility compatibility;
         private BufferHandle indexBuffer;
-        private BufferHandle[] vertexBuffers = new BufferHandle[0];
+        private final BufferHandle[] vertexBuffers = new BufferHandle[NativeVulkanAttachment.CAPABILITIES.limits().maxVertexBuffers()];
         private TextureHandle[] textures = new TextureHandle[0];
         private long[] textureHandles = new long[0];
         private boolean uniformDataDirty;
@@ -289,26 +290,25 @@ final class NativeVulkanEncoder implements CommandEncoder {
         @Override
         public void setVertexBuffer(int slot, Buffer buffer) {
             ensureOpen();
-            if (slot < 0) {
-                throw new FdxException("Vertex buffer slot cannot be negative");
-            }
+            DrawValidation.requireSlot(slot, vertexBuffers.length);
             BufferHandle vulkanBuffer =
                     NativeVulkanResources.requireBuffer(buffer, attachment, "Vertex buffer");
             if (vulkanBuffer.usage() != BufferUsage.VERTEX) {
                 throw new FdxException("RenderPass.setVertexBuffer requires a vertex buffer");
             }
-            rememberVertexBuffer(slot, vulkanBuffer);
+            vertexBuffers[slot] = vulkanBuffer;
             attachment.api.setVertexBuffer(attachment.context, slot, vulkanBuffer.handle());
         }
 
         @Override
         public void setIndexBuffer(Buffer buffer) {
             ensureOpen();
-            indexBuffer = NativeVulkanResources.requireBuffer(buffer, attachment, "Index buffer");
-            if (indexBuffer.usage() != BufferUsage.INDEX) {
+            var nextIndex = NativeVulkanResources.requireBuffer(buffer, attachment, "Index buffer");
+            if (nextIndex.usage() != BufferUsage.INDEX) {
                 throw new FdxException("RenderPass.setIndexBuffer requires an index buffer");
             }
-            attachment.api.setIndexBuffer(attachment.context, indexBuffer.handle());
+            attachment.api.setIndexBuffer(attachment.context, nextIndex.handle());
+            indexBuffer = nextIndex;
         }
 
         @Override
@@ -457,10 +457,12 @@ final class NativeVulkanEncoder implements CommandEncoder {
         @Override
         public void draw(int vertexCount, int instanceCount, int firstVertex, int firstInstance) {
             ensureOpen();
+            if (!DrawValidation.hasWork(vertexCount, instanceCount, firstVertex, firstInstance)) return;
             if (pipeline == null) {
                 throw new FdxException("Render pipeline must be set before draw");
             }
             validateBoundResources(false);
+            pipeline.draws.draw(vertexBuffers, vertexCount, instanceCount, firstVertex, firstInstance);
             bindTextures();
             bindUniforms();
             attachment.api.draw(
@@ -475,6 +477,7 @@ final class NativeVulkanEncoder implements CommandEncoder {
                 int baseVertex,
                 int firstInstance) {
             ensureOpen();
+            if (!DrawValidation.hasWork(indexCount, instanceCount, firstIndex, firstInstance)) return;
             if (pipeline == null) {
                 throw new FdxException("Render pipeline must be set before drawIndexed");
             }
@@ -482,6 +485,7 @@ final class NativeVulkanEncoder implements CommandEncoder {
                 throw new FdxException("Index buffer must be set before drawIndexed");
             }
             validateBoundResources(true);
+            pipeline.draws.drawIndexed(vertexBuffers, indexBuffer, indexCount, instanceCount, firstIndex, baseVertex, firstInstance);
             bindTextures();
             bindUniforms();
             attachment.api.drawIndexed(
@@ -522,12 +526,6 @@ final class NativeVulkanEncoder implements CommandEncoder {
 
         private void validateBoundResources(boolean indexed) {
             NativeVulkanResources.requirePipeline(pipeline, attachment, "Render pipeline");
-            for (int i = 0; i < vertexBuffers.length; i++) {
-                if (vertexBuffers[i] != null) {
-                    NativeVulkanResources.requireBuffer(
-                            vertexBuffers[i], attachment, "Vertex buffer at slot " + i);
-                }
-            }
             if (indexed) {
                 NativeVulkanResources.requireBuffer(indexBuffer, attachment, "Index buffer");
             }
@@ -564,15 +562,6 @@ final class NativeVulkanEncoder implements CommandEncoder {
             }
         }
 
-        private void rememberVertexBuffer(int slot, BufferHandle buffer) {
-            if (slot >= vertexBuffers.length) {
-                int nextLength = Math.max(slot + 1, Math.max(1, vertexBuffers.length * 2));
-                BufferHandle[] grown = new BufferHandle[nextLength];
-                System.arraycopy(vertexBuffers, 0, grown, 0, vertexBuffers.length);
-                vertexBuffers = grown;
-            }
-            vertexBuffers[slot] = buffer;
-        }
 
         private void bindUniforms() {
             if (!pipeline.uniformBufferEnabled()) {

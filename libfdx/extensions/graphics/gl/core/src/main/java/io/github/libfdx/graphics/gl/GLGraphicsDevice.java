@@ -48,9 +48,10 @@ import java.util.ArrayList;
  * @author xpenatan
  */
 final class GLGraphicsDevice implements GraphicsDevice {
+    static final int MAX_VERTEX_BUFFERS = 4;
     private final ShaderArtifactCache shaderCache;
     private static GraphicsCapabilities capabilities(boolean depthTextures, boolean mipTextures, boolean halfTextures,
-            boolean completePipelineState, boolean multipleTargets, boolean compute) {
+            boolean completePipelineState, boolean multipleTargets, boolean compute, int maxVertexBufferStride) {
         GraphicsCapabilities.Builder builder = GraphicsCapabilities.builder()
             .profile(ShaderProfile.PORTABLE_WEBGL2)
             .profile(ShaderProfile.PORTABLE_WEBGPU)
@@ -79,7 +80,8 @@ final class GLGraphicsDevice implements GraphicsDevice {
                     .maxSampledTexturesPerStage(16)
                     .maxSamplersPerStage(16)
                     .maxColorAttachments(multipleTargets ? 8 : 1)
-                    .maxVertexBuffers(4)
+                    .maxVertexBuffers(MAX_VERTEX_BUFFERS)
+                    .maxVertexBufferStride(maxVertexBufferStride)
                     .maxVertexAttributes(16)
                     .maxUniformBufferBindingSize(64L * 1024L)
                     .build());
@@ -196,7 +198,7 @@ final class GLGraphicsDevice implements GraphicsDevice {
         completePipelineState = gl.supportsCompletePipelineState();
         multipleTargets = gl.supportsMultipleTargets();
         capabilities = capabilities(depthTextures, mipTextures, halfTextures,
-                completePipelineState, multipleTargets, gl.supportsCompute());
+                completePipelineState, multipleTargets, gl.supportsCompute(), gl.maxVertexBufferStride());
         this.resourceDomain = resourceDomain;
         this.attachment = attachment;
     }
@@ -477,7 +479,7 @@ final class GLGraphicsDevice implements GraphicsDevice {
                     descriptor.primitiveTopology(), descriptor.vertexLayouts(), descriptor.sampledTextureCount(),
                     descriptor.depthTestEnabled(), descriptor.depthWriteEnabled(),
                     descriptor.colorTargets()[0].blend() != null, uniformBuffer,
-                    resourceBindings, descriptor.renderTargetLayout());
+                    resourceBindings, descriptor.renderTargetLayout(), descriptor.label());
             pipeline.captureState(descriptor);
             return pipeline;
         }

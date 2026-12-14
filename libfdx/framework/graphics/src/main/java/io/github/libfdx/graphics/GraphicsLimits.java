@@ -6,6 +6,9 @@ import io.github.libfdx.core.FdxException;
  * Immutable provider limits used before native resource or pipeline creation.
  */
 public final class GraphicsLimits {
+    /** WebGL 2 has the lowest stride ceiling among the programmable providers. */
+    public static final int PORTABLE_VERTEX_BUFFER_STRIDE_LIMIT = 255;
+
     private final int maxBindGroups;
     private final int maxBindingsPerGroup;
     private final int maxUniformBuffersPerStage;
@@ -16,6 +19,7 @@ public final class GraphicsLimits {
     private final int maxColorAttachments;
     private final int maxVertexBuffers;
     private final int maxVertexAttributes;
+    private final int maxVertexBufferStride;
     private final int maxComputeWorkgroupsPerDimension;
     private final int maxComputeWorkgroupSizeX;
     private final int maxComputeWorkgroupSizeY;
@@ -40,6 +44,7 @@ public final class GraphicsLimits {
         maxColorAttachments = positive(builder.maxColorAttachments, "color attachments");
         maxVertexBuffers = positive(builder.maxVertexBuffers, "vertex buffers");
         maxVertexAttributes = positive(builder.maxVertexAttributes, "vertex attributes");
+        maxVertexBufferStride = positive(builder.maxVertexBufferStride, "vertex buffer stride");
         maxComputeWorkgroupsPerDimension = nonNegative(builder.maxComputeWorkgroupsPerDimension,
                 "compute workgroups per dimension");
         maxComputeWorkgroupSizeX = nonNegative(builder.maxComputeWorkgroupSizeX,
@@ -70,7 +75,7 @@ public final class GraphicsLimits {
      * @return conservative limits
      */
     public static GraphicsLimits conservativeRender() {
-        return builder().build();
+        return builder().maxVertexBufferStride(PORTABLE_VERTEX_BUFFER_STRIDE_LIMIT).build();
     }
 
     public int maxBindGroups() {
@@ -111,6 +116,11 @@ public final class GraphicsLimits {
 
     public int maxVertexAttributes() {
         return maxVertexAttributes;
+    }
+
+    /** Maximum byte stride of one vertex or instance stream, before alignment. */
+    public int maxVertexBufferStride() {
+        return maxVertexBufferStride;
     }
 
     public int maxComputeWorkgroupsPerDimension() {
@@ -187,6 +197,7 @@ public final class GraphicsLimits {
         private int maxColorAttachments = 1;
         private int maxVertexBuffers = 4;
         private int maxVertexAttributes = 16;
+        private int maxVertexBufferStride = 2048;
         private int maxComputeWorkgroupsPerDimension;
         private int maxComputeWorkgroupSizeX;
         private int maxComputeWorkgroupSizeY;
@@ -243,6 +254,12 @@ public final class GraphicsLimits {
 
         public Builder maxVertexAttributes(int value) {
             maxVertexAttributes = value;
+            return this;
+        }
+
+        /** Sets the maximum byte stride accepted by a vertex input binding. */
+        public Builder maxVertexBufferStride(int value) {
+            maxVertexBufferStride = value;
             return this;
         }
 

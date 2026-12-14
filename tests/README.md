@@ -84,9 +84,26 @@ Web builds the applications once and serves them locally with the Gradle web
 runner's HTTP byte-range support for deferred assets. Every pair uses a
 fresh browser worker with console/error collection, an activation click after
 the test is ready, and completion verification after backend disposal.
-The browser version is logged. A final-page PNG is diagnostic evidence, not
-an image-comparison assertion. Headed Chromium is the default so graphics
-support reflects an ordinary desktop browser. Headless results can differ.
+The browser version is logged. The final-page PNG helps diagnose failures.
+Headed Chromium is the default so graphics support reflects an ordinary
+desktop browser. Headless results can differ.
+
+For a focused check of silent geometry loss, run one of these tasks.
+On macOS or Linux use `./gradlew` in place of `.\gradlew.bat`.
+
+```powershell
+.\gradlew.bat :tests:platform:web:validate_web_instancing
+.\gradlew.bat :tests:platform:desktop:validate_desktop_instancing
+```
+
+Both run `InstancingBasicTest`, also included in the full matrices. The web
+task uses installed Chrome by default and checks the displayed canvas on
+WebGL and WebGPU for both JS and Wasm. It saves a live `.instancing.png`
+beside the case log. The desktop task checks GL and WGPU, plus Vulkan on
+Linux and Windows and Direct3D 12 on Windows. The test reads the framebuffer
+when supported. It checks a batch, a single stream, a single instance after
+a pipeline switch, and the clear color. A missing draw fails the case even
+when the driver reports no error.
 
 Install the pinned test Chromium once, or use an already installed channel:
 

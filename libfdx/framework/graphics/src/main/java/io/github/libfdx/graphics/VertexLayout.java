@@ -7,19 +7,23 @@ import java.util.Arrays;
 import java.util.Objects;
 
 /**
- * Represents a vertex layout.
+ * Describes one vertex or instance stream. Stride and offsets use bytes and
+ * must be four-byte aligned for the supported formats. Every attribute must
+ * fit in the stride. Padding after the final attribute is optional at the
+ * very end of a buffer.
  *
  * @author xpenatan
  */
 public final class VertexLayout {
     private final int arrayStride;
+    private final int attributeEnd;
     private final VertexStepMode stepMode;
     private final VertexAttribute[] attributes;
     private final String structuralKey;
 
     private VertexLayout(int arrayStride, VertexStepMode stepMode, VertexAttribute[] attributes) {
-        if (arrayStride <= 0) {
-            throw new FdxException("Vertex layout stride must be greater than zero");
+        if (arrayStride <= 0 || (arrayStride & 3) != 0) {
+            throw new FdxException("Vertex layout stride must be a positive multiple of four bytes");
         }
         if (stepMode == null) {
             throw new FdxException("Vertex layout step mode cannot be null");
@@ -27,11 +31,24 @@ public final class VertexLayout {
         if (attributes == null || attributes.length == 0) {
             throw new FdxException("Vertex layout must contain at least one attribute");
         }
+        int end = 0;
         for (int i = 0; i < attributes.length; i++) {
-            if (attributes[i] == null) {
+            VertexAttribute attribute = attributes[i];
+            if (attribute == null) {
                 throw new FdxException("Vertex layout attribute cannot be null");
             }
+            int bytes = attribute.format().byteSize();
+            if ((attribute.offset() & 3) != 0 || attribute.offset() > arrayStride - bytes) {
+                throw new FdxException("Vertex attribute at location " + attribute.location() + " (offset "
+                        + attribute.offset() + ", " + bytes + " bytes) must be four-byte aligned and fit stride " + arrayStride);
+            }
+            for (int j = 0; j < i; j++) {
+                if (attributes[j].location() == attribute.location())
+                    throw new FdxException("Duplicate vertex attribute location " + attribute.location());
+            }
+            end = Math.max(end, attribute.offset() + bytes);
         }
+        this.attributeEnd = end;
         this.arrayStride = arrayStride;
         this.stepMode = stepMode;
         this.attributes = copy(attributes);
@@ -79,6 +96,11 @@ public final class VertexLayout {
      */
     public int arrayStride() {
         return arrayStride;
+    }
+
+    /** Exclusive byte end of the last attribute in a record, excluding trailing padding. */
+    public int attributeEnd() {
+        return attributeEnd;
     }
 
     /**

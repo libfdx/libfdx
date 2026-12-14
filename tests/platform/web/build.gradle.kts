@@ -55,9 +55,8 @@ abstract class WebGraphicsValidation : JavaExec() {
 
 }
 
-tasks.register<WebGraphicsValidation>("validate_web_graphics") {
+tasks.withType<WebGraphicsValidation>().configureEach {
     group = "verification"
-    description = "Builds and validates all tests on JS and Wasm with WebGL and WebGPU in isolated browsers."
     dependsOn("libfdx_web_js_tests_webgl_build", "libfdx_web_js_tests_webgpu_build", "libfdx_web_wasm_tests_webgl_build", "libfdx_web_wasm_tests_webgpu_build")
     classpath = graphicsMatrixRunner
     mainClass.set("io.github.libfdx.tests.utils.runner.PlatformMatrixLauncher")
@@ -72,6 +71,18 @@ tasks.register<WebGraphicsValidation>("validate_web_graphics") {
         val temporaryDirectory = layout.buildDirectory.dir("tmp/browser-runner").get().asFile
         temporaryDirectory.mkdirs()
         systemProperty("java.io.tmpdir", temporaryDirectory.absolutePath)
+    }
+}
+
+tasks.register<WebGraphicsValidation>("validate_web_graphics") {
+    description = "Builds and validates all tests on JS and Wasm with WebGL and WebGPU in isolated browsers."
+}
+
+tasks.register<WebGraphicsValidation>("validate_web_instancing") {
+    description = "Checks displayed pixels for packed and instanced draws in Chrome on WebGL and WebGPU, JS and Wasm."
+    systemProperty("libfdx.test.autoTests", "InstancingBasicTest")
+    if ("libfdx.test.autoWebChannel" !in systemProperties && "libfdx.test.autoWebExecutable" !in systemProperties) {
+        systemProperty("libfdx.test.autoWebChannel", "chrome")
     }
 }
 

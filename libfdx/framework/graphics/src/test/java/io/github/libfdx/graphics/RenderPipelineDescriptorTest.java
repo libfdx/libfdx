@@ -10,6 +10,9 @@ import io.github.libfdx.graphics.shader.reflection.ShaderBindingType;
 import io.github.libfdx.graphics.shader.reflection.ShaderEntryPoint;
 import io.github.libfdx.graphics.shader.reflection.ShaderReflection;
 import io.github.libfdx.graphics.shader.reflection.ShaderReflectionDecoderTest;
+import io.github.libfdx.graphics.shader.reflection.ShaderScalarType;
+import io.github.libfdx.graphics.shader.reflection.ShaderStageVariable;
+import io.github.libfdx.graphics.shader.reflection.ShaderValueType;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.core.ProviderId;
 import org.junit.jupiter.api.Test;
@@ -80,6 +83,66 @@ final class RenderPipelineDescriptorTest {
                 .shaderReflection(null);
         assertSame(ShaderReflection.empty(), explicitlyEmpty.shaderReflection());
         assertEquals(0, explicitlyEmpty.sampledTextureCount());
+    }
+
+    @Test
+    void rejectsNonPortableStrideOffsetsAndDuplicateLocations() {
+        var position = VertexAttribute.of(0, VertexFormat.FLOAT32X3, 0);
+        assertThrows(FdxException.class, () -> VertexLayout.of(14, position));
+        assertThrows(FdxException.class, () -> VertexLayout.of(8, position));
+        assertThrows(FdxException.class, () -> VertexLayout.of(16,
+                VertexAttribute.of(1, VertexFormat.UNORM8X4, 1)));
+        assertThrows(FdxException.class, () -> VertexLayout.of(16,
+                VertexAttribute.of(1, VertexFormat.FLOAT32X4, Integer.MAX_VALUE - 3)));
+        assertThrows(FdxException.class, () -> VertexLayout.of(16, position, position));
+        var caps = GraphicsCapabilities.conservativeRender();
+        var state = RenderPipelineDescriptor.shader(new FakeShaderModule(ShaderReflection.empty()), TextureFormat.RGBA8_UNORM);
+        state.vertexLayouts(VertexLayout.of(12, position), VertexLayout.instance(12, position));
+        assertThrows(FdxException.class, () -> state.validate(caps));
+        state.vertexLayout(VertexLayout.of(4, VertexAttribute.of(caps.limits().maxVertexAttributes(), VertexFormat.FLOAT32, 0)));
+        assertThrows(FdxException.class, () -> state.validate(caps));
+    }
+
+    @Test
+    void canCheckPortabilityBeforeCreatingADevice() {
+        var position = VertexAttribute.of(0, VertexFormat.FLOAT32X3, 0);
+        var state = new RenderPipelineDescriptor().label("terrain").vertexLayout(VertexLayout.of(252, position));
+        var portable = GraphicsLimits.conservativeRender();
+        state.validateVertexInputs(portable);
+        state.vertexLayout(VertexLayout.of(256, position));
+        state.validateVertexInputs(GraphicsLimits.builder().maxVertexBufferStride(2048).build());
+        var failure = assertThrows(FdxException.class, () -> state.validateVertexInputs(portable));
+        assertTrue(failure.getMessage().contains("'terrain' vertex buffer slot 0 has stride 256 bytes, limit 255"));
+        assertThrows(FdxException.class, () -> GraphicsLimits.builder().maxVertexBufferStride(0).build());
+        var caps = GraphicsCapabilities.conservativeRender();
+        var pipeline = RenderPipelineDescriptor.shader(new FakeShaderModule(ShaderReflection.empty()), TextureFormat.RGBA8_UNORM);
+        pipeline.vertexLayouts(VertexLayout.of(12, position),
+                VertexLayout.instance(4, VertexAttribute.of(1, VertexFormat.FLOAT32, 0)));
+        pipeline.validateVertexInputs(portable);
+        var unsupported = assertThrows(FdxException.class, () -> pipeline.validate(caps));
+        assertTrue(unsupported.getMessage().contains("INSTANCED_DRAW"), unsupported::getMessage);
+    }
+
+    @Test
+    void checksTheSelectedVertexEntryEvenWhenTheCountOfAttributesMatches() {
+        var caps = GraphicsCapabilities.conservativeRender();
+        var color = VertexLayout.of(4, VertexAttribute.of(2, VertexFormat.UNORM8X4, 0));
+        var wrong = VertexLayout.of(4, VertexAttribute.of(1, VertexFormat.UNORM8X4, 0));
+        var state = reflectedInput(ShaderScalarType.F32).vertexLayout(wrong);
+        var missing = assertThrows(FdxException.class, () -> state.validate(caps));
+        assertTrue(missing.getMessage().contains("location 2"), missing::getMessage);
+        state.vertexLayouts(wrong, color).validate(caps);
+        assertThrows(FdxException.class, () -> reflectedInput(ShaderScalarType.U32).vertexLayout(color).validate(caps));
+    }
+
+    private static RenderPipelineDescriptor reflectedInput(ShaderScalarType type) {
+        var color = ShaderStageVariable.of("color", "color", 2, -1, -1, ShaderValueType.vector(type, 4), null, null);
+        var vertex = ShaderEntryPoint.builder("paint", ShaderStage.VERTEX).inputs(color).build();
+        var fragment = ShaderEntryPoint.builder("fragmentMain", ShaderStage.FRAGMENT).build();
+        var reflection = ShaderReflection.complete(ShaderProfile.PORTABLE_WEBGL2,
+                new ShaderEntryPoint[]{vertex, fragment}, new ShaderBinding[0], new String[0]);
+        return RenderPipelineDescriptor.shader(new FakeShaderModule(reflection), TextureFormat.RGBA8_UNORM)
+                .vertexEntryPoint("paint");
     }
 
     private static final class FakeShaderModule implements ShaderModule {

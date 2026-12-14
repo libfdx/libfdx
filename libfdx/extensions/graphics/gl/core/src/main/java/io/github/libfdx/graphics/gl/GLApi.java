@@ -20,6 +20,11 @@ import java.nio.ByteBuffer;
  * @author xpenatan
  */
 public interface GLApi {
+    /** Maximum byte stride accepted by vertex attribute pointers on this adapter. */
+    default int maxVertexBufferStride() {
+        return 2048;
+    }
+
     /** Actual bounded CPU workers supplied by this platform adapter; zero means unavailable. */
     default int shaderPreparationWorkers() { return 0; }
     /** Soft CPU budget per loading advance, checked between source continuations. Zero disables

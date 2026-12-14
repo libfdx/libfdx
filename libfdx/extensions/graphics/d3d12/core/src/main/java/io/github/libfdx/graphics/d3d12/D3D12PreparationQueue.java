@@ -5,6 +5,7 @@ import io.github.libfdx.core.FdxFuture;
 import io.github.libfdx.core.ProviderId;
 import io.github.libfdx.graphics.GraphicsCapabilities;
 import io.github.libfdx.graphics.RenderPipelineDescriptor;
+import io.github.libfdx.graphics.internal.DrawValidation;
 import io.github.libfdx.graphics.internal.ShaderRenderBindings;
 import io.github.libfdx.graphics.shader.internal.ShaderCompilationTasks;
 import io.github.libfdx.graphics.shader.reflection.ShaderReflection;
@@ -201,7 +202,7 @@ final class D3D12PreparationQueue implements AutoCloseable {
                             stages.reject(fragment, fragmentKey);
                             continue;
                         }
-                        output.set(new Packet(pipeline, device, resources));
+                        output.set(new Packet(pipeline, device, resources, new DrawValidation(state)));
                         transferredDevice = true;
                         break;
                     }
@@ -276,7 +277,7 @@ final class D3D12PreparationQueue implements AutoCloseable {
                 D3D12Pipeline pipeline;
                 try {
                     pipeline = new D3D12Pipeline(context, handle, packet.resources.sampledTextureCount(),
-                            packet.resources, request.targetLayout());
+                            packet.resources, request.targetLayout(), packet.draws);
                 } catch (RuntimeException | Error failure) {
                     D3D12Native.destroyPipeline(context.nativeHandle(), handle);
                     throw failure;
@@ -314,10 +315,14 @@ final class D3D12PreparationQueue implements AutoCloseable {
         D3D12FfmContext.Pipeline pipeline;
         final MemorySegment device;
         final ShaderRenderBindings resources;
+        final DrawValidation draws;
         boolean closed;
-        Packet(D3D12FfmContext.Pipeline pipeline, MemorySegment device, ShaderRenderBindings resources) {
+
+        Packet(D3D12FfmContext.Pipeline pipeline, MemorySegment device, ShaderRenderBindings resources, DrawValidation draws) {
             this.pipeline = pipeline; this.device = device; this.resources = resources;
+            this.draws = draws;
         }
+
         @Override
         public void close() {
             if (closed) return;

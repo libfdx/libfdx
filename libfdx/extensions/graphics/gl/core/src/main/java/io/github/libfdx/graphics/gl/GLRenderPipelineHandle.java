@@ -9,6 +9,7 @@ import io.github.libfdx.graphics.shader.reflection.ShaderBinding;
 import io.github.libfdx.graphics.shader.target.ShaderBindingRemap;
 import io.github.libfdx.graphics.shader.target.ShaderTargetBinding;
 import io.github.libfdx.graphics.VertexLayout;
+import io.github.libfdx.graphics.internal.DrawValidation;
 import io.github.libfdx.graphics.internal.ShaderRenderBindings;
 import java.nio.ByteBuffer;
 
@@ -24,6 +25,7 @@ final class GLRenderPipelineHandle implements RenderPipeline {
     private final GLShaderModuleHandle shaderModule;
     private final PrimitiveTopology primitiveTopology;
     private final VertexLayout[] vertexLayouts;
+    final DrawValidation draws;
     private final int sampledTextureCount;
     private final boolean depthTestEnabled;
     private final boolean depthWriteEnabled;
@@ -65,7 +67,7 @@ final class GLRenderPipelineHandle implements RenderPipeline {
         this(providerId, gl, resourceDomain, shaderModule, primitiveTopology,
                 vertexLayouts, sampledTextureCount, depthTestEnabled,
                 depthWriteEnabled, true, uniformBuffer, resourceBindings,
-                targetLayout);
+                targetLayout, "");
     }
 
     GLRenderPipelineHandle(ProviderId providerId, GLApi gl,
@@ -76,13 +78,14 @@ final class GLRenderPipelineHandle implements RenderPipeline {
             boolean depthTestEnabled, boolean depthWriteEnabled,
             boolean alphaBlendEnabled, int uniformBuffer,
             ShaderRenderBindings resourceBindings,
-            RenderTargetLayout targetLayout) {
+            RenderTargetLayout targetLayout, String label) {
         this.providerId = providerId;
         this.gl = gl;
         this.resourceDomain = resourceDomain;
         this.shaderModule = shaderModule;
         this.primitiveTopology = primitiveTopology != null ? primitiveTopology : PrimitiveTopology.TRIANGLE_LIST;
         this.vertexLayouts = vertexLayouts != null ? vertexLayouts.clone() : new VertexLayout[0];
+        this.draws = new DrawValidation(label, this.vertexLayouts);
         this.sampledTextureCount = sampledTextureCount;
         this.depthTestEnabled = depthTestEnabled;
         this.depthWriteEnabled = depthWriteEnabled;

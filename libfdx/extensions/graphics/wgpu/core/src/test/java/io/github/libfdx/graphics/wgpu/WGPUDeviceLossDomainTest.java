@@ -39,7 +39,7 @@ final class WGPUDeviceLossDomainTest {
     void anAlreadyPreparedPipelineCannotBeUsedAfterLossButCanBeDisposed() {
         WGPUResourceDomain domain = new WGPUResourceDomain();
         WGPURenderPipelineHandle pipeline = new WGPURenderPipelineHandle(domain, null, null, null,
-                new WGPUBindGroupLayout[0], 0, -1, 0, null, null);
+                new WGPUBindGroupLayout[0], 0, -1, null, null, null);
         assertSame(pipeline, WGPUResources.requirePipeline(pipeline, domain, "Pipeline"));
         domain.deviceLost("lost");
         assertThrows(FdxException.class, () -> WGPUResources.requirePipeline(pipeline, domain, "Pipeline"));

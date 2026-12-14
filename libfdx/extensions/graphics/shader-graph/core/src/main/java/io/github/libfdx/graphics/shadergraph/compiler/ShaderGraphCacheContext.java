@@ -284,6 +284,7 @@ public final class ShaderGraphCacheContext {
                 .append(limits.maxColorAttachments()).append(':')
                 .append(limits.maxVertexBuffers()).append(':')
                 .append(limits.maxVertexAttributes()).append(':')
+                .append(limits.maxVertexBufferStride()).append(':')
                 .append(limits.maxComputeWorkgroupsPerDimension())
                 .append(':')
                 .append(limits.maxComputeWorkgroupSizeX()).append(':')
