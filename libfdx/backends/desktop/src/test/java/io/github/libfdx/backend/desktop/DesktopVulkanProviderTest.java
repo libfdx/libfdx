@@ -20,6 +20,18 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class DesktopVulkanProviderTest {
     @Test
+    void completedFrameSlotCannotMakeAnOlderImageWaitForItsNextSubmission() {
+        long[] images = {31, 17, 0};
+        DesktopVulkanProvider.retireImageFence(images, 31);
+        images[2] = 31;
+        assertEquals(0, images[0]);
+        assertEquals(17, images[1]);
+        DesktopVulkanProvider.retireImageFence(images, 17);
+        assertEquals(0, images[1]);
+        assertEquals(31, images[2]);
+    }
+
+    @Test
     void lossRejectsNewWorkButRetainsNativeOwnershipUntilEveryUserReturns() {
         var domain = new VulkanResourceDomain();
         AtomicInteger releases = new AtomicInteger();

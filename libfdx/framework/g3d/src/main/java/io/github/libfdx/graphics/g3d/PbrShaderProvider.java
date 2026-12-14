@@ -673,6 +673,7 @@ public final class PbrShaderProvider implements PreparedShaderProvider3D, Dispos
                 var v = normalize(uniforms.cameraPosition.xyz - input.worldPosition);
                 if (uniforms.cameraDirection.w > 0.5) { v = -normalize(uniforms.cameraDirection.xyz); }
                 //__PBR_SURFACE_GRAPH_EVALUATION__
+                roughness = pbrFilteredRoughness(n, roughness);
                 //__PBR_ALPHA_TEST__
                 let albedo = base.rgb;
                 let lightingInfluence = clamp(uniforms.materialParams.x,

@@ -5,11 +5,22 @@ package io.github.libfdx.graphics.g3d;
  * The source declares PI, the GGX direct-light function and the split-sum environment function.
  * Pass linear base color and radiance, unit world-space directions, metallic in [0,1] and
  * perceptual roughness in [0.04,1]. Diffuse probe samples contain irradiance divided by pi.
+ * For textured fragment normals, call pbrFilteredRoughness in uniform control flow
+ * before any discard. Use its result for both GGX and environment mip selection.
  * Texture bindings, visibility, attenuation and output encoding belong to the caller.
  */
 public final class PbrLighting {
     public static final String WGSL = """
             const PI : f32 = 3.14159265359;
+            // Average the GGX lobe over the pixel's normal variation. A linear
+            // slope across a unit pixel has variance slope squared / 12.
+            fn pbrFilteredRoughness(n : vec3f, roughness : f32) -> f32 {
+                let dx = dpdx(n);
+                let dy = dpdy(n);
+                let variance = (dot(dx, dx) + dot(dy, dy)) / 12.0;
+                let alpha = roughness * roughness;
+                return sqrt(sqrt(min(1.0, alpha * alpha + min(2.0 * variance, 0.12))));
+            }
             fn distributionGGX(n : vec3f, h : vec3f, roughness : f32) -> f32 {
                 let a = roughness * roughness;
                 let a2 = a * a;

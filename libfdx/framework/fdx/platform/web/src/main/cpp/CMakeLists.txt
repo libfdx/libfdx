@@ -65,6 +65,12 @@ target_include_directories(fdx PRIVATE
 target_link_libraries(fdx PRIVATE fdx_natives::freetype)
 
 if(LIBFDX_ENABLE_SHADER_COMPILER)
+    if(EMSCRIPTEN)
+        # All sources in the module must instantiate std::vector with the same
+        # layout, including FreeType's copies of std::vector<uint8_t>.
+        target_compile_options(fdx PRIVATE
+            -include "${CMAKE_CURRENT_SOURCE_DIR}/libfdx_emscripten_tint_abi.h")
+    endif()
     target_include_directories(fdx PRIVATE "${LIBFDX_SHADERC_SOURCE_DIR}")
     target_link_libraries(fdx PRIVATE
         fdx_natives::tint

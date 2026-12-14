@@ -29,6 +29,7 @@ import io.github.libfdx.graphics.shader.reflection.ShaderResourceUse;
 import io.github.libfdx.graphics.shader.reflection.ShaderScalarType;
 import io.github.libfdx.graphics.shader.reflection.ShaderStageVisibility;
 import io.github.libfdx.graphics.shader.reflection.ShaderValueType;
+import io.github.libfdx.graphics.shader.runtime.ShaderParameterBlock;
 import io.github.libfdx.graphics.shader.ShaderProfile;
 import io.github.libfdx.graphics.shader.ShaderStage;
 import io.github.libfdx.graphics.StoreOp;
@@ -764,10 +765,13 @@ final class GLResourceOwnershipTest {
                 attachment.device().createBuffer(BufferDescriptor.vertex("vertex-state", 96));
         RenderPass pass = beginSurfacePass(attachment);
         pass.setPipeline(widePipeline);
+        fakeGl.resetCalls();
         pass.setVertexBuffer(buffer);
+        assertEquals(1, fakeGl.calls("bindArrayBuffer"));
 
         fakeGl.resetCalls();
         pass.setPipeline(narrowPipeline);
+        assertEquals(1, fakeGl.calls("bindArrayBuffer"));
         assertEquals(6, fakeGl.calls("disableVertexAttribArray"));
 
         fakeGl.resetCalls();
@@ -946,6 +950,42 @@ final class GLResourceOwnershipTest {
 
         shader.dispose();
         attachment.dispose();
+    }
+
+    @Test
+    void repeatedDrawsKeepTheIndexedUniformBindingUntilThePipelineChanges() {
+        FakeGL gl = new FakeGL();
+        var attachment = attachment(gl, new FakeSurface());
+        var shader = shader(attachment, gl, 403);
+        var descriptor = RenderPipelineDescriptor.shader(shader, TextureFormat.RGBA8_UNORM)
+                .shaderReflection(UNIFORM_REFLECTION);
+        var first = (GLRenderPipelineHandle) attachment.device().createRenderPipeline(descriptor);
+        var second = attachment.device().createRenderPipeline(descriptor);
+        var block = ShaderParameterBlock.allocate(first.resourceBindings().uniformBuffer().bufferLayout());
+        var pass = beginSurfacePass(attachment);
+        try {
+            gl.resetCalls();
+            pass.setPipeline(first);
+            pass.setParameterBlock(0, 0, block);
+            pass.draw(3, 1, 0, 0);
+            pass.draw(3, 1, 0, 0);
+            block.setFloat(block.layout().requireHandle("value"), 3);
+            pass.setParameterBlock(0, 0, block);
+            pass.draw(3, 1, 0, 0);
+            assertEquals(2, gl.calls("uniformBufferSubData"));
+            assertEquals(1, gl.calls("bindUniformBufferBase"));
+            pass.setPipeline(second);
+            pass.setParameterBlock(0, 0, block);
+            pass.draw(3, 1, 0, 0);
+            assertEquals(2, gl.calls("bindUniformBufferBase"));
+        } finally {
+            pass.end();
+            attachment.endFrame();
+            second.dispose();
+            first.dispose();
+            shader.dispose();
+            attachment.dispose();
+        }
     }
 
     @Test

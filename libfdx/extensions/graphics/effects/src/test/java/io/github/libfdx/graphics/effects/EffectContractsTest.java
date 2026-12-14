@@ -75,7 +75,7 @@ final class EffectContractsTest {
         assertEquals(3, fixture.draws);
         assertSame(output, post.color());
 
-        post.edgeSmoothing(true);
+        post.edgeSmoothing(true).directionalEdges(true).toneMapping(PostProcessor.ToneMapping.PHOTOGRAPHIC);
         post.process(fixture.frame, scene, TextureOrigin.TOP_LEFT, ColorEncoding.LINEAR);
         assertEquals(2, post.passCount());
         assertEquals(5, fixture.draws);

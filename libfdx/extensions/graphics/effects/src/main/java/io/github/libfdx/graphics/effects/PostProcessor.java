@@ -6,7 +6,7 @@ import io.github.libfdx.graphics.shader.reflection.ShaderParameterHandle;
 
 /**
  * Application-owned opaque-scene effects: exposure, selectable tone mapping, reduced-size bloom
- * and a five-tap contrast-triggered edge smoother. This is not temporal or geometry antialiasing.
+ * and contrast-triggered edge smoothing. All filters operate on a single frame.
  * Borrows the device and scene texture. Confined to the graphics thread; resize/dispose outside active passes.
  * Internal targets and shaders are owned; no frame/pass is retained. Pipeline warm-up may allocate.
  * Call resize with presentation dimensions, process before starting the presentation pass, then present and draw UI.
@@ -16,7 +16,9 @@ public final class PostProcessor implements Disposable {
     public enum ToneMapping {
         NONE, REINHARD,
         /** Narkowicz's five-coefficient approximation of the ACES filmic curve for linear RGB. */
-        ACES_FILMIC
+        ACES_FILMIC,
+        /** Soft shoulder with a linear toe and reduced highlight saturation. Black stays black. */
+        PHOTOGRAPHIC
     }
     private static final String EXTRACT="""
             @fragment fn fragmentMain(input: Output) -> @location(0) vec4f {
@@ -43,7 +45,16 @@ public final class PostProcessor implements Disposable {
                 let glow=textureSample(auxiliary,auxiliarySampler,originUv(input.uv,params.inputs.y)).rgb;
                 if(params.inputs.z>0.5) { scene=decodeSrgb(scene); }
                 var color=max((scene+glow*params.values.y)*params.values.x,vec3f(0.0));
-                if(params.values.z>1.5) {
+                if(params.values.z>2.5) {
+                    // Compress the brightest channel first. Share most of that
+                    // scale across RGB so warm light keeps its hue in the toe.
+                    let peak=max(color.r,max(color.g,color.b));
+                    let scale=(peak+.26)/(peak*(peak+.53)+.25);
+                    let mapped=color*scale;
+                    let gray=dot(mapped,vec3f(.2126,.7152,.0722));
+                    let neutral=vec3f(gray+(peak*scale-gray)*smoothstep(.7,6.,peak));
+                    color=mix(mapped,neutral,.085+.915*smoothstep(.74,1.,peak*scale));
+                } else if(params.values.z>1.5) {
                     color=color*(2.51*color+vec3f(0.03))/(color*(2.43*color+vec3f(0.59))+vec3f(0.14));
                 } else if(params.values.z>0.5) { color=color/(vec3f(1.0)+color); }
                 return vec4f(encodeSrgb(clamp(color,vec3f(0.0),vec3f(1.0))),1.0);
@@ -61,6 +72,20 @@ public final class PostProcessor implements Disposable {
                 let south=textureSample(source,sourceSampler,uv+y).rgb;
                 let hi=max(luma(center),max(max(luma(west),luma(east)),max(luma(north),luma(south))));
                 let lo=min(luma(center),min(min(luma(west),luma(east)),min(luma(north),luma(south))));
+                if(params.values.y>.5) {
+                    let contrast=hi-lo;
+                    if(contrast<max(.039,.115*hi)){return vec4f(center,1.0);}
+                    // Follow the local contour rather than softening across a line.
+                    // Explicit LOD permits skipping both fetches on low-contrast pixels.
+                    let tangent=vec2f(luma(north-south),luma(east-west));
+                    let delta=tangent*(.87*params.values.zw/max(.001,max(abs(tangent.x),abs(tangent.y))));
+                    let a=textureSampleLevel(source,sourceSampler,uv-delta,0.).rgb;
+                    let b=textureSampleLevel(source,sourceSampler,uv+delta,0.).rgb;
+                    let local=(west+east+north+south)*.25;
+                    let isolated=smoothstep(.42,.92,abs(luma(local-center))/contrast);
+                    let along=clamp(.5*(a+b),min(center,local),max(center,local));
+                    return vec4f(mix(center,mix(along,local,isolated),.57),1.);
+                }
                 let filtered=center*0.5+(west+east+north+south)*0.125;
                 return vec4f(select(center,filtered,hi-lo>=max(0.0312,hi*0.125)),1.0);
             }
@@ -82,6 +107,7 @@ public final class PostProcessor implements Disposable {
     private ToneMapping toneMapping=ToneMapping.REINHARD;
     private boolean disposed,processed;
     private boolean edgeSmoothing = true;
+    private boolean directionalEdges;
     private int revision;
 
     /** Creates unsized resources for the exact preset. Unsupported requests fail, without silently falling back. */
@@ -142,6 +168,14 @@ public final class PostProcessor implements Disposable {
         return this;
     }
 
+    /** Follows high-contrast contours with two additional filtered samples when smoothing is active.
+     * Defaults to the five-sample cross filter. Takes effect on the next process call without resizing. */
+    public PostProcessor directionalEdges(boolean enabled) {
+        ensureOpen();
+        directionalEdges = enabled;
+        return this;
+    }
+
     public EffectQuality quality(){return quality;}
     public int width(){return targets==null?0:targets.output.width();}
     public int height(){return targets==null?0:targets.output.height();}
@@ -178,7 +212,7 @@ public final class PostProcessor implements Disposable {
         boolean smooth = edge != null && edgeSmoothing;
         tone.render(frame,smooth?targets.toned:targets.output,scene,glow);
         if(smooth) {
-            edge.parameters.setFloat4(edgeValues,ownFlip,0,1f/width(),1f/height());
+            edge.parameters.setFloat4(edgeValues,ownFlip,directionalEdges?1:0,1f/width(),1f/height());
             edge.render(frame,targets.output,targets.toned.color(),null);
         }
         processed=true;

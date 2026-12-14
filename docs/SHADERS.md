@@ -999,6 +999,14 @@ Reflection metadata may describe entry points, stages, bindings, vertex
 locations/formats, and translated names. Reflection is created and consumed
 during setup. It never runs per draw or allocates per frame.
 
+For Vulkan render pipelines, the runtime compiler links combined image samplers
+to the compact slots used by the selected vertex and fragment pair. Textures
+used only by other entry points do not occupy slots. Both stages may sample
+textures. Use an explicit sampler per sampled texture. Desktop JVM Vulkan
+accepts the sampled group and the single uniform group in either order. The
+native C and Android bridges still require textures in group 0 when both
+groups are present.
+
 Unsupported target, profile, feature, or binding combinations fail during
 setup rather than changing rendering semantics silently.
 

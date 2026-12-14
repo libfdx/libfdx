@@ -116,22 +116,16 @@ final class VulkanBuffers {
             throw new FdxException("Buffer data is larger than the destination buffer");
         }
 
-        ByteBuffer source = data.duplicate();
-        ByteBuffer mapped = vulkanBuffer.mappedMemory();
-        if (vulkanBuffer.resource().hasRecordingReferences()) {
-            Memory memory = mapped != null ? Memory.MAPPED : Memory.DEVICE_LOCAL;
-            Allocation replacement = allocate(vulkanBuffer.size(), vulkanBuffer.nativeUsage(), memory);
-            vulkanBuffer.nativeAllocation(replacement);
-            mapped = vulkanBuffer.mappedMemory();
+        if (vulkanBuffer.resource().hasRecordingReferences() && !vulkanBuffer.reuseIdleStorage()) {
+            Memory memory = vulkanBuffer.mappedMemory() != null ? Memory.MAPPED : Memory.DEVICE_LOCAL;
+            vulkanBuffer.nativeAllocation(allocate(vulkanBuffer.size(), vulkanBuffer.nativeUsage(), memory));
         }
+        ByteBuffer mapped = vulkanBuffer.mappedMemory();
         if (mapped != null) {
-            mapped.clear();
-            mapped.limit(source.remaining());
-            mapped.put(source);
-            mapped.clear();
+            mapped.put(0, data, data.position(), data.remaining());
             return;
         }
-        writeStaticBuffer(vulkanBuffer, source, 0);
+        writeStaticBuffer(vulkanBuffer, data.duplicate(), 0);
     }
 
     void initializeRange(Buffer buffer, int offset, ByteBuffer data) {
@@ -239,6 +233,7 @@ final class VulkanBuffers {
 
     static final class Handle implements Buffer {
         private Resource resource;
+        private Resource spare;
         private final int size;
         private final int nativeUsage;
         private final BufferUsage usage;
@@ -267,10 +262,26 @@ final class VulkanBuffers {
             return resource;
         }
 
+        // Streamed geometry usually alternates between two in-flight frames. Keep at most
+        // one previous mapping per handle. Only the frame fence (or an abandoned recording)
+        // releases its recording references, even across multiple contexts.
+        boolean reuseIdleStorage() {
+            if (spare == null || spare.hasRecordingReferences()) return false;
+            Resource previous = resource;
+            resource = spare;
+            spare = previous;
+            return true;
+        }
+
         void nativeAllocation(Allocation allocation) {
             Resource previous = resource;
             resource = new Resource(previous.resourceDomain(), allocation);
-            previous.retire();
+            if (spare == null && previous.allocation().mappedMemory() != null
+                    && (usage == BufferUsage.VERTEX || usage == BufferUsage.INDEX)) {
+                spare = previous;
+            } else {
+                previous.retire();
+            }
         }
 
         @Override
@@ -300,7 +311,14 @@ final class VulkanBuffers {
                 return;
             }
             disposed = true;
-            resource.retire();
+            try {
+                resource.retire();
+            } finally {
+                if (spare != null) {
+                    spare.retire();
+                    spare = null;
+                }
+            }
         }
 
         @Override

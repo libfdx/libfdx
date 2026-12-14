@@ -3,6 +3,8 @@ package io.github.libfdx.graphics.g3d;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.json.JsonValue;
 import java.math.BigDecimal;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 
 /** CPU-only checked accessor decoding. Source arrays and returned decoded arrays are borrowed within one import. */
 final class GltfAccessors {
@@ -11,12 +13,25 @@ final class GltfAccessors {
     private final byte[][] buffers;
     private final int[] lengths;
     private final Accessor[] accessors;
+    private final int binaryOffset;
+    private final boolean quantized;
 
     GltfAccessors(JsonValue root,byte[][] buffers) {
+        this(root, buffers, null);
+    }
+
+    GltfAccessors(JsonValue root, byte[][] buffers, GltfSource source) {
+        binaryOffset = source != null && buffers.length != 0 && buffers[0] == source.binary ? source.offset : 0;
+        JsonValue required = root.get("extensionsRequired");
+        boolean enabled = false;
+        if (required != null) for (int i = 0; i < required.arrayValues().size(); i++)
+            if ("KHR_mesh_quantization".equals(required.require(i).stringValue())) enabled = true;
+        quantized = enabled;
         this.root=root;this.buffers=buffers;lengths=new int[buffers.length];
         for(int i=0;i<buffers.length;i++) {
             lengths[i]=integer(element(root,"buffers",i),"byteLength",-1);
-            if(lengths[i]<1||buffers[i]==null||buffers[i].length<lengths[i])throw error("buffer "+i+" is shorter than its declared byteLength");
+            int available = i == 0 && binaryOffset != 0 ? source.length : buffers[i] == null ? 0 : buffers[i].length;
+            if (lengths[i] < 1 || available < lengths[i]) throw error("buffer " + i + " is shorter than its declared byteLength");
         }
         JsonValue array=root.get("accessors");
         accessors=new Accessor[array==null?0:array.arrayValues().size()];
@@ -62,33 +77,47 @@ final class GltfAccessors {
         return accessor(index).floats;
     }
 
-    /** Prepares one semantic in bounded element batches, including sparse overrides and validation. */
-    boolean prepareStep(int index, String semantic, int maxElements) {
-        if (maxElements <= 0) throw error("accessor preparation budget must be positive");
-        Accessor accessor = accessor(index);
-        if ("INDICES".equals(semantic) || "JOINTS_0".equals(semantic)) {
+    private void checkAttribute(Accessor accessor, String semantic) {
+        if ("INDICES".equals(semantic) || semantic.startsWith("JOINTS_")) {
             int components = "INDICES".equals(semantic) ? 1 : 4;
             if (!(components == 1 ? "SCALAR" : "VEC4").equals(accessor.type) || accessor.normalized
                     || accessor.componentType != 5121 && accessor.componentType != 5123
                     && !(components == 1 && accessor.componentType == 5125))
                 throw error(semantic + " requires unnormalized unsigned integer components");
-            return decodeStep(accessor, true, maxElements);
+            return;
         }
-        if ("COLOR_0".equals(semantic)) {
+        if (semantic.startsWith("COLOR_")) {
             if (!"VEC3".equals(accessor.type) && !"VEC4".equals(accessor.type))
-                throw error("COLOR_0 must be VEC3 or VEC4");
+                throw error(semantic + " must be VEC3 or VEC4");
             if (accessor.componentType != 5126 && (!accessor.normalized
                     || accessor.componentType != 5121 && accessor.componentType != 5123))
-                throw error("COLOR_0 requires float or normalized unsigned byte/short values");
-            return decodeStep(accessor, false, maxElements);
+                throw error(semantic + " requires float or normalized unsigned byte/short values");
+            return;
         }
         boolean uv = semantic.startsWith("TEXCOORD_");
-        boolean weights = "WEIGHTS_0".equals(semantic);
+        boolean weights = semantic.startsWith("WEIGHTS_");
         String type = uv ? "VEC2" : weights || "TANGENT".equals(semantic) ? "VEC4" : "VEC3";
-        if (!type.equals(accessor.type) || accessor.componentType != 5126
-                && (!(uv || weights) || !accessor.normalized
-                || accessor.componentType != 5121 && accessor.componentType != 5123))
-            throw error(semantic + " requires " + type + " FLOAT" + (uv || weights ? " or normalized unsigned byte/short" : ""));
+        int component = accessor.componentType;
+        boolean signed = component == 5120 || component == 5122;
+        boolean unsigned = component == 5121 || component == 5123;
+        boolean morph = semantic.startsWith("MORPH_");
+        String base = morph ? semantic.substring(6) : semantic;
+        boolean valid = component == 5126 || (uv || weights) && unsigned && accessor.normalized;
+        if (quantized) {
+            if (uv || "POSITION".equals(base)) valid |= signed || !morph && unsigned;
+            if ("NORMAL".equals(base) || "TANGENT".equals(base)) valid |= signed && accessor.normalized;
+        }
+        if (!type.equals(accessor.type) || !valid)
+            throw error("invalid " + semantic + " component type or shape, expected " + type);
+    }
+
+    /** Prepares one semantic in bounded element batches, including sparse overrides and validation. */
+    boolean prepareStep(int index, String semantic, int maxElements) {
+        if (maxElements <= 0) throw error("accessor preparation budget must be positive");
+        Accessor accessor = accessor(index);
+        checkAttribute(accessor, semantic);
+        if ("INDICES".equals(semantic) || "JOINTS_0".equals(semantic))
+            return decodeStep(accessor, true, maxElements);
         if (!decodeStep(accessor, false, maxElements)) return false;
         float[] data = accessor.floats;
         if ("NORMAL".equals(semantic) || "TANGENT".equals(semantic)) {
@@ -96,12 +125,13 @@ final class GltfAccessors {
             for (; accessor.unitCursor < end; accessor.unitCursor++) {
                 int i = accessor.unitCursor * accessor.components;
                 double length = (double)data[i]*data[i] + (double)data[i+1]*data[i+1] + (double)data[i+2]*data[i+2];
-                if (Math.abs(length - 1) > .001 || accessor.components == 4 && Math.abs(data[i+3]) != 1)
+                double tolerance = accessor.componentType == 5120 ? .015 : .001;
+                if (Math.abs(length - 1) > tolerance || accessor.components == 4 && Math.abs(data[i+3]) != 1)
                     throw error(semantic + " must be unit length; tangent W must be +1 or -1");
             }
             return accessor.unitCursor == accessor.count;
         }
-        if (weights) {
+        if ("WEIGHTS_0".equals(semantic)) {
             if (accessor.skinWeights == null) accessor.skinWeights = new float[data.length];
             int end = accessor.weightCursor + Math.min(maxElements, accessor.count - accessor.weightCursor);
             for (; accessor.weightCursor < end; accessor.weightCursor++) {
@@ -182,6 +212,19 @@ final class GltfAccessors {
     byte[] viewBytes(int index) {
         View view=view(index);byte[] out=new byte[view.length];System.arraycopy(view.bytes,view.offset,out,0,out.length);return out;
     }
+    // Vertex views read dense data directly. Only sparse replacements need materialization.
+    Accessor geometry(int index, String semantic) {
+        Accessor source = accessor(index);
+        if (!semantic.startsWith("_")) checkAttribute(source, semantic);
+        if ("INDICES".equals(semantic)) {
+            if (source.sparseCount != 0 || source.base == null) integers(index, 1);
+        } else {
+            if (source.rows != 0 || source.componentType == 5125) throw error("invalid vertex attribute");
+            if (source.sparseCount != 0 || source.base == null) floats(index, source.components);
+        }
+        return source;
+    }
+
     private Accessor accessor(int index) {
         if(index<0||index>=accessors.length)throw error("accessor index outside range: "+index);
         if(accessors[index]!=null)return accessors[index];
@@ -235,7 +278,7 @@ final class GltfAccessors {
         JsonValue value=element(root,"bufferViews",index);
         int buffer=integer(value,"buffer",-1),offset=integer(value,"byteOffset",0),length=integer(value,"byteLength",-1);
         if(buffer<0||buffer>=buffers.length||offset<0||length<1||(long)offset+length>lengths[buffer])throw error("bufferView "+index+" range is invalid");
-        return new View(buffers[buffer],offset,length);
+        return new View(buffers[buffer], offset + (buffer == 0 ? binaryOffset : 0), length);
     }
     private static View slice(View view,int offset,long length,int alignment) {
         if(offset<0||length<0||(long)offset+length>view.length||offset%alignment!=0||((long)view.offset+offset)%alignment!=0)
@@ -265,8 +308,14 @@ final class GltfAccessors {
         return integerValue(value, key);
     }
     static int integerValue(JsonValue value, String key) {
-        try {return new BigDecimal(value.numberLiteral()).intValueExact();}
-        catch(RuntimeException failure){throw new FdxException("glTF "+key+" must be an exact signed integer",failure);}
+        try {
+            String literal = value.numberLiteral();
+            if (literal.indexOf('.') < 0 && literal.indexOf('e') < 0 && literal.indexOf('E') < 0)
+                return Integer.parseInt(literal);
+            return new BigDecimal(literal).intValueExact();
+        } catch (RuntimeException failure) {
+            throw new FdxException("glTF " + key + " must be an exact signed integer", failure);
+        }
     }
     private static JsonValue element(JsonValue root,String key,int index) {
         JsonValue array=root.get(key);
@@ -275,7 +324,27 @@ final class GltfAccessors {
     }
     private static FdxException error(String message){return new FdxException("glTF "+message);}
     private record View(byte[] bytes,int offset,int length) { }
-    private static final class Accessor {
+    static final class Accessor {
+        boolean packedFloat(int offset, Accessor first) {
+            return base != null && first.base != null && sparseCount == 0 && componentType == 5126
+                    && count == first.count && stride == first.stride
+                    && base.bytes == first.base.bytes && base.offset == first.base.offset + offset;
+        }
+
+        ByteBuffer bytes(int width) {
+            return ByteBuffer.wrap(base.bytes, base.offset, (count - 1) * stride + width)
+                    .slice().asReadOnlyBuffer().order(ByteOrder.LITTLE_ENDIAN);
+        }
+
+        float value(int vertex, int channel) {
+            if (floats != null) return floats[vertex * components + channel];
+            return component(base.bytes, base.offset + vertex * stride + channel * componentBytes, this);
+        }
+
+        int index(int corner) {
+            return integers != null ? integers[corner] : unsigned(base.bytes, base.offset + corner * stride, componentType);
+        }
+
         String type;int components,componentType,componentBytes,rows,columnBytes,elementBytes,count,stride,sparseCount;
         boolean normalized;View base,sparseValues;int[] sparseIndices,integers;float[] floats,skinWeights;
         View sparseSource;

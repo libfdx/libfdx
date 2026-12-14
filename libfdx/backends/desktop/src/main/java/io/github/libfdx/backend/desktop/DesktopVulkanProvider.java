@@ -287,6 +287,7 @@ import static org.lwjgl.vulkan.VK10.VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT;
 import static org.lwjgl.vulkan.VK10.VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
 import static org.lwjgl.vulkan.VK10.VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
 import static org.lwjgl.vulkan.VK10.VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+import static org.lwjgl.vulkan.VK10.VK_PIPELINE_STAGE_VERTEX_SHADER_BIT;
 import static org.lwjgl.vulkan.VK10.VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
 import static org.lwjgl.vulkan.VK10.VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
 import static org.lwjgl.vulkan.VK10.VK_PIPELINE_STAGE_TRANSFER_BIT;
@@ -482,7 +483,9 @@ public final class DesktopVulkanProvider implements GraphicsAttachmentProvider {
     private static final long FRAME_FENCE_TIMEOUT_NS = 33_000_000L;
     private static final long SWAPCHAIN_ACQUIRE_TIMEOUT_NS = 33_000_000L;
     private static final long READBACK_FENCE_TIMEOUT_NS = 250_000_000L;
-    private static final long ONE_TIME_COMMAND_TIMEOUT_NS = 250_000_000L;
+    // An upload owns staging memory until completion. A cold integrated
+    // device may need longer than the readback deadline on its first submit.
+    private static final long ONE_TIME_COMMAND_TIMEOUT_NS = 2_000_000_000L;
     private static final long DEVICE_DISPOSE_FENCE_TIMEOUT_NS = 250_000_000L;
 
     private VulkanConfiguration configuration = new VulkanConfiguration();
@@ -606,6 +609,14 @@ public final class DesktopVulkanProvider implements GraphicsAttachmentProvider {
                 throw new FdxException("Timed out while waiting for Vulkan " + operation);
             }
             domain.check(waitResult, "Could not wait for Vulkan " + operation);
+        }
+    }
+
+    // A frame fence is reused for a different submission after it signals.
+    // Never let an older swapchain image wait on that unrelated submission.
+    static void retireImageFence(long[] imagesInFlight, long completed) {
+        for (int i = 0; i < imagesInFlight.length; i++) {
+            if (imagesInFlight[i] == completed) imagesInFlight[i] = VK_NULL_HANDLE;
         }
     }
 
@@ -1313,7 +1324,7 @@ public final class DesktopVulkanProvider implements GraphicsAttachmentProvider {
                             .binding(i)
                             .descriptorType(VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER)
                             .descriptorCount(1)
-                            .stageFlags(VK_SHADER_STAGE_FRAGMENT_BIT);
+                            .stageFlags(VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT);
                 }
 
                 VkDescriptorSetLayoutCreateInfo layoutInfo = VkDescriptorSetLayoutCreateInfo.calloc(stack)
@@ -1730,7 +1741,7 @@ public final class DesktopVulkanProvider implements GraphicsAttachmentProvider {
             dependencies.get(0)
                     .srcSubpass(VK_SUBPASS_EXTERNAL)
                     .dstSubpass(0)
-                    .srcStageMask(VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT
+                    .srcStageMask(VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT
                             | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT
                             | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT)
                     .srcAccessMask(VK_ACCESS_SHADER_READ_BIT
@@ -1750,7 +1761,7 @@ public final class DesktopVulkanProvider implements GraphicsAttachmentProvider {
                             | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT)
                     .srcAccessMask(VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT
                             | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT)
-                    .dstStageMask(VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT
+                    .dstStageMask(VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT
                             | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT
                             | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT)
                     .dstAccessMask(VK_ACCESS_SHADER_READ_BIT
@@ -1915,6 +1926,7 @@ public final class DesktopVulkanProvider implements GraphicsAttachmentProvider {
                         return false;
                     }
                     frameFencePending[currentFrameSlot] = false;
+                    retireImageFence(imagesInFlight, inFlightFences[currentFrameSlot]);
                 }
                 releaseUniformAllocations(currentFrameSlot);
                 releaseRecordedResources(currentFrameSlot);
@@ -3529,7 +3541,7 @@ public final class DesktopVulkanProvider implements GraphicsAttachmentProvider {
                         && newLayout == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL) {
                     barrier.srcAccessMask(VK_ACCESS_SHADER_READ_BIT)
                             .dstAccessMask(VK_ACCESS_TRANSFER_WRITE_BIT);
-                    sourceStage = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+                    sourceStage = VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
                     destinationStage = VK_PIPELINE_STAGE_TRANSFER_BIT;
                 } else if (oldLayout == VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL
                         && newLayout == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL) {
@@ -3548,7 +3560,7 @@ public final class DesktopVulkanProvider implements GraphicsAttachmentProvider {
                     barrier.srcAccessMask(VK_ACCESS_TRANSFER_WRITE_BIT)
                             .dstAccessMask(VK_ACCESS_SHADER_READ_BIT);
                     sourceStage = VK_PIPELINE_STAGE_TRANSFER_BIT;
-                    destinationStage = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+                    destinationStage = VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
                 } else {
                     throw new FdxException("Unsupported Vulkan texture layout transition: "
                             + oldLayout + " -> " + newLayout);
@@ -3665,7 +3677,7 @@ public final class DesktopVulkanProvider implements GraphicsAttachmentProvider {
                 long textureSetLayout, long uniformSetLayout, long renderPass, RenderPipelineDescriptor descriptor,
                 DesktopVulkanPipelineCache pipelineCache) {
             ShaderRenderBindings resourceBindings = ShaderRenderBindings.from(descriptor);
-            VulkanShaderLayoutValidator.requireRenderLayout(resourceBindings);
+            VulkanShaderLayoutValidator.requireRenderLayout(resourceBindings, true);
             toNativeFormat(descriptor.colorFormat());
             if (descriptor.sampledTextureCount() > MAX_TEXTURE_DESCRIPTOR_SLOTS) {
                 throw new FdxException("Vulkan sampled texture count exceeds the descriptor slot limit: "
@@ -3738,8 +3750,9 @@ public final class DesktopVulkanProvider implements GraphicsAttachmentProvider {
                 boolean uniformBufferEnabled = resourceBindings.hasUniformBuffer();
                 int uniformDescriptorSetIndex = resourceBindings.uniformSetIndex();
                 if (descriptor.sampledTextureCount() > 0 && uniformBufferEnabled) {
-                    pipelineLayoutInfo.pSetLayouts(stack.longs(textureSetLayout,
-                            uniformSetLayout));
+                    pipelineLayoutInfo.pSetLayouts(uniformDescriptorSetIndex == 0
+                            ? stack.longs(uniformSetLayout, textureSetLayout)
+                            : stack.longs(textureSetLayout, uniformSetLayout));
                 } else if (descriptor.sampledTextureCount() > 0) {
                     pipelineLayoutInfo.pSetLayouts(stack.longs(textureSetLayout));
                 } else if (uniformBufferEnabled) {
