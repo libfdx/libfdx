@@ -3,6 +3,7 @@ package io.github.libfdx.samples.cedarinlet.wildlife;
 import io.github.libfdx.core.Disposable;
 import io.github.libfdx.graphics.*;
 import io.github.libfdx.graphics.camera.Camera;
+import io.github.libfdx.samples.cedarinlet.world.CedarModels;
 import io.github.libfdx.samples.cedarinlet.world.SceneryMesh;
 import io.github.libfdx.samples.cedarinlet.world.VegetationWind;
 import java.nio.ByteBuffer;
@@ -11,21 +12,24 @@ import java.nio.ByteOrder;
 /** Three silhouette-preserving meshes per species, instanced with the same articulated pose in every pass. */
 final class BirdRenderer implements Disposable {
     private static final int LEVELS = 3, STRIDE = 24;
-    private final SceneryMesh.Indexed[] meshes = new SceneryMesh.Indexed[BirdSpecies.values().length * LEVELS];
+    private static final BirdSpecies[] SPECIES = BirdSpecies.values();
+    private final SceneryMesh.Indexed[] meshes = new SceneryMesh.Indexed[SPECIES.length * LEVELS];
     private final Buffer[] instances = new Buffer[meshes.length];
     private final ByteBuffer[] poses = new ByteBuffer[meshes.length];
     private final int[] counts = new int[meshes.length];
 
-    BirdRenderer(GraphicsDevice device, SceneryMesh mesh, int population) {
-        for (BirdSpecies species : BirdSpecies.values()) {
-            for (int level = 0; level < LEVELS; level++) {
-                int k = species.ordinal() * LEVELS + level, first = mesh.count();
-                new BirdModel(mesh, species, level).build();
-                meshes[k] = mesh.extract(device, first);
-                instances[k] = device.createBuffer(BufferDescriptor.vertex(species.name(), population * STRIDE));
-                poses[k] = ByteBuffer.allocateDirect(population * STRIDE).order(ByteOrder.nativeOrder());
-            }
-        }
+    private int prepared;
+    private boolean disposed;
+
+    boolean prepareNext(GraphicsDevice device, SceneryMesh mesh, CedarModels library, int population) {
+        int k = prepared, level = k % LEVELS, first = mesh.count();
+        var species = SPECIES[k / LEVELS];
+        library.append(mesh, species.model, level);
+        mesh.compactModel(first);
+        meshes[k] = mesh.extractLevel(device, first, level);
+        instances[k] = device.createBuffer(BufferDescriptor.vertex(species.name(), population * STRIDE));
+        poses[k] = ByteBuffer.allocateDirect(population * STRIDE).order(ByteOrder.nativeOrder());
+        return ++prepared == meshes.length;
     }
 
     static int level(double pixels, int previous) {
@@ -82,15 +86,14 @@ final class BirdRenderer implements Disposable {
 
     @Override
     public boolean isDisposed() {
-        return meshes[0].isDisposed();
+        return disposed;
     }
 
     @Override
     public void dispose() {
-        for (var mesh : meshes)
-            mesh.dispose();
-        for (var buffer : instances)
-            buffer.dispose();
+        for (var mesh : meshes) if (mesh != null) mesh.dispose();
+        for (var buffer : instances) if (buffer != null) buffer.dispose();
+        disposed = true;
     }
 
 }

@@ -1,5 +1,7 @@
 package io.github.libfdx.samples.cedarinlet.world;
 
+import static io.github.libfdx.samples.cedarinlet.world.ModelFixtures.MODELS;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 import io.github.libfdx.graphics.Buffer;
@@ -11,6 +13,7 @@ import java.io.IOException;
 import java.lang.reflect.Proxy;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.nio.FloatBuffer;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -19,6 +22,22 @@ import java.util.Random;
 import org.junit.jupiter.api.Test;
 
 class SceneryLodTest {
+
+    @Test
+    void compactionPreservesThePrefixAndDistinctSkinWeights() {
+        var mesh = new SceneryMesh();
+        var a = SceneryMesh.p(0, 0, 0);
+        var b = SceneryMesh.p(1, 0, 0);
+        var c = SceneryMesh.p(0, 1, 0);
+        var normal = SceneryMesh.p(0, 0, 1);
+        var reverse = SceneryMesh.p(0, 0, -1);
+        for (var p : List.of(a, b, c, a, b, c, a, a, c)) mesh.vertex(p, normal, 0, 0, 26, 0);
+        for (var p : List.of(c, a, b)) mesh.vertex(p, reverse, .5, .5, 26, 0);
+        for (var p : List.of(a, b, c)) mesh.vertex(p, normal, 0, 0, 26, 0x00ff00);
+        mesh.compactModel(3);
+        assertEquals(9, mesh.count());
+        assertEquals(1, mesh.copyVertices()[6 * SceneryMesh.FLOATS + 10]);
+    }
 
     @Test
     void plankReliefUsesTheSameNearAndDistantGeometryAsPlainTimber() {
@@ -143,30 +162,102 @@ class SceneryLodTest {
     }
 
     @Test
+    void reliefUsesOnlyNearbyTrunksWithoutLosingAnyColorInstances() {
+        var transforms = FloatBuffer.allocate(6 * 6);
+        int included = 0;
+        for (int tree = 0; tree < 6; tree++) {
+            for (int i = 0; i < 6; i++) transforms.put(10 * tree + i);
+            if (tree == 0 || tree == 2 || tree == 5) ForestStands.includeTrunk(transforms, included++);
+        }
+        assertEquals(36, transforms.position());
+        var all = new HashSet<Integer>();
+        for (int i = 0; i < 6; i++) {
+            int tree = (int) transforms.get(6 * i) / 10;
+            assertTrue(all.add(tree));
+            assertEquals(i < included, tree == 0 || tree == 2 || tree == 5);
+            for (int k = 0; k < 6; k++) assertEquals(10 * tree + k, transforms.get(6 * i + k));
+        }
+    }
+
+    @Test
+    void reducedReflectionChoosesSimplerGeometryWithoutChangingTheMainCamera() {
+        var mesh = new SceneryMesh();
+        for (int i = 0; i < 10; i++)
+            mesh.box(.01, .51, .01 + .20 * i, 1.64, .05, .19, SceneryMesh.CEDAR, SceneryMesh.WHITE);
+        var cells = mesh.cells(0, mesh.count(), 5);
+        cells.extract(recordingDevice(new ArrayList<>()), mesh, 0, .21f, 1);
+        var camera = new Camera().projection(CameraProjection.PERSPECTIVE).viewport(1280, 960)
+                .nearFar(.1f, 100).fieldOfView(50).position(0, 0, 30).lookAt(0, 0, 0).update();
+        var draws = new ArrayList<Integer>();
+        var pass = (RenderPass) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{RenderPass.class}, (p, method, args) -> {
+                    if (method.getName().equals("drawIndexed")) draws.add((int) args[0]);
+                    return null;
+                });
+        try {
+            cells.drawLayer(pass, camera, false, 0, 0, 0, 0);
+            cells.drawLayer(pass, camera, true, 0, 0, 0, 0, 80);
+            cells.drawLayer(pass, camera, false, 0, 0, 0, 0);
+            assertEquals(3, draws.size());
+            assertTrue(draws.get(1) > 0 && draws.get(1) < draws.get(0));
+            assertEquals(draws.get(0), draws.get(2));
+        } finally {
+            cells.dispose();
+        }
+    }
+
+    @Test
+    void tallTreeCullsItsCrownIndependentlyAndRestoresItAtADistance() {
+        var mesh = new SceneryMesh();
+        var normal = SceneryMesh.p(0, 0, 1);
+        for (int y : new int[]{1, 15}) {
+            for (var point : List.of(SceneryMesh.p(-1, y, -8), SceneryMesh.p(1, y, -8), SceneryMesh.p(0, y + 1, -8)))
+                mesh.vertex(point, normal, 0, 0, SceneryMesh.PINE, SceneryMesh.WHITE);
+        }
+        var trees = mesh.treeCells(0, mesh.count(), 5);
+        var camera = new Camera().projection(CameraProjection.PERSPECTIVE).viewport(800, 600)
+                .nearFar(.1f, 100).fieldOfView(50).position(0, 1, 0).lookAt(0, 1, -8).update();
+        var draws = new ArrayList<Integer>();
+        var pass = (RenderPass) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{RenderPass.class}, (p, method, args) -> {
+                    if (method.getName().equals("draw")) draws.add((int) args[0]);
+                    return null;
+                });
+        trees.drawLayer(pass, camera, false, 0, 0, 0, 0, 650);
+        assertEquals(List.of(3), draws);
+        draws.clear();
+        camera.position(0, 1, 45).lookAt(0, 1, -8).update();
+        trees.drawLayer(pass, camera, false, 0, 0, 0, 0, 650);
+        assertEquals(List.of(6), draws, "Visible consecutive bands should use one draw");
+        draws.clear();
+        trees.drawLayer(pass, camera, true, 0, 0, 0, 0, 250);
+        assertEquals(List.of(6), draws);
+    }
+
+    @Test
     void logsAndCobbleClustersSwitchMeshesIndependentlyInTheMainViewAndReflection() throws IOException {
         var lake = new LakeTerrain();
         var forest = new ForestStands(lake);
         var mesh = new SceneryMesh();
         var device = recordingDevice(new ArrayList<>());
-        try (var asset = getClass().getResourceAsStream("/terrain/shore-stones.bin")) {
-            assertNotNull(asset);
-            var stones = new ShoreStones(asset.readAllBytes(), forest);
+        try {
+            var stones = ShoreAssets.stones(forest);
             var seed = new Random(27);
             forest.place(ForestStands.Cover.COBBLES, SceneryMesh.p(-1, .3, -20), 1, seed);
             forest.place(ForestStands.Cover.SNAG, SceneryMesh.p(1, .3, -20), 1, seed);
-            forest.prepare(device, mesh, new AlpineShore(mesh, stones), stones, lake);
+            forest.prepare(device, mesh, MODELS, stones, lake);
             var camera = new Camera().projection(CameraProjection.PERSPECTIVE).viewport(1000, 800)
                     .nearFar(.1f, 2000).position(0, 1, 0).lookAt(0, 0, -20).update();
-            forest.prepareView(device, camera, false, 650, false, 0, null);
+            forest.prepareView(device, camera, false, 650, 1, false, 0, null);
             var close = submittedTriangles(forest, false);
-            forest.prepareView(device, camera, true, 50, false, 0, null);
+            forest.prepareView(device, camera, true, 50, 1, false, 0, null);
             var reflected = submittedTriangles(forest, true);
             assertEquals(2, close.size());
             assertEquals(2, reflected.size());
             for (int i = 0; i < 2; i++) assertTrue(reflected.get(i) > 0 && reflected.get(i) < close.get(i));
             assertEquals(close, submittedTriangles(forest, false));
             camera.position(0, 1, 250).lookAt(0, 0, -20).update();
-            forest.prepareView(device, camera, false, 650, false, 0, null);
+            forest.prepareView(device, camera, false, 650, 1, false, 0, null);
             assertEquals(reflected, submittedTriangles(forest, false));
         } finally {
             forest.dispose();

@@ -72,6 +72,29 @@ final class DesktopVulkanBufferLifecycleTest {
             ByteBuffer result = device.readBuffer(destination, 0, 8);
             assertEquals(123, result.getInt());
             assertEquals(456, result.getInt());
+
+            // Continue past both frame slots. Each recorded copy must see its own
+            // bytes even when the next write reuses a previously completed mapping.
+            if (dynamic) {
+                for (int i = 0; i < 6; i++) {
+                    assertTrue(context.beginFrame());
+                    var next = context.currentFrame();
+                    var commands = next.commandEncoder();
+                    input.clear().putInt(0).putInt(100 + i).flip().position(4);
+                    device.writeBuffer(source, input);
+                    commands.copyBufferToBuffer(source, 0, destination, 0, 4);
+                    input.putInt(4, 200 + i);
+                    device.writeBuffer(source, input);
+                    assertEquals(4, input.position());
+                    commands.copyBufferToBuffer(source, 0, destination, 4, 4);
+                    commands.beginRenderPass(new RenderPassDescriptor().colorAttachment(next.colorAttachment())
+                            .colorLoadOp(LoadOp.clear(0, 0, 0, 1))).end();
+                    context.endFrame();
+                    var copied = device.readBuffer(destination, 0, 8);
+                    assertEquals(100 + i, copied.getInt());
+                    assertEquals(200 + i, copied.getInt());
+                }
+            }
         } finally {
             destination.dispose();
             source.dispose();

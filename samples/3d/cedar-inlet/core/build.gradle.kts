@@ -21,6 +21,13 @@ dependencies {
 }
 
 tasks.processResources {
+    // A combined bake and launch must see the new resources. Ordinary builds use
+    // the bundled files and do not depend on Blender or the offline tools.
+    val art = "${project.path.substringBeforeLast(':')}:art"
+    mustRunAfter("$art:exportModels", "$art:exportDriftwood", "$art:exportWarehouse",
+        "$art:bakeShoreStones", "$art:bakeBasinCover", "$art:bakeMeadowGrass", "$art:bakeFirImpostors",
+        "$art:bakeSurfaceWear", "$art:bakeWindowGlass", "$art:bakeWarehouse", "$art:bakeHeadwall",
+        "$art:bakeSurfaceHeights", "$art:bakeShoreDeposits", "$art:bakeWindRipples", "$art:bakeCloudVolume")
     from(layout.projectDirectory.dir("../assets"))
 }
 

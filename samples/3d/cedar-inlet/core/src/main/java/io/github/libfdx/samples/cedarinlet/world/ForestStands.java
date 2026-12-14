@@ -56,8 +56,8 @@ public final class ForestStands implements Disposable {
         final byte[] propLevels;
         private Buffer instances;
         private Cell[] stands;
+        private float maxTreeHeight;
         private int[] crownEnds;
-        private Buffer[] crownInstances;
 
         Cell(Cover cover, Buffer instances, int count, BoundingBox bounds, float[] transforms) {
             this.cover = cover;
@@ -66,27 +66,6 @@ public final class ForestStands implements Disposable {
             this.bounds = bounds;
             this.transforms = transforms;
             propLevels = distantProp(cover.ordinal()) < 0 ? null : new byte[count];
-        }
-
-        Buffer instances(GraphicsDevice device) {
-            if (instances == null) {
-                var bytes = ByteBuffer.allocateDirect(count * 24).order(ByteOrder.nativeOrder());
-                bytes.asFloatBuffer().put(transforms);
-                bytes.position(bytes.capacity());
-                instances = upload(device, bytes);
-            }
-            return instances;
-        }
-
-        Buffer crownInstances(GraphicsDevice device, int form, int start, int amount) {
-            if (crownInstances == null) crownInstances = new Buffer[crownEnds.length];
-            if (crownInstances[form] == null) {
-                var bytes = ByteBuffer.allocateDirect(amount * 24).order(ByteOrder.nativeOrder());
-                bytes.asFloatBuffer().put(transforms, start * 6, amount * 6);
-                bytes.position(bytes.capacity());
-                crownInstances[form] = upload(device, bytes);
-            }
-            return crownInstances[form];
         }
 
     }
@@ -124,9 +103,11 @@ public final class ForestStands implements Disposable {
         return type == Cover.FIR.ordinal() || type >= OTHER_FIRS && type < FAR_STONES;
     }
 
-    private final int[] first = new int[FIELD_GRASS + GrassBlades.LEVELS], count = new int[first.length];
-    private final SceneryMesh.Indexed[] prototypes = new SceneryMesh.Indexed[first.length];
-    private final SceneryMesh.DistanceModel[] props = new SceneryMesh.DistanceModel[first.length];
+    private final SceneryMesh.Indexed[] prototypes = new SceneryMesh.Indexed[FIELD_GRASS + GrassBlades.LEVELS];
+    private final SceneryMesh.DistanceModel[] props = new SceneryMesh.DistanceModel[prototypes.length];
+    private final SceneryMesh.Packed[] models = new SceneryMesh.Packed[prototypes.length + firNeedles.length];
+    private StandCanopy preparedCanopy;
+    private int nextModel, nextBlock;
     private final Batches[] views = {new Batches(), new Batches()};
     private final InstanceBatch nearbySedges = new InstanceBatch(Cover.SEDGE.ordinal());
     private final InstanceBatch nearbyFerns = new InstanceBatch(Cover.BRUSH.ordinal());
@@ -158,7 +139,9 @@ public final class ForestStands implements Disposable {
     }
 
     public Texture uploadCanopy(GraphicsDevice device) {
-        return inletCanopy().upload(device);
+        var texture = (preparedCanopy != null ? preparedCanopy : inletCanopy()).upload(device);
+        preparedCanopy = null;
+        return texture;
     }
 
     StandCanopy inletCanopy() {
@@ -197,6 +180,21 @@ public final class ForestStands implements Disposable {
             return;
         }
         place(cover, root, scale, yaw);
+    }
+
+    // Seat a fallen trunk on its root collar and broken tip. The surveyed fork extends
+    // below the collar and sinks into the sand. Pack the same slope used by the renderer.
+    void windfall(double x, double z, float size, double angle) {
+        double cs = Math.cos(angle), sn = Math.sin(angle);
+        double dx = cs * size * 1.74, dz = sn * size * 1.74;
+        double root = terrain.plantingHeight(x - dx, z - dz);
+        double tip = terrain.plantingHeight(x + dx, z + dz);
+        double slope = (tip - root) / (3.48 * size);
+        if (Math.abs(slope) > .5) return;
+        groundPlane[0] = Math.rint(cs * slope * 512) / 512;
+        groundPlane[1] = Math.rint(sn * slope * 512) / 512;
+        var base = SceneryMesh.p(x, .5 * (root + tip) - .052 * size, z);
+        placeSolid(Cover.SNAG, base, size, angle, groundPlane);
     }
 
     void placeStone(int shape, SceneryMesh.Point root, double scale, double yaw) {
@@ -274,66 +272,79 @@ public final class ForestStands implements Disposable {
         cobbles(mesh, stones);
         mesh.surveyObstacle(terrain, Cover.COBBLES, begin);
         begin = mesh.count();
-        new AlpineShore(mesh, stones).bankPrototype(Cover.SNAG);
+        stones.windfall(mesh);
         mesh.surveyObstacle(terrain, Cover.SNAG, begin);
     }
 
     public void prepare(
             GraphicsDevice device,
             SceneryMesh mesh,
-            AlpineShore shore,
+            CedarModels library,
             ShoreStones stones,
             LakeTerrain lake) {
-        this.device = device;
-        for (int i = 0; i < first.length; i++) {
+        pack(mesh, library, stones, lake);
+        while (!uploadNext(device)) {
+            // Build all prototypes for a synchronous caller.
+        }
+    }
+
+    void pack(SceneryMesh mesh, CedarModels library, ShoreStones stones, LakeTerrain lake) {
+        preparedCanopy = inletCanopy();
+        for (int i = 0; i < prototypes.length; i++) {
+            mesh.budget.checkpoint();
             if (i == DISTANT_COBBLES || i == DISTANT_SNAG) continue;
-            first[i] = mesh.count();
+            int first = mesh.count();
+            int level = 0;
             if (i >= FIELD_GRASS) {
-                GrassBlades.model(mesh, i - FIELD_GRASS);
+                level = i - FIELD_GRASS;
+                library.append(mesh, "grass", level);
             } else if (i >= FAR_STONES) {
+                level = 2;
                 stones.distantPrototype(mesh, i - FAR_STONES);
             } else if (i == DISTANT_MEADOW || i == BasinFloor.MEADOW) {
-                new SedgeTuft(mesh).meadow(i == DISTANT_MEADOW);
+                level = i == DISTANT_MEADOW ? 1 : 0;
+                library.append(mesh, "meadow", level);
             } else if (i == DISTANT_SEDGE || i == DISTANT_BRUSH) {
-                shore.distantCover(i == DISTANT_BRUSH);
+                level = 1;
+                library.append(mesh, i == DISTANT_BRUSH ? "brush" : "sedge", level);
             } else if (i == FAR_FIR) {
+                level = 1;
                 // The vertex shader fits this shared five-vertex outline to the instance's crown.
                 FirCrown.SLENDER.billboard(mesh);
             } else if (firTypeId(i)) {
                 int form = i == Cover.FIR.ordinal() ? 0 : i - OTHER_FIRS + 1;
-                shore.coniferPrototype(FirCrown.FORMS[form]);
-                mesh.rigTree(first[i], SceneryMesh.p(0, 0, 0), 16);
-                mesh.tagInstancedFir(first[i]);
-                firNeedles[form] = mesh.extract(device, mesh.partitionNeedles(first[i]));
+                library.append(mesh, FirCrown.FORMS[form].model);
+                firBounds[form] = mesh.firBounds(first);
+                mesh.rigTree(first, SceneryMesh.p(0, 0, 0), 16);
+                mesh.tagInstancedFir(first);
+                models[prototypes.length + form] = mesh.pack(mesh.partitionNeedles(first), null, 0);
             } else {
                 if (i >= CLOSE_STONES || i >= STONES && i < FAR_FIR) {
                     boolean close = i >= CLOSE_STONES;
                     int shape = i - (close ? CLOSE_STONES : STONES);
                     stones.prototype(mesh, shape, close);
-                    count[i] = mesh.count() - first[i];
-                    prototypes[i] = mesh.extract(device, first[i]);
+                    mesh.compactModel(first);
+                    models[i] = mesh.pack(first, null, close ? 0 : 1);
                     continue;
                 }
                 Cover cover = COVERS[i];
                 switch (cover) {
                     case BOULDER -> {}
                     case COBBLES -> cobbles(mesh, stones);
-                    case BRUSH -> nearbyFerns.firstIndex = shore.bankPrototype(cover);
-                    case SEDGE, SNAG -> shore.bankPrototype(cover);
+                    case BRUSH -> nearbyFerns.firstIndex = library.brush(mesh);
+                    case SEDGE -> library.append(mesh, "sedge");
+                    case SNAG -> stones.windfall(mesh);
                     default -> throw new IllegalStateException();
                 }
             }
-            if (i == BasinFloor.SEDGE || i == BasinFloor.BRUSH || i == BasinFloor.MEADOW) mesh.tagCover(first[i]);
-            count[i] = mesh.count() - first[i];
+            if (i == BasinFloor.SEDGE || i == BasinFloor.BRUSH || i == BasinFloor.MEADOW) mesh.tagCover(first);
             int low = distantProp(i);
-            if (low >= 0) {
-                var model = mesh.distanceModel(device, first[i], low == DISTANT_COBBLES ? .16f : .14f, 1);
-                props[i] = props[low] = model;
-                count[low] = model.reducedCount();
-            } else prototypes[i] = mesh.extract(device, first[i]);
+            models[i] = low >= 0 ? mesh.packModel(first, low == DISTANT_COBBLES ? .16f : .14f)
+                    : mesh.pack(first, null, level);
         }
         matureTrunks.clear();
         for (var entry : planting.entrySet()) {
+            mesh.budget.checkpoint();
             Cover cover = entry.getKey().cover;
             var trees = entry.getValue();
             boolean understory = cover == Cover.SEDGE || cover == Cover.BRUSH;
@@ -378,12 +389,35 @@ public final class ForestStands implements Disposable {
             }
             cells.add(cell);
         }
-        groupCanopy(device);
+        groupCanopy(mesh.budget);
         planting.clear();
-        if (meadows != null) meadows.plantIslands();
+        if (meadows != null) meadows.plantIslands(mesh.budget);
     }
 
-    private void groupCanopy(GraphicsDevice device) {
+    /** Publishes one prototype or block. Never group thousands of placements in the frame loop. */
+    public boolean uploadNext(GraphicsDevice device) {
+        this.device = device;
+        while (nextModel < models.length) {
+            int i = nextModel++;
+            var model = models[i];
+            if (model == null) continue;
+            if (i >= prototypes.length) firNeedles[i - prototypes.length] = model.upload(device);
+            else if (distantProp(i) >= 0) props[i] = props[distantProp(i)] = model.uploadModel(device, 1);
+            else prototypes[i] = model.upload(device);
+            models[i] = null;
+            return false;
+        }
+        if (nextBlock < canopyBlocks.size()) {
+            var block = canopyBlocks.get(nextBlock++);
+            var bytes = ByteBuffer.allocateDirect(block.count * 24).order(ByteOrder.nativeOrder());
+            var floats = bytes.asFloatBuffer();
+            for (Cell cell : block.stands) floats.put(cell.transforms);
+            block.instances = upload(device, bytes.position(bytes.capacity()));
+        }
+        return nextBlock == canopyBlocks.size();
+    }
+
+    private void groupCanopy(OpeningBudget budget) {
         var blocks = new LinkedHashMap<Plot, ArrayList<Cell>>();
         for (Cell cell : cells)
             if (cell.cover == Cover.FIR) {
@@ -396,6 +430,7 @@ public final class ForestStands implements Disposable {
                 blocks.computeIfAbsent(key, unused -> new ArrayList<>()).add(cell);
             }
         for (var group : blocks.values()) {
+            budget.checkpoint();
             // Views from the inlet see the lake-facing stands first. Their opaque
             // needles can reject fragments of uphill stands in the same draw.
             group.sort(Comparator.comparingDouble(c -> {
@@ -417,13 +452,13 @@ public final class ForestStands implements Disposable {
                 y1 = Math.max(y1, hi.y());
                 z1 = Math.max(z1, hi.z());
             }
-            var bytes = ByteBuffer.allocateDirect(total * 24).order(ByteOrder.nativeOrder());
-            var floats = bytes.asFloatBuffer();
-            for (Cell c : group) floats.put(c.transforms);
-            bytes.position(bytes.capacity());
-            var block = new Cell(Cover.FIR, upload(device, bytes), total,
+            var block = new Cell(Cover.FIR, null, total,
                     BoundingBox.of(Vector3.of(x0, y0, z0), Vector3.of(x1, y1, z1)), null);
             block.stands = group.toArray(new Cell[0]);
+            for (Cell stand : block.stands) {
+                for (int i = 3; i < stand.transforms.length; i += 6)
+                    block.maxTreeHeight = Math.max(block.maxTreeHeight, 16 * stand.transforms[i]);
+            }
             canopyBlocks.add(block);
         }
     }
@@ -436,7 +471,7 @@ public final class ForestStands implements Disposable {
         data.flip();
         Buffer buffer =
                 device.createBuffer(
-                        BufferDescriptor.staticVertex("Shoreline transforms", data.remaining()));
+                        BufferDescriptor.vertex("Shoreline transforms", data.remaining()));
         try {
             device.writeBuffer(buffer, data);
             return buffer;
@@ -446,8 +481,22 @@ public final class ForestStands implements Disposable {
         }
     }
 
-    // Rebuild only when the padded visibility list changes. Each view owns its buffers
-    // so uploading the mirror list cannot overwrite a submitted main-view list.
+    // Move the last six-float transform to the front section of this buffer.
+    // The color pass uses the entire batch. The relief pass draws only the prefix.
+    static void includeTrunk(FloatBuffer values, int index) {
+        int first = index * 6, last = values.position() - 6;
+        if (first == last) return;
+        for (int i = 0; i < 6; i++) {
+            float prior = values.get(first + i);
+            values.put(first + i, values.get(last + i));
+            values.put(last + i, prior);
+        }
+    }
+
+    public static float barkRange(float focal) {
+        return focal * (.048f / .65f);
+    }
+
     private final class InstanceBatch {
         private final int prototype;
         private ByteBuffer data = ByteBuffer.allocateDirect(256 * 24).order(ByteOrder.nativeOrder());
@@ -494,14 +543,18 @@ public final class ForestStands implements Disposable {
 
     }
 
+    // Each view owns its buffers so uploading the mirror list cannot overwrite a
+    // submitted main-view list. Rebuild only when the padded visibility list changes.
     private final class Batches {
-        float ex = Float.NaN, ey, ez, fx, fy, fz, focal, aspect;
+        float ex = Float.NaN, ey, ez, fx, fy, fz, focal, aspect, branchScale;
+        private double tanX, tanY, padX, padY, rx, ry, rz, ux, uy, uz;
+
         float orderX = Float.NaN, orderZ;
         boolean deferred;
         int floorRevision, floorFrames;
         float canopyX, canopyZ, liveCanopyRadius;
-        final InstanceBatch[] visible = new InstanceBatch[3 * first.length];
-        final float[] nearestBark = new float[visible.length];
+        final InstanceBatch[] visible = new InstanceBatch[3 * prototypes.length];
+        final int[] reliefCount = new int[visible.length];
         float nearestTrunk;
         final ArrayList<Cell> orderedCanopy = new ArrayList<>();
         final ArrayList<Cell> nearbyCells = new ArrayList<>();
@@ -519,10 +572,34 @@ public final class ForestStands implements Disposable {
             }
         }
 
+        void setPlacementPlanes(Camera camera, float paddedFov) {
+            tanY = Math.tan(Math.toRadians(paddedFov) * .5);
+            tanX = tanY * aspect;
+            padX = Math.hypot(1, tanX);
+            padY = Math.hypot(1, tanY);
+            var up = camera.up();
+            rx = fy * up.z() - fz * up.y();
+            ry = fz * up.x() - fx * up.z();
+            rz = fx * up.y() - fy * up.x();
+            double invRight = 1 / Math.sqrt(rx * rx + ry * ry + rz * rz);
+            rx *= invRight;
+            ry *= invRight;
+            rz *= invRight;
+            ux = ry * fz - rz * fy;
+            uy = rz * fx - rx * fz;
+            uz = rx * fy - ry * fx;
+        }
+
+        boolean outside(double x, double y, double z, double radius) {
+            double depth = x * fx + y * fy + z * fz;
+            return depth < -radius || Math.abs(x * rx + y * ry + z * rz) > depth * tanX + radius * padX
+                    || Math.abs(x * ux + y * uy + z * uz) > depth * tanY + radius * padY;
+        }
+
         void collectTalus(boolean reflected) {
             if (terrain.talus == null) return;
             for (var batch : rocks) batch.values.clear();
-            double minimum = reflected ? .86 : .48;
+            double minimum = reflected ? 1.12 : .75;
             var index = terrain.talus.visibility;
             int ends = shoreline && basin.enabled ? index.select(frustum, ex, ey, ez, focal / minimum) : 0;
             for (int span = 0; span < ends; span += 2) for (int j = index.ranges[span]; j < index.ranges[span + 1]; j++) {
@@ -541,12 +618,14 @@ public final class ForestStands implements Disposable {
                     if (poses == null) continue;
                     for (int i = 0; i < poses.length; i += 6) {
                         double dx = poses[i]-ex, dy = poses[i+1]-ey, dz = poses[i+2]-ez;
-                        double distance = Math.sqrt(dx*dx + dy*dy + dz*dz), projected = focal * poses[i+3];
-                        if (projected < minimum * distance) continue;
+                        double squared = dx*dx + dy*dy + dz*dz, projected = focal * poses[i+3];
+                        double area = projected * projected;
+                        if (area < minimum * minimum * squared) continue;
                         int band = group + shape;
-                        if (projected < 7 * distance) {
+                        if (area < 49 * squared) {
                             rocks[band + 2 * BasinTalus.SHAPES].add(poses, i, 6);
                         } else {
+                            double distance = Math.sqrt(squared);
                             if (projected > 45 * (distance - 8)) rocks[band].add(poses, i, 6);
                             if (projected < 98 * (distance + 8)) rocks[band + BasinTalus.SHAPES].add(poses, i, 6);
                         }
@@ -565,9 +644,9 @@ public final class ForestStands implements Disposable {
             collectTalus(reflected);
             if (meadows == null) return;
             for (var batch : grass) batch.values.clear();
-            // The reflected image is filtered again by the moving water. A stand smaller
-            // than two reflected texels has already lost its leaf silhouette.
-            double visibleRange = reflected ? 3.0 : 6.5;
+            // The last fans fade to their soil plane in grassVertex. Leave headroom
+            // for movement and zoom while these instance lists are reused.
+            double visibleRange = reflected ? 1.65 : 2.15;
             float grassRadius = (float) Math.clamp(.045 * focal, 18., Math.max(18, liveCanopyRadius));
             int visibleStands = 0;
             var index = meadows.visibility;
@@ -590,10 +669,16 @@ public final class ForestStands implements Disposable {
                         ? GrassBlades.LEVELS : 0;
                 var poses = meadows.poses(block);
                 visibleStands += block.count;
-                if (near == far) {
-                    if (near < GrassBlades.LEVELS) grass[group + near].add(poses, 0, poses.length);
+                // Close 96 m plots can wrap around the viewer. Test their expensive
+                // tufts individually and keep contiguous copies for distant fans.
+                boolean testTufts = near < 3;
+                if (!testTufts && (near == far || near == GrassBlades.LEVELS - 1)) {
+                    grass[group + near].add(poses, 0, poses.length);
                     continue;
                 }
+                // Six metres for a bent tuft, eight for travel and extra angular
+                // room while both the view and the grass list are being reused.
+                double margin = 6 + 8 + .06 * (range + radius);
                 int firstPose = 0, previousLevel = GrassBlades.LEVELS;
                 // Most mixed blocks straddle just one LOD boundary. The block's distance
                 // bounds already exclude the others, even at the extremes of plant size.
@@ -604,7 +689,11 @@ public final class ForestStands implements Disposable {
                     double offset = .88 + .038 * poses[i + 4];
                     double distanceSquared = x * x + y * y + z * z;
                     int level;
-                    if (boundary > 0) {
+                    if (testTufts && outside(x, reflected ? -poses[i + 1] - ey : y, z, margin)) {
+                        level = GrassBlades.LEVELS;
+                    } else if (near == far) {
+                        level = near;
+                    } else if (boundary > 0) {
                         double reach = boundary * offset;
                         level = distanceSquared < reach * reach ? near : far;
                     } else {
@@ -669,7 +758,7 @@ public final class ForestStands implements Disposable {
         }
 
         void add(int type, float[] records, int off) {
-            if (type < first.length && staticInstance(type)) {
+            if (type < prototypes.length && staticInstance(type)) {
                 // Both stone LODs must follow the terrain as the boat moves. Ownership
                 // can change only on a capture, even if culling rebuilds the batch first.
                 float dx = records[off] - (liveCanopyRadius > 0 ? canopyX : ex);
@@ -677,22 +766,24 @@ public final class ForestStands implements Disposable {
                 float radius = liveCanopyRadius > 0 ? liveCanopyRadius : 14;
                 if (firTypeId(type))
                     radius = Math.max(radius, 4 * records[off + 3] + Math.max(14, focal * .0105f));
-                if (dx * dx + dz * dz > radius * radius) type += first.length;
+                if (dx * dx + dz * dz > radius * radius) type += prototypes.length;
             }
             put(type, records, off);
         }
 
         void put(int type, float[] records, int off) {
-            if (visible[type] == null) visible[type] = new InstanceBatch(type % first.length);
+            if (visible[type] == null) visible[type] = new InstanceBatch(type % prototypes.length);
             visible[type].add(records, off, 6);
-            int prototype = type % first.length;
+            int prototype = type % prototypes.length;
             if (firTypeId(prototype) || prototype == Cover.SNAG.ordinal() || prototype == DISTANT_SNAG) {
                 float scale = records[off + 3], dx = records[off] - ex, dz = records[off + 2] - ez;
                 float centerY = records[off + 1] + 8 * scale;
                 float dy = (this == views[1] ? -centerY : centerY) - ey;
                 // Include the crown, wind and the 2.5 m of travel allowed between batch rebuilds.
                 float distance = (float) Math.sqrt(dx * dx + dy * dy + dz * dz) - 12 * scale - 3;
-                nearestBark[type] = Math.min(nearestBark[type], distance);
+                // Guard the .8% zoom tolerance and the short reflected-view deferral.
+                if (distance <= barkRange(focal) * 1.013f)
+                    includeTrunk(visible[type].values, reliefCount[type]++);
                 nearestTrunk = Math.min(nearestTrunk, distance);
             }
         }
@@ -710,7 +801,7 @@ public final class ForestStands implements Disposable {
         }
 
         void addCover(int type, float[] records, int off, double distance, boolean streamed) {
-            int group = streamed ? 2 * first.length : 0;
+            int group = streamed ? 2 * prototypes.length : 0;
             double projected = records[off + 3] * (double) focal;
             if (projected < .45 * distance) return;
             if (type >= STONES) {
@@ -813,8 +904,8 @@ public final class ForestStands implements Disposable {
         }
         for (int i = 0; i < batch.visible.length; i++) {
             if (batch.visible[i] == null || batch.visible[i].count == 0) continue;
-            int type = i % first.length;
-            boolean captured = i < 2 * first.length && staticInstance(type) && (local && !firTypeId(type) || i >= first.length);
+            int type = i % prototypes.length;
+            boolean captured = i < 2 * prototypes.length && staticInstance(type) && (local && !firTypeId(type) || i >= prototypes.length);
             if (layer == 0 || captured == (layer > 0))
                 drawPrototype(pass, type, batch.visible[i].instances, batch.visible[i].count);
         }
@@ -826,10 +917,10 @@ public final class ForestStands implements Disposable {
 
     public void drawReliefTrunks(RenderPass pass, boolean reflected, float range) {
         var batch = views[reflected ? 1 : 0];
+        if (batch.nearestTrunk > range) return;
         for (int i = 0; i < batch.visible.length; i++) {
-            int type = i % first.length;
-            if (batch.visible[i] != null && batch.visible[i].count > 0 && batch.nearestBark[i] <= range)
-                drawPrototype(pass, type, batch.visible[i].instances, batch.visible[i].count);
+            if (batch.reliefCount[i] > 0)
+                drawPrototype(pass, i % prototypes.length, batch.visible[i].instances, batch.reliefCount[i]);
         }
     }
 
@@ -868,7 +959,7 @@ public final class ForestStands implements Disposable {
         frustum.update(mirroredCamera);
     }
 
-    public boolean prepareView(GraphicsDevice device, Camera camera, boolean reflected, float focal,
+    public boolean prepareView(GraphicsDevice device, Camera camera, boolean reflected, float focal, float branchScale,
             boolean mainViewRebuilt, float liveRadius, Backdrop backdrop) {
         var view = views[reflected ? 1 : 0];
         var at = camera.position();
@@ -886,7 +977,8 @@ public final class ForestStands implements Disposable {
         float aspect = camera.viewportWidth() / camera.viewportHeight();
         float travel = Math.abs(at.x() - view.ex) + Math.abs(at.y() - view.ey) + Math.abs(at.z() - view.ez);
         float facing = dir.x() * view.fx + dir.y() * view.fy + dir.z() * view.fz;
-        float zoom = Math.abs(focal - view.focal) / focal;
+        float zoom = branchScale == view.branchScale ? Math.abs(focal - view.focal) / focal : 1;
+        float treeFocal = focal * branchScale;
         boolean newFloor = view.floorRevision != floorRevision && (++view.floorFrames >= 6 || floor.settled());
         if (!newFloor && !moveCanopy && travel < 2f && facing > .9986f && zoom < .008f && view.aspect == aspect) {
             view.deferred = false;
@@ -909,6 +1001,7 @@ public final class ForestStands implements Disposable {
         view.fy = dir.y();
         view.fz = dir.z();
         view.focal = focal;
+        view.branchScale = branchScale;
         view.aspect = aspect;
         if (trees) view.orderCanopy();
         view.liveCards.values.clear();
@@ -920,27 +1013,19 @@ public final class ForestStands implements Disposable {
         }
         for (var batch : view.visible) if (batch != null) batch.values.clear();
         float fov = camera.fieldOfView();
-        camera.fieldOfView(Math.min(163, fov + 9)).update();
+        float paddedFov = Math.min(163, fov + 9);
+        view.setPlacementPlanes(camera, paddedFov);
+        camera.fieldOfView(paddedFov).update();
         updateFrustum(camera, reflected);
         camera.fieldOfView(fov).update();
         view.collectGround(reflected, moveCanopy);
-        Arrays.fill(view.nearestBark, Float.POSITIVE_INFINITY);
+        Arrays.fill(view.reliefCount, 0);
         view.nearestTrunk = Float.POSITIVE_INFINITY;
         double ex = camera.position().x(), ey = camera.position().y(), ez = camera.position().z();
         // A 64 m stand may straddle the near plane. Cull individual trees and rocks as well,
         // retaining the rebuild travel margin and their complete wind/rotation envelopes.
-        double tanY = Math.tan(Math.toRadians(Math.min(163, fov + 9)) * .5);
-        double tanX = tanY * aspect, padX = Math.hypot(1, tanX), padY = Math.hypot(1, tanY);
-        var up = camera.up();
-        double rx = dir.y()*up.z()-dir.z()*up.y(), ry = dir.z()*up.x()-dir.x()*up.z(),
-                rz = dir.x()*up.y()-dir.y()*up.x();
-        double invRight = 1 / Math.sqrt(rx*rx + ry*ry + rz*rz);
-        rx *= invRight; ry *= invRight; rz *= invRight;
-        double ux = ry*dir.z()-rz*dir.y(), uy = rz*dir.x()-rx*dir.z(), uz = rx*dir.y()-ry*dir.x();
-        if (floorVisible) {
-            collectFloor(view, reflected, Math.hypot(tanX, tanY));
-        }
-        double treeRange = Math.max(view.liveCanopyRadius + 16, 30 * focal * 1.012 / 110 + 3);
+        if (floorVisible) collectFloor(view, reflected);
+        double treeRange = Math.max(view.liveCanopyRadius + 16, 30 * treeFocal * 1.012 / FirCrown.CARD_HEIGHT + 3);
         view.selectNearbyCells((float) treeRange, 3 * focal);
         for (Cell cell : view.nearbyCells) {
             if (!visibleCover(cell.cover)) continue;
@@ -956,7 +1041,7 @@ public final class ForestStands implements Disposable {
             // The mesh and its impostor must use the same camera capture throughout a blend.
             boolean splitFir = cell.cover == Cover.FIR && view.liveCanopyRadius > 0;
             int firBatch = splitFir && Backdrop.distant(cell.bounds, view.canopyX, view.canopyZ, view.liveCanopyRadius)
-                    ? type + first.length : type;
+                    ? type + prototypes.length : type;
             float[] records = cell.transforms;
             for (int i = 0; i < records.length; i += 6) {
                 double dx = records[i] - ex,
@@ -966,28 +1051,26 @@ public final class ForestStands implements Disposable {
                 boolean fir = type == Cover.FIR.ordinal();
                 double centre = records[i + 1] + (fir ? 8 : 1) * scale;
                 double vy = (reflected ? -centre : centre) - ey;
-                double depth = dx*dir.x() + vy*dir.y() + dz*dir.z();
                 double radius = (fir ? 11 : 5) * scale + 2.6;
-                if (depth < -radius || Math.abs(dx*rx + vy*ry + dz*rz) > depth*tanX + radius*padX
-                        || Math.abs(dx*ux + vy*uy + dz*uz) > depth*tanY + radius*padY) continue;
+                if (view.outside(dx, vy, dz, radius)) continue;
                 if (cell.propLevels != null) {
                     double y = reflected ? -records[i + 1] - ey : dy;
                     view.addProp(cell, i, dx * dx + y * y + dz * dz, reflected);
                     continue;
                 }
-                if (fir) dy += 8 * scale;
+                if (fir) dy = vy;
                 double distance = Math.max(.05, Math.sqrt(dx * dx + dy * dy + dz * dz));
                 if (type == Cover.FIR.ordinal()) {
                     // The shader gives fully resolved trees zero impostor coverage. Keep
                     // the same travel and projection guard as the detailed mesh during a blend.
-                    if (splitFir && firBatch == type && 16 * scale * focal < 245 * 1.012 * (distance + 2.5)) {
+                    if (splitFir && firBatch == type && 16 * scale * treeFocal < FirCrown.MESH_HEIGHT * 1.012 * (distance + 2.5)) {
                         view.liveCards.add(records, i, 6);
                     }
-                    if (16 * scale * focal * 1.012 > 110 * (distance - 2.5)) {
+                    if (16 * scale * treeFocal * 1.012 > FirCrown.CARD_HEIGHT * (distance - 2.5)) {
                         int detailType = firType((int) ((records[i + 4] + 1.5f) * .25f));
                         if (splitFir) view.put(detailType + firBatch - type, records, i);
-                        else if (16 * scale * focal < 245 * 1.012 * (distance + 2.5))
-                            view.put(detailType + first.length, records, i);
+                        else if (16 * scale * treeFocal < FirCrown.MESH_HEIGHT * 1.012 * (distance + 2.5))
+                            view.put(detailType + prototypes.length, records, i);
                         else view.add(detailType, records, i);
                     }
                 } else view.addCover(type, records, i, distance, false);
@@ -1060,7 +1143,7 @@ public final class ForestStands implements Disposable {
         castersDirty = false;
     }
 
-    private void collectFloor(Batches view, boolean reflected, double frustumSlope) {
+    private void collectFloor(Batches view, boolean reflected) {
         for (BasinFloor.Tile tile : floor.tiles) {
             float[] records = tile.instances;
             for (int i = 0; i < tile.count; i++) {
@@ -1073,10 +1156,7 @@ public final class ForestStands implements Disposable {
                 double reach = tile.kind[i] == BasinFloor.MEADOW ? 65 : 46;
                 if (range2 > reach * reach) continue;
                 double vy = (reflected ? -y : y) - view.ey;
-                double depth = x * view.fx + vy * view.fy + z * view.fz;
-                double margin = 4 + 3 * records[off + 3];
-                double width = Math.max(0., depth) * frustumSlope + margin;
-                if (depth < -margin || x*x + vy*vy + z*z - depth*depth > width * width) continue;
+                if (view.outside(x, vy, z, 4 + 3 * records[off + 3])) continue;
                 view.addCover(tile.kind[i], records, off, Math.max(.05, Math.sqrt(range2)), true);
             }
         }
@@ -1086,11 +1166,23 @@ public final class ForestStands implements Disposable {
         return views[reflected ? 1 : 0].liveCanopyRadius;
     }
 
+    // The shader measures distance to the crown centre. Even the tallest fir at the
+    // closest point of the box must have nonzero coverage to justify submitting it.
+    static boolean visibleCardSize(BoundingBox bounds, float x, float y, float z, float maxHeight, float treeFocal) {
+        var lo = bounds.min();
+        var hi = bounds.max();
+        double dx = Math.max(0, Math.max(lo.x() - x, x - hi.x()));
+        double dy = Math.max(0, Math.max(lo.y() - y, y - hi.y()));
+        double dz = Math.max(0, Math.max(lo.z() - z, z - hi.z()));
+        double reach = maxHeight * (double) treeFocal / FirCrown.CARD_FADE_START;
+        return dx * dx + dy * dy + dz * dz <= reach * reach;
+    }
+
     public void drawCrowns(RenderPass pass, Camera camera, boolean reflected, int layer) {
         updateFrustum(camera, reflected);
         var v = views[reflected ? 1 : 0];
         for (int form = 0; form < firNeedles.length; form++) {
-            int fir = firType(form), outer = fir + first.length;
+            int fir = firType(form), outer = fir + prototypes.length;
             if (layer <= 0 && v.visible[fir] != null && v.visible[fir].count > 0) firNeedles[form].draw(pass, v.visible[fir].instances, v.visible[fir].count);
             if (layer >= 0 && v.visible[outer] != null && v.visible[outer].count > 0) firNeedles[form].draw(pass, v.visible[outer].instances, v.visible[outer].count);
         }
@@ -1102,7 +1194,12 @@ public final class ForestStands implements Disposable {
         var crown = prototypes[FAR_FIR];
         pass.setVertexBuffer(crown.vertices());
         pass.setIndexBuffer(crown.indices());
+        var eye = camera.position();
+        float eyeY = reflected ? -eye.y() : eye.y();
+        // Keep the focal change allowed while a reflected batch is deferred.
+        float treeFocal = v.focal * v.branchScale * 1.013f;
         for (Cell block : v.orderedCanopy) {
+            if (!visibleCardSize(block.bounds, eye.x(), eyeY, eye.z(), block.maxTreeHeight, treeFocal)) continue;
             if (layer > 0 && v.liveCanopyRadius > 0
                     && !Backdrop.distant(block.bounds, v.canopyX, v.canopyZ, v.liveCanopyRadius)) continue;
             if (frustum.isVisible(block.bounds, null) && !basin.hidden(block.bounds, reflected)) {
@@ -1110,6 +1207,93 @@ public final class ForestStands implements Disposable {
                 pass.drawIndexed(crown.count(), block.count, 0, 0, 0);
             }
         }
+    }
+
+    public static final int LOCAL_SHADOW_RANGE = 57, OVERHEAD_RANGE = 58;
+    private static final int LOCAL_SHADOW_SLOT = 3, SKY_SLOT = 5;
+    private final SceneryMesh.FirBounds[] firBounds = new SceneryMesh.FirBounds[FirCrown.FORMS.length];
+    private final LocalProjection projection = new LocalProjection();
+    private final LocalProjection basinProjection = new LocalProjection(380, 650);
+
+    /** Configure the orthographic volume before selecting any caster for this tile. */
+    public LocalProjection sunVolume(boolean wide, float sunX, float sunY, float sunZ, float groundY) {
+        var volume = wide ? basinProjection : projection;
+        int slot = wide ? 2 : LOCAL_SHADOW_SLOT;
+        if (volume.update(sunX, sunY, sunZ, groundY) && surveys[slot] != null)
+            surveys[slot].lastX = Float.NaN;
+        return volume;
+    }
+
+    /** Same light basis and depth range as lightPosition and distantPosition in shore.wgsl. */
+    public static final class LocalProjection {
+        private final float halfWidth, halfDepth;
+
+        LocalProjection() {
+            this(23, 44);
+        }
+
+        private LocalProjection(float halfWidth, float halfDepth) {
+            this.halfWidth = halfWidth;
+            this.halfDepth = halfDepth;
+        }
+
+        private float horizontal, vertical, rightX, rightZ, centerY;
+
+        boolean update(float sunX, float sunY, float sunZ, float groundY) {
+            float length = (float) Math.hypot(sunX, sunZ);
+            float x = length > .0001f ? sunZ / length : 0;
+            float z = length > .0001f ? -sunX / length : 0;
+            float height = groundY + (halfWidth == 23 ? 2 : 14);
+            if (rightX == x && rightZ == z && vertical == sunY && centerY == height) return false;
+            rightX = x;
+            rightZ = z;
+            horizontal = length;
+            vertical = sunY;
+            centerY = height;
+            return true;
+        }
+
+        boolean withinHalfTexel(float error) {
+            return error <= halfWidth / 2048;
+        }
+
+        // Project a cell's extents onto all three light axes. Retain padding for
+        // the snapped shadow origin, wind deformation and the hinged cabin door.
+        boolean intersects(BoundingBox bounds, float cx, float cz) {
+            if (horizontal <= .0001f) return true;
+            var lo = bounds.min();
+            var hi = bounds.max();
+            float x = (hi.x() + lo.x()) * .5f - cx, z = (hi.z() + lo.z()) * .5f - cz;
+            float y = (hi.y() + lo.y()) * .5f - centerY;
+            float dx = (hi.x() - lo.x()) * .5f, dz = (hi.z() - lo.z()) * .5f, dy = (hi.y() - lo.y()) * .5f;
+            float right = Math.abs(rightX) * dx + Math.abs(rightZ) * dz;
+            if (Math.abs(rightX * x + rightZ * z) > halfWidth + right + 2) return false;
+            float along = rightX * z - rightZ * x;
+            float span = Math.abs(rightX) * dz + Math.abs(rightZ) * dx;
+            return Math.abs(horizontal * y - vertical * along) <= halfWidth + horizontal * dy + Math.abs(vertical) * span + 2
+                    && Math.abs(horizontal * along + vertical * y) <= halfDepth + horizontal * span + Math.abs(vertical) * dy + 2;
+        }
+
+        // Project a vertical bounding cylinder onto the light's right, up and depth axes.
+        boolean intersects(float x, float y, float z, float radius, float halfHeight, boolean sky) {
+            if (sky) return Math.max(Math.abs(x), Math.abs(z)) <= 35 + radius;
+            if (horizontal <= .0001f) return true;
+            if (Math.abs(rightX * x + rightZ * z) > halfWidth + .05f + radius) return false;
+            float along = rightX * z - rightZ * x;
+            float dy = y - centerY;
+            return Math.abs(horizontal * dy - vertical * along)
+                    <= halfWidth + .05f + horizontal * halfHeight + Math.abs(vertical) * radius
+                    && Math.abs(vertical * dy + horizontal * along)
+                    <= halfDepth + Math.abs(vertical) * halfHeight + horizontal * radius;
+        }
+
+    }
+
+    // The fitted meshes share the same base plane. Keep the scan for large
+    // silhouettes, a medium mesh below 12 texels of radius and the coarse
+    // mesh below four. The camera's continuous LOD blend is independent.
+    static int stoneLevel(float texels) {
+        return texels < 4 ? 2 : texels < 12 ? 1 : 0;
     }
 
     public void drawSurvey(RenderPass pass, boolean bed, boolean overhead, float range, float x, float z) {
@@ -1120,35 +1304,115 @@ public final class ForestStands implements Disposable {
         }
         if (!bed && shoreline && basin.enabled && terrain.talus != null)
             (range < 64 ? nearTalus : basinTalus).draw(pass, range, x, z);
-        for (Cell c : cells) {
-            if (!visibleCover(c.cover)) continue;
-            if (bed && c.cover != Cover.COBBLES && c.cover.ordinal() < STONES) continue;
+        // Local shadows and the sky projection need distinct, independently reusable lists.
+        int slot;
+        if (bed) slot = range > 64 ? 0 : 1;
+        else if (range > 64) slot = 2;
+        else if (!overhead || range == LOCAL_SHADOW_RANGE) slot = LOCAL_SHADOW_SLOT;
+        else slot = range == OVERHEAD_RANGE ? SKY_SLOT : 4;
+        if (surveys[slot] == null) surveys[slot] = new Survey();
+        surveys[slot].draw(pass, bed, overhead, range, x, z);
+    }
 
-            var lo = c.bounds.min();
-            var hi = c.bounds.max();
-            if (lo.x() > x + range
-                    || hi.x() < x - range
-                    || lo.z() > z + range
-                    || hi.z() < z - range) continue;
-            int type = c.cover.ordinal();
-            if (!overhead && type == Cover.BRUSH.ordinal()) type = DISTANT_BRUSH;
-            if (!overhead && type == Cover.SEDGE.ordinal()) type = DISTANT_SEDGE;
-            if (c.cover == Cover.FIR && !overhead) type = FAR_FIR;
-            if (c.cover.ordinal() >= STONES && range < 64)
-                type = CLOSE_STONES + c.cover.ordinal() - STONES;
-            if (type == Cover.FIR.ordinal()) {
-                int start = 0;
-                for (int form = 0; form < c.crownEnds.length; form++) {
-                    int amount = c.crownEnds[form] - start;
-                    if (amount > 0) {
-                        var instances = c.crownInstances(device, form, start, amount);
-                        drawPrototype(pass, firType(form), instances, amount);
-                        firNeedles[form].draw(pass, instances, amount);
+    // One reusable set per capture (basin and local beds, basin and local shadows, hall, overhead).
+    // Group by prototype so the first shadow doesn't allocate and upload a buffer per stand.
+    private final Survey[] surveys = new Survey[6];
+
+    private final class Survey {
+        private final InstanceBatch[] batches = new InstanceBatch[prototypes.length];
+        private float lastX = Float.NaN, lastZ, lastRange;
+        private boolean withTrees, withShore;
+
+        void draw(RenderPass pass, boolean bed, boolean overhead, float range, float x, float z) {
+            if (lastX != x || lastZ != z || lastRange != range || withTrees != trees || withShore != shoreline) {
+                for (var batch : batches) if (batch != null) batch.values.clear();
+                for (Cell c : cells) {
+                    if (!visibleCover(c.cover)) continue;
+                    if (bed && c.cover != Cover.COBBLES && c.cover.ordinal() < STONES) continue;
+                    var lo = c.bounds.min();
+                    var hi = c.bounds.max();
+                    if (lo.x() > x + range || hi.x() < x - range || lo.z() > z + range || hi.z() < z - range) continue;
+                    if (!bed && range == LOCAL_SHADOW_RANGE && !projection.intersects(c.bounds, x, z)) continue;
+                    if (!bed && range > 64 && !basinProjection.intersects(c.bounds, x, z)) continue;
+                    int type = c.cover.ordinal();
+                    if (type >= STONES) {
+                        addStones(type - STONES, c.transforms, c.count, range, x, z, bed);
+                    } else if (c.cover == Cover.FIR && overhead) {
+                        int start = 0;
+                        for (int form = 0; form < c.crownEnds.length; form++) {
+                            int end = c.crownEnds[form];
+                            if (end > start) addFirs(firType(form), c.transforms, start, end, range, x, z);
+                            start = end;
+                        }
+                    } else {
+                        if (!overhead && c.cover == Cover.BRUSH) type = DISTANT_BRUSH;
+                        if (!overhead && c.cover == Cover.SEDGE) type = DISTANT_SEDGE;
+                        if (c.cover == Cover.FIR) type = FAR_FIR;
+                        add(type, c.transforms, 0, c.count);
                     }
-                    start = c.crownEnds[form];
                 }
-            } else drawPrototype(pass, type, c.instances(device), c.count);
+                for (var batch : batches) if (batch != null) batch.upload();
+                lastX = x;
+                lastZ = z;
+                lastRange = range;
+                withTrees = trees;
+                withShore = shoreline;
+            }
+            for (var batch : batches) {
+                if (batch == null || batch.count == 0) continue;
+                int type = batch.prototype;
+                drawPrototype(pass, type, batch.instances, batch.count);
+                if (firTypeId(type)) {
+                    int form = type == Cover.FIR.ordinal() ? 0 : type - OTHER_FIRS + 1;
+                    firNeedles[form].draw(pass, batch.instances, batch.count);
+                }
+            }
         }
+
+        private void addStones(int shape, float[] poses, int count, float range, float x, float z, boolean bed) {
+            boolean wide = range > 64;
+            boolean sky = !bed && range == OVERHEAD_RANGE;
+            float resolution = bed ? 1024f / (wide ? 1280 : 108) : sky ? 1024f / 70
+                    : 2048f / (wide ? 760 : range == LOCAL_SHADOW_RANGE ? 46 : 72);
+            for (int i = 0; i < count; i++) {
+                int off = 6 * i;
+                float dx = poses[off] - x, dz = poses[off + 2] - z, size = poses[off + 3];
+                if (bed) {
+                    if (Math.max(Math.abs(dx), Math.abs(dz)) > (wide ? 640 : 54) + 1.3f * size) continue;
+                } else if ((wide || sky || range == LOCAL_SHADOW_RANGE) && !(wide ? basinProjection : projection)
+                        .intersects(dx, poses[off + 1], dz, 4 * size, 6 * size, sky)) continue;
+                // The largest horizontal radius of the six unit scans is 1.27.
+                int level = stoneLevel(size * 1.3f * resolution);
+                int base = level == 2 ? FAR_STONES : level == 1 ? STONES : CLOSE_STONES;
+                add(base + shape, poses, i, 1);
+            }
+        }
+
+        private void addFirs(int type, float[] poses, int start, int end, float range, float x, float z) {
+            // Freight shadows and the lake bed use independent projections.
+            if (range != LOCAL_SHADOW_RANGE && range != OVERHEAD_RANGE) {
+                add(type, poses, start, end - start);
+                return;
+            }
+            var bounds = firBounds[type == Cover.FIR.ordinal() ? 0 : type - OTHER_FIRS + 1];
+            for (int i = start; i < end; i++) {
+                int off = i * 6;
+                float scale = poses[off + 3];
+                if (projection.intersects(poses[off] - x, poses[off + 1] + bounds.center() * scale, poses[off + 2] - z,
+                        bounds.radius() * scale, bounds.halfHeight() * scale, range == OVERHEAD_RANGE))
+                    add(type, poses, i, 1);
+            }
+        }
+
+        private void add(int type, float[] source, int first, int amount) {
+            if (batches[type] == null) batches[type] = new InstanceBatch(type);
+            batches[type].add(source, 6 * first, 6 * amount);
+        }
+
+        void dispose() {
+            for (var batch : batches) if (batch != null) batch.dispose();
+        }
+
     }
 
     private final class TalusSurvey {
@@ -1204,15 +1468,11 @@ public final class ForestStands implements Disposable {
         nearbyFerns.dispose();
         nearbyMeadow.dispose();
         for (Buffer b : floorCasters) if (b != null) b.dispose();
-        for (Cell cell : cells) {
-            if (cell.instances != null) cell.instances.dispose();
-            if (cell.crownInstances != null)
-                for (Buffer buffer : cell.crownInstances) if (buffer != null) buffer.dispose();
-        }
+        for (var survey : surveys) if (survey != null) survey.dispose();
         cells.clear();
         nearTalus.dispose();
         basinTalus.dispose();
-        for (Cell c : canopyBlocks) c.instances.dispose();
+        for (Cell c : canopyBlocks) if (c.instances != null) c.instances.dispose();
         canopyBlocks.clear();
         for (Batches b : views) b.dispose();
         for (var mesh : firNeedles) if (mesh != null) mesh.dispose();

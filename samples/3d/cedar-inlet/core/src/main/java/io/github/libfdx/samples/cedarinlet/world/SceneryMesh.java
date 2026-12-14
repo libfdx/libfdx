@@ -5,13 +5,37 @@ import io.github.libfdx.graphics.BufferDescriptor;
 import io.github.libfdx.graphics.GraphicsDevice;
 import io.github.libfdx.graphics.RenderPass;
 import io.github.libfdx.graphics.camera.Camera;
+import io.github.libfdx.graphics.g3d.GlbGeometry;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.Arrays;
+import java.util.function.IntPredicate;
 
 /** Builds the static shoreline once. Surface coordinates are in repeats of the material. */
 public final class SceneryMesh {
+    /** Receives immutable 16-bit indices at upload. Level zero is the most detailed mesh. */
+    public interface IndexSink {
+        void register(Buffer buffer, ByteBuffer triangles, int level);
+
+    }
+
+    private final IndexSink inspection;
+    final OpeningBudget budget;
+
+    public SceneryMesh() {
+        this(null);
+    }
+
+    public SceneryMesh(IndexSink inspection) {
+        this(inspection, OpeningBudget.UNLIMITED);
+    }
+
+    public SceneryMesh(IndexSink inspection, OpeningBudget budget) {
+        this.inspection = inspection;
+        this.budget = budget;
+    }
+
     public static final int CEDAR = 0,
             SHAKES = 1,
             EARTH = 2,
@@ -20,7 +44,6 @@ public final class SceneryMesh {
             HORIZON = 5,
             WATER = 6,
             HULL = 7,
-            GLASS = 8,
             GRASS = 9,
             END_GRAIN = 10,
             CANOE_WOOD = 11,
@@ -77,7 +100,7 @@ public final class SceneryMesh {
     }
 
     public void survey(LakeTerrain terrain, int first, boolean local) {
-        terrain.bake(data, first, count(), local);
+        terrain.bake(data, first, count(), local, budget);
     }
 
     public void surveyObstacle(LakeTerrain terrain, ForestStands.Cover cover, int first) {
@@ -92,9 +115,55 @@ public final class SceneryMesh {
         used = count * FLOATS;
     }
 
-    void shadeGround(int first, AlpineShore shore) {
+    // Smooth the narrow facets of turned parts, lapped planks and draped
+    // fabric. Group by position before considering material and hard edges,
+    // so lightmap seams don't become creases. Only runs during import.
+    void smoothNormals(int first, int low, int high, float cosine) {
+        int count = 0;
         for (int i = first * FLOATS; i < used; i += FLOATS)
+            if (data[i + 8] >= low && data[i + 8] <= high) count++;
+        if (count == 0) return;
+        int[] heads = new int[Integer.highestOneBit(count) * 2], next = new int[count], vertex = new int[count];
+        float[] normals = new float[count * 3];
+        int size = 0;
+        for (int i = first * FLOATS; i < used; i += FLOATS) {
+            if (data[i + 8] < low || data[i + 8] > high) continue;
+            int hash = Math.round(data[i] * 1000) * 73856093 ^ Math.round(data[i + 1] * 1000) * 19349663
+                    ^ Math.round(data[i + 2] * 1000) * 83492791;
+            int key = hash & (heads.length - 1);
+            vertex[size] = i;
+            next[size] = heads[key];
+            heads[key] = ++size;
+        }
+        for (int head : heads) {
+            for (int a = head; a != 0; a = next[a - 1]) {
+                int i = vertex[a - 1];
+                float x = 0, y = 0, z = 0;
+                for (int b = head; b != 0; b = next[b - 1]) {
+                    int j = vertex[b - 1];
+                    if (data[i + 8] != data[j + 8] || Math.abs(data[i] - data[j]) > .00005f
+                            || Math.abs(data[i + 1] - data[j + 1]) > .00005f
+                            || Math.abs(data[i + 2] - data[j + 2]) > .00005f) continue;
+                    float dot = data[i + 3] * data[j + 3] + data[i + 4] * data[j + 4] + data[i + 5] * data[j + 5];
+                    if (dot < cosine) continue;
+                    x += data[j + 3];
+                    y += data[j + 4];
+                    z += data[j + 5];
+                }
+                float inverse = 1 / (float) Math.sqrt(x * x + y * y + z * z);
+                normals[3 * a - 3] = x * inverse;
+                normals[3 * a - 2] = y * inverse;
+                normals[3 * a - 1] = z * inverse;
+            }
+        }
+        for (int i = 0; i < count; i++) System.arraycopy(normals, 3 * i, data, vertex[i] + 3, 3);
+    }
+
+    void shadeGround(int first, AlpineShore shore) {
+        for (int i = first * FLOATS; i < used; i += FLOATS) {
+            if ((i & 8191) == 0) budget.checkpoint();
             data[i + 10] = shore.groundVisibility(data[i], data[i + 2]) / 255f;
+        }
     }
 
     void tagCover(int first) {
@@ -104,20 +173,25 @@ public final class SceneryMesh {
 
     /** Partition opaque wood from alpha-tested needles without splitting triangles. */
     public int partitionNeedles(int first) {
-        int wood = first;
+        return partition(first, material -> material == PINE || material == 31);
+    }
+
+    /** Move whole triangles whose material matches the predicate to the suffix. Return its first vertex. */
+    int partition(int first, IntPredicate suffix) {
+        int boundary = first;
         for (int i = first; i < count(); i += 3) {
-            float material = data[i * FLOATS + 8];
-            if (material == PINE || material == 31) continue;
-            if (wood != i) {
+            if ((i & 16383) == 0) budget.checkpoint();
+            if (suffix.test((int) data[i * FLOATS + 8])) continue;
+            if (boundary != i) {
                 for (int j = 0; j < 3 * FLOATS; j++) {
-                    float old = data[wood * FLOATS + j];
-                    data[wood * FLOATS + j] = data[i * FLOATS + j];
+                    float old = data[boundary * FLOATS + j];
+                    data[boundary * FLOATS + j] = data[i * FLOATS + j];
                     data[i * FLOATS + j] = old;
                 }
             }
-            wood += 3;
+            boundary += 3;
         }
-        return wood;
+        return boundary;
     }
 
     void tagInstancedFir(int start) {
@@ -144,7 +218,10 @@ public final class SceneryMesh {
             double outside = Math.min(1., radius / width);
             boolean needles = data[i + 8] == PINE;
             float light = (float) (needles ? .68 + .28 * outside + .15 * level : .65 + .17 * level);
-            for (int channel = 9; channel < 12; channel++) data[i + channel] *= light;
+            // Lit tips can exceed one. Keep their pigment in the same range
+            // for the byte-packed live mesh and the floating-point atlas bake.
+            for (int channel = 9; channel < 12; channel++)
+                data[i + channel] = Math.min(1, data[i + channel] * light);
             if (needles) {
                 double radial = .93 / Math.max(.12, radius);
                 double nx = data[i + 3] + x * radial, ny = data[i + 4] * .59 + .15 * level;
@@ -156,6 +233,23 @@ public final class SceneryMesh {
         }
     }
 
+    record FirBounds(float radius, float center, float halfHeight) {}
+
+    // Measure the assembled trunk and needles before packing splits them. In shore.wgsl
+    // crownWidth <= 1.22 and the horizontal lean per metre is at most .048 + |(.018, -.015)|.
+    // The survey shader uses the resting pose, so these bounds hold for every rotation.
+    FirBounds firBounds(int first) {
+        double radius = 0;
+        float min = Float.POSITIVE_INFINITY, max = Float.NEGATIVE_INFINITY;
+        for (int i = first * FLOATS; i < used; i += FLOATS) {
+            float x = data[i], y = data[i + 1], z = data[i + 2];
+            min = Math.min(min, y);
+            max = Math.max(max, y);
+            radius = Math.max(radius, 1.22 * Math.sqrt(x * x + z * z) + .072 * Math.abs(y));
+        }
+        return new FirBounds((float) radius + .02f, (max + min) * .5f, (max - min) * .5f + .02f);
+    }
+
     public float[] copyVertices() {
         return Arrays.copyOf(data, used);
     }
@@ -164,26 +258,18 @@ public final class SceneryMesh {
         return used / FLOATS;
     }
 
-    void place(int first, double pivotX, double pivotZ, double x, double z, double yaw) {
-        double c = Math.cos(yaw), s = Math.sin(yaw);
-        for (int i = first * FLOATS; i < used; i += FLOATS) {
-            double px = data[i] - pivotX, pz = data[i + 2] - pivotZ;
-            data[i] = (float) (x + c * px + s * pz);
-            data[i + 2] = (float) (z - s * px + c * pz);
-            double nx = data[i + 3], nz = data[i + 5];
-            data[i + 3] = (float) (c * nx + s * nz);
-            data[i + 5] = (float) (-s * nx + c * nz);
-        }
-    }
-
     // Group static triangles once using an in-place counting sort. Separate ranges keep their
     // material bindings.
     public SceneryCells cells(int begin, int end, int metres) {
-        return new SceneryCells(data, begin, end, metres);
+        return new SceneryCells(data, begin, end, metres, budget);
     }
 
-    public PebbleRidge pebbleRidge(GraphicsDevice device, int begin) {
-        return new PebbleRidge(device, data, begin, count());
+    SceneryCells treeCells(int begin, int end, int metres) {
+        return new SceneryCells(data, begin, end, metres, budget, true);
+    }
+
+    PebbleRidge pebbleRidge(int begin) {
+        return new PebbleRidge(data, begin, count());
     }
 
     /** A shared prototype is indexed once, independently of its placements and camera. */
@@ -212,15 +298,71 @@ public final class SceneryMesh {
         }
     }
 
+    /**
+     * Compact one stand-alone, double-sided prototype before building its LOD.
+     * The scanned models contain coincident back faces with inverted normals,
+     * and the procedural models can collapse an entire ring at a pole.
+     * Never compact a range after computing cell or tile offsets.
+     */
+    public void compactModel(int first) {
+        int triangles = (count() - first) / 3;
+        if (triangles == 0) return;
+        int[] table = new int[Integer.highestOneBit(triangles) * 4];
+        int out = first * FLOATS;
+        for (int a = out; a < used; a += 3 * FLOATS) {
+            int b = a + FLOATS, c = b + FLOATS;
+            float x = data[b] - data[a], y = data[b + 1] - data[a + 1], z = data[b + 2] - data[a + 2];
+            float u = data[c] - data[a], v = data[c + 1] - data[a + 1], w = data[c + 2] - data[a + 2];
+            if (y * w == z * v && z * u == x * w && x * v == y * u) continue;
+            int hash = (positionHash(a) + positionHash(b) + positionHash(c)) * 0x9e3779b1;
+            int slot = (hash ^ (hash >>> 16)) & (table.length - 1);
+            while (table[slot] != 0) {
+                int base = table[slot] - 1;
+                if (containsCorner(base, a) && containsCorner(base, b) && containsCorner(base, c)) break;
+                slot = (slot + 1) & (table.length - 1);
+            }
+            if (table[slot] != 0) continue;
+            table[slot] = out + 1;
+            if (out != a) System.arraycopy(data, a, data, out, 3 * FLOATS);
+            out += 3 * FLOATS;
+        }
+        used = out;
+    }
+
+    private int positionHash(int i) {
+        // Treat negative and positive zero identically, as in the position comparison.
+        return Float.floatToIntBits(data[i] + 0f) ^ Integer.rotateLeft(Float.floatToIntBits(data[i + 1] + 0f), 11)
+                ^ Integer.rotateLeft(Float.floatToIntBits(data[i + 2] + 0f), 21);
+    }
+
+    private boolean containsCorner(int base, int p) {
+        for (int i = base; i < base + 3 * FLOATS; i += FLOATS) {
+            if (data[i] == data[p] && data[i + 1] == data[p + 1] && data[i + 2] == data[p + 2]
+                    && data[i + 8] == data[p + 8]) {
+                // The paddler stores joint weights in the colour channels.
+                if (data[p + 8] < 24 || data[p + 8] > 26 || Arrays.equals(data, i + 9, i + 12, data, p + 9, p + 12))
+                    return true;
+            }
+        }
+        return false;
+    }
+
     public Indexed extract(GraphicsDevice device, int first) {
         return extract(device, first, null);
     }
 
+    /** An independently authored detail level, with its own vertices and triangles. */
+    public Indexed extractLevel(GraphicsDevice device, int first, int level) {
+        return extract(device, first, null, level);
+    }
+
     public DistanceModel distanceModel(GraphicsDevice device, int first, float spacing, float animationMargin) {
-        var lod = new SceneryLod(spacing, new int[] {count()}, new float[1]);
-        Indexed full = extract(device, first, lod);
-        int count = lod.offsets[lod.offsets.length - 1];
-        return new DistanceModel(full, lod.indices, count, animationMargin * lod.errors[0]);
+        return packModel(first, spacing).uploadModel(device, animationMargin);
+    }
+
+    Packed packModel(int first, float spacing) {
+        compactModel(first);
+        return pack(first, new SceneryLod(spacing, new int[] {count()}, new float[1]), 0);
     }
 
     /** Both index buffers refer to the same textured vertices and, for wildlife, the same animation poses. */
@@ -260,6 +402,15 @@ public final class SceneryMesh {
     }
 
     Indexed extract(GraphicsDevice device, int first, SceneryLod lod) {
+        return extract(device, first, lod, 0);
+    }
+
+    private Indexed extract(GraphicsDevice device, int first, SceneryLod lod, int level) {
+        var packed = pack(first, lod, level);
+        return packed == null ? null : packed.upload(device);
+    }
+
+    Packed pack(int first, SceneryLod lod, int level) {
         int length = count() - first;
         if (length == 0) return null;
         int[] table = new int[Integer.highestOneBit(length) * 4], ids = new int[length];
@@ -268,6 +419,7 @@ public final class SceneryMesh {
         var indices = ByteBuffer.allocateDirect(length * 2).order(ByteOrder.nativeOrder());
         int next = 0;
         for (int i = 0; i < length; i++) {
+            if ((i & 8191) == 0) budget.checkpoint();
             int at = (first + i) * FLOATS;
             // Position and UV distribute candidates. The full attribute comparison
             // below still keeps hard normals, material seams and wind weights distinct.
@@ -291,26 +443,38 @@ public final class SceneryMesh {
             ids[i] = ids[table[slot] - 1];
             indices.putShort((short) ids[i]);
         }
-        unique.flip();
-        indices.flip();
-        Buffer v =
-                device.createBuffer(
-                        BufferDescriptor.staticVertex("Shore prototype", unique.remaining()));
-        Buffer index = null;
-        try {
-            index =
-                    device.createBuffer(
-                            BufferDescriptor.staticIndex("Shore triangles", indices.remaining()));
-            device.writeBuffer(v, unique);
-            device.writeBuffer(index, indices);
-            if (lod != null) lod.build(device, data, first, ids, next);
-            used = first * FLOATS;
-            return new Indexed(v, index, length);
-        } catch (RuntimeException | Error e) {
-            v.dispose();
-            if (index != null) index.dispose();
-            throw e;
+        budget.checkpoint();
+        ByteBuffer distant = lod == null ? null : lod.reduce(data, first, ids, next, budget);
+        used = first * FLOATS;
+        return new Packed(unique.flip(), indices.flip(), lod, distant, inspection, level);
+    }
+
+    /** The boundary between CPU packing and device access, including wireframe registration. */
+    record Packed(ByteBuffer vertices, ByteBuffer triangles, SceneryLod lod, ByteBuffer distant,
+                  IndexSink inspection, int level) {
+        DistanceModel uploadModel(GraphicsDevice device, float animationMargin) {
+            var full = upload(device);
+            return new DistanceModel(full, lod.indices, lod.offsets[lod.offsets.length - 1], animationMargin * lod.errors[0]);
         }
+
+        Indexed upload(GraphicsDevice device) {
+            int length = triangles.remaining() / 2;
+            Buffer v = device.createBuffer(BufferDescriptor.staticVertex("Shore prototype", vertices.remaining()));
+            Buffer index = null;
+            try {
+                index = device.createBuffer(BufferDescriptor.staticIndex("Shore triangles", triangles.remaining()));
+                device.writeBuffer(v, vertices);
+                device.writeBuffer(index, triangles);
+                if (inspection != null) inspection.register(index, triangles, level);
+                if (lod != null) lod.upload(device, distant, inspection);
+                return new Indexed(v, index, length);
+            } catch (RuntimeException | Error e) {
+                v.dispose();
+                if (index != null) index.dispose();
+                throw e;
+            }
+        }
+
     }
 
     // Positions and UVs remain floats. Octahedral 16+16 normals preserve fine specular detail.
@@ -351,6 +515,36 @@ public final class SceneryMesh {
             result.dispose();
             throw failure;
         }
+    }
+
+    void appendIndexed(GlbGeometry.Primitive model) {
+        var position = model.attribute("POSITION", 3);
+        var normal = model.attribute(model.has("_SHADING") ? "_SHADING" : "NORMAL", 3);
+        var uv = model.attribute(model.has("_PERCHED") ? "_PERCHED" : "TEXCOORD_0", 2);
+        var surface = model.attribute("_SURFACE", 1);
+        var color = model.attribute("COLOR_0", 3);
+        var packed = position.interleavedFloats(normal, uv, surface, color);
+        int end = Math.addExact(used, Math.multiplyExact(model.cornerCount(), FLOATS));
+        if (end > data.length) data = Arrays.copyOf(data, Math.max(end, data.length * 2));
+        for (int i = 0, at = used; i < model.cornerCount(); i++, at += FLOATS) {
+            if ((i & 2047) == 0) budget.checkpoint();
+            int id = model.index(i);
+            if (packed != null) {
+                int offset = id * position.byteStride();
+                for (int j = 0; j < FLOATS; j++) {
+                    float value = packed.getFloat(offset + j * Float.BYTES);
+                    if (!Float.isFinite(value)) throw new IllegalArgumentException("Invalid prototype vertex");
+                    data[at + j] = value;
+                }
+                continue;
+            }
+            position.copy(id, data, at);
+            normal.copy(id, data, at + 3);
+            uv.copy(id, data, at + 6);
+            data[at + 8] = surface.get(id, 0);
+            color.copy(id, data, at + 9);
+        }
+        used = end;
     }
 
     public void vertex(Point point, Point normal, double u, double v, int material, int tint) {
@@ -434,48 +628,16 @@ public final class SceneryMesh {
         quad(a, b, g, f, mat, tint, w / 2, d / 1.4);
     }
 
-    void board(Point a, Point b, Point c, Point d, double depth, int tint) {
-        Point down = p(0, -depth, 0);
-        quad(a, b, c, d, DOCK_PLANK, tint, b.minus(a).length() / 2.4, .85);
-        Point[] corners = {a, b, c, d};
-        for (int i = 0; i < 4; i++) {
-            Point u = corners[i], v = corners[(i + 1) % 4];
-            quad(v, u, u.add(down), v.add(down), DOCK_WOOD, tint, u.minus(v).length() / 2.4, .20);
-        }
-        quad(
-                d.add(down),
-                c.add(down),
-                b.add(down),
-                a.add(down),
-                DOCK_WOOD,
-                tint,
-                b.minus(a).length() / 2.4,
-                .80);
-    }
-
-    void prism(Point a, Point b, double width, double height, int mat, int tint) {
-        Point along = b.minus(a).unit(),
-                side = p(-along.z(), 0, along.x()).unit().times(width * .5);
-        Point up = side.unit().cross(along).times(height * .5);
-        Point[] ring = {side.add(up), up.minus(side), side.add(up).times(-1), side.minus(up)};
-        for (int i = 0; i < 4; i++) {
-            Point u = ring[i], v = ring[(i + 1) % 4];
-            quad(a.add(u), b.add(u), b.add(v), a.add(v), mat, tint, b.minus(a).length() / 2.4, .65);
-        }
-        quad(a.add(ring[0]), a.add(ring[1]), a.add(ring[2]), a.add(ring[3]), mat, tint, .1, .7);
-        quad(b.add(ring[3]), b.add(ring[2]), b.add(ring[1]), b.add(ring[0]), mat, tint, .1, .7);
-    }
-
     private static int timberRow(Point a) {
         return Math.floorMod((int) Math.floor(a.x * 19 + a.y * 57 + a.z * 17), 4);
     }
 
-    public void timber(Point a, Point b, double r, int sides, int mat, int tint) {
-        taperedTimber(a, b, r, r, sides, mat, tint);
-    }
-
     // Continuous bark coordinates and normals across bends. Only the exposed tip needs an end cap.
     void limb(Point[] centres, double[] radii, int sides, int tint, boolean trunk) {
+        curvedTimber(centres, radii, sides, BARK, tint, trunk);
+    }
+
+    private void curvedTimber(Point[] centres, double[] radii, int sides, int material, int tint, boolean trunk) {
         Point root = centres[0], tip = centres[centres.length - 1], axis = tip.minus(root).unit();
         Point side = axis.cross(Math.abs(axis.y) < .85 ? p(0, 1, 0) : p(1, 0, 0)).unit();
         double[] us = new double[centres.length];
@@ -502,17 +664,23 @@ public final class SceneryMesh {
             int next = (i + 1) % sides;
             double va = v + .986 * i / sides, vb = v + .986 * (i + 1) / sides;
             for (int j = 0; j < last; j++) {
-                vertex(ring[j][i], normals[j][i], us[j], va, BARK, tint);
-                vertex(ring[j][next], normals[j][next], us[j], vb, BARK, tint);
-                vertex(ring[j+1][next], normals[j+1][next], us[j+1], vb, BARK, tint);
-                vertex(ring[j][i], normals[j][i], us[j], va, BARK, tint);
-                vertex(ring[j+1][next], normals[j+1][next], us[j+1], vb, BARK, tint);
-                vertex(ring[j+1][i], normals[j+1][i], us[j+1], va, BARK, tint);
+                vertex(ring[j][i], normals[j][i], us[j], va, material, tint);
+                vertex(ring[j][next], normals[j][next], us[j], vb, material, tint);
+                vertex(ring[j+1][next], normals[j+1][next], us[j+1], vb, material, tint);
+                vertex(ring[j][i], normals[j][i], us[j], va, material, tint);
+                vertex(ring[j+1][next], normals[j+1][next], us[j+1], vb, material, tint);
+                vertex(ring[j+1][i], normals[j+1][i], us[j+1], va, material, tint);
             }
             Point end = tip.minus(centres[last - 1]).unit();
-            vertex(tip, end, us[last], v, BARK, tint);
-            vertex(ring[last][i], end, us[last], va, BARK, tint);
-            vertex(ring[last][next], end, us[last], vb, BARK, tint);
+            if (material == CANOE_WOOD) {
+                Point start = root.minus(centres[1]).unit();
+                vertex(root, start, us[0], v, material, tint);
+                vertex(ring[0][next], start, us[0], vb, material, tint);
+                vertex(ring[0][i], start, us[0], va, material, tint);
+            }
+            vertex(tip, end, us[last], v, material, tint);
+            vertex(ring[last][i], end, us[last], va, material, tint);
+            vertex(ring[last][next], end, us[last], vb, material, tint);
         }
     }
 

@@ -1,5 +1,7 @@
 package io.github.libfdx.samples.cedarinlet.world;
 
+import static io.github.libfdx.samples.cedarinlet.world.ModelFixtures.MODELS;
+
 import java.nio.ByteBuffer;
 import org.junit.jupiter.api.Test;
 import static io.github.libfdx.samples.cedarinlet.world.SceneryMesh.p;
@@ -11,7 +13,7 @@ class MeadowPatchesTest {
         int previous = Integer.MAX_VALUE;
         for (int level = 0; level < GrassBlades.LEVELS; level++) {
             var mesh = new SceneryMesh();
-            GrassBlades.model(mesh, level);
+            MODELS.append(mesh, "grass", level);
             float[] v = mesh.copyVertices();
             int stride = SceneryMesh.FLOATS;
             assertTrue(mesh.count() < previous);
@@ -39,10 +41,11 @@ class MeadowPatchesTest {
     void modelRootsFollowTheSlopeAndLeaveRoomForTrunksAndLooseStones() {
         var lake = new LakeTerrain();
         var ground = new SceneryMesh();
-        ground.quad(p(170, 10, -250), p(170, 10, -180), p(250, 30, -180), p(250, 30, -250),
+        // Keep the test meadow in the temperate part of the island, above the sand line.
+        ground.quad(p(50, 10, -250), p(50, 10, -180), p(130, 30, -180), p(130, 30, -250),
                 SceneryMesh.FOREST_SOIL, SceneryMesh.WHITE, 1, 1);
         ground.survey(lake, 0, false);
-        lake.trunk(p(205, 18.75, -215), 18);
+        lake.trunk(p(85, 18.75, -215), 18);
         var grass = lake.grassStands(ByteBuffer.allocate(4).putInt(MeadowPatches.MAGIC).array());
         grass.plantIslands();
         int stands = 0;

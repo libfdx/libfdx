@@ -10,6 +10,7 @@ import io.github.libfdx.graphics.shader.reflection.ShaderResourceKind;
 import io.github.libfdx.graphics.shader.target.ShaderTargetArtifact;
 import io.github.libfdx.graphics.shader.target.ShaderTargetBinding;
 import io.github.libfdx.graphics.shader.target.ShaderTargets;
+import io.github.libfdx.graphics.shader.target.ShaderTranslatedInterface;
 import io.github.libfdx.graphics.internal.ShaderRenderBindings;
 
 /**
@@ -45,7 +46,7 @@ public final class VulkanShaderLayoutValidator {
             if (binding == null || !supported(binding.resourceKind())) {
                 continue;
             }
-            requireRemap(canonical, binding, remap);
+            requireRemap(artifact.translatedInterface(), binding, remap);
         }
     }
 
@@ -56,11 +57,16 @@ public final class VulkanShaderLayoutValidator {
      * @param bindings analyzed canonical render bindings
      */
     public static void requireRenderLayout(ShaderRenderBindings bindings) {
+        requireRenderLayout(bindings, false);
+    }
+
+    /** ShaderRenderBindings already checks contiguity and separation of sets.
+     * Native bridges with a fixed texture-first ABI must keep that restriction. */
+    public static void requireRenderLayout(ShaderRenderBindings bindings, boolean flexibleSetOrder) {
         if (bindings == null) {
             throw new FdxException("Vulkan render bindings cannot be null");
         }
-        boolean textures = bindings.sampledTextureCount() > 0;
-        if (textures && bindings.textureSetIndex() != 0) {
+        if (!flexibleSetOrder && bindings.textureSetIndex() > 0) {
             throw new FdxException(
                     "Vulkan sampled resources must use canonical bind group 0");
         }
@@ -68,18 +74,11 @@ public final class VulkanShaderLayoutValidator {
             throw new FdxException(
                     "Current Vulkan render pipelines support one uniform buffer");
         }
-        if (bindings.hasUniformBuffer()) {
-            int expectedSet = textures ? 1 : 0;
-            if (bindings.uniformSetIndex() != expectedSet) {
-                throw new FdxException("Vulkan uniform resources must use canonical bind group "
-                        + expectedSet);
-            }
-        }
     }
 
-    private static void requireRemap(ShaderReflection canonical,
+    private static void requireRemap(ShaderTranslatedInterface layout,
             ShaderBinding binding, ShaderBindingRemap remap) {
-        Expected expected = expected(canonical, binding);
+        Expected expected = expected(layout, binding);
         if (remap.targetCount() != 1) {
             throw incompatible(binding, remap,
                     "must map to exactly one Vulkan descriptor");
@@ -99,33 +98,35 @@ public final class VulkanShaderLayoutValidator {
         if ((sampled(binding.resourceKind())
                 || binding.resourceKind() == ShaderResourceKind.SAMPLER)
                 && remap.stage() != ShaderArtifactStage.FRAGMENT
+                && remap.stage() != ShaderArtifactStage.VERTEX
                 && remap.stage() != ShaderArtifactStage.MODULE) {
             throw incompatible(binding, remap,
-                    "sampled resources are supported only by fragment shaders");
+                    "expected a vertex or fragment sampled resource");
         }
     }
 
-    private static Expected expected(ShaderReflection canonical,
+    private static Expected expected(ShaderTranslatedInterface layout,
             ShaderBinding binding) {
         ShaderResourceKind kind = binding.resourceKind();
         if (sampled(kind)) {
             return new Expected("texture", binding.group(),
-                    ordinal(canonical, binding, true),
+                    ordinal(layout, binding, true),
                     ShaderBindingRemapKind.COMBINED_TEXTURE);
         }
         if (kind == ShaderResourceKind.SAMPLER) {
             return new Expected("sampler", binding.group(),
-                    ordinal(canonical, binding, false),
+                    ordinal(layout, binding, false),
                     ShaderBindingRemapKind.COMBINED_SAMPLER);
         }
         return new Expected("buffer", binding.group(), 0,
                 ShaderBindingRemapKind.DIRECT);
     }
 
-    private static int ordinal(ShaderReflection canonical,
+    private static int ordinal(ShaderTranslatedInterface layout,
             ShaderBinding selected, boolean texture) {
         int ordinal = 0;
-        for (ShaderBinding binding : canonical.bindings()) {
+        for (ShaderBinding binding : layout.canonical().bindings()) {
+            if (layout.findBinding(binding.group(), binding.binding()) == null) continue;
             if (binding == selected) {
                 return ordinal;
             }

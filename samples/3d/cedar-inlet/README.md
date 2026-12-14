@@ -1,28 +1,147 @@
 # Cedar Inlet
 
-Paddle a five-metre canoe from the cabin dock to the forested point or out to the mountain shore. Shallow water, rocks, driftwood and the dock limit where the hull can pass.
+Walk through the lakeside freight house, follow the dirt track to the dock or paddle a five-metre canoe to the forested point. Choose **Walk** to start facing the open freight doors. Hold **W** to follow the rails. Turn right at **01 Dispatch** and walk through the office, pump room and service bay. The side doors lead back to the rails. Turn towards the entrance for afternoon light through the arched windows.
+
+Choose **Sand beach** or **Snowy inlet** in the main or pause menu to start on foot across the lake. Follow the strand to the rocky headland, or walk along the snowy channel. Press **F** for free flight. Over the lake, hold **Q** to dive and **E** to surface. Press **F** again to return or **X** to land. Both destinations share the lake with the dock. **Snowy inlet** sets winter across the basin, including the route back to the dock. **Sand beach** restores summer. Moving between the two locations keeps your chosen light. You can also paddle into the channel.
+
+A direct start at either shore opens a break in the morning clouds. Choose a time or adjust the sky first to keep your own lighting. Changing destinations during play preserves the current sky.
+
+For the windowless room, go straight through **01 Dispatch** to the **04 Switchgear** sign on the far wall. Switch on the flashlight and turn right at the yellow arrow. Turn left around the end of the partition and take a few steps toward the meters to clear the storage rack. The room stays dark even in the afternoon.
+
+Follow the trail to the dock and turn inland at the foot of the gangway. Climb the four steps to the keeper’s cabin. Press **Q** close to the green door, or tap **Door** on the touchscreen toolbar. Stand clear of the inward swing. You can close the door from inside. The table, bed, stove and cabinets have solid footprints.
+
+Select **Morning**, **Afternoon** or **Night** in the main or pause menu. These set the starting sun or moon position, sky lighting and local reflections. The first morning selection loads a second panorama and probe.
+
+Press **G** and open **Sun & clouds** to move the light. Azimuth turns clockwise from north and elevation sets its height above the horizon. The same controls move the moon at night. **Cloud cover** thins the whole cloud layer. Set it to zero for clear skies. **Clear around sun** opens a feathered gap with the chosen angular radius and lets direct light through. Leave cloud cover high to keep clouds elsewhere in the sky. **Reset** restores the current preset direction, full cloud cover and no gap.
+
+These adjustments last for the session. Choosing a time of day restores its light direction and preserves the cloud controls. With shadows and indirect lighting enabled, sunlight bouncing off surfaces inside both buildings follows the sliders. While dragging, direct light, building shadows and their diffuse bounce update immediately. The terrain shadow maps and cloud lighting refresh after the angle holds steady for 75 ms. Diffuse skylight, fixed fixtures and local reflection captures stay tied to the selected time of day.
 
 [Play Cedar Inlet in your browser](https://libfdx.github.io/samples/3d/cedar-inlet/).
 
 | Control | Action |
 | --- | --- |
-| W / S or Up / Down | Paddle forward or back. Release to coast. |
-| A / D or Left / Right | Steer, including a pivot from rest. |
-| Shift | Paddle faster while moving forward. |
-| C | Cycle through the chase camera, the bow view and orbit. |
+| E | Leave the canoe view for the freight house entrance or return to the canoe. |
+| W / S or Up / Down | Walk or paddle forward and back. Release to coast in the canoe. |
+| A / D or Left / Right | Step sideways on foot or steer the canoe. |
+| Shift | Run on foot or paddle faster while moving forward. |
+| B | Toggle the flashlight on foot. On touchscreens use **Lamp**. |
+| C | Cycle through the chase camera, the bow view and orbit. On foot, return to the canoe. |
 | V | Cycle through Current (original), Screen-space displacement, Material parallax and Silhouette POM (pebble bank). |
+| I | Toggle wireframe and the triangle counters. H hides the legend. |
+| Q on foot | Open or close the cabin door when in reach. |
 | F | Detach the camera or return to the previous view. In flight, left-drag to look, use W/A/S/D to fly, E/Q to rise or descend, Shift to fly faster, and the wheel to adjust speed. |
+| X in flight | Land and walk on the ground below. Over water or a blocked spot, start at the freight entrance. |
 | Left-drag / mouse wheel | Look around and zoom. In chase view the camera orbits the moving canoe. In bow view the wheel changes the field of view. |
 | R | Return the canoe and camera to the dock. |
-| T / L | Switch afternoon and morning light / trigger distant lightning. |
+| T / L | Cycle through afternoon, morning and night / trigger distant lightning. |
 | Space / H | Pause or resume the simulation / toggle the controls hint. |
 | Escape | Open the main menu, return from Settings, or resume play. |
 
-The lake, dock and shoreline appear behind the centered loading menu as their geometry arrives. Play and Settings appear once the scene is ready. Choose **Play**, then press a movement key to take the helm. The FPS counter beside the top-right menu button shows the average over the last second. Both stay visible when the controls hint is hidden. The simulation continues behind the menu. On a touchscreen, drag forward or back to paddle and sideways to steer. The View and Dock buttons switch cameras and return to the landing.
+The lake stays animated while the scene loads. The cabin and dock appear together once the roof, walls and door are ready. Progress appears near the bottom of the window. Travel and settings become available when the full scene is ready.
+
+Desktop uses a bounded worker pool for loading and mesh preparation. The browser requests scene assets asynchronously and builds geometry in short slices that yield to the event loop. Both paths limit the number of pending images and upload geometry a page at a time on the graphics thread. The time budget applies between operations. An individual upload or driver shader compilation can take longer. Optional parallax, silhouette and wireframe pipelines start when selected.
+
+Choose **Play**, then press a movement key to take the helm. The FPS counter beside the top-right menu button shows the average over the last second. Both stay visible when the controls hint is hidden. The simulation continues behind the menu.
+
+On foot, left-drag to look around. Walking follows the terrain, gangway, dock and freight floor. Water, trunks, rocks, cargo and walls block the route. On a touchscreen, drag on the left to walk and on the right to look. In the canoe, drag forward or back to paddle and sideways to steer. Use **View** to change cameras or **Dock** to reset.
+
+## Freight house
+
+The [warehouse scene](art/models/warehouse/warehouse.blend) contains the 17.5 × 30.8 m hall, a 12 m wide west wing and an 8 × 10.3 m electrical room. It links the furnished interior from the [cabin scene](art/models/cabin/cabin.blend) for the combined lighting bake. Edit the cabin in its own file. The front sill is at (0, −20, 0) with Blender +Y pointing indoors. The importer aligns the interior with the separately exported cabin shell. Materials carry a `cedar_surface` value. Codes 40–42 rotate around the hinged jamb. Give each solid obstacle its own object with the `cedar_obstacle` property. The exporter uses its horizontal bounds for collision. Keep doorways and the aisle open when moving cargo.
+
+The glass pass fits the sash openings after opaque geometry has drawn. The cabin has intact panes. On the freight house, the side windows, arched fanlights, office windows and roof lantern carry weathered glass. The glass reflects the room or sky according to the viewing angle. Dust gathers near the putty and the sill. Some industrial panes have hairline cracks or missing sections with chipped edges. When moving a frame in Blender, adjust the corresponding opening in `Warehouse.glazing` or `Boathouse.glazing`. Torn sheets of roofing remain open to the sky.
+
+Open the Blender collections prefixed with `I 01` through `I 08` to edit the galley, pantry, living area, dispatch desks, maintenance benches and freight loading stations. The last collection includes the suspended bay signs, wiring, folded canvas, mooring gear and clock. The original groups marked `cedar_archive` stay hidden and excluded from the export. Keep the fitted bases and their collision properties in place when moving props.
+
+The embedded `Bake freight house` exporter snaps geometry to millimetres and removes coplanar overlap before packing charts. Rectangular panels share a lightmap grid across both triangles. A single quad for each uninterrupted flat wall section keeps its lighting continuous.
+
+The freight crates use bevelled planks, two timber grain directions and fitted strap hardware. On each upright oil drum, surface codes 23 and 24 identify the painted shell and rolled steel. Keep the drum's square obstacle footprint centred on its axis. The loader uses it to reconstruct smooth radial normals and wrap the material continuously across the curved sides.
+
+To regenerate the shared interior mesh, collision footprints, lightmaps and probes after editing either building, run the following task. For shell changes, follow the [model export guide](art/README.md). It uses `BLENDER_PATH` if set, then checks the current user's Steam installation on Windows, then tries `blender` on the system path. The scene was authored with Blender 5.3.1. Playing the sample uses the bundled assets and requires no Blender installation.
+
+    ./gradlew :samples:3d:cedar-inlet:art:bakeWarehouse
+
+`bakeWarehouse` also regenerates `finish.png`. To rebuild just this seamless half-metre material sample after editing [FinishBaker](art/src/main/java/io/github/libfdx/samples/cedarinlet/art/FinishBaker.java), run
+
+    ./gradlew :samples:3d:cedar-inlet:art:bakeSurfaceWear
+
+Red and green encode surface slopes, blue stores patina and alpha records the remaining coating. The two buildings use the same texture with different responses for timber, enamel, metal and plaster.
+
+`bakeWarehouse` also rebuilds the [glass fracture atlas](art/src/main/java/io/github/libfdx/samples/cedarinlet/art/WindowGlassBaker.java). To regenerate only the 16 pane patterns, run
+
+    ./gradlew :samples:3d:cedar-inlet:art:bakeWindowGlass
+
+The red, green and blue channels of `window-glass.png` store coverage of the remaining glass, bright facets and dark cut edges in linear space. Each pane gets a fixed pattern at mesh creation. The shader projects the back edge of a 4 mm sheet at close range. The damage is visual and does not change collision or light transport.
+
+`exportWarehouse` runs just the Blender export. `bakeWarehouse` also runs [WarehouseLightBaker](art/src/main/java/io/github/libfdx/samples/cedarinlet/art/WarehouseLightBaker.java). It traces three diffuse bounces for sky and fixture light. Each 2048² lightmap stores the square root of linear irradiance divided by 4π in RGB and local visibility in alpha. The floor has a finer contact and lamp visibility map.
+
+Surface codes 28–38 identify small fittings. They use world-space materials, the diffuse probe volume and shared corner samples of ambient and lamp visibility. The baker writes those samples to `fitting-light.bin` in mesh order. Regenerate it together with `warehouse.glb` after any mesh edits. The loader stores the two values in the existing UV pair. Two-metre cells let small items switch to reduced geometry independently of the building shell.
+
+Surface code 39 wraps worn steel around the pump room receivers. Keep each shell, its bands and the circular base concentric in Blender with equal horizontal scale. The loader uses the centre of the base footprint for the radial normals and texture coordinates. Keep the projecting gauges and valves in separate obstacle objects so they cannot shift that centre.
+
+For the sun, the baker records the endpoints of one- and two-bounce paths at 15,360 probes in the freight house and 2,048 in the cabin. The renderer checks the endpoint normals and visibility against the current sun and shadow map. It caches the result in a 480 × 48 texture. Walking reuses that texture. Cloud attenuation and current solar intensity scale the sampled response. Performance evaluates 24 paths per probe, Balanced and Full evaluate 48. The paths assume static geometry and a closed cabin door. The moving door affects direct visibility and the shadow tests on existing paths. Moving the flashlight adds direct light only.
+
+The reusable [DiffuseProbeGrid](../../../libfdx/framework/g3d/src/main/java/io/github/libfdx/graphics/g3d/DiffuseProbeGrid.java) in libFDX g3d provides the grid layout, path encoding and WGSL decoding and sampling functions. Cedar Inlet also uses the grid for the sky lighting on small curved parts and fabric. The baker captures five 512² octahedral views per sky for reflections inside the hall, west wing and cabin.
+
+Full and Balanced use a reduced planar reflection on isolated damp patches inside the freight house, at one fifth and one sixth of each scene dimension respectively. Dry concrete stays rough. Performance uses only the room captures. Full and Balanced add screen-space ambient occlusion near buildings when the scene supports floating-point HDR.
+
+The renderer adds live shadows and filtered highlights. It integrates sunlit dust along each visible ray inside the rail hall. Exposure adjusts as the camera crosses the doors. The flashlight illuminates nearby surfaces. Freight house geometry casts shadows in its beam when shadows are enabled. The renderer reuses the depth map until the flashlight moves or changes direction. Performance mode uses a 512² map and the other presets use 1024².
+
+After moving the walls or ceiling lights, check the ground and exposure bounds in [Warehouse](core/src/main/java/io/github/libfdx/samples/cedarinlet/world/Warehouse.java), the lamp and probe positions in the baker, projection boxes and lights in [warehouse.wgsl](assets/shaders/warehouse.wgsl), and the dust volume in [shore.wgsl](assets/shaders/shore.wgsl).
 
 ## Sample layout
 
-`CedarInletApplication` connects the scene systems. The core packages group canoe physics and animation in `boating`, terrain and vegetation in `world`, animals in `wildlife`, atmosphere in `sky`, render passes in `render`, and graphics settings and the scene debug panel in `ui`. Runtime art is grouped by subject under `assets/`, with shader sources in `assets/shaders/`. The offline asset bakers live in the desktop module's `art` package.
+`CedarInletApplication` connects the scene systems. The core packages group canoe physics and animation in `boating`, terrain and vegetation in `world`, animals in `wildlife`, atmosphere in `sky`, render passes in `render`, and graphics settings and the scene debug panel in `ui`. All platforms load the exported files in [assets](assets/), including shaders in `assets/shaders/`. The [art module](art/README.md) holds the editable Blender models, original scans and offline tools. Run `./gradlew :samples:3d:cedar-inlet:art:bakeModels` to rebuild the model assets after editing the sources.
+
+## Compare frame times
+
+Choose **Benchmark** in the main menu on desktop or web. **Inlet 3** takes five minutes plus a three-second warm-up. One continuous flight covers daylight, outdoor snow, sunset and night. The benchmark keeps your graphics quality and enabled features. Leave the sky, sun and clouds enabled to see the full cycle.
+
+| Tour time | What to look for |
+| --- | --- |
+| 0:00–1:14 | Boat, trout, dock, cabin and warehouse. The camera turns towards the light shafts through the windows at 0:57. |
+| 1:14–1:56 | Beach approach, breaking waves, water washing over sand and wildlife. |
+| 1:56–2:39 | Snow builds over the river. The camera tracks the channel from above, follows its bends close to the water, then climbs through the clouds as the snow recedes. |
+| 2:39–2:52 | Sunset above the clouds as the camera descends towards the island. |
+| 2:52–3:28 | Return past the dock and into the cabin for close views of the dining table, kettle, sink and dishes. |
+| 3:28–3:56 | Cross the woods and enter the warehouse. Turn into dispatch for a close pass along the desk. |
+| 3:56–4:25 | The flashlight comes on before the dark-room doorway. Watch the beam sweep over the switchboards on the way past the baffle. It switches off after the return through the doorway. |
+| 4:25–4:36 | Pass the pump room tanks and continue through the partition. |
+| 4:36–4:46 | Look across the three windows in the service bay, then close in on the twin gauges on the workbench. |
+| 4:46–4:50 | Leave through the service gate and rear loading doors. |
+| 4:50–5:00 | Finish over the lake with the moon, stars and their reflection in the water. |
+
+Every start, including **Run again**, resets the route clock, sunlight and cloud captures. The bright afternoon start is independent of the time and season selected for play. Cloud drift, waves, snow and dusk follow the tour clock. **Stop**, **Esc** or **Menu** restores the previous view, time and season.
+
+### Inspect a moment
+
+The timeline shows the current location and elapsed time in minutes, seconds and milliseconds. Drag or tap the slider at any point to pause there. From the results screen, choose **Review** to revisit the finished run. The timer starts at zero after warm-up and holds the exact time when paused.
+
+| Control | Action |
+| --- | --- |
+| **Space** or **Pause** / **Play** | Hold the current view or resume from it. Play at the end returns to the beginning. |
+| **Left** / **Right** or the **−0.1s** / **+0.1s** buttons | Step back or forward 100 ms. |
+| **Shift + Left** / **Shift + Right** | Step back or forward 10 ms. |
+| **Ctrl + Left** / **Ctrl + Right** | Step back or forward 1 ms to match an exact timestamp. |
+| Mouse wheel | Scroll up to move forward or down to rewind, about one second per notch. |
+| **Page Up** / **Page Down** | Jump forward or back five seconds. |
+| **Home** / **End** | Jump to the first or last view. |
+
+Pausing or seeking switches the run from **Timing** to **Review**. The live FPS counter continues, and the benchmark stops collecting results. **Restart** starts a fresh timed run with warm-up. **Stop** or **Esc** returns to the menu.
+
+For a graphics issue, note the location, timestamp, renderer and quality settings. The camera, time of day, snow, flashlight, clouds and waves follow the tour clock. On a first long jump, **Seeking** means the shore animal poses are being calculated over several frames. Revisiting an earlier time uses their recorded poses. For effects that depend on previous frames, such as spray, wet sand or the motion of fish and birds, rewind a few seconds and play through the issue.
+
+### Measure an uninterrupted run
+
+For a repeatable desktop Vulkan measurement, run the task below. It requests an uncapped 1280 × 800 window, uses factory graphics settings without reading or saving your preferences, writes results to the log and exits automatically.
+
+```shell
+./gradlew :samples:3d:cedar-inlet:platform:desktop:libfdx_desktop_jvm_benchmark_run
+```
+
+Compare runs with the same route version, renderer, scene resolution, lighting and settings. Keep the window in focus and use several runs to distinguish a change from background activity. The log includes the active configuration, frame count, minimum, average and maximum FPS, 99th-percentile frame time and worst interval for each section and the full run. Average FPS is the frame count divided by measured seconds. The extrema use individual frame intervals, so a single stall or short interval can skew them. P99 uses 0.25 ms buckets up to 1,000 ms. Lower P99 means fewer long frames.
+
+Timing measures real time between application frames, including rendering and presentation waits. It excludes loading, warm-up and application suspension. A long frame counts in full even though camera travel is limited to 100 ms per frame to avoid skipping locations. This can extend the tour on slow devices. The route is defined in [BenchmarkTour](core/src/main/java/io/github/libfdx/samples/cedarinlet/BenchmarkTour.java). Change its version when changing the path or section timings.
 
 ## Run from the libFDX checkout
 
@@ -30,29 +149,69 @@ Under **Graphics → Surface relief**, select **Inspect dock wood** for a walkin
 
 **Silhouette POM (pebble bank)** is a local trial on the gravel next to the dock. **Inspect pebble bank** places the camera low enough to see the stones in profile. Move sideways to see the gaps open and close. The renderer traces the scanned pebble heights within the shoreline triangles and writes the visible stone's depth for each pixel. Grass, rocks and water can show through the gaps. The trial fades with distance and uses Screen-space displacement elsewhere. The trial prepares its shader on demand. It submits only shore triangles that meet the elliptical patch and skips rays that pass entirely outside it.
 
-Surface relief uses shared height maps for island and basin ground, tree bark, dock boards and the cabin's exterior timber. Screen-space displacement reconstructs the visible surface separately for the main camera and lake reflection. Material parallax traces the height map while shading each material. On the pebble bank, both use the height of each stone to resolve overlapping scans, shade its faces and cast short shadows into gaps as the sun changes direction.
+Surface relief uses shared height maps for island and basin ground, tree bark, dock boards and the cabin's exterior timber. Full computes screen-space displacement for the main view and, outdoors, the lake reflection. Balanced and Performance only compute it for the main view outside the freight house. The windowless room skips this pass on every preset. Material parallax traces the height map while shading each material. On the pebble bank, both use the height of each stone to resolve overlapping scans, shade its faces and cast short shadows into gaps as the sun changes direction.
 
-On the dock and gangway, sunlight catches the ridges between the splits in the wood. Individual boards have softened edges and paired recessed fasteners. The porch, steps, walls and shakes use the same grain lighting. Exposed piling and log ends use a scan of sawn end grain. The close-up relief fades with projected size. **Current (original)** restores the original materials. To rebuild the relief atlas from its pinned scans, run `./gradlew :samples:3d:cedar-inlet:platform:desktop:bakeSurfaceHeights`.
+On the dock and gangway, sunlight catches the ridges between the splits in the wood. Individual boards have softened edges and paired recessed fasteners. The porch, steps, walls and shakes use the same grain lighting. Exposed piling and log ends use a scan of sawn end grain. The close-up relief fades with projected size. **Current (original)** restores the original materials. To rebuild the relief atlas from its pinned scans, run `./gradlew :samples:3d:cedar-inlet:art:bakeSurfaceHeights`.
 
 ```shell
 ./gradlew :samples:3d:cedar-inlet:platform:desktop:libfdx_desktop_jvm_gl_run
+./gradlew :samples:3d:cedar-inlet:platform:desktop:libfdx_desktop_jvm_vulkan_run
+./gradlew :samples:3d:cedar-inlet:platform:desktop:libfdx_desktop_jvm_wgpu_run
 ./gradlew :samples:3d:cedar-inlet:platform:web:libfdx_web_js_webgl_run
 ./gradlew :samples:3d:cedar-inlet:platform:web:libfdx_web_js_webgpu_run
 ```
 
-Choose **Settings** in the menu or press **G** to see the output and 3D scene dimensions in pixels. **Native** renders one scene pixel per framebuffer pixel, including on high-DPI displays. **75%** and **50%** scale each scene dimension while keeping the interface at the output resolution. **Full** keeps the primary scene, foliage and wave highlights at the selected resolution. It renders the wider lake reflection at 75% per dimension and the underwater fish at half resolution. The lake reprojects reflections from their capture position while the waves animate every frame. Full and Balanced normally refresh the reflection at 30 Hz. They can reuse it for up to 52 ms when another capture is due. Performance can reuse it for up to 66 ms. A turn outside the captured view, zoom or movement beyond the travel allowance triggers a fresh reflection. Close to the water the travel allowance stays at 22 cm. **Balanced** also reduces reflection resolution and adjusts foliage detail under load. **Performance** uses a smaller reflection, cheaper soft shadows and light shafts, and skips bloom. On devices with HDR scene targets, distant scenery is cached at 80% of the scene dimensions on Balanced and 55% on Performance. Nearby ground, plants and dock wood keep the selected scene resolution. Native and Full are the defaults. Changes apply immediately and are saved locally.
+The three desktop tasks select OpenGL, Vulkan and native WebGPU respectively. The window title identifies the active selection. They use separate runtime dependencies. The WebGPU task uses the desktop FFM provider. They request uncapped rendering with VSync off. The driver or compositor may still limit presentation. On desktop the adaptive settings use an 8.33 ms frame budget. The browser allows for the display refresh interval.
+
+Choose **Settings** in the menu or press **G** to see the output and 3D scene dimensions in pixels. **Native** renders one scene pixel per framebuffer pixel, including on high-DPI displays. **75%** and **50%** scale each scene dimension while keeping the interface at the output resolution.
+
+**Full** keeps foliage at full detail and renders the wider lake reflection at 75% per dimension. Underwater fish render at half resolution. **Balanced** adjusts foliage detail under load. Balanced and **Performance** both scale down reflections when frames run long and restore them more slowly when time is available. The main view keeps its selected resolution. Performance uses a 1024² moving shadow map, simpler deep water refraction and cheaper light shafts. Performance skips bloom and edge smoothing.
+
+All three presets use a separate 2048² sun shadow map covering both buildings. Window bars, trees and walls stay in the same projection as the camera moves. Changing the light direction, swinging the door or toggling scene layers updates the map. Performance uses four shadow filter taps and the other presets use sixteen.
+
+The lake reprojects reflections from their capture position while the waves animate every frame. Full and Balanced normally refresh the reflection at 30 Hz. They can reuse it for up to 52 ms when another capture is due. Performance can reuse it for up to 66 ms. A turn outside the captured view, zoom or movement beyond the travel allowance triggers a fresh reflection. Close to the water the travel allowance stays at 22 cm. With HDR scene targets, Balanced and Performance cache distant scenery at 80% and 55% of the scene dimensions respectively. The unboarded orbit view caches the entire shore at scene resolution. Native and Full are the defaults. Changes apply immediately and are saved locally.
 
 Open **Settings → Scene debug** to switch individual parts of the running scene on or off. The panel shows average FPS and milliseconds per frame over the last second. Changing a switch starts a fresh measurement. Land animals, birds and insects, and fish have separate switches. Hiding a scene object also removes it from reflections and shadow maps. Turning off the lake skips its mirror, lakebed, wake and underwater passes. Enabled fish remain visible in 3D so you can inspect the school directly. With only **Lake reflections** off, the water still reflects the sky. **Sky** controls the visible sky and cloud pass. Materials keep their baked ambient lighting where supported. Navigation and collision stay active so you can repeat the same paddling route. Choices are saved per device and shared between web renderers on the same origin. **Enable all** restores the scene switches while keeping your resolution and quality.
+
+**Inspect mesh detail** with **I** during play or **Settings → Scene debug → Wireframe**. Press **F**, rise with **E** and look down as you back away from the dock. Turn off **Trees** to see the terrain behind the distant crown meshes. **H** hides the legend. Wireframe is session-only and **Enable all** returns to shaded rendering.
+
+- **LOD 0** counts the highest-detail indexed meshes, shown in pale blue and green. **LOD 1+** counts lower-detail index ranges and alternative models in orange, shading toward red at coarser levels.
+- **Lake** counts submitted water triangles. Cyan marks closely spaced vertices and deeper blue marks wider spacing. Each patch covers an 8 × 8 grid of quads. The renderer omits dry patches, so pointing straight down over a mountain can reduce the count to zero.
+- **Terrain** compares submitted shoreline and mountain triangles with the original count for the same visible cells. The percentage measures the reduction in triangles. The terrain counts are already included in the LOD columns.
+
+Counts include instances before depth testing and update four times a second. Wireframe draws opaque faces followed by depth-tested edges for the main camera. It shows the geometry of foliage cards before alpha clipping and skips sky, glass, particles, reflection and material effects. Cached scenery is drawn live for inspection. Use shaded mode for performance measurements. The inspector retains the original CPU index data and creates GPU line buffers on demand, releasing them when switched off.
 
 On the web, **Use WebGPU** and **Use WebGL** relaunch the scene with that renderer. A direct link can select WebGPU with `?graphics=webgpu`. Browsers without a working WebGPU device fall back to WebGL. Both renderers respect the same saved graphics settings and reuse validated shader artifacts across visits when browser storage is available.
 
 Near the pier, rocks or driftwood, the paddler checks the grip, shaft and blade against the surrounding surfaces, lifts the blade and draws it forward as space closes. The stroke resumes as the canoe clears the obstruction.
 
-The 18 km mountain basin uses metre-scale measured elevation and aerial imagery from the Swiftcurrent Lake basin in Montana. The forested point uses 10–23 m conifers. On the outer slopes, the registered aerial image guides the conifer stands around scree and bare rock. Slope, elevation and shelter affect their density and height. The desktop task `bakeBasinCover` rebuilds the forest coverage from the bundled orthoimage. Each tree keeps its root, height and orientation. Nearby stands use instanced branch geometry. While paddling, the cabin, dock, nearby ground, rocks and branches render from the current camera position in both the main view and its reflection. Distant scenery can reuse a previous view. As the crowns shrink on screen, a transition anchored to each tree blends to relightable views baked from the same mesh. Sudden zoom or resolution changes spread that blend over several frames. The crown shader blends captured directions for the camera, reflection and sun. For crowns only a few pixels wide, it samples one horizontal direction between transitions. An offline comparison against a 7 m elevation grid identifies dry ridges that need more triangles. Shared edges join them to the surrounding terrain. A separate slope and curvature map lights gullies and cliff faces at a distance. Smoke rises from the chimney through a volume that can be viewed from either bank. The lake reflects the scene from a mirrored camera and reveals the bed through shallow water.
+The 18 km mountain basin uses metre-scale measured elevation and aerial imagery from the Swiftcurrent Lake basin in Montana. The point across the lake has sheltered stands of young firs and mature conifers up to 23 m tall. On the outer slopes, the registered aerial image guides the conifer stands around scree and bare rock. Slope, elevation and shelter affect their density and height. The desktop task `bakeBasinCover` rebuilds the forest coverage from the bundled orthoimage. Each tree keeps its root, height and orientation. Nearby stands use instanced branch geometry. While paddling, the cabin, dock, nearby ground, rocks and branches render from the current camera position in both the main view and its reflection. Distant scenery can reuse a previous view. As the crowns shrink on screen, a transition anchored to each tree blends to relightable views baked from the same mesh. Sudden zoom or resolution changes spread that blend over several frames. The crown shader blends captured directions for the camera, reflection and sun. For crowns only a few pixels wide, it samples one horizontal direction between transitions. An offline comparison against a 7 m elevation grid identifies dry ridges that need more triangles. Shared edges join them to the surrounding terrain. A separate slope and curvature map lights gullies and cliff faces at a distance. Smoke rises from the chimney through a volume that can be viewed from either bank. The lake reflects the scene from a mirrored camera and reveals the bed through shallow water.
 
-The banks blend scanned cobbles, gravel, forest litter and cliff faces at metre scale. Each scan carries its own normal, roughness and occlusion. Exposed wood fibres scatter light on the dry dock, porch and roof shakes. Moisture darkens the pilings and stones at the waterline. Varnish gives the canoe and paddle a separate highlight. Wind drives crossing wave trains throughout the lake, even with the canoe moored. The headland reduces wave height at the landing. On open water, longer crests lift the surface and steeper faces occasionally break in gusts. The water mesh resolves nearby and middle-distance swells, and the reflection retains finer waves until they fall below a pixel. The moving hull displaces water in a local depth-aware simulation. Its wake curves with the canoe, travels outward after the canoe stops and reflects from the banks. Damped samples at the bow, stern, port and starboard lift and tilt the canoe and bow camera as crests pass. The bow throws spray as it cuts through the surface. The outboard paddle enters, pulls and lifts clear, leaving a spreading ripple and a patch of bubbles at each stroke. Spray inherits the motion of the bow or blade. Droplets that land add foam to the wake, which dissipates in lake coordinates. Rising waves leave foam and spray along the banks and rocks. A seated, skinned paddler grips the T-handle and shaft through the stroke. The local sun shadow follows the same pose as the visible paddler and its reflection. The shoreline uses libFDX’s shared GGX and split-sum PBR lighting with a diffuse irradiance map and a roughness-filtered HDR reflection map for each sky. Devices without filtered HDR probe support sample the sky panorama. A fixed sun shadow covers the entire mountain basin. Two finer shadows follow the canoe and blend into that map. Moving casters update separately from the terrain and trees. The lake-bed surveys follow the viewpoint. The water samples the reflected scene and traces the transmitted ray against two depth maps of the submerged terrain. The renderer selects the highest supported post-processing preset and applies filmic tone mapping before presentation. The HIGH preset uses floating-point scene color for highlights and bloom. [Terrain and material credits](assets/TERRAIN-CREDITS.txt)
+The banks blend scanned cobbles, gravel, forest litter and cliff faces at metre scale. Each scan carries its own normal, roughness and occlusion. Exposed wood fibres scatter light on the dry dock, porch and roof shakes. Moisture darkens the pilings and stones at the waterline. Varnish gives the canoe and paddle a separate highlight. Wind drives crossing wave trains throughout the lake, even with the canoe moored. The headland reduces wave height at the landing. On open water, longer crests lift the surface and steeper faces occasionally break in gusts. The reflection retains finer waves until they fall below a pixel.
 
-Rocks and shoreline vegetation blend between detail levels as their projected size changes. Six scanned boulder shapes retain the original surface coordinates across detail levels. Each fallen log and cobble cluster switches between two meshes when its largest vertex displacement projects to about one pixel. The main view and the water reflection choose their levels independently. Close rocks use a 4K colour map. Afternoon sun lights the landing through an opening in a low, moving cloud bank. Morning light passes through taller cumulus. Both cloud volumes cast shadows over the lake and terrain. The `bakeCloudVolume` desktop task bakes density, turbulent detail, solar transmittance and empty-space distances. The direct and reflected views each trace the moving 3D density from their own camera. The sky, water and terrain share the result at the appropriate depth, so a bank can cross a shoreline or partly hide a peak. The cloud cache scales with scene resolution and quality. The reflected cloud grid uses half the width and height of the main grid. Both views sample shorter paths on a coarser grid. A separate lower-resolution environment supplies indirect light. Mist density follows the basin elevations and upwind shelter. Two pockets of dense evaporation fog flank the landing. Elsewhere the open water stays clear of these low banks until the sheltered distant shores. Wind moves strands within each bank. Camera motion refreshes directional scattering independently of the slower-moving world-space mist. Around the cabin, shafts form where morning or afternoon sunlight passes through gaps between trees. The scattering atlas gives directions near the sun finer resolution on every quality preset. The renderer samples the actual shadow maps into a volume aligned with the sun and integrates the illuminated air along each camera ray. Distant haze and water mist use separate density fields. The overhead survey records sunlight reflected by terrain, wood and foliage. A height-sliced volume caches this diffuse light and local sky visibility, with separate responses for upward- and downward-facing surfaces. **Lake mist**, **Light shafts** and **Indirect bounce light** have separate controls in Scene debug.
+At **Sand beach**, wave fronts follow the curved shoreline. They slow down and steepen in shallow water, break into foam and spread up the sand before draining back. The surface shader and the canoe and spray simulation use the same wave phases. The crests and rocks share a fixed pool of airborne droplets with the paddler. Successive wave groups vary in timing and strength using the same smooth, deterministic sequence in Java and WGSL.
+
+At the edge of the beach the foam breaks up and the thin sheet of water reveals the sand underneath. Each wave or canoe wake refreshes the wetness only where it covers the sand. The sheen drains first, then a fully soaked patch lightens over 6.5 seconds unless another wave reaches it. Rocks use receding water heights so their upper faces stay dry.
+
+A world-aligned field follows the camera in 25 cm steps. Full and Balanced sample a 40 m square up to 30 times per second. Performance uses 28 m and up to 20 updates per second. When the lake leaves the view, the last wet patches continue drying without updating the field. At its outer edge, sand blends back to dry grains and rock retains its tide mark.
+
+Along the rocky banks of the landing and the northern headland, incoming crests turn toward the nearest shoreline. Short ripples interrupt the lip, foam drifts back into the trough, and rising water throws spray from the rocks. Waves lose height by the pier. The sample computes distance and direction to the bank once at load time and stores them in unused rows of the lake height texture. The canoe, paddle and spray use the same distances on the CPU.
+
+The landing, wooded point and lakebed form one continuous ground surface. The basin mesh leaves out the cells under the two detailed shores. [InletBed](core/src/main/java/io/github/libfdx/samples/cedarinlet/world/InletBed.java) joins their borders to the surrounding survey. The renderer keeps the ground in smaller batches for visibility checks and level of detail.
+
+The lake uses one instanced draw of patches aligned to the world. A hierarchy of ground heights excludes patches above the highest possible wave before submission. The renderer clips mixed patches against the shoreline as the water rises and recedes. It skips the lake reflection when no water patches are in view.
+
+At the waterline, the terrain mesh, ground queries and water shader use the same triangle diagonal to follow the bank. Nearby water refracts through detailed lakebed maps. As the camera pulls away, the renderer blends into the fixed elevation survey before those maps end. Beyond the last displaced wave patch, it removes submerged ground from the main view and the scenery cache before depth rounding can expose the bed. In flight, the camera adjusts its near plane using the distance to nearby terrain.
+
+The free camera follows the local wave and canoe wake when crossing the waterline. Below the surface the renderer draws the fish directly, uses the lakebed survey for reflections and refracts the sky through the waves. The same projected sunlight texture lights the shallows above and below water. Light fades with depth and viewing distance. Once the camera is fully submerged it skips the air-side mirror and distant foliage and limits the view to 96 metres. Wireframe keeps the full viewing distance and disables the dive effect.
+
+The moving hull displaces water in a local depth-aware simulation. Its wake curves with the canoe, travels outward after the canoe stops and reflects from the banks. Damped samples at the bow, stern, port and starboard lift and tilt the canoe and bow camera as crests pass. The bow throws spray as it cuts through the surface. The outboard paddle enters, pulls and lifts clear, leaving a spreading ripple and a patch of bubbles at each stroke. Spray inherits the motion of the bow or blade. Droplets that land add foam to the wake, which dissipates in lake coordinates. Rising waves leave foam and spray along the banks and rocks. A seated, skinned paddler grips the T-handle and shaft through the stroke. The local sun shadow follows the same pose as the visible paddler and its reflection. The shoreline uses libFDX’s shared GGX and split-sum PBR lighting with a diffuse irradiance map and a roughness-filtered HDR reflection map for each sky. Devices without filtered HDR probe support sample the sky panorama. A fixed sun shadow covers the entire mountain basin. Two finer shadows follow the canoe and blend into that map. Moving casters update separately from the terrain and trees. The lake-bed surveys follow the viewpoint. The water samples the reflected scene and traces the transmitted ray against two depth maps of the submerged terrain. The renderer selects the highest supported post-processing preset and applies photographic tone mapping before presentation. The HIGH preset uses floating-point scene color for highlights and bloom. [Terrain and material credits](assets/TERRAIN-CREDITS.txt)
+
+Rocks and shoreline vegetation blend between detail levels as their projected size changes. Six scanned boulder shapes retain the original surface coordinates across detail levels. Each fallen log and cobble cluster switches between two meshes when its largest vertex displacement projects to about one pixel. The main view and the water reflection choose their levels independently. Close rocks use a 4K colour map.
+
+Afternoon sun lights the landing through an opening in a low, moving cloud bank. Morning light passes through taller cumulus. Both cloud volumes cast shadows over the lake and terrain. The `bakeCloudVolume` task bakes density, turbulent detail, solar transmittance and empty-space distances. The direct and reflected cameras each trace the moving 3D density in eight adjoining depth intervals on a common grid. The renderer accumulates light and transmission at cloud resolution. Sky and distant surfaces read the complete path. Where a mountain intersects the bank, the renderer samples the two surrounding depths and includes only the part in front of the surface. The grid scales with scene resolution and quality. Lake reflections use half the main grid’s width and height. A separate lower-resolution environment supplies indirect light.
+
+Mist density follows the basin elevations and upwind shelter. Two pockets of dense evaporation fog flank the landing. Elsewhere the open water stays clear of these low banks until the sheltered distant shores. Wind moves strands within each bank. Camera motion refreshes directional scattering independently of the slower-moving world-space mist. Around the cabin, shafts form where morning or afternoon sunlight passes through gaps between trees. The scattering atlas gives directions near the sun finer resolution on every quality preset. The renderer samples the actual shadow maps into a volume aligned with the sun and integrates the illuminated air along each camera ray. Distant haze and water mist use separate density fields. The overhead survey records sunlight reflected by terrain, wood and foliage. A height-sliced volume caches this diffuse light and local sky visibility, with separate responses for upward- and downward-facing surfaces. **Lake mist**, **Light shafts** and **Indirect bounce light** have separate controls in Scene debug.
 
 Grass grows on suitable soil across the starting island, the wooded point and the mountain basin. It thins at the waterline, on steep slopes and near the alpine treeline. The meadow stands use curved, folded blade meshes rooted on the visible terrain. As their size on screen decreases, simpler meshes retain groups of raised sprays at the same roots. The nearby sedges and ferns grow among them. Nearby ground cover streams outward from the camera in small batches. Grass and rock visibility first rejects groups of terrain blocks, then selects individual blocks and their mesh detail for each camera. The grass catalogue stores the supporting terrain planes so turning back reveals the same rooted blades. Terrain, buildings, the canoe and wildlife also use fewer triangles as their projected detail shrinks. The mountain tiles retain their shared borders and support the planted stands at both detail levels.
 
@@ -62,29 +221,36 @@ Barn swallows, belted kingfishers and black-capped chickadees bank and glide ove
 
 Trout swim in loose schools, ease into turns around shoals and accelerate away from a passing canoe. Their tail beats follow their swimming speed. As the canoe travels, distant schools fade out before a new school appears. Each trout refracts through the swell across its body, so its fins stay attached as ripples pass overhead. Butterflies visit low vegetation and mosquitoes swarm at wet margins. Each group moves in world space.
 
-The inlet has slender, broad, open-crowned and wind-pruned conifers. Their branching patterns, crown heights and needle colours vary. Travelling gusts bend grass from its roots and flex trunks, boughs and shoots by different amounts. Birds resting on swaying branches follow their perch. The wind motion fades with distance.
+The inlet has slender, broad, open-crowned and wind-pruned conifers. Their branching patterns, crown heights and needle colours vary. Performance blends to the baked crown views sooner. For steep aerial views above the lake, it fades the reflected scene into a sky reflection between 15 and 38 metres above the water. At walking height or looking towards the horizon it retains the planar reflection. Travelling gusts bend grass from its roots and flex trunks, boughs and shoots by different amounts. Birds resting on swaying branches follow their perch. The wind motion fades with distance.
 
-The desktop foliage task assembles conifer boughs from scanned shoots and packs them with sedge sprays and fern fronds. It captures the colour, normals and depth of each crown from eight directions at five elevations. On distant slopes each tree uses three triangles. As a crown becomes smaller than a few pixels, its shade blends into the terrain. Run the task after editing the conifer geometry or source foliage.
+The foliage baker assembles conifer boughs from scanned shoots and packs them with sedge sprays and fern fronds. It captures the colour, normals and depth of each crown from eight directions at five elevations. On distant slopes each tree uses three triangles. As a crown becomes smaller than a few pixels, its shade blends into the terrain. Run the task after editing the conifer geometry or source foliage.
 
-    ./gradlew :samples:3d:cedar-inlet:platform:desktop:bakeFirImpostors
+    ./gradlew :samples:3d:cedar-inlet:art:bakeFirImpostors
 
 The mountain faces keep the same world-space rock strata down to walking distance. Fine mineral fractures resolve as they fill more pixels. The aerial survey locates vegetation and snow. On the western ridge, offset survey vertices form a broken crest, a saddle and three descending rock buttresses. These follow the terrain detail levels, shadows, reflections and ground queries.
 
-Scanned boulders and smaller downhill fragments occupy permanent sites on the basin slopes. All three mesh resolutions end at the same contact plane. The shore stone bake trims the buried scan geometry before the meshes ship. The basin bake fits each rock to the uppermost terrain across its footprint and tries a smaller fragment on narrow ledges. Shoreline props and loose pebbles use the same terrain survey at placement time. The fixed boulders beside the landing retain their authored size and position along the bank. Their bases are fitted against the actual scan triangles. Terrain detail levels preserve the faces supporting rocks and vegetation. The meadow stands keep the same rooted blade groups across five mesh resolutions. Rebuild the rock material after changing the cliff artwork. After changing ridge geometry, basin planting or source imagery, run the meadow bake. It rebuilds the canopy first and plants grass around the rocks and tree trunks.
+[NorthShore](core/src/main/java/io/github/libfdx/samples/cedarinlet/world/NorthShore.java) shapes the sand bars, headlands and snow channel. Walking, planting and the lakebed surveys use the same soil triangles. The vertex colors carry coastal soil and local relief. In summer the snowline follows elevation, slope and exposure. In winter snow reaches the banks, settles on the boulders and firs, and leaves steep rock faces exposed. The terrain and water passes share one repeating texture for grain slopes, pigment and focused light on the submerged shelf. Full adds screen-space contact shading near the north shore on floating-point HDR targets. The other presets skip that pass there.
 
-    ./gradlew :samples:3d:cedar-inlet:platform:desktop:bakeHeadwall
-    ./gradlew :samples:3d:cedar-inlet:platform:desktop:bakeShoreStones
-    ./gradlew :samples:3d:cedar-inlet:platform:desktop:bakeBasinCover
-    ./gradlew :samples:3d:cedar-inlet:platform:desktop:bakeMeadowGrass
+Edit the fallen cedar in the [Windfall scene](art/models/driftwood/driftwood.blend). The embedded exporter writes one prototype for the shoreline, collision survey and lower mesh detail levels. Rebuild the material after editing [ShoreDepositBaker](art/src/main/java/io/github/libfdx/samples/cedarinlet/art/ShoreDepositBaker.java). Run the canopy bake after editing the stands. The game places meadow grass on the islands at load time.
+
+    ./gradlew :samples:3d:cedar-inlet:art:exportDriftwood
+    ./gradlew :samples:3d:cedar-inlet:art:bakeShoreDeposits
+
+Scanned boulders and smaller downhill fragments occupy permanent sites on the basin slopes. All three mesh resolutions end at the same contact plane. The shore stone bake trims the buried scan geometry before the meshes ship. The basin bake fits each rock to the uppermost terrain across its footprint and tries a smaller fragment on narrow ledges. Shoreline props and loose pebbles use the same terrain survey at placement time. The fixed boulders beside the landing retain their authored size and position along the bank. Their bases are fitted against the actual scan triangles. Terrain detail levels preserve the faces supporting rocks and vegetation. The meadow stands keep the same rooted blade groups across five mesh resolutions. Rebuild the rock material after changing the cliff artwork. After changing ridge geometry, planting on the outer slopes or source imagery, run the meadow bake. It rebuilds the canopy first and plants grass around the rocks and tree trunks.
+
+    ./gradlew :samples:3d:cedar-inlet:art:bakeHeadwall
+    ./gradlew :samples:3d:cedar-inlet:art:bakeShoreStones
+    ./gradlew :samples:3d:cedar-inlet:art:bakeBasinCover
+    ./gradlew :samples:3d:cedar-inlet:art:bakeMeadowGrass
 
 The web builds include pretranslated shoreline shader stages and their binding layout. After changing a shoreline shader or its generated constants, rebuild the stage pack. A source mismatch falls back to runtime compilation. On WebGL devices with parallel driver compilation, the scene opens while material parallax finishes linking. A saved parallax preference uses screen-space displacement during that interval. The game shows the preparation status and applies parallax automatically when ready.
 
-    ./gradlew :samples:3d:cedar-inlet:platform:desktop:bakeShoreShaders
+    ./gradlew :samples:3d:cedar-inlet:art:bakeShoreShaders
 
-To rebake the lake’s tileable wind-ripple slope and variance texture, run the desktop asset task.
+The wind texture stores ripple slopes in red and green, their second moment in blue and a tileable foam pattern in alpha. To rebuild it, run the following task.
 
-    ./gradlew :samples:3d:cedar-inlet:platform:desktop:bakeWindRipples
+    ./gradlew :samples:3d:cedar-inlet:art:bakeWindRipples
 
-To rebake the cloud density and light transport after changing the cloud shapes or either sun direction, run the desktop asset task.
+To rebake the cloud density and light transport after changing the cloud shapes or either sun direction, run the following task.
 
-    ./gradlew :samples:3d:cedar-inlet:platform:desktop:bakeCloudVolume
+    ./gradlew :samples:3d:cedar-inlet:art:bakeCloudVolume

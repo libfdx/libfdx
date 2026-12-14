@@ -1,5 +1,7 @@
 package io.github.libfdx.samples.cedarinlet.world;
 
+import static io.github.libfdx.samples.cedarinlet.world.ModelFixtures.MODELS;
+
 import java.awt.geom.Area;
 import java.awt.geom.Path2D;
 import java.io.IOException;
@@ -9,6 +11,19 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 final class FirCrownTest {
+    @Test
+    void sunlitNeedlesFitThePackedColorChannels() {
+        for (FirCrown form : FirCrown.values()) {
+            var mesh = new SceneryMesh();
+            MODELS.append(mesh, form.model);
+            float[] data = mesh.copyVertices();
+            for (int i = 0; i < data.length; i += SceneryMesh.FLOATS) {
+                for (int c = 9; c <= 11; c++)
+                    assertTrue(data[i + c] >= 0 && data[i + c] <= 1, form::name);
+            }
+        }
+    }
+
     @Test
     void billboardEnclosesEveryCrownProfileEvenWhenSeenFromAboveOrBelow() throws IOException {
         var chart = ImageIO.read(getClass().getResource("/forest/fir-crowns.png"));
@@ -72,7 +87,7 @@ final class FirCrownTest {
         var geometries = new java.util.HashSet<Long>();
         for (var form : FirCrown.FORMS) {
             var mesh = new SceneryMesh();
-            new AlpineShore(mesh, null).coniferPrototype(form);
+            MODELS.append(mesh, form.model);
             var rest = mesh.copyVertices();
             mesh.rigTree(0, root, 16);
             var rig = mesh.copyVertices();

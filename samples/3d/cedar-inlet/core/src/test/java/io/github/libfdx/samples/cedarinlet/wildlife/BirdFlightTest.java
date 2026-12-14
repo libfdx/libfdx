@@ -1,5 +1,7 @@
 package io.github.libfdx.samples.cedarinlet.wildlife;
 
+import static io.github.libfdx.samples.cedarinlet.world.ModelFixtures.MODELS;
+
 import io.github.libfdx.samples.cedarinlet.boating.Canoe;
 import io.github.libfdx.samples.cedarinlet.world.BirdPerches;
 import io.github.libfdx.samples.cedarinlet.world.LakeTerrain;
@@ -119,7 +121,7 @@ final class BirdFlightTest {
             int previous = Integer.MAX_VALUE;
             for (int level = 0; level < 3; level++) {
                 var mesh = new SceneryMesh();
-                new BirdModel(mesh, species, level).build();
+                MODELS.append(mesh, species.model, level);
                 int triangles = mesh.count() / 3;
                 assertTrue(triangles < previous / 3 && triangles > 50);
                 previous = triangles;

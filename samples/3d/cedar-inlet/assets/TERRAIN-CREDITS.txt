@@ -1,5 +1,15 @@
 Cedar Inlet terrain and aerial imagery
 
+Freight house surface atlas and normal/roughness atlas
+Poly Haven, CC0 (https://polyhaven.com/license). Packed from the 1K diffuse,
+OpenGL normal and roughness scans, with a four pixel wrap border per tile.
+https://polyhaven.com/a/weathered_brown_planks
+https://polyhaven.com/a/rusty_metal_03
+https://polyhaven.com/a/brick_wall_001
+https://polyhaven.com/a/cracked_concrete
+The separate warehouse-plaster.jpg is the 1K diffuse scan from
+https://polyhaven.com/a/painted_plaster_wall (Poly Haven, CC0).
+
 The mountain mesh covers an 18 km square around Swiftcurrent Lake, Montana,
 centered at 48.794 N, 113.664 W. USGS 3DEP elevation courtesy of the
 U.S. Geological Survey, via Mapzen / Tilezen Terrain Tiles on AWS.
@@ -24,10 +34,11 @@ https://www.usgs.gov/national-map-supporting-themes
 
 The shore and basin sedges use leaf artwork generated with OpenAI image generation
 from the project's visual reference.
-The meadow grass uses procedural blade meshes. terrain/meadow-grass.bin records
+The meadow grass uses blade meshes exported from Blender. terrain/meadow-grass.bin records
 their planting sites on the surveyed basin, with two bits per candidate site.
 
-The bird models, flight poses and species markings are procedural. The grayscale
+The bird meshes, perched poses and markings are exported from Blender.
+The flight animation runs in the sample. The grayscale
 contour feathers and flight feather in wildlife/bird-plumage.jpg were generated
 with OpenAI image generation.
 
@@ -89,13 +100,15 @@ Brown bear and grey wolf meshes, coats and animations are adapted from 0 A.D.
 Copyright (c) 2009 Wildfire Games. Meshes were converted for instanced rendering,
 walk and idle deformations were baked into a vertex animation texture, and coat
 textures were combined. The wolf gait was fitted to the mesh skeleton and its
-surface subdivided. wildlife/shore-mammals.bin, wildlife/mammal-gaits.png and wildlife/mammal-coats.jpg
+surface subdivided. The sources in art/models/brown-bear and art/models/grey-wolf,
+wildlife/shore-mammals.glb, wildlife/mammal-gaits.png and wildlife/mammal-coats.jpg
 are distributed under Creative Commons Attribution-ShareAlike 3.0 Unported.
 https://wildfiregames.com/
 https://github.com/0ad/0ad/tree/master/binaries/data/mods/public/art
 https://creativecommons.org/licenses/by-sa/3.0/
 
-Paddler mesh and maps adapted from Male_Adult_05, Microsoft Rocketbox Avatar Library.
+Paddler mesh and maps, including the sources in art/models/paddler,
+adapted from Male_Adult_05, Microsoft Rocketbox Avatar Library.
 https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_05
 
 MIT License

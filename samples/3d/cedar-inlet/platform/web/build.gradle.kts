@@ -12,6 +12,8 @@ dependencies {
     implementation(project(":libfdx:extensions:graphics:gl:platform:web"))
     implementation(project(":libfdx:extensions:graphics:wgpu:platform:web"))
     implementation(libs.teavm.jso)
+    implementation(libs.teavm.platform)
+    implementation(libs.teavm.interop)
 }
 
 libfdx {

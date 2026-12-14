@@ -1,5 +1,7 @@
 package io.github.libfdx.samples.cedarinlet.world;
 
+import static io.github.libfdx.samples.cedarinlet.world.ModelFixtures.MODELS;
+
 import io.github.libfdx.samples.cedarinlet.boating.Canoe;
 
 import java.awt.image.BufferedImage;
@@ -19,15 +21,12 @@ final class LandingTest {
         var edges = new SceneryMesh();
         var lake = new LakeTerrain();
         var forest = new ForestStands(lake);
-        try (var file = getClass().getResourceAsStream("/terrain/shore-stones.bin")) {
-            assertNotNull(file);
-            var stones = new ShoreStones(file.readAllBytes(), forest);
-            var soil = new SceneryMesh();
-            new AlpineShore(soil, stones).groundSurface();
-            soil.survey(lake, 0, true);
-            new AlpineShore(new SceneryMesh(), stones).forest(forest);
-            new AlpineShore(rest, stones).plantGround(edges);
-        }
+        var stones = ShoreAssets.stones(forest);
+        var soil = new SceneryMesh();
+        new AlpineShore(soil, stones).groundSurface();
+        soil.survey(lake, 0, true);
+        new AlpineShore(new SceneryMesh(), stones).forest(forest);
+        new AlpineShore(rest, stones).plantGround(edges);
         float[] grass = edges.copyVertices();
         int specimen = 0;
         var fernCells = new HashSet<Long>();
@@ -74,9 +73,9 @@ final class LandingTest {
     @Test
     void bothBasinSedgeModelsUseTheGroupedLeafArtwork() {
         var close = new SceneryMesh();
-        new AlpineShore(close, null).bankPrototype(ForestStands.Cover.SEDGE);
+        MODELS.append(close, "sedge");
         var distant = new SceneryMesh();
-        new AlpineShore(distant, null).distantCover(false);
+        MODELS.append(distant, "sedge", 1);
         assertTrue(distant.count() > 0 && distant.count() < close.count());
         for (var model : new SceneryMesh[]{close, distant}) {
             float[] vertices = model.copyVertices();
@@ -96,9 +95,9 @@ final class LandingTest {
             atlas = ImageIO.read(file);
         }
         var close = new SceneryMesh();
-        int firstFern = new AlpineShore(close, null).bankPrototype(ForestStands.Cover.BRUSH);
+        int firstFern = MODELS.brush(close);
         var far = new SceneryMesh();
-        new AlpineShore(far, null).distantCover(true);
+        MODELS.append(far, "brush", 1);
         var closeTips = new HashSet<SceneryMesh.Point>();
         for (var model : new SceneryMesh[]{close, far}) {
             float[] v = model.copyVertices();
@@ -159,7 +158,7 @@ final class LandingTest {
         var habits = new HashSet<Integer>();
         for (int i = 0; i < 12; i++) {
             var fern = new SceneryMesh();
-            var crown = ShoreFern.varied(fern, new LakeTerrain(), .34, new Random(9846 + i * 131), false);
+            var crown = ShoreFern.varied(fern, new LakeTerrain(), .34, new Random(9846 + i * 131));
             assertTrue(crown.plantAt(ShoreFern.X, ShoreFern.Z, 7));
             assertSmoothFern(fern, 14, 2, 18);
             float[] v = fern.copyVertices();
@@ -246,12 +245,59 @@ final class LandingTest {
     }
 
     @Test
+    void dockBoardsAndStairTreadsMeetTheirSupports() {
+        var mesh = new SceneryMesh();
+        MODELS.append(mesh, "dock");
+        MODELS.append(mesh, "cabin");
+        float[] v = mesh.copyVertices();
+        for (int i = 0; i < 40; i++) {
+            double z = Landing.PIER_Z + (i + .5) * Landing.PIER_LENGTH / 40;
+            for (double dx : new double[]{.15, Landing.PIER_WIDTH - .15})
+                assertSeated(v, Landing.PIER_X + dx, Landing.DECK, z);
+        }
+        for (int i = 0; i < 25; i++) {
+            double x = Landing.SILL_X + (i + .5) * (Landing.PIER_X - Landing.SILL_X) / 25;
+            for (int side : new int[]{-1, 1})
+                assertSeated(v, x, Landing.gangwayY(x), Landing.WALK_Z + side * (Landing.WALK_WIDTH / 2 - .12));
+        }
+        for (int i = 0; i < Landing.TREADS; i++) {
+            for (double x : new double[]{-7.82, -6.53}) {
+                var p = Boathouse.world(x, Landing.PORCH_Y - (i + 1) * Landing.STAIR_RISE,
+                        Landing.PORCH_Z + i * Landing.STAIR_RUN + .21);
+                assertSeated(v, p.x(), p.y(), p.z());
+            }
+        }
+    }
+
+    // Intersect a vertical line with the rendered triangles. The underside of the
+    // board and the supporting face below it should coincide within a millimetre.
+    private static void assertSeated(float[] v, double x, double y, double z) {
+        double bottom = Double.NEGATIVE_INFINITY, support = Double.NEGATIVE_INFINITY;
+        int stride = SceneryMesh.FLOATS;
+        for (int i = 0; i < v.length; i += 3 * stride) {
+            int j = i + stride, k = j + stride;
+            double ax = v[j] - v[i], az = v[j+2] - v[i+2], bx = v[k] - v[i], bz = v[k+2] - v[i+2];
+            double det = ax * bz - az * bx;
+            if (Math.abs(det) < 1e-8) continue;
+            double dx = x - v[i], dz = z - v[i+2];
+            double a = (dx * bz - dz * bx) / det, b = (ax * dz - az * dx) / det;
+            if (a < 0 || b < 0 || a + b > 1) continue;
+            double h = v[i+1] + a * (v[j+1] - v[i+1]) + b * (v[k+1] - v[i+1]);
+            if (h > y - .001) continue;
+            if (v[i+4] < 0) bottom = Math.max(bottom, h);
+            else support = Math.max(support, h);
+        }
+        assertTrue(Double.isFinite(bottom));
+        assertEquals(bottom, support, .001, "Board at " + x + ", " + z);
+    }
+
+    @Test
     void launchClearsTheActualDockGeometry() {
         LakeTerrain lake = new LakeTerrain();
         for (int i = 0; i < MountainBasin.SAMPLES * MountainBasin.SAMPLES; i++)
             lake.surveyPoint(i, -8);
         SceneryMesh mesh = new SceneryMesh();
-        new Boathouse(mesh).dock();
+        MODELS.append(mesh, "dock");
         mesh.survey(lake, 0, true);
         Canoe boat = new Canoe();
         boat.reset();

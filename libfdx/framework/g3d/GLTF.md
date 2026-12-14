@@ -31,10 +31,39 @@ or pass null `sourceColors` to `Mesh.positionColor3D`/`preparePositionColor3D`.
 Non-null colors are vertex factors, never pre-multiplied material colors. CPU
 texture-baked colors must likewise exclude the material base-color factor.
 
-CPU document, accessor, animation and mip preparation uses the asset executor. GPU
-creation runs through the manager's update boundary on the graphics thread. A
-failed upload disposes partial resources. A single model's final upload is one
-completion task; a time budget cannot preempt a native upload already in progress.
+CPU document, accessor, animation and mip preparation uses the asset executor.
+The manager steps through texture creation and mesh uploads on the graphics
+thread. A failed upload disposes partial resources. An individual native upload
+can still exceed a time budget.
+
+## Reading geometry on the CPU
+
+Use `GlbGeometry` for collision, offline processing or a renderer with its own
+vertex layout. It accepts a self-contained GLB with one embedded buffer and
+triangle primitives. The complete model loader and the CPU view share the
+GLB parser, validation and accessor decoding.
+
+```java
+GlbGeometry scene = new GlbGeometry(bytes);
+GlbGeometry.Primitive primitive = scene.triangles(0, 0);
+GlbGeometry.Attribute positions = primitive.attribute("POSITION", 3);
+float[] point = new float[3];
+for (int corner = 0; corner < primitive.cornerCount(); corner++) {
+    positions.copy(primitive.index(corner), point, 0);
+    // Consume the mesh-local point here.
+}
+```
+
+Construction and attribute lookup are synchronous. Keep the input bytes
+unchanged while views are in use. Dense accessors read directly from those
+bytes. Sparse accessors expand on first lookup. Resolve attributes, including
+application semantics such as `_MASK`, outside the vertex loop. For adjacent
+float fields, `interleavedFloats` exposes a read-only little-endian slice.
+Use `get` or `copy` if the layout differs.
+
+The view returns local values, including integer normalization. Apply node
+transforms such as the scale for quantized positions when converting to scene
+coordinates. The full `Model` loader retains these transforms in the hierarchy.
 
 ## Supported subset
 
@@ -44,13 +73,15 @@ completion task; a time budget cannot preempt a native upload already in progres
 | Geometry | Triangle primitives, indexed or unindexed; node hierarchy, matrix or TRS transforms; positions, normals, vertex colors, UV0/UV1, tangent XYZW, one four-weight joint set |
 | Accessors | Strided base data, normalized small integer attributes, sparse replacements over a base or implicit zeros; padded matrix columns, including omitted final padding |
 | Materials | Metallic/roughness factors and maps, base color, emissive, occlusion and normal maps; opaque/mask/blend alpha and double-sided state |
-| Extensions | `KHR_materials_unlit`, `KHR_texture_transform`; other required extensions fail explicitly; unknown optional extensions are ignored |
-| Animation | Independent translation, quaternion rotation and scale tracks with LINEAR, STEP or CUBICSPLINE; hierarchy and skin palettes use sampled node transforms |
+| Extensions | `KHR_materials_unlit`, `KHR_texture_transform` and `KHR_mesh_quantization`. Other required extensions fail explicitly. Unknown optional extensions are ignored. |
+| Animation | Independent translation, quaternion rotation, scale and morph weight tracks with LINEAR, STEP or CUBICSPLINE; hierarchy and skin palettes use sampled node transforms |
 | Textures | Repeat, mirrored repeat and clamp; authored min/mag/mip filters; per-slot UV selection and transforms, normal scale and occlusion strength |
 
-This is a model loader, not a complete glTF scene implementation. Morph targets,
-animation weights, UV sets beyond UV1, camera import and light extensions are outside this subset. Advanced material and
-compression extensions are unsupported. GPU PBR and CPU projection paths have
+Morph targets support position, normal and tangent deltas. UV sets beyond UV1,
+camera import, light extensions, advanced materials and mesh compression are
+outside this subset. Quantized positions, signed normalized normals and tangents,
+and quantized UVs require `KHR_mesh_quantization` when their component type or
+normalization is outside core glTF. GPU PBR and CPU projection paths have
 different texture fidelity; CPU fallback bakes level-zero texture values at vertices
 using the magnification filter, per-slot coordinates, wrapping and linear color interpolation.
 
@@ -66,7 +97,7 @@ scene when used there. An explicit skeleton must be an ancestor of every joint.
 During CPU preparation, skin influences are checked against the referenced skin.
 Weights must be finite and nonnegative, with a positive sum; imported sums are
 renormalized in separate storage, preserving an accessor reused for another role.
-Repeating a nonzero weighted joint, extra joint sets and morph targets are rejected.
+Repeating a nonzero weighted joint and extra joint sets are rejected.
 Inverse binds require affine FLOAT MAT4 data with at least one entry per joint.
 These rules follow the [glTF skin and hierarchy contracts](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#skins).
 

@@ -18,10 +18,14 @@ public final class Backdrop implements Disposable {
     private final float[] current = new float[16];
     private final ShaderModule shader;
     private final ShaderParameterBlock block;
-    private final ShaderParameterHandle capture, view, right, up, forward, origin, translation, convention;
+    private final ShaderParameterHandle capture, view, right, up, forward, origin, translation, convention, waterLight, waterSun;
+    private float immersion;
     private RenderPipeline pipeline;
     public float x, z;
+    /** Keep the live/cached terrain split fixed until this image is replaced. */
+    public float liveGroundRadius;
     private float y, fx, fy, fz, fov, capturedFocal;
+    private float lastX = Float.NaN, lastY, lastZ, lastFx, lastFy, lastFz;
     private int guardX, guardY;
     private double nextUpdate;
     private double captured = Double.NEGATIVE_INFINITY;
@@ -43,6 +47,30 @@ public final class Backdrop implements Disposable {
         origin = layout.requireHandle("origin");
         translation = layout.requireHandle("translation");
         convention = layout.requireHandle("convention");
+        waterLight = layout.requireHandle("waterLight");
+        waterSun = layout.requireHandle("waterSun");
+    }
+
+    /** A native-resolution capture costs more than drawing directly when it expires every frame. */
+    public boolean movingBeyondCapture(Camera camera, int height, boolean local) {
+        var eye = camera.position();
+        float dx = eye.x() - lastX, dy = eye.y() - lastY, dz = eye.z() - lastZ;
+        var dir = camera.direction();
+        boolean turning = !Float.isNaN(lastX) && lastFx * dir.x() + lastFy * dir.y() + lastFz * dir.z() < .9962f;
+        lastX = eye.x();
+        lastY = eye.y();
+        lastZ = eye.z();
+        lastFx = dir.x();
+        lastFy = dir.y();
+        lastFz = dir.z();
+        float limit = travelLimit(height, local);
+        // A yaw over five degrees between rendered views normally exhausts the
+        // capture. This happens especially often between two mirror updates.
+        return turning || dx*dx + dy*dy + dz*dz > limit*limit;
+    }
+
+    private static float travelLimit(int height, boolean local) {
+        return local ? .00001f : TRAVEL_PIXEL_METRES / height;
     }
 
     public static float liveCanopyRadius(float focalPixels, int targetHeight) {
@@ -61,16 +89,19 @@ public final class Backdrop implements Disposable {
     }
 
     public boolean refresh(Camera camera, OffscreenTarget output, float scale, float focal, double time, boolean morning,
-            double strike, boolean local, double phase, boolean cloudUpdated) {
+            double strike, boolean local, boolean reflection, boolean cloudUpdated) {
+        double phase = reflection ? .09 : 0;
         int width = Math.max(1, Math.round(output.width() * scale));
         int height = Math.max(1, Math.round(output.height() * scale));
-        guardX = local ? 0 : Math.max(4, width / 22);
-        guardY = local ? 0 : Math.max(4, height / 22);
+        // A yaw uses up the horizontal guard fastest. Keep the same texel density
+        // in the middle and capture enough at both sides for several moving views.
+        guardX = local ? 0 : Math.max(4, width / (reflection ? 22 : 10));
+        guardY = local ? 0 : Math.max(4, height / (reflection ? 22 : 16));
         boolean resized = image.resize(width + 2 * guardX, height + 2 * guardY);
         var eye = camera.position();
         var dir = camera.direction();
         float dx = eye.x()-x, dy = eye.y()-y, dz = eye.z()-z;
-        float limit = local ? .00001f : TRAVEL_PIXEL_METRES / height;
+        float limit = travelLimit(height, local);
         if (!local && staggerTravel) limit *= .5f;
         boolean moved = dx*dx + dy*dy + dz*dz > limit*limit;
         if (!resized && morning == this.morning && local == this.local && time >= captured
@@ -94,6 +125,11 @@ public final class Backdrop implements Disposable {
         // a second capture a frame later merely because its original deadline fell there.
         nextUpdate = Math.max(time + .09, (Math.floor((time - phase) / .18) + 1) * .18 + phase);
         return true;
+    }
+
+    /** Time until the lighting refresh. Motion can still force a capture sooner. */
+    public double secondsToRefresh(double time) {
+        return nextUpdate - time;
     }
 
     public void invalidate() {
@@ -131,6 +167,19 @@ public final class Backdrop implements Disposable {
         camera.combined().copyValues(projection, 0);
     }
 
+    /** Only the fully submerged view and the local orbit need a live dive floor beyond the split. */
+    public static boolean canReuseShore(float immersion, boolean local) {
+        return immersion == 0 || (immersion < 1 && !local);
+    }
+
+    public void waterline(float depth, float time, float sunX, float sunZ, boolean night, boolean shafts,
+            float red, float green, float blue) {
+        immersion = depth;
+        if (depth <= 0) return;
+        block.setFloat4(waterLight, red, green, blue, time);
+        block.setFloat4(waterSun, sunX, sunZ, night ? 1 : 0, shafts ? 1 : 0);
+    }
+
     public void compose(RenderPass pass, Camera camera, boolean reflection, boolean upsample) {
         if (pipeline == null) {
             var layout = pass.compatibility().targetLayout();
@@ -141,7 +190,7 @@ public final class Backdrop implements Disposable {
         block.setFloatMatrix(view, current, 0);
         block.setFloatMatrix(capture, projection, 0);
         var eye = camera.position();
-        block.setFloat4(origin, eye.x(), eye.y(), eye.z(), 0);
+        block.setFloat4(origin, eye.x(), eye.y(), eye.z(), reflection ? 0 : immersion);
         block.setFloat4(translation, eye.x()-x, eye.y()-y, eye.z()-z, 0);
         camera.inverseViewMatrix().copyValues(current,0);
         float scale = (float)Math.tan(Math.toRadians(camera.fieldOfView()) * .5);
@@ -150,7 +199,7 @@ public final class Backdrop implements Disposable {
         block.setFloat4(up, current[4]*scale, current[5]*scale, current[6]*scale, 0);
         block.setFloat4(forward, -current[8], -current[9], -current[10], 0);
         block.setFloat4(convention, image.origin() == TextureOrigin.BOTTOM_LEFT ? 1 : -1,
-                camera.clipDepthRange().isZeroToOne() ? 1 : 0, reflection ? 1 : 0, upsample ? 1 : 0);
+                camera.clipDepthRange().isZeroToOne() ? 1 : 0, reflection ? 1 : 0, upsample || !local ? 1 : 0);
         pass.setPipeline(pipeline);
         pass.setParameterBlock(0,0,block);
         pass.setTexture(0,image.color());
@@ -171,8 +220,8 @@ public final class Backdrop implements Disposable {
         disposed = true;
     }
 
-    private static final String SHADER = """
-            struct Frame {capture:mat4x4f, view:mat4x4f, right:vec4f, up:vec4f, forward:vec4f, origin:vec4f, translation:vec4f, convention:vec4f};
+    private static final String SHADER = WaterOptics.WGSL + """
+            struct Frame {capture:mat4x4f, view:mat4x4f, right:vec4f, up:vec4f, forward:vec4f, origin:vec4f, translation:vec4f, convention:vec4f, waterLight:vec4f, waterSun:vec4f};
             @group(0) @binding(0) var<uniform> frame:Frame;
             @group(1) @binding(0) var bank:texture_2d<f32>;
             @group(1) @binding(1) var linearSampler:sampler;
@@ -214,7 +263,15 @@ public final class Backdrop implements Disposable {
                 let distance=rayDistance(color.a,advance,shift);
                 let clip=frame.view*vec4f(frame.origin.xyz+ray*distance,1.);
                 var hit:Hit;hit.depth=clamp(mix(.5+.5*clip.z/clip.w,clip.z/clip.w,frame.convention.y),0.,1.);
-                hit.color=vec4f(color.rgb,select(1.,sqrt(max(0.,distance)/32768.),frame.convention.z>.5));
+                var radiance=color.rgb;
+                if(frame.origin.w>0.){
+                    // The live radius exceeds the 55 m limit of detailed lakebed shading.
+                    let sky=select(vec3f(1.),vec3f(.016,.031,.063),frame.waterSun.z>.5);
+                    let water=waterScatter(ray,distance,vec4f(frame.origin.xyz,frame.waterLight.w),
+                        refractedSun(frame.waterSun.xy),sky,frame.waterLight.rgb,frame.waterSun.w>.5);
+                    radiance=mix(radiance,water,waterlineBlend(ray,frame.origin.w));
+                }
+                hit.color=vec4f(radiance,select(1.,sqrt(max(0.,distance)/32768.),frame.convention.z>.5));
                 return hit;
             }
             """;

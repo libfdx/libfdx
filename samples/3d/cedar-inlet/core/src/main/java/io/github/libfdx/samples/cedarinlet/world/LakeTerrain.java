@@ -8,12 +8,14 @@ public final class LakeTerrain {
     private static final int N = MountainBasin.SAMPLES;
     private final float[] elevation = new float[N * N];
     private BasinRidges ridges;
+    private ShoreDistance banks;
+
     private SoilSurface islandSoil, pointSoil, basinSoil;
     private byte[] canopy;
     private MeadowPatches grassStands;
     BasinTalus talus;
     private final Grid landing = new Grid(-144, -92, 230, 186, .25f);
-    private final Grid headland = new Grid(-140, -340, 572, 205, .5f);
+    private final Grid headland = new Grid(-140, NorthShore.NORTH - 10, 572, -125 - NorthShore.NORTH, .5f);
 
     // Reuse the prototype's measured upper surface in local space for each shoreline obstacle.
     private final Grid[] shapes = new Grid[ForestStands.Cover.values().length];
@@ -121,11 +123,16 @@ public final class LakeTerrain {
 
     private record Trunk(double x, double z, double radius, double rootY, double height, Trunk next) {}
 
-    private final Trunk[] trunks = new Trunk[16384];
+    // Unlike near-shore obstacles, these buckets cover the entire mountain survey.
+    private final Trunk[] trunks = new Trunk[131072];
+
+    private int trunkBucket(int x, int z) {
+        return ((x * 73856093) ^ (z * 19349663)) & (trunks.length - 1);
+    }
 
     public void trunk(SceneryMesh.Point root, double height) {
         double radius = .017 * height;
-        int index = bucket((int) Math.floor(root.x() / 16), (int) Math.floor(root.z() / 16));
+        int index = trunkBucket((int) Math.floor(root.x() / 16), (int) Math.floor(root.z() / 16));
         trunks[index] = new Trunk(root.x(), root.z(), radius, root.y(), height, trunks[index]);
     }
 
@@ -134,7 +141,7 @@ public final class LakeTerrain {
         if (height(x, z) > y + .025 || y < .18) return false;
         for (int iz = (int) Math.floor((z - 6) / 16); iz <= (int) Math.floor((z + 6) / 16); iz++)
             for (int ix = (int) Math.floor((x - 6) / 16); ix <= (int) Math.floor((x + 6) / 16); ix++)
-                for (Trunk t = trunks[bucket(ix, iz)]; t != null; t = t.next) {
+                for (Trunk t = trunks[trunkBucket(ix, iz)]; t != null; t = t.next) {
                     double h = (y - t.rootY) / t.height;
                     if (h < 0 || h > 1) continue;
                     double r = t.radius * (1 - h) + padding;
@@ -154,7 +161,7 @@ public final class LakeTerrain {
             for (int ix = (int) Math.floor((x - margin) / 16);
                     ix <= Math.floor((x + margin) / 16);
                     ix++)
-                for (Trunk t = trunks[bucket(ix, iz)]; t != null; t = t.next) {
+                for (Trunk t = trunks[trunkBucket(ix, iz)]; t != null; t = t.next) {
                     double dx = t.x - x, dz = t.z - z, reach = radius + t.radius;
                     if (dx * dx + dz * dz < reach * reach) return true;
                 }
@@ -199,12 +206,13 @@ public final class LakeTerrain {
     }
 
     boolean supportsScenery(int material, double x, double z, double r, double low, double high) {
+        // Sedge and brush are fitted across the whole littoral belt. Preserve it before
+        // querying any spatial indices for individual roots.
+        if (material != SceneryMesh.EARTH && high > .08 && low < 21) return true;
         if (talus != null && high > 0 && talus.overlaps(x, z, r)) return true;
         if (grassStands != null && high >= .3 && low < 820 && grassStands.supportsMeadow(x, z, r)) return true;
         if (high > 0 && nearTrunk(x, z, r)) return true;
         if (material == SceneryMesh.EARTH && nearGrassRoot(x, z, r)) return true;
-        // Sedge and brush around the basin are fitted after the terrain buffers are built.
-        if (material != SceneryMesh.EARTH && high > .08 && low < 21) return true;
         // Shoreline props are generated in the littoral belt. Most mountain triangles never query these buckets.
         if (low > 12 || high < -3) return false;
         for (int iz = (int) Math.floor((z - r) / OBSTACLE_CELL); iz <= Math.floor((z + r) / OBSTACLE_CELL); iz++) {
@@ -328,6 +336,12 @@ public final class LakeTerrain {
         return y + rise;
     }
 
+    // Fixed outcrops can be partly buried. Keep their cut bases under every face
+    // of the bank, including the downslope side, so no flat bottom is visible.
+    boolean buriedOnPoint(double x, double z, double base, double gx, double gz, double radius) {
+        return pointSoil != null && pointSoil.clearsPlane(x, z, base, gx, gz, radius, 0, -1);
+    }
+
     static int packedGrade(double[] plane) {
         return (1024 + (int) Math.round(512 * plane[0])) + 2048 * (1024 + (int) Math.round(512 * plane[1]));
     }
@@ -380,6 +394,15 @@ public final class LakeTerrain {
         return landing.interpolated(x, z) > y + .025;
     }
 
+    void banks(ShoreDistance banks) {
+        this.banks = banks;
+    }
+
+    /** Signed metres offshore. Return the deep-water limit outside the local surveys or before loading. */
+    public double distanceToBank(double x, double z) {
+        return banks == null ? 12 : banks.metres(x, z);
+    }
+
     public void surveyPoint(int index, float y) {
         elevation[index] = y;
     }
@@ -399,18 +422,35 @@ public final class LakeTerrain {
     // The aerial survey distinguishes green upland benches from bare scree or snow at the
     // same grade and elevation. Lowland openings and both hand-built shores have their own soil.
     double meadowSoil(double x, double z, double height) {
+        if (NorthShore.contains(x, z)) return NorthShore.growth(x, z, height);
         if (height <= 120 || canopy == null || canopy.length == 0) return 1;
         return MountainBasin.meadowSoil(canopy(x, z), height);
     }
 
-    // Basin and headland height used by bathymetry and the original scattered floor objects.
+    /** True near the north shore where small rocks and logs benefit from contact shading. */
+    public boolean nearNorthShore(double x, double y, double z) {
+        return NorthShore.contains(x, z) && y < 24 + Math.max(0, headland.interpolated(x, z));
+    }
+
+    /** Ground under the camera, including the joined bed once the shoreline survey is ready. */
+    // The fitted soil already holds the exact triangles. Re-evaluating the procedural
+    // coastline for every point of every frond is particularly expensive in JavaScript.
+    double islandHeight(double x, double z) {
+        if (islandSoil != null) {
+            double y = islandSoil.height(x, z);
+            if (y > -999) return y;
+        }
+        return AlpineShore.surfaceHeight(x, z);
+    }
+
     public double floorHeight(double x, double z) {
+        if (basinSoil != null && islandSoil != null) return plantingHeight(x, z);
         return Math.max(headland.interpolated(x, z), basinHeight(x, z, true));
     }
 
-    void bake(float[] data, int first, int end, boolean local) {
+    void bake(float[] data, int first, int end, boolean local, OpeningBudget budget) {
         if (!local) basinSoil = SoilSurface.from(data, first, end, MountainBasin.MATERIAL, MountainBasin.SPACING);
-        var soil = SoilSurface.from(data, first, end, local ? SceneryMesh.EARTH : SceneryMesh.FOREST_SOIL, local ? .65 : 6);
+        var soil = SoilSurface.from(data, first, end, local ? SceneryMesh.EARTH : SceneryMesh.FOREST_SOIL, local ? .65 : 2);
         if (soil != null) {
             if (local) islandSoil = soil;
             else pointSoil = soil;
@@ -418,6 +458,7 @@ public final class LakeTerrain {
         Grid grid = local ? landing : headland;
         int stride = SceneryMesh.FLOATS;
         for (int i = first * stride; i < end * stride; i += stride * 3) {
+            if ((i & 16383) == 0) budget.checkpoint();
             int mat = (int) data[i + 8];
             if (mat == MountainBasin.MATERIAL
                     || mat == SceneryMesh.GRASS
@@ -426,6 +467,28 @@ public final class LakeTerrain {
                     || mat == 21) continue;
             grid.triangle(data, i, stride);
         }
+    }
+
+    float basinSample(int column, int row) {
+        return elevation[row * N + column];
+    }
+
+    // Where a steep slope meets the level bed, cutting every square down
+    // the slope makes a sawtooth bank. Prefer a diagonal along the contour.
+    boolean alternateBankDiagonal(int i) {
+        float a = elevation[i], b = elevation[i + 1], c = elevation[i + N + 1], d = elevation[i + N];
+        // A saddle has two opposite wet corners. Join those corners so a
+        // diagonal land bridge cannot cut a one-cell channel into ponds.
+        if ((a > 0) == (c > 0)) return a > 0 && b <= 0 && d <= 0;
+        return (b > 0) == (d > 0) || Math.abs(b - d) < Math.abs(a - c);
+    }
+
+    static double triangleHeight(double a, double b, double c, double d, double u, double v, boolean alternate) {
+        if (alternate) {
+            return u + v <= 1 ? a + u * (b - a) + v * (d - a)
+                    : c + (1 - u) * (d - c) + (1 - v) * (b - c);
+        }
+        return u > v ? a + u * (b - a) + v * (c - b) : a + v * (d - a) + u * (c - d);
     }
 
     float basinHeight(double x, double z) {
@@ -442,14 +505,8 @@ public final class LakeTerrain {
         if (col < 0 || row < 0 || col >= N - 1 || row >= N - 1) return detailed ? -1000 : 10000;
         int c = (int) col, r = (int) row, i = r * N + c;
         double u = col - c, v = row - r;
-        double height =
-                (u > v
-                        ? elevation[i] * (1 - u)
-                                + elevation[i + 1] * (u - v)
-                                + elevation[i + N + 1] * v
-                        : elevation[i] * (1 - v)
-                                + elevation[i + N] * (v - u)
-                                + elevation[i + N + 1] * u);
+        double height = triangleHeight(elevation[i], elevation[i + 1], elevation[i + N + 1], elevation[i + N],
+                u, v, alternateBankDiagonal(i));
         if (detailed && ridges != null) height = ridges.height(r * (N - 1) + c, col * 8, row * 8, height);
         return (float) height;
     }

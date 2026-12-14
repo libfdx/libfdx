@@ -2,20 +2,26 @@ package io.github.libfdx.samples.cedarinlet.world;
 
 /** Crown shapes shared by the instanced branch mesh and its directional captures. */
 public enum FirCrown {
-    SLENDER(.85, .15, .88, -.34, .15, 0xa0b2a9, 1729, .10, .31, .49, .32, .96),
-    BROAD(1.13, .085, .71, -.17, .13, 0xb3b998, 9317, .02, .41, .47, .42, .98),
-    OPEN_PINE(1.08, .48, .49, .04, .27, 0xbac6a2, 4073, .10, .20, .61, .58, 1.07),
-    WIND_PRUNED(.97, .30, .68, -.11, .49, 0x9da994, 6547, .10, .13, .45, .59, 1.00);
+    SLENDER(.85, .15, .88, -.34, .15, 0xa0b2a9, "fir-slender", .10, .29, .49, .29, .94),
+    BROAD(1.21, .087, .683, -.163, .129, 0xc0ca98, "fir-broad", 0., .42, .47, .42, .98),
+    OPEN_PINE(1.24, .388, .365, .126, .18, 0xe1e7a9, "open-pine", .10, .33, .74, .56, 1.12),
+    WIND_PRUNED(1.055, .262, .63, -.135, .45, 0xacc697, "fir-wind-pruned", .10, .26, .48, .56, 1.02);
+
+    // Height in projected pixels. The atlas has 40 views per species, so it can
+    // take over before a distant mesh turns into mostly subpixel twigs.
+    static final float CARD_FADE_START = 1.6f;
+    static final int CARD_HEIGHT = 190, MESH_HEIGHT = 320;
 
     public static final int AZIMUTHS = 8, ELEVATIONS = 5, ATLAS_COLUMNS = 2;
     public static final double CAPTURE_WIDTH = 14, CAPTURE_HEIGHT = 21;
     static final FirCrown[] FORMS = values();
     final double width, crownBase, taper, droop, asymmetry;
-    final int pigment, seed;
+    final int pigment;
+    public final String model;
     // UV silhouette enclosing the eight azimuths and five elevations, including a filtering gutter.
     private final double foot, footWidth, shoulder, shoulderWidth, peak;
 
-    FirCrown(double width, double crownBase, double taper, double droop, double asymmetry, int pigment, int seed,
+    FirCrown(double width, double crownBase, double taper, double droop, double asymmetry, int pigment, String model,
              double foot, double footWidth, double shoulder, double shoulderWidth, double peak) {
         this.width = width;
         this.crownBase = crownBase;
@@ -23,7 +29,7 @@ public enum FirCrown {
         this.droop = droop;
         this.asymmetry = asymmetry;
         this.pigment = pigment;
-        this.seed = seed;
+        this.model = model;
         this.foot = foot;
         this.footWidth = footWidth;
         this.shoulder = shoulder;
@@ -34,6 +40,10 @@ public enum FirCrown {
     static FirCrown at(SceneryMesh.Point root) {
         int h = Math.round(root.x() * 13) * 73856093 ^ Math.round(root.z() * 17) * 19349663;
         h ^= h >>> 16;
+        if (root.x() < 114 && NorthShore.contains(root.x(), root.z()) && root.z() > -239 && (h & 7) < 5)
+            return OPEN_PINE;
+        if (root.x() > 190 && NorthShore.contains(root.x(), root.z()) && (h & 7) != 7)
+            return (h & 1) == 0 ? SLENDER : BROAD;
         return FORMS[h & 3];
     }
 
@@ -54,6 +64,8 @@ public enum FirCrown {
             if (f.ordinal() < FORMS.length - 1) shape.append('}');
         }
         return shape.append("}\n").toString() + "const FIR_ANGLES=" + AZIMUTHS + ".;\n"
+                + "const FIR_FADE_START=" + CARD_FADE_START + ";\n"
+                + "const FIR_BLEND=vec2f(" + CARD_HEIGHT + ".," + MESH_HEIGHT + ".);\n"
                 + "const FIR_FRAME=vec2f(" + CAPTURE_WIDTH + "," + CAPTURE_HEIGHT + ");\n"
                 + "const FIR_TILE=vec2f(1./" + (ATLAS_COLUMNS * AZIMUTHS) + ".,1./"
                 + ((FORMS.length + ATLAS_COLUMNS - 1) / ATLAS_COLUMNS * ELEVATIONS) + ".);\n"

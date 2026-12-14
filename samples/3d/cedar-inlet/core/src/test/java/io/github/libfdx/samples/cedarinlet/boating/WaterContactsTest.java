@@ -1,6 +1,7 @@
 package io.github.libfdx.samples.cedarinlet.boating;
 
-import io.github.libfdx.samples.cedarinlet.world.Boathouse;
+import static io.github.libfdx.samples.cedarinlet.world.ModelFixtures.MODELS;
+
 import io.github.libfdx.samples.cedarinlet.world.ForestStands;
 import io.github.libfdx.samples.cedarinlet.world.LakeTerrain;
 import io.github.libfdx.samples.cedarinlet.world.Landing;
@@ -16,7 +17,7 @@ final class WaterContactsTest {
     @Test
     void fingersWrapAroundTheGripOnBothHands() throws java.io.IOException {
         SceneryMesh mesh = new SceneryMesh();
-        try (var stream = getClass().getResourceAsStream("/canoe/paddler.bin")) {
+        try (var stream = getClass().getResourceAsStream("/canoe/paddler.glb")) {
             assertNotNull(stream);
             Paddler.build(mesh, stream.readAllBytes());
         }
@@ -56,7 +57,7 @@ final class WaterContactsTest {
     @Test
     void wholePaddleClearsTheGunwaleDuringCatchPullAndRecovery() {
         SceneryMesh mesh = new SceneryMesh();
-        new Boathouse(mesh).canoe();
+        MODELS.canoe(mesh);
         float[] vertices = mesh.copyVertices();
         Canoe boat = new Canoe();
         PaddlePose paddle = new PaddlePose();
@@ -111,7 +112,7 @@ final class WaterContactsTest {
     @Test
     void tiltedPaddleMeshClearsTimberEvenWhenStrokingOnTheDockSide() {
         SceneryMesh mesh = new SceneryMesh();
-        new Boathouse(mesh).canoe();
+        MODELS.canoe(mesh);
         float[] vertices = mesh.copyVertices();
         Canoe boat = new Canoe();
         boat.reset();
@@ -281,11 +282,11 @@ final class WaterContactsTest {
             lake.surveyPoint(i, -8);
         for (int i = 0; i < 120; i++) {
             blade.update(boat, hull, i / 60., true);
-            water.update(i / 60., 1f / 60, boat, blade, true, lake, 0, 0);
+            water.update(i / 60., 1f / 60, boat, blade, true, lake, 0, 1, 0);
             assertEquals(0, water.dropCount);
         }
         boat.speed = 3.7f;
-        water.update(2, 1f / 30, boat, blade, true, lake, 0, 0);
+        water.update(2, 1f / 30, boat, blade, true, lake, 0, 1, 0);
         assertTrue(water.dropCount > 0);
         water.reset();
         boat.speed = 0;
@@ -298,7 +299,7 @@ final class WaterContactsTest {
             blade.update(boat, hull, t, true);
             enters |= blade.immersion > .12;
             clears |= blade.immersion < -.12;
-            water.update(t, 1f / 60, boat, blade, true, lake, 0, 0);
+            water.update(t, 1f / 60, boat, blade, true, lake, 0, 1, 0);
             for (int k = 0; k < water.ripples.length; k += 4) {
                 if (water.ripples[k + 3] > 0 && water.ripples[k + 2] == 0) {
                     madeRing = true;
@@ -314,12 +315,12 @@ final class WaterContactsTest {
         bank.survey(lake, 0, true);
         int shoreDrops = 0;
         for (int i = 0; i < 360; i++) {
-            water.update(i / 60., 1f / 60, boat, blade, false, lake, 0, 0);
+            water.update(i / 60., 1f / 60, boat, blade, false, lake, 0, 1, 0);
             shoreDrops = Math.max(shoreDrops, water.dropCount);
         }
         assertTrue(shoreDrops > 0);
         water.reset();
-        water.update(6, 0, boat, blade, false, lake, 0, 0);
+        water.update(6, 0, boat, blade, false, lake, 0, 1, 0);
         assertEquals(0, water.dropCount);
     }
 

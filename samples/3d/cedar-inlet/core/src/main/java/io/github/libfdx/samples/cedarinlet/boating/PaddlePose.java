@@ -61,7 +61,7 @@ public final class PaddlePose {
         tipX = startX + dx * length;
         tipY = startY + dy * length;
         tipZ = startZ + dz * length;
-        immersion = LakeWaves.height(tipX, tipZ, time) + boat.wake.height(tipX, tipZ) - tipY;
+        immersion = LakeWaves.height(tipX, tipZ, time, lake) + boat.wake.height(tipX, tipZ) - tipY;
         double distance = Math.clamp(immersion / Math.max(.15, -dy), 0., BLADE_LENGTH + .3);
         contactX = tipX - dx * distance;
         contactZ = tipZ - dz * distance;

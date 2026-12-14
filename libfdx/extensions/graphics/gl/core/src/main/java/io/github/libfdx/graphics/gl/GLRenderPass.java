@@ -178,7 +178,7 @@ final class GLRenderPass implements RenderPass {
             return;
         }
         vertexBuffers[slot] = vertexBuffer;
-        gl.bindArrayBuffer(vertexBuffer.buffer());
+        // applyVertexLayout binds the array buffer immediately before recording the pointers.
         applyVertexLayout(slot);
     }
 
@@ -527,7 +527,7 @@ final class GLRenderPass implements RenderPass {
         if (!hasUniformData) {
             throw new FdxException("GL uniform parameter block must be bound before drawing");
         }
-        gl.bindUniformBufferBase(UNIFORM_BINDING, pipeline.uniformBuffer());
+        // setPipeline owns the indexed binding. Uploads change only the generic binding.
         if (!uniformDataDirty || uniformBytes == null) {
             return;
         }

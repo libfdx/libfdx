@@ -1,5 +1,6 @@
 package io.github.libfdx.samples.cedarinlet.render;
 
+import io.github.libfdx.graphics.g3d.ImageBasedLightingData;
 import io.github.libfdx.graphics.shader.ShaderModuleDescriptor;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -11,13 +12,21 @@ class ShoreShadersTest {
     @Test
     void shippedStagesMatchTheCurrentSourceAndPrepareBothWebTargets() throws IOException {
         String code = ShoreShaders.source(shader("cloud-volume"), shader("wind-waves"), shader("timber"),
-                shader("shore"), shader("surface-relief"));
+                shader("shore"), shader("surface-relief"), shader("warehouse"));
         byte[] data = asset(ShoreShaders.ASSET);
         for (boolean webGpu : new boolean[]{false, true}) {
             var stages = ShoreShaders.read(data, code, webGpu);
             assertNotNull(stages, "Run bakeShoreShaders after changing the source");
-            for (String fragment : new String[]{"fragmentMain", "parallaxFragment", "reliefField", "ridgeFragment", "ridgeMapFragment", "waterFragment"}) {
+            for (String fragment : new String[]{"movingFragment", "fragmentMain", "parallaxFragment", "reliefField", "ridgeFragment",
+                    "ridgeMapFragment", "waterFragment", "warehouseFragment", "glassFragment", "wireFragment",
+                    "floorFragment", "contactFragment", "relightFragment", "filterProbesFragment", "swashFragment", "airFragment"}) {
                 String vertex = switch (fragment) {
+                    case "movingFragment" -> "vertexMain";
+                    case "fragmentMain", "parallaxFragment" -> "groundVertex";
+                    case "wireFragment" -> "wireVertex";
+                    case "warehouseFragment", "floorFragment", "glassFragment" -> "freightVertex";
+                    case "contactFragment", "relightFragment", "filterProbesFragment", "swashFragment" -> "reliefResolveVertex";
+                    case "airFragment" -> "airVertex";
                     case "waterFragment" -> "waterVertex";
                     case "ridgeFragment" -> "ridgeVertex";
                     case "ridgeMapFragment" -> "ridgeMapVertex";
@@ -28,10 +37,28 @@ class ShoreShadersTest {
                 assertTrue(result.reflection().complete());
                 assertEquals(fragment, result.fragmentEntryPoint());
                 assertNotNull(result.targetArtifact());
-                if (!webGpu) assertTrue(result.glslFragmentSource().contains(fragment));
+                if (!webGpu) {
+                    String glsl = result.glslFragmentSource();
+                    assertTrue(glsl.contains(fragment));
+                    if (fragment.equals("movingFragment")) assertFalse(glsl.contains("pebbleGround("));
+                    if (fragment.equals("fragmentMain") || fragment.equals("parallaxFragment")
+                            || fragment.equals("warehouseFragment")) {
+                        long textures = glsl.lines().filter(line -> line.startsWith("uniform ") && line.contains("sampler2D")).count();
+                        assertTrue(textures > 0 && textures <= 15, fragment + " uses " + textures + " fragment samplers");
+                    }
+                }
             }
         }
         assertNull(ShoreShaders.read(data, code + "// edited", false));
+    }
+
+    @Test
+    void skyIrradianceFitsItsTileAtNativeResolution() throws IOException {
+        for (String sky : new String[]{"morning", "evening"}) {
+            var probe = ImageBasedLightingData.decode(asset("sky/" + sky + ".fdxibl"));
+            assertEquals(32, probe.diffuseWidth());
+            assertEquals(16, probe.diffuseHeight());
+        }
     }
 
     private static String shader(String name) throws IOException {

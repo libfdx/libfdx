@@ -26,7 +26,8 @@ public final class CedarInletWebLauncher {
                 .deferAssets(CedarInletApplication.streamedWebAssets())
                 .graphics(provider);
         new WebApplicationBackend().start(config, new CedarInletApplication(0, gpu,
-                () -> switchRenderer(gpu ? "webgl" : "webgpu"), store));
+                () -> switchRenderer(gpu ? "webgl" : "webgpu"), store,
+                new WebOpeningScheduler()));
     }
 
     @JSBody(script = "return new URLSearchParams(location.search).get('graphics') === 'webgpu';")

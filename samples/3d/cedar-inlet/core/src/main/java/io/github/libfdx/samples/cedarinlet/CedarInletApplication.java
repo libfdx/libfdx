@@ -1,7 +1,9 @@
 package io.github.libfdx.samples.cedarinlet;
 
+import io.github.libfdx.samples.cedarinlet.boating.BeachSurf;
 import io.github.libfdx.samples.cedarinlet.boating.Canoe;
 import io.github.libfdx.samples.cedarinlet.boating.CanoeWake;
+import io.github.libfdx.samples.cedarinlet.boating.ChaseCamera;
 import io.github.libfdx.samples.cedarinlet.boating.LakeWaves;
 import io.github.libfdx.samples.cedarinlet.boating.PaddlePose;
 import io.github.libfdx.samples.cedarinlet.boating.Paddler;
@@ -11,7 +13,8 @@ import io.github.libfdx.samples.cedarinlet.render.LakeSurface;
 import io.github.libfdx.samples.cedarinlet.render.MaterialMipmaps;
 import io.github.libfdx.samples.cedarinlet.render.ReflectionBudget;
 import io.github.libfdx.samples.cedarinlet.render.ShoreShaders;
-import io.github.libfdx.samples.cedarinlet.render.WebSceneBudget;
+import io.github.libfdx.samples.cedarinlet.render.SceneBudget;
+import io.github.libfdx.samples.cedarinlet.render.Wireframe;
 import io.github.libfdx.samples.cedarinlet.sky.CloudSky;
 import io.github.libfdx.samples.cedarinlet.sky.MistHabitat;
 import io.github.libfdx.samples.cedarinlet.ui.GraphicsSettings;
@@ -21,12 +24,13 @@ import io.github.libfdx.samples.cedarinlet.world.AlpineShore;
 import io.github.libfdx.samples.cedarinlet.world.Boathouse;
 import io.github.libfdx.samples.cedarinlet.world.ForestStands;
 import io.github.libfdx.samples.cedarinlet.world.LakeTerrain;
-import io.github.libfdx.samples.cedarinlet.world.Landing;
-import io.github.libfdx.samples.cedarinlet.world.MountainBasin;
+import io.github.libfdx.samples.cedarinlet.world.OpeningBudget;
+import io.github.libfdx.samples.cedarinlet.world.OpeningScene;
 import io.github.libfdx.samples.cedarinlet.world.PebbleRidge;
 import io.github.libfdx.samples.cedarinlet.world.SceneryCells;
 import io.github.libfdx.samples.cedarinlet.world.SceneryMesh;
-import io.github.libfdx.samples.cedarinlet.world.ShoreStones;
+import io.github.libfdx.samples.cedarinlet.world.ShoreWalk;
+import io.github.libfdx.samples.cedarinlet.world.Warehouse;
 
 import static io.github.libfdx.samples.cedarinlet.ui.GraphicsSettings.Feature.*;
 import static io.github.libfdx.samples.cedarinlet.world.SceneryMesh.*;
@@ -34,6 +38,8 @@ import static io.github.libfdx.samples.cedarinlet.world.SceneryMesh.*;
 import io.github.libfdx.Fdx;
 import io.github.libfdx.application.ApplicationAdapter;
 import io.github.libfdx.assets.AssetDescriptor;
+import io.github.libfdx.assets.AssetExecutor;
+import io.github.libfdx.assets.loaders.BinaryAssetLoader;
 import io.github.libfdx.assets.DefaultAssetManager;
 import io.github.libfdx.assets.loaders.ImageAssetLoader;
 import io.github.libfdx.assets.loaders.ImageData;
@@ -52,21 +58,23 @@ import io.github.libfdx.graphics.g2d.TextureRegion;
 import io.github.libfdx.graphics.g3d.ImageBasedLighting3D;
 import io.github.libfdx.graphics.g3d.ImageBasedLightingData;
 import io.github.libfdx.graphics.shader.ShaderModule;
+import io.github.libfdx.graphics.shader.reflection.ShaderParameterLayout;
 import io.github.libfdx.graphics.shader.ShaderModuleDescriptor;
 import io.github.libfdx.graphics.shader.reflection.ShaderParameterHandle;
 import io.github.libfdx.graphics.shader.runtime.ShaderParameterBlock;
 import io.github.libfdx.graphics.shader.runtime.ShaderPassId;
 import io.github.libfdx.graphics.shader.runtime.ShaderPipelineRequest;
 import io.github.libfdx.graphics.shader.runtime.ShaderPreparationCapabilities;
-import io.github.libfdx.graphics.shader.runtime.ShaderPreparationPhase;
 import io.github.libfdx.graphics.shader.runtime.ShaderPreparationOperation;
 import io.github.libfdx.input.InputAdapter;
+import io.github.libfdx.input.InputRouter;
 import io.github.libfdx.input.Key;
 import io.github.libfdx.input.KeyEvent;
 import io.github.libfdx.input.MouseButton;
 import io.github.libfdx.input.PointerEvent;
 import io.github.libfdx.input.TouchEvent;
 import io.github.libfdx.math.ClipDepthRange;
+import io.github.libfdx.math.Vector3;
 import io.github.libfdx.ui.*;
 
 import java.nio.ByteBuffer;
@@ -74,7 +82,6 @@ import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Random;
 
 public final class CedarInletApplication extends ApplicationAdapter {
     private static final float MIRROR_SCALE = .69f;
@@ -89,11 +96,18 @@ public final class CedarInletApplication extends ApplicationAdapter {
             BASIN_BED = 6,
             WORLD_SHADOW = 8,
             STATIC_SHADOW = 9,
-            AERIAL_PERSPECTIVE = 10;
+            AERIAL_PERSPECTIVE = 10,
+            FLASHLIGHT_SHADOW = 11,
+            FREIGHT_SHADOW = 12,
+            FLOOR_REFLECTION = 13;
     private static final int SMOKE_PIPELINE = 4, WATER_PIPELINE = 5, FOLIAGE_PIPELINE = 6, AIR_PIPELINE = 7, SKY_PIPELINE = 8;
     private static final int IRRADIANCE_PIPELINE = 9;
     private static final int SCENERY_PIPELINE = 10, SEDGE_EDGE_PIPELINE = 11, SEDGE_PIPELINE = 12, GRASS_PIPELINE = 13;
     private static final int PARALLAX_PIPELINE = 14, RELIEF_FIELD = 15, RELIEF_RESOLVE = 16, RIDGE_PIPELINE = 17, RIDGE_MAP = 18;
+    private static final int WAREHOUSE_PIPELINE = 19, GLASS_PIPELINE = 20;
+    private static final int WIRE_FILL = 21, WIRE_EDGES = 22;
+    private static final int FLOOR_PIPELINE = 23, CONTACT_PIPELINE = 24, RELIGHT_PIPELINE = 25, FILTER_PROBES = 26;
+    private static final int SWASH_PIPELINE = 27, CLOUD_SKY = 28, CLOUD_VIEW = 29;
     private static final VertexLayout VERTICES =
             VertexLayout.of(
                     SceneryMesh.VERTEX_BYTES,
@@ -104,23 +118,30 @@ public final class CedarInletApplication extends ApplicationAdapter {
     private final ArrayList<Disposable> owned = new ArrayList<>();
     private final Camera camera =
             new Camera().projection(CameraProjection.PERSPECTIVE).nearFar(.18f, 22000);
+    private final Camera floorCamera =
+            new Camera().projection(CameraProjection.PERSPECTIVE).nearFar(.18f, 80);
     private final RenderPassDescriptor mainPass =
             new RenderPassDescriptor()
                     .label("Cedar Inlet")
                     .colorLoadOp(LoadOp.clear(.66f, .71f, .76f, 1))
                     .colorStoreOp(StoreOp.store());
     private final Texture[] materials = new Texture[8];
-    private final RenderPipeline[] pipelines = new RenderPipeline[RIDGE_MAP + 1];
+    private final RenderPipeline[] pipelines = new RenderPipeline[CLOUD_VIEW + 1];
     private final float[] matrix = new float[16];
     private final long exitAfterFrames;
     private Fdx fdx;
     private OrbitCameraController3D orbit;
     private FreeCameraController3D flight;
-    private io.github.libfdx.graphics.shader.reflection.ShaderParameterLayout sceneLayout;
+    private ShaderParameterLayout sceneLayout, cloudLayout;
     private String shoreSource, cloudSource;
     private final ShaderPreparationOperation[] compiling =
-            new ShaderPreparationOperation[RIDGE_MAP + 1];
+            new ShaderPreparationOperation[pipelines.length];
     private final ShaderPipelineRequest[] ridgeRequests = new ShaderPipelineRequest[2];
+    private final ShaderPipelineRequest[] wireRequests = new ShaderPipelineRequest[2];
+    private final Wireframe wireframe = new Wireframe();
+    private boolean wireActive;
+    private float wireLabelTime;
+    private String fullCount = "", reducedCount = "", lakeCount = "", terrainCount = "";
     private OffscreenTarget ridgeHeights;
     private PebbleRidge pebbleRidge;
     private boolean traceRidge;
@@ -135,7 +156,17 @@ public final class CedarInletApplication extends ApplicationAdapter {
     private final ImageBasedLighting3D[] probes = new ImageBasedLighting3D[2];
     private final Texture[] skies = new Texture[2];
     private final LakeTerrain lake = new LakeTerrain();
-    private final Canoe canoe = new Canoe();
+    private Canoe canoe = new Canoe();
+    private Canoe parkedCanoe;
+    private BenchmarkTour benchmark;
+    private final BenchmarkOverlay timeline = new BenchmarkOverlay();
+    private boolean referenceRun, savedBoarded, savedFrozen, savedLamp;
+    private boolean savedWinter, savedMorning, savedNight;
+    private float snowCover, nightfall;
+    private final Vector3 savedView = new Vector3(), savedDirection = new Vector3();
+    private String benchmarkLabel;
+    private double savedElapsed, savedStrike;
+    private float skyCoverage, skyClearing;
     private final LakeWaves.Hull hull = new LakeWaves.Hull();
     private Wildlife wildlife;
     private final ShoreMammals mammals = new ShoreMammals();
@@ -155,19 +186,24 @@ public final class CedarInletApplication extends ApplicationAdapter {
     private boolean looking;
     private int lookX, lookY;
     private float lookYaw, lookPitch, chaseRange = 7.1f, bowZoom = 1f;
+    private final ChaseCamera chase = new ChaseCamera();
     private float wheelUnits, orbitZoomFactor = 1f;
-    private Texture crownAtlas, crownNormals, reliefMap, headwall;
+    private Texture crownAtlas, crownNormals, reliefMap, headwall, shoreDeposits;
     private OffscreenTarget fishView;
     private ShaderParameterHandle hullState, debugLight, debugLake, atmosphere, cloudProjection;
-    private static final VertexLayout WATER_CAPTURE = VertexLayout.instance(48,
-            VertexAttribute.of(4, VertexFormat.FLOAT32X4, 0), VertexAttribute.of(5, VertexFormat.FLOAT32X4, 16),
-            VertexAttribute.of(6, VertexFormat.FLOAT32X4, 32));
-    private final ByteBuffer captureRows = ByteBuffer.allocateDirect(48).order(ByteOrder.nativeOrder());
-    private Buffer waterCapture;
+    private ShaderParameterHandle captureX, captureY, captureW;
     private int cloudWidth, cloudHeight;
     private int appliedFeatures = -1;
     private GraphicsSettings.Relief activeRelief = GraphicsSettings.Relief.CURRENT;
-    private boolean pollParallax;
+    private final ShaderPipelineRequest[] parallaxRequest = new ShaderPipelineRequest[1];
+    private static final int[] OPENING_PASSES = {
+        MAIN, SCENERY_PIPELINE, FOLIAGE_PIPELINE, WATER_PIPELINE, SUN_SHADOW, SMOKE_PIPELINE, AIR_PIPELINE,
+        SKY_PIPELINE, IRRADIANCE_PIPELINE, SEDGE_PIPELINE, SEDGE_EDGE_PIPELINE, GRASS_PIPELINE, RELIEF_FIELD,
+        RELIEF_RESOLVE, WAREHOUSE_PIPELINE, GLASS_PIPELINE, FLOOR_PIPELINE, CONTACT_PIPELINE, RELIGHT_PIPELINE,
+        FILTER_PROBES, SWASH_PIPELINE, CLOUD_SKY, CLOUD_VIEW, PARALLAX_PIPELINE, RIDGE_PIPELINE, RIDGE_MAP, WIRE_FILL, WIRE_EDGES
+    };
+    private int nextPass;
+    private ShoreShaders openingLibrary;
     private ShaderParameterHandle surfaceRelief;
     private double reliefNoticeSeconds;
     private float focalPixels;
@@ -176,6 +212,12 @@ public final class CedarInletApplication extends ApplicationAdapter {
     private final float[] reflectedBasis = new float[16];
     private float reflectedFov, reflectedAspect, reflectedMinTrace;
     private boolean lakeInView;
+    private boolean blendSand;
+    private boolean separateWaterAlpha;
+    private float immersion;
+    private float groundClearance;
+    private boolean underwater;
+    private float lakeMirror;
     private double reflectedAt = Double.NEGATIVE_INFINITY;
     private int reflectedWidth, reflectedHeight;
     private boolean reflectedMorning;
@@ -193,72 +235,106 @@ public final class CedarInletApplication extends ApplicationAdapter {
     private TextureRegion menuLandscape;
     private GraphicsSettings graphicsSettings;
     private boolean settingsOpen, mainMenu = true, hasPlayed, ready;
-    // These large opaque scans can be decoded by the browser while the opening shaders compile.
-    private static final String[] SCANS = {
-        "structures/cedar.jpg", "terrain/shore-geology.jpg", "terrain/shore-materials.jpg", "terrain/alpine-meadow.jpg", "terrain/basin.jpg"
+    // Schedule related channels together. Limit decoded pixels in flight on small devices.
+    private static final String[] OPENING_IMAGES = {
+        "structures/cedar.jpg", "terrain/alpine-meadow.jpg", "terrain/alpine-headwall.png",
+        "terrain/shore-geology.jpg", "forest/fir-needles.png", "forest/pine-bark.jpg", "terrain/basin.jpg",
+        "water/wind-ripples.png", "structures/timber-surface.jpg", "terrain/moss-stones.jpg", "terrain/surface-heights.png",
+        "terrain/shore-materials.jpg", Warehouse.LIGHT, Warehouse.MORNING, Warehouse.NIGHT, Warehouse.CONTACT,
+        Warehouse.VOLUME, Warehouse.TRANSFER, Warehouse.SURFACES, Warehouse.PROBES, Warehouse.FINISH, Warehouse.GLASS,
+        Warehouse.PLASTER, Warehouse.NORMALS, "forest/fir-crowns.png", "forest/fir-crown-normals.png",
+        "sky/cloud-density.png", "wildlife/mammal-coats.jpg", "wildlife/bird-plumage.jpg", "wildlife/mammal-gaits.png",
+        "terrain/basin-relief.jpg", "terrain/basin-canopy.png", "terrain/shore-deposits.png"
     };
-    private static final String[] OPENING_DETAILS = {"structures/timber-surface.jpg", "terrain/moss-stones.jpg",
-            "terrain/basin-relief.jpg", "terrain/basin-canopy.png", "terrain/alpine-headwall.png",
-            "wildlife/bird-plumage.jpg", "terrain/surface-heights.png"};
+    private static final OpeningScene.Layer[] LAYERS = OpeningScene.Layer.values();
     private final java.util.HashMap<String, FdxFuture<ImageData>> openingImages = new java.util.HashMap<>();
-    private int loadingStep = -1, mapIndex;
-    private int previewStep = -2, previewMap = -1;
+    private int loadingStep = -1, mapIndex, requestedImages, layerIndex;
+    private int channelRow;
+    private int previewStep = -2, previewMap = -1, previewLayer = -1;
     private double nextPreview;
+    private int shadersQueued, shadersReady, previewShaders;
+    private AssetExecutor assetExecutor;
+    private OpeningBudget.Scheduler scheduleScene;
     private DefaultAssetManager imageManager;
+    private OpeningScene openingScene;
+    private SceneryCells uploading;
+    private FdxFuture<byte[]> mammalData, eveningData;
     private SceneryCells groundCover;
     private SceneryCells shoreSedges;
     private SceneryMesh openingMesh;
-    private AlpineShore openingShore;
-    private ShoreStones openingStones;
     private OffscreenTarget openingTarget;
-    private Buffer openingSky;
+    private Buffer openingSky, openingLand;
+    private int openingLandCount;
+    private ShaderModule openingShader;
     private RenderPipeline openingPipeline;
     private ShaderParameterBlock openingParameters;
     private ShaderParameterHandle openingProjection, openingEye, openingScans, openingLayers;
 
     /** Assets requested by the scene after the launch menu is available. */
     public static String[] streamedWebAssets() {
-        var files = new ArrayList<>(Arrays.asList(SCANS));
-        files.addAll(Arrays.asList(OPENING_DETAILS));
-        files.addAll(java.util.List.of("forest/fir-crowns.png", "forest/fir-crown-normals.png", "sky/cloud-density.png", "sky/morning-sky.jpg", "sky/morning.fdxibl", "canoe/paddler.bin", "canoe/paddler.jpg", "canoe/paddler-surface.png"));
+        var files = new ArrayList<>(Arrays.asList(OPENING_IMAGES));
+        files.addAll(OpeningScene.BUILDING_FILES);
+        files.addAll(OpeningScene.TERRAIN_FILES);
+        files.addAll(java.util.List.of("wildlife/shore-mammals.glb", "sky/evening.fdxibl", "sky/morning-sky.jpg",
+                "sky/morning.fdxibl", "canoe/paddler.glb", "canoe/paddler.jpg", "canoe/paddler-surface.png"));
         return files.toArray(new String[0]);
     }
 
     private FdxFuture<byte[]> morningProbe;
     private FdxFuture<ImageData> morningImage;
-    private static final String[] OPENING_MAPS = {
-            "structures/cedar.jpg",
-            null,
-            "terrain/alpine-meadow.jpg",
-            "terrain/shore-geology.jpg",
-            "forest/fir-needles.png",
-            "sky/evening-sky.jpg",
-            "forest/pine-bark.jpg",
-            "terrain/basin.jpg"
-        };
     private int outputWidth, outputHeight;
     private boolean boarded, touch, showHelp = true;
+    private ShoreWalk walker;
+    private boolean walking, inspectionLamp;
+    private boolean enclosed;
+    private ShaderParameterHandle torch, exterior, weather, doorPose, vegetation;
+    private boolean winter;
+    private ShaderParameterHandle landscapeSun;
+    private float previewBearing = Float.NaN, previewAltitude, previewAge;
+    private float previewX, previewY, previewZ;
+    private boolean previewSun;
+    private boolean nearDoor;
+    private int lookFinger = -1, fingerX, fingerY;
     private float touchDrive, touchSteer;
     private int finger = -1, touchX, touchY;
     private float nearX, nearY, nearZ, farX, farY, farZ, canopyY;
     private boolean farCentered, nearReady, basinBedReady, canopyReady, bedReady;
     private float canopyX, canopyZ, bedX, bedZ;
-    private ShaderParameterHandle localMaps;
-    private ShaderParameterHandle wakeDomain;
+    private ShaderParameterHandle localMaps, basinBedCenter;
+    private float basinBedX, basinBedZ;
+    private ShaderParameterHandle wakeDomain, swash;
+    private OffscreenTarget swashField, swashNext;
+    private float swashX, swashZ, swashSpan;
+    private double swashTime = Double.NEGATIVE_INFINITY;
     private Texture wakeMap, windRipples;
     private LakeSurface waterMesh;
     private ShaderParameterHandle boatPose, boatMotion, surveyCenters, surveyHeights, crew;
-    private boolean morning;
+    private enum TimeOfDay { AFTERNOON, MORNING, NIGHT }
+
+    private TimeOfDay selectedTime = TimeOfDay.AFTERNOON;
+    private boolean timeSelected;
+    private boolean morning, night;
     private OffscreenTarget bed, basinBed, distantShadows, worldShadows;
     private boolean worldReady;
     private SceneryMesh.DistanceModel boatMesh;
     private boolean distantBoat, distantCrew;
     private SceneryCells mountains, shoreGround, buildingsAndDock, woodland, needles;
+    private SceneryCells warehouse;
+    private SceneryCells fittings;
+    private Texture warehouseLight, warehouseMorning, warehouseNight, warehouseSurfaces, warehouseNormals, warehouseContact;
+    private Texture warehouseFinish, warehouseProbes, warehousePlaster, warehouseGlass, warehouseVolume, sunPaths;
+    private OffscreenTarget rawProbes, sunProbes;
+    private OffscreenTarget freightShadow, floorMirror, contactOutput;
+    private boolean freightReady, screenContacts;
+    private float floorWeight;
     private boolean distantShadowReady, localStaticReady;
-    private RenderPassDescriptor localShadowPass;
+    private RenderPassDescriptor shadowTilePass;
     private RenderPipeline clearShadowTile, seedMovingShadows;
     private int firstTerrain, lightningVertices;
     private OffscreenTarget mirror, shadows, overhead, radiance;
+    private OffscreenTarget beamDepth;
+    private boolean shadowedBeam;
+    private float beamX, beamY, beamZ, beamDX, beamDY, beamDZ;
     private final ReliefView mainRelief = new ReliefView(), reflectedRelief = new ReliefView();
     private OffscreenTarget shoreIrradiance;
     private OffscreenTarget aerialPerspective;
@@ -275,7 +351,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
                     24,
                     VertexAttribute.of(4, VertexFormat.FLOAT32X4, 0),
                     VertexAttribute.of(5, VertexFormat.FLOAT32X2, 16));
-    private int firstSmoke, total;
+    private int firstGlass, firstSmoke, total;
     private SceneryMesh.DistanceModel crewMesh;
     private FdxFuture<byte[]> crewData;
     private FdxFuture<ImageData> crewColorImage, crewSurfaceImage;
@@ -284,13 +360,54 @@ public final class CedarInletApplication extends ApplicationAdapter {
     private double lastStrike = -10;
     private long frames;
     private double elapsed;
+    private boolean canopyDirty, staggerMirror;
     private double lastShadowTime = -1;
     private boolean frozen, suspended;
+
+    // Transport shortcuts take precedence over a focused slider or button.
+    private final InputAdapter benchmarkControls = new InputAdapter() {
+        @Override
+        public boolean keyDown(KeyEvent event) {
+            if (benchmark == null || benchmark.results()) return false;
+            switch (event.key()) {
+                case SPACE -> {
+                    if (!event.repeat()) benchmark.togglePlayback();
+                }
+                case LEFT, RIGHT -> {
+                    var input = fdx.input();
+                    int step = 100;
+                    if (input.isKeyPressed(Key.CONTROL_LEFT) || input.isKeyPressed(Key.CONTROL_RIGHT)) step = 1;
+                    else if (input.isKeyPressed(Key.SHIFT_LEFT) || input.isKeyPressed(Key.SHIFT_RIGHT)) step = 10;
+                    benchmark.step(event.key() == Key.LEFT ? -step : step);
+                }
+                case PAGE_UP -> benchmark.step(5000);
+                case PAGE_DOWN -> benchmark.step(-5000);
+                case HOME -> benchmark.seek(0);
+                case END -> benchmark.seek(BenchmarkTour.DURATION * 1000L);
+                default -> { return false; }
+            }
+            return true;
+        }
+
+        @Override
+        public boolean scrolled(PointerEvent event) {
+            if (benchmark == null || benchmark.results() || event.scrollY() == 0) return false;
+            benchmark.step(Math.round(-1000 * event.scrollY() / wheelUnits));
+            return true;
+        }
+
+    };
+
+    private final InputRouter hudInput = new InputRouter(2).add(benchmarkControls);
 
     private final InputAdapter controls =
             new InputAdapter() {
                 @Override
                 public boolean keyDown(KeyEvent event) {
+                    if (benchmark != null) {
+                        if (event.key() == Key.ESCAPE && !event.repeat()) stopBenchmark();
+                        return true;
+                    }
                     if (event.key() == Key.G || (settingsOpen && event.key() == Key.ESCAPE)) {
                         if (!event.repeat()) toggleSettings();
                         return true;
@@ -317,11 +434,26 @@ public final class CedarInletApplication extends ApplicationAdapter {
                         }
                         return true;
                     }
+                    if (event.key() == Key.I) {
+                        if (!event.repeat()) {
+                            graphicsSettings.toggleWireframe();
+                            hud.requestCompose();
+                        }
+                        return true;
+                    }
                     if (event.key() == Key.V) {
                         if (!event.repeat()) {
                             graphicsSettings.cycleRelief();
                             hud.requestCompose();
                         }
+                        return true;
+                    }
+                    if (walking && flight == null && event.key() == Key.Q) {
+                        if (!event.repeat() && on(BUILDINGS)) walker.toggleDoor();
+                        return true;
+                    }
+                    if (walking && event.key() == Key.B) {
+                        if (!event.repeat()) toggleLamp();
                         return true;
                     }
                     if (event.key() == Key.L) {
@@ -331,8 +463,16 @@ public final class CedarInletApplication extends ApplicationAdapter {
                     }
                     if (event.key() == Key.T) {
                         if (!event.repeat()) {
-                            requestMorning();
+                            selectTime(switch (selectedTime) {
+                                case AFTERNOON -> TimeOfDay.MORNING;
+                                case MORNING -> TimeOfDay.NIGHT;
+                                case NIGHT -> TimeOfDay.AFTERNOON;
+                            });
                         }
+                        return true;
+                    }
+                    if (event.key() == (flight == null ? Key.E : Key.X)) {
+                        if (!event.repeat()) toggleWalk();
                         return true;
                     }
                     if (event.key() == Key.F) {
@@ -359,7 +499,8 @@ public final class CedarInletApplication extends ApplicationAdapter {
 
                 @Override
                 public boolean pointerDown(PointerEvent e) {
-                    if (mainMenu || settingsOpen || flight != null || view == View.ORBIT || e.button() != MouseButton.LEFT || finger != -1)
+                    if (mainMenu || settingsOpen || flight != null || !walking && view == View.ORBIT
+                            || e.button() != MouseButton.LEFT || finger != -1)
                         return false;
                     looking = true;
                     lookX = e.x();
@@ -370,6 +511,12 @@ public final class CedarInletApplication extends ApplicationAdapter {
                 @Override
                 public boolean pointerMoved(PointerEvent e) {
                     if (!looking) return false;
+                    if (walking) {
+                        walker.look((e.x() - lookX) * .004, (e.y() - lookY) * .004);
+                        lookX = e.x();
+                        lookY = e.y();
+                        return true;
+                    }
                     lookYaw -= (e.x() - lookX) * .005f;
                     lookPitch =
                             Math.clamp(
@@ -391,7 +538,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
 
                 @Override
                 public boolean scrolled(PointerEvent e) {
-                    if (mainMenu || settingsOpen || flight != null) return false;
+                    if (mainMenu || settingsOpen || flight != null || walking) return false;
                     float steps = e.scrollY() / wheelUnits;
                     float factor = (float) Math.exp(.15f * Math.clamp(steps, -4, 4));
                     if (view == View.ORBIT) orbitZoomFactor *= factor;
@@ -403,25 +550,40 @@ public final class CedarInletApplication extends ApplicationAdapter {
 
                 @Override
                 public boolean touchDown(TouchEvent e) {
-                    if (mainMenu || settingsOpen || flight != null || finger != -1) return false;
+                    if (mainMenu || settingsOpen || flight != null) return false;
                     if (showHelp && hud.uiY(e.point().y()) < 52
                             && hud.uiX(fdx.displays().main().width() - e.point().x()) < 122) return false;
                     if (touch
                             && showHelp
-                            && hud.uiX(e.point().x()) < 162
+                            && hud.uiX(e.point().x()) < (switchRenderer != null ? 384 : 229)
                             && hud.uiY(e.point().y()) < 83) return false;
-                    if (touch && boarded && view == View.ORBIT) return false;
+                    if (walking && e.point().x() > fdx.displays().main().width() / 2) {
+                        if (lookFinger != -1) return false;
+                        lookFinger = e.point().id();
+                        fingerX = e.point().x();
+                        fingerY = e.point().y();
+                        touch = true;
+                        hud.requestCompose();
+                        return true;
+                    }
+                    if (finger != -1 || !walking && touch && boarded && view == View.ORBIT) return false;
                     finger = e.point().id();
                     touchX = e.point().x();
                     touchY = e.point().y();
                     touch = true;
                     hud.requestCompose();
-                    if (view == View.ORBIT) changeView(View.CHASE);
+                    if (!walking && view == View.ORBIT) changeView(View.CHASE);
                     return true;
                 }
 
                 @Override
                 public boolean touchMoved(TouchEvent e) {
+                    if (e.point().id() == lookFinger) {
+                        walker.look((e.point().x() - fingerX) * .006, (e.point().y() - fingerY) * .006);
+                        fingerX = e.point().x();
+                        fingerY = e.point().y();
+                        return true;
+                    }
                     if (e.point().id() != finger) return false;
                     float range =
                             Math.max(
@@ -437,16 +599,34 @@ public final class CedarInletApplication extends ApplicationAdapter {
 
                 @Override
                 public boolean touchUp(TouchEvent e) {
+                    if (e.point().id() == lookFinger) {
+                        lookFinger = -1;
+                        return true;
+                    }
                     if (e.point().id() != finger) return false;
-                    clearTouch();
+                    finger = -1;
+                    touchDrive = touchSteer = 0;
                     return true;
                 }
             };
 
     private final boolean webGpuRequested;
-    private WebSceneBudget webBudget;
+    private SceneBudget sceneBudget;
+    private boolean browser;
     private float geometryScale = 1;
     private final Runnable switchRenderer;
+
+    /** Borrows the platform's bounded CPU executor for this application's lifetime. */
+    public CedarInletApplication(long exitAfterFrames, AssetExecutor assetExecutor) {
+        this(exitAfterFrames);
+        this.assetExecutor = assetExecutor;
+    }
+
+    /** A reference run opens directly on the timed route with factory settings and exits after logging. */
+    public CedarInletApplication(long exitAfterFrames, AssetExecutor assetExecutor, boolean referenceRun) {
+        this(exitAfterFrames, assetExecutor);
+        this.referenceRun = referenceRun;
+    }
 
     public CedarInletApplication(long exitAfterFrames) {
         this(exitAfterFrames, false, null);
@@ -457,6 +637,12 @@ public final class CedarInletApplication extends ApplicationAdapter {
     }
 
     public CedarInletApplication(long exitAfterFrames, boolean webGpuRequested, Runnable switchRenderer, Disposable shaderStorage) {
+        this(exitAfterFrames, webGpuRequested, switchRenderer, shaderStorage, null);
+    }
+
+    public CedarInletApplication(long exitAfterFrames, boolean webGpuRequested, Runnable switchRenderer,
+                                 Disposable shaderStorage, OpeningBudget.Scheduler scheduleScene) {
+        this.scheduleScene = scheduleScene;
         if (shaderStorage != null) own(shaderStorage);
         this.exitAfterFrames = exitAfterFrames;
         this.webGpuRequested = webGpuRequested;
@@ -473,12 +659,12 @@ public final class CedarInletApplication extends ApplicationAdapter {
                         : 1f;
         try {
             GraphicsDevice device = fdx.graphics().main().device();
-            graphicsSettings = new GraphicsSettings(fdx);
+            graphicsSettings = new GraphicsSettings(fdx, !referenceRun);
             menuLandscape = new TextureRegion(load(device, "ui/inlet-menu.png", false, false, true));
             materials[5] = load(device, "sky/evening-sky.jpg", true, false, false);
-            if (fdx.app().providerId().value().equals("web")) {
-                webBudget = new WebSceneBudget();
-            }
+            browser = fdx.app().providerId().value().equals("web");
+            sceneBudget = new SceneBudget(browser);
+            startOpening();
             orbit =
                     own(new OrbitCameraController3D(fdx.input(), camera))
                             .inputBindings(
@@ -489,11 +675,17 @@ public final class CedarInletApplication extends ApplicationAdapter {
                     own(
                             new UiToolkit(fdx.files())
                                     .root(fdx.displays().main(), fdx.graphics().main()));
-            hud.input(fdx.input());
+            fdx.input().addProcessor(hudInput);
+            hud.input(fdx.input(), hudInput);
             hud.theme(hud.theme()
                     .style("brass", UiStyle.style().background(UiDrawable.color(UiColor.rgba8888(0xd9b884ff))))
+                    .style("wireFull", wireText(0xd3eaffff))
+                    .style("wireReduced", wireText(0xffad55ff))
+                    .style("wireLake", wireText(0x58d8ffff))
                     .style("inletTitle", UiStyle.style().text(UiTextStyle.text().font(UiFonts.defaultFont(39))
                             .size(39).align(UiTextAlign.CENTER).shadow(UiColor.rgba8888(0x152a30ff), 1).color(UiColor.rgba8888(0xfff1d8ff))))
+                    .style("loadingTitle", UiStyle.style().text(UiTextStyle.text().font(UiFonts.defaultFont(22))
+                            .size(22).color(UiColor.rgba8888(0xfff1d8ff))))
                     .style("launchButton", menuButton(0xd4b581ff, 0x142c2bff, 0xebce9dff))
                     .style("inletSettings", menuButton(0x29433fff, 0xf4ecdcff, 0x3c5850ff))
                     .style("settingsPanel", UiStyle.style().padding(0)
@@ -517,9 +709,19 @@ public final class CedarInletApplication extends ApplicationAdapter {
             hud.setContent(
                     ui -> {
                         float uiWidth = hud.uiX(fdx.displays().main().width());
-                        if (!ready && openingTarget != null && openingTarget.width() > 0) {
-                            ui.image(TextureRegion.rendered(openingTarget), Ui.modifier()
-                                    .size(uiWidth, hud.uiY(fdx.displays().main().height())));
+                        if (!ready) {
+                            float height = hud.uiY(fdx.displays().main().height());
+                            ui.stack(Ui.modifier().size(uiWidth, height), screen -> {
+                                if (openingTarget != null && openingTarget.width() > 0)
+                                    screen.image(TextureRegion.rendered(openingTarget), Ui.modifier().size(uiWidth, height));
+                                composeLoading(screen, uiWidth, height);
+                            });
+                            return;
+                        }
+                        if (benchmark != null) {
+                            timeline.compose(ui, benchmark, uiWidth, hud.uiY(fdx.displays().main().height()),
+                                    graphicsSettings.fpsText(), benchmarkLabel, this::stopBenchmark, this::startBenchmark);
+                            return;
                         }
                         if (settingsOpen) {
                             graphicsSettings.compose(ui, uiWidth, hud.uiY(fdx.displays().main().height()), outputWidth,
@@ -530,7 +732,8 @@ public final class CedarInletApplication extends ApplicationAdapter {
                             composeMenu(ui, uiWidth);
                             return;
                         }
-                        ui.stack(Ui.modifier().fillWidth().height(86), toolbar -> composeToolbar(toolbar, uiWidth, device));
+                        ui.stack(Ui.modifier().fillWidth().height(wireActive && showHelp ? 194 : 86),
+                                toolbar -> composeToolbar(toolbar, uiWidth, device));
                     });
             orbit.enabled(false);
             orbit.position(3.3f, 2.91f, 16.75f, -.85f, 2.16f, -6.0f);
@@ -548,72 +751,58 @@ public final class CedarInletApplication extends ApplicationAdapter {
                         .filters(TextureFilter.LINEAR, TextureFilter.LINEAR, TextureMipmapFilter.NONE)));
     }
 
-    private void prepareStone(GraphicsDevice device) {
-        timberDetail = load(device, "structures/timber-surface.jpg", true, false, false);
-        // The PNG channels hold consecutive strips of heights, local lighting and cut-end grain.
-        // Unpack into the rock texture's spare alpha, sharing its sampler and mip chain.
-        var stone = openingImage("terrain/moss-stones.jpg");
-        var heights = openingImage("terrain/surface-heights.png");
+    // These maps pack extra material channels into smaller scans. Resume on a row
+    // boundary so remapping millions of pixels cannot monopolize a browser frame.
+    private boolean prepareStone(GraphicsDevice device, long deadline) {
+        var stone = openingImages.get("terrain/moss-stones.jpg").get();
+        var heights = openingImages.get("terrain/surface-heights.png").get();
         var colors = stone.rgba();
         var source = heights.rgba();
-        for (int channel = 0; channel < 3; channel++) {
-            for (int y = 0; y < heights.height(); y++) {
-                int dest = 4 * (channel * heights.height() + y) * stone.width() + 3;
-                int src = 4 * y * heights.width() + channel;
-                for (int x = 0; x < heights.width(); x++) colors.put(dest + 4 * x, source.get(src + 4 * x));
-            }
+        for (; channelRow < heights.height() * 3; channelRow++) {
+            if ((channelRow & 15) == 0 && System.nanoTime() >= deadline) return false;
+            int dest = 4 * channelRow * stone.width() + 3;
+            int src = 4 * (channelRow % heights.height()) * heights.width() + channelRow / heights.height();
+            for (int x = 0; x < heights.width(); x++) colors.put(dest + 4 * x, source.get(src + 4 * x));
         }
         stoneAlbedo = upload(device, "Rock colour and surface heights", stone, false, false, true);
-        materialDetail = loadShoreMaterial(device);
-    }
-
-    private void prepareCrown(GraphicsDevice device) {
-        crownAtlas = load(device, "forest/fir-crowns.png", false, true, true);
+        releaseImage("terrain/moss-stones.jpg");
+        releaseImage("terrain/surface-heights.png");
+        return true;
     }
 
     private void prepareClouds(GraphicsDevice device) {
-        crownNormals = load(device, "forest/fir-crown-normals.png", false, false, false);
         var volume = openingImage("sky/cloud-density.png");
         cloudDensity = own(device.createTexture(TextureDescriptor.rgba8("Cloud water content and transmittance",
                 volume.width(), volume.height()).filter(TextureFilter.LINEAR)));
         device.writeTexture(cloudDensity, volume.rgba());
-        clouds =
-                own(
-                        new CloudSky(
-                                device,
-                                cloudSource + fdx.files()
-                                        .internal("shaders/clouds.wgsl")
-                                        .readString(StandardCharsets.UTF_8)
-                                        .get()));
     }
 
-    private void prepareLighting(GraphicsDevice device) {
-        coats = load(device, "wildlife/mammal-coats.jpg", false, false, true);
-        plumage = load(device, "wildlife/bird-plumage.jpg", false, false, false);
-        var gaits =
-                ImageAssetLoader.decode(
-                        "wildlife/mammal-gaits.png",
-                        fdx.files().internal("wildlife/mammal-gaits.png").readBytes().get());
+    private void prepareGaits(GraphicsDevice device) {
+        var gaits = openingImage("wildlife/mammal-gaits.png");
         gaitData =
                 own(
                         device.createTexture(
                                 TextureDescriptor.rgba8(
                                         "Mammal joint poses", gaits.width(), gaits.height())));
         device.writeTexture(gaitData, gaits.rgba());
-        var relief = openingImage("terrain/basin-relief.jpg");
-        var cover = openingImage("terrain/basin-canopy.png");
+    }
+
+    private boolean prepareRelief(GraphicsDevice device, long deadline) {
+        var relief = openingImages.get("terrain/basin-relief.jpg").get();
+        var cover = openingImages.get("terrain/basin-canopy.png").get();
         if (relief.width() != cover.width() || relief.height() != cover.height())
             throw new IllegalArgumentException("The basin canopy and relief maps must cover the same survey grid");
         var rgba = relief.rgba();
         var mask = cover.rgba();
-        for (int i = 0; i < relief.width() * relief.height() * 4; i += 4) rgba.put(i + 3, mask.get(i));
-        reliefMap = upload(device, "Basin relief and canopy", relief, false, false, false);
-        headwall = load(device, "terrain/alpine-headwall.png", true, false, false);
-        skies[0] = materials[5];
-        if (ImageBasedLighting3D.isSupported(fdx.graphics().main())) {
-            probes[0] = own(ImageBasedLighting3D.create(fdx.graphics().main(),
-                    ImageBasedLightingData.decode(fdx.files().internal("sky/evening.fdxibl").readBytes().get())));
+        int stride = relief.width() * 4;
+        for (; channelRow < relief.height(); channelRow++) {
+            if ((channelRow & 15) == 0 && System.nanoTime() >= deadline) return false;
+            for (int i = channelRow * stride; i < (channelRow + 1) * stride; i += 4) rgba.put(i + 3, mask.get(i));
         }
+        reliefMap = upload(device, "Basin relief and canopy", relief, false, false, false);
+        releaseImage("terrain/basin-relief.jpg");
+        releaseImage("terrain/basin-canopy.png");
+        return true;
     }
 
     private void prepareParameters() {
@@ -621,6 +810,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
         parameters = ShaderParameterBlock.allocate(layout);
         projection = layout.requireHandle("viewProjection");
         eyeTime = layout.requireHandle("eyeTime");
+        swash = layout.requireHandle("swash");
         passInfo = layout.requireHandle("passInfo");
         surfaceRelief = layout.requireHandle("surfaceRelief");
         flue = layout.requireHandle("flue");
@@ -645,10 +835,20 @@ public final class CedarInletApplication extends ApplicationAdapter {
         surveyCenters = layout.requireHandle("surveyCenters");
         surveyHeights = layout.requireHandle("surveyHeights");
         localMaps = layout.requireHandle("localMaps");
+        basinBedCenter = layout.requireHandle("basinBedCenter");
         wakeDomain = layout.requireHandle("wakeDomain");
         for (int i = 0; i < mammalSlopes.length; i++)
             mammalSlopes[i] = layout.requireHandle("mammalSlopes").element(i);
         illumination = layout.requireHandle("illumination");
+        torch = layout.requireHandle("torch");
+        exterior = layout.requireHandle("exterior");
+        weather = layout.requireHandle("weather");
+        landscapeSun = layout.requireHandle("landscapeSun");
+        doorPose = layout.requireHandle("doorPose");
+        vegetation = layout.requireHandle("vegetation");
+        captureX = layout.requireHandle("captureX");
+        captureY = layout.requireHandle("captureY");
+        captureW = layout.requireHandle("captureW");
         sunDirection = layout.requireHandle("sunDirection");
         sunRadiance = layout.requireHandle("sunRadiance");
     }
@@ -657,7 +857,8 @@ public final class CedarInletApplication extends ApplicationAdapter {
         EffectQuality quality = EffectQuality.bestSupported(device.capabilities());
         effects =
                 own(new PostProcessor(device, quality))
-                        .toneMapping(PostProcessor.ToneMapping.ACES_FILMIC)
+                        .toneMapping(PostProcessor.ToneMapping.PHOTOGRAPHIC)
+                        .directionalEdges(true)
                         .exposure(.94f)
                         .bloom(.9f, .095f);
         radiance = target(device, quality.sceneFormat(), TextureFilter.LINEAR);
@@ -667,9 +868,17 @@ public final class CedarInletApplication extends ApplicationAdapter {
                 target(device, quality.sceneFormat(), TextureFilter.LINEAR)
                         .clearColor(0, 0, 0, 0);
         mirror = target(device, quality.sceneFormat(), TextureFilter.LINEAR);
+        freightShadow = target(device, TextureFormat.RGBA8_UNORM, TextureFilter.NEAREST);
+        swashField = own(new OffscreenTarget(device, TextureFormat.RGBA8_UNORM, null, 1, TextureFilter.LINEAR));
+        swashNext = own(new OffscreenTarget(device, TextureFormat.RGBA8_UNORM, null, 1, TextureFilter.LINEAR));
+        sunProbes = own(new OffscreenTarget(device, TextureFormat.RGBA8_UNORM, null, 1, TextureFilter.LINEAR));
+        rawProbes = own(new OffscreenTarget(device, TextureFormat.RGBA8_UNORM, null, 1, TextureFilter.LINEAR));
+        floorMirror = target(device, quality.sceneFormat(), TextureFilter.LINEAR).clearColor(0, 0, 0, 0);
+        contactOutput = own(new OffscreenTarget(device, quality.sceneFormat(), null, 1, TextureFilter.LINEAR));
         mainBank = own(new Backdrop(device, quality.sceneFormat()));
         mirrorBank = own(new Backdrop(device, quality.sceneFormat()));
         shadows = target(device, TextureFormat.RGBA8_UNORM, TextureFilter.NEAREST);
+        beamDepth = target(device, TextureFormat.RGBA8_UNORM, TextureFilter.NEAREST);
         overhead = target(device, TextureFormat.RGBA8_UNORM, TextureFilter.NEAREST);
         shoreIrradiance = own(new OffscreenTarget(device, TextureFormat.RGBA8_UNORM, null, 1, TextureFilter.LINEAR));
         // Sixteen 96x96 height slices, with a second bank for the lower hemisphere.
@@ -693,197 +902,163 @@ public final class CedarInletApplication extends ApplicationAdapter {
                         ? 2048
                         : 3072;
         worldShadows.resize(valleySize, valleySize);
-        shadows.resize(SHADOW_SIZE, SHADOW_SIZE);
         overhead.resize(1024, 1024);
     }
 
     private void prepareLanding(GraphicsDevice device) {
-        openingMesh = new SceneryMesh();
-        forest = own(new ForestStands(lake));
-        openingStones = new ShoreStones(fdx.files().internal("terrain/shore-stones.bin").readBytes().get(), forest);
-        openingShore = new AlpineShore(openingMesh, openingStones);
-        openingShore.sky();
+        openingMesh = new SceneryMesh(wireframe);
+        new AlpineShore(openingMesh, null).sky();
         firstTerrain = openingMesh.count();
         openingSky = own(openingMesh.upload(device));
+        var land = new SceneryMesh();
+        AlpineShore.previewGround(land);
+        openingLand = own(land.upload(device));
+        openingLandCount = land.count();
         openingTarget = own(new OffscreenTarget(device, true));
-        var mesh = new SceneryMesh();
-        Boathouse buildings = new Boathouse(mesh, lake.perches);
-        buildings.cabin();
-        buildings.dock();
-        mesh.survey(lake, 0, true);
-        buildingsAndDock = own(mesh.cells(0, mesh.count(), 9));
-        buildingsAndDock.extract(device, mesh, 0, .21f);
     }
 
-    private void prepareMountains(GraphicsDevice device) {
-        var mesh = openingMesh;
-        MountainBasin.build(
-                mesh,
-                fdx.files().internal("terrain/elevation.bin").readBytes().get(),
-                fdx.files().internal("terrain/basin-ridges.bin").readBytes().get(),
-                fdx.files().internal("terrain/basin-cover.bin").readBytes().get(),
-                forest,
-                openingStones,
-                lake);
-        forest.prepareTalus(fdx.files().internal("terrain/basin-talus.bin").readBytes().get());
-        forest.prepareMeadows(fdx.files().internal("terrain/meadow-grass.bin").readBytes().get());
-        mountains = own(mesh.cells(firstTerrain, mesh.count(), 352));
-        mountains.extract(device, mesh, firstTerrain, 132, 160, lake);
-        mountains.basin = forest.basin;
-    }
-
-    private void prepareGround(GraphicsDevice device) {
-        var mesh = openingMesh;
-        openingShore.groundSurface();
-        mesh.survey(lake, firstTerrain, true);
-        int firstProps = mesh.count();
-        // Establish the trunk locations before fitting understory leaves around them.
-        var trees = new SceneryMesh();
-        new AlpineShore(trees, openingStones).forest(forest);
-        int foliage = trees.partitionNeedles(0);
-        needles = own(trees.cells(foliage, trees.count(), 5));
-        needles.extract(device, trees, foliage, .28f);
-        woodland = own(trees.cells(0, trees.count(), 5));
-        woodland.extract(device, trees, 0, .32f);
-        plantOuterBank();
-        // Root contact shadows and flattened leaves follow the fitted shoreline props.
-        var sedges = new SceneryMesh();
-        openingShore.plantGround(sedges);
-        shoreSedges = own(sedges.cells(0, sedges.count(), 4));
-        shoreSedges.extract(device, sedges, 0, .12f);
-        mesh.survey(lake, firstProps, true);
-        groundCover = own(mesh.cells(firstProps, mesh.count(), 4));
-        groundCover.extract(device, mesh, firstProps, .15f);
-        openingShore.shadeGround(firstTerrain);
-        pebbleRidge = own(mesh.pebbleRidge(device, firstTerrain));
-        shoreGround = own(mesh.cells(firstTerrain, mesh.count(), 12));
-        // Keep the original soil under every nearby grass crown throughout its 62 m fade.
-        shoreGround.extract(device, mesh, firstTerrain, 1.18f, 66, lake);
-        mistHabitat = own(MistHabitat.upload(device, lake));
-    }
-
-    private void plantOuterBank() {
-        // Continue vegetation and rocks around the outer rim of the cabin peninsula.
-        Random planting = new Random(4713);
-        for (int i = 0; i < 11500; i++) {
-            double x = -129 + planting.nextDouble() * 208,
-                    z = -85 + planting.nextDouble() * 170;
-            if (z > -42
-                    && z < 39
-                    && x > AlpineShore.coast(z) - 33
-                    && x < AlpineShore.coast(z) + 5) continue;
-            if (Landing.reserved(x, z, .8)) continue;
-            double y = lake.plantingHeight(x, z);
-            if (y > 1.1 && planting.nextDouble() < .033)
-                forest.plant(p(x, y, z), 10 + 12 * planting.nextDouble(), planting);
-            else
-                MountainBasin.dressBank(
-                        forest, planting, x, y, z, .5 + .5 * Math.sin(.16 * x + .21 * z));
+    private void uploadGeometry(GraphicsDevice device) {
+        if (layerIndex >= LAYERS.length) return;
+        var layer = LAYERS[layerIndex];
+        if (uploading == null) {
+            var next = openingScene.layer(layer);
+            if (next == null) return;
+            uploading = own(next);
         }
+        if (!uploading.uploadPage(device)) return;
+        switch (layer) {
+            case DOCK -> buildingsAndDock = uploading;
+            case FITTINGS -> fittings = uploading;
+            case BUILDINGS -> warehouse = uploading;
+            case MOUNTAINS -> mountains = uploading;
+            case NEEDLES -> needles = uploading;
+            case TRUNKS -> woodland = uploading;
+            case SEDGES -> shoreSedges = uploading;
+            case COVER -> groundCover = uploading;
+            case GROUND -> shoreGround = uploading;
+        }
+        uploading = null;
+        layerIndex++;
     }
 
     private void prepareDock(GraphicsDevice device) {
+        forest = own(openingScene.forest);
+        walker = new ShoreWalk(lake, openingScene.freight);
         var mesh = openingMesh;
         lightning(mesh);
         lightningVertices = mesh.count() - firstTerrain;
-        var shore = openingShore;
-        var stones = openingStones;
-        var buildings = new Boathouse(mesh);
         ByteBuffer transform = ByteBuffer.allocateDirect(24).order(ByteOrder.nativeOrder());
         transform.putFloat(0).putFloat(0).putFloat(0).putFloat(1).putFloat(1).putFloat(0);
         identity = own(ForestStands.upload(device, transform));
-        waterCapture = own(device.createBuffer(BufferDescriptor.vertex("Lake reflection capture", captureRows.capacity())));
-        device.writeBuffer(waterCapture, captureRows);
         int boatFirst = mesh.count();
-        buildings.canoe();
+        openingScene.models.canoe(mesh);
         boatMesh = own(mesh.distanceModel(device, boatFirst, .13f, 1.25f));
-        waterMesh = own(new LakeSurface(device, mesh));
+        firstGlass = mesh.count();
+        Warehouse.glazing(mesh);
         firstSmoke = mesh.count();
         var mouth = Boathouse.FLUE_MOUTH;
         mesh.box(mouth.x() - 1.1, mouth.y(), mouth.z() - 1.25, 4.5, 4.4, 2.5, 20, WHITE);
         total = mesh.count();
-        wildlife = own(new Wildlife());
-        wildlife.prepare(device, mesh);
-        own(mammals)
-                .prepare(
-                        device,
-                        mesh,
-                        fdx.files().internal("wildlife/shore-mammals.bin").readBytes().get());
-        own(contacts).prepare(device, mesh);
-        standCanopy = own(forest.uploadCanopy(device));
-        forest.prepare(device, mesh, shore, stones, lake);
-        vertices = own(mesh.upload(device));
-        openingMesh = null;
-        openingShore = null;
-        openingStones = null;
+    }
+
+    private void startOpening() {
+        imageManager = own(new DefaultAssetManager(fdx.files(), assetExecutor));
+        ImageAssetLoader.register(imageManager);
+        BinaryAssetLoader.register(imageManager);
+        openingScene = new OpeningScene(imageManager, lake, wireframe, scheduleScene);
+        mammalData = imageManager.loadAsync(AssetDescriptor.of("wildlife/shore-mammals.glb", byte[].class));
+        eveningData = imageManager.loadAsync(AssetDescriptor.of("sky/evening.fdxibl", byte[].class));
+        requestCrew();
+        queueImages();
+    }
+
+    private void queueImages() {
+        while (requestedImages < OPENING_IMAGES.length && requestedImages < mapIndex + 5) {
+            var name = OPENING_IMAGES[requestedImages++];
+            openingImages.put(name, imageManager.loadAsync(AssetDescriptor.of(name, ImageData.class)));
+        }
     }
 
     private void loadOpening(GraphicsDevice device) {
-        if (imageManager != null) imageManager.update(8, 2_000_000L);
-        if (loadingStep >= 2 && crewMesh == null && !crewFailed) streamCrew(device);
-        boolean compiled = advanceCompilation();
-        switch (loadingStep++) {
-            case -1 -> {
-                prepareLanding(device);
-                if (webBudget != null) {
-                    imageManager = own(new DefaultAssetManager(fdx.files()));
-                    ImageAssetLoader.register(imageManager);
-                    for (String name : new String[]{"forest/fir-crowns.png", "forest/fir-crown-normals.png", "sky/cloud-density.png"}) {
-                        openingImages.put(name, imageManager.load(AssetDescriptor.of(name, ImageData.class)).future());
-                    }
-                    for (String name : SCANS) openingImages.put(name, requestImage(name));
-                    for (String name : OPENING_DETAILS) openingImages.put(name, requestImage(name));
-                }
-                requestCrew();
-            }
-            case 0 -> {
-                prepareMountains(device);
-                beginCompilation(device);
-                if (webBudget != null) materialMips = own(new MaterialMipmaps(device));
-            }
-            case 1 -> {
-                prepareGround(device);
-                prepareWater(device);
-            }
-            case 2 -> {
-                int i = mapIndex;
-                String name = OPENING_MAPS[i];
-                if (waitingForImage(name)) { loadingStep--; return; }
-                mapIndex++;
-                if (name != null && materials[i] == null)
-                    materials[i] = load(device, name, i < 4 || i == 6, i == 4, true);
+        long deadline = System.nanoTime() + 4_000_000L;
+        imageManager.update(32, 1_500_000L);
+        openingScene.startWhenReady(assetExecutor);
+        boolean built = openingScene.finished();
 
-                if (mapIndex < OPENING_MAPS.length) loadingStep--;
+        if (loadingStep == -1) {
+            prepareLanding(device);
+            loadingStep = 0;
+            return;
+        }
+        if (loadingStep == 0) {
+            beginCompilation(device);
+            materialMips = own(new MaterialMipmaps(device));
+            loadingStep = 1;
+            return;
+        }
+        if (nextPass < OPENING_PASSES.length) {
+            submitPasses(device, deadline);
+            if (nextPass == OPENING_PASSES.length) openingLibrary = null;
+        }
+        boolean compiled = advanceCompilation(deadline);
+        if (crewMesh == null && !crewFailed) streamCrew(device);
+        if (mapIndex < OPENING_IMAGES.length && System.nanoTime() < deadline) {
+            uploadImage(device, deadline);
+            queueImages();
+        }
+        while (layerIndex < LAYERS.length && openingScene.layer(LAYERS[layerIndex]) != null
+                && System.nanoTime() < deadline) uploadGeometry(device);
+        if (System.nanoTime() >= deadline) return;
+        // Device work stays on the frame thread. Never expose partially uploaded pages.
+        switch (loadingStep) {
+            case 1 -> prepareRenderer(device);
+            case 2 -> {
+                if (!eveningData.isDone()) return;
+                skies[0] = materials[5];
+                if (ImageBasedLighting3D.isSupported(fdx.graphics().main())) {
+                    probes[0] = own(ImageBasedLighting3D.create(fdx.graphics().main(),
+                            ImageBasedLightingData.decode(eveningData.get())));
+                }
+                eveningData = null;
             }
             case 3 -> {
-                if (waitingForImage("terrain/shore-materials.jpg") || waitingForImage("structures/timber-surface.jpg")
-                        || waitingForImage("terrain/moss-stones.jpg") || waitingForImage("terrain/surface-heights.png")) { loadingStep--; return; }
-                prepareStone(device);
+                if (!built || layerIndex < LAYERS.length) return;
+                prepareDock(device);
             }
             case 4 -> {
-                if (waitingForImage("forest/fir-crowns.png")) { loadingStep--; return; }
-                prepareCrown(device);
+                openingScene.ridge.upload(device);
+                pebbleRidge = own(openingScene.ridge);
+                mistHabitat = own(MistHabitat.upload(device, openingScene.mist));
             }
-            case 5 -> {
-                if (waitingForImage("forest/fir-crown-normals.png") || waitingForImage("sky/cloud-density.png")) { loadingStep--; return; }
-                prepareClouds(device);
-            }
+            case 5 -> waterMesh = own(new LakeSurface(device, openingMesh, openingScene.footprint, openingScene.survey));
             case 6 -> {
-                if (waitingForImage("terrain/basin-relief.jpg") || waitingForImage("terrain/basin-canopy.png")
-                        || waitingForImage("terrain/alpine-headwall.png")
-                        || waitingForImage("wildlife/bird-plumage.jpg")) { loadingStep--; return; }
-                prepareLighting(device);
-            }
-            case 7 -> prepareRenderer(device);
-            case 8 -> prepareDock(device);
-            default -> {
-                if (!compiled || (crewMesh == null && !crewFailed)) { loadingStep--; return; }
-                prepareParameters();
-                if (imageManager != null) {
-                    imageManager.dispose();
-                    imageManager = null;
+                if (wildlife == null) wildlife = own(new Wildlife());
+                while (!wildlife.prepareNext(device, openingMesh, openingScene.models)) {
+                    if (System.nanoTime() >= deadline) return;
                 }
-                shoreSource = null;
+            }
+            case 7 -> {
+                if (!mammalData.isDone()) return;
+                own(mammals).prepare(device, openingMesh, mammalData.get());
+                mammalData = null;
+                own(contacts).prepare(device, openingMesh);
+            }
+            case 8 -> standCanopy = own(forest.uploadCanopy(device));
+            case 9 -> {
+                while (!forest.uploadNext(device)) {
+                    if (System.nanoTime() >= deadline) return;
+                }
+                vertices = own(openingMesh.upload(device));
+            }
+            default -> {
+                if (mapIndex < OPENING_IMAGES.length || !compiled || (crewMesh == null && !crewFailed)) return;
+                clouds = own(new CloudSky(device, pipelines[CLOUD_SKY], pipelines[CLOUD_VIEW], cloudLayout));
+                prepareParameters();
+                release(imageManager);
+                imageManager = null;
+                openingScene = null;
+                openingMesh = null;
+                shoreSource = cloudSource = null;
                 if (preparingRelief(graphicsSettings.relief()))
                     activeRelief = GraphicsSettings.Relief.SCREEN;
                 resetView();
@@ -891,16 +1066,69 @@ public final class CedarInletApplication extends ApplicationAdapter {
                 hud.requestCompose();
             }
         }
+        loadingStep++;
     }
 
-    private boolean waitingForImage(String name) {
-        var image = openingImages.get(name);
-        return image != null && !image.isDone();
+    private void uploadImage(GraphicsDevice device, long deadline) {
+        String name = OPENING_IMAGES[mapIndex];
+        if (!openingImages.get(name).isDone()) return;
+        switch (name) {
+            case "structures/cedar.jpg" -> materials[0] = load(device, name, true, false, true);
+            case "terrain/alpine-meadow.jpg" -> materials[2] = load(device, name, true, false, true);
+            case "terrain/shore-geology.jpg" -> materials[3] = load(device, name, true, false, true);
+            case "forest/fir-needles.png" -> materials[4] = load(device, name, false, true, true);
+            case "forest/pine-bark.jpg" -> materials[6] = load(device, name, true, false, true);
+            case "terrain/basin.jpg" -> materials[7] = load(device, name, false, false, true);
+            case "water/wind-ripples.png" -> prepareWater(device);
+            case "structures/timber-surface.jpg" -> timberDetail = load(device, name, true, false, false);
+            case "terrain/moss-stones.jpg", "terrain/basin-relief.jpg" -> {
+                // Consumed with the following mask.
+            }
+            case "terrain/surface-heights.png" -> {
+                if (!prepareStone(device, deadline)) return;
+            }
+            case "terrain/shore-materials.jpg" -> {
+                if (!loadShoreMaterial(device, deadline)) return;
+            }
+            case Warehouse.LIGHT -> warehouseLight = lightmap(device, name);
+            case Warehouse.MORNING -> warehouseMorning = lightmap(device, name);
+            case Warehouse.NIGHT -> warehouseNight = lightmap(device, name);
+            case Warehouse.CONTACT -> warehouseContact = lightmap(device, name);
+            case Warehouse.VOLUME -> warehouseVolume = lightmap(device, name);
+            case Warehouse.TRANSFER -> sunPaths = lightmap(device, name);
+            case Warehouse.SURFACES -> warehouseSurfaces = load(device, name, false, false, true);
+            case Warehouse.PROBES -> warehouseProbes = load(device, name, false, false, true);
+            case Warehouse.FINISH -> warehouseFinish = load(device, name, true, false, false);
+            case Warehouse.GLASS -> warehouseGlass = load(device, name, false, false, false);
+            case Warehouse.PLASTER -> warehousePlaster = load(device, name, true, false, true);
+            case Warehouse.NORMALS -> warehouseNormals = load(device, name, false, false, false);
+            case "forest/fir-crowns.png" -> crownAtlas = load(device, name, false, true, true);
+            case "forest/fir-crown-normals.png" -> crownNormals = load(device, name, false, false, false);
+            case "sky/cloud-density.png" -> prepareClouds(device);
+            case "wildlife/mammal-coats.jpg" -> coats = load(device, name, false, false, true);
+            case "wildlife/bird-plumage.jpg" -> plumage = load(device, name, false, false, false);
+            case "wildlife/mammal-gaits.png" -> prepareGaits(device);
+            case "terrain/basin-canopy.png" -> {
+                if (!prepareRelief(device, deadline)) return;
+            }
+            case "terrain/alpine-headwall.png" -> headwall = load(device, name, true, false, false);
+            case "terrain/shore-deposits.png" -> shoreDeposits = load(device, name, true, false, false);
+            default -> throw new IllegalArgumentException(name);
+        }
+        channelRow = 0;
+        mapIndex++;
+    }
+
+    private void releaseImage(String name) {
+        openingImages.remove(name);
+        imageManager.unload(name);
     }
 
     private ImageData openingImage(String name) {
-        var image = openingImages.remove(name);
-        return image != null ? image.get() : ImageAssetLoader.decode(name, fdx.files().internal(name).readBytes().get());
+        if (imageManager == null) return ImageAssetLoader.decode(name, fdx.files().internal(name).readBytes().get());
+        var image = openingImages.get(name).get();
+        releaseImage(name);
+        return image;
     }
 
     private FdxFuture<ImageData> requestImage(String name) {
@@ -913,9 +1141,12 @@ public final class CedarInletApplication extends ApplicationAdapter {
     }
 
     private void requestCrew() {
-        crewData = fdx.files().internal("canoe/paddler.bin").readBytes();
-        crewColorImage = requestImage("canoe/paddler.jpg");
-        crewSurfaceImage = imageManager != null ? imageManager.load(AssetDescriptor.of("canoe/paddler-surface.png", ImageData.class)).future() : requestImage("canoe/paddler-surface.png");
+        crewData = imageManager != null ? imageManager.loadAsync(AssetDescriptor.of("canoe/paddler.glb", byte[].class))
+                : fdx.files().internal("canoe/paddler.glb").readBytes();
+        crewColorImage = imageManager != null ? imageManager.loadAsync(AssetDescriptor.of("canoe/paddler.jpg", ImageData.class))
+                : requestImage("canoe/paddler.jpg");
+        crewSurfaceImage = imageManager != null ? imageManager.loadAsync(AssetDescriptor.of("canoe/paddler-surface.png", ImageData.class))
+                : requestImage("canoe/paddler-surface.png");
     }
 
     private void streamCrew(GraphicsDevice device) {
@@ -930,7 +1161,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
         } else if (paddlerSurface == null && crewSurfaceImage.isDone()) {
             paddlerSurface = upload(device, "canoe/paddler-surface.png", crewSurfaceImage.get(), false, false, false);
         } else if (paddlerColor != null && paddlerSurface != null && crewData.isDone()) {
-            SceneryMesh builder = new SceneryMesh();
+            SceneryMesh builder = new SceneryMesh(wireframe);
             Paddler.build(builder, crewData.get());
             crewMesh = own(builder.distanceModel(device, 0, .052f, 2.5f));
             crewData = null;
@@ -938,8 +1169,11 @@ public final class CedarInletApplication extends ApplicationAdapter {
         }
     }
 
-    private void requestMorning() {
-        if (skies[1] != null) {
+    private void selectTime(TimeOfDay time) {
+        timeSelected = true;
+        selectedTime = time;
+        hud.requestCompose();
+        if (time != TimeOfDay.MORNING || skies[1] != null) {
             changeLight();
             return;
         }
@@ -952,22 +1186,66 @@ public final class CedarInletApplication extends ApplicationAdapter {
         if (morningImage == null || !morningImage.isDone() || (morningProbe != null && !morningProbe.isDone())) return;
         if (morningImage.isFailed() || (morningProbe != null && morningProbe.isFailed())) {
             fdx.logger().warn("Morning lighting could not be loaded. Press T to retry.");
+            if (selectedTime == TimeOfDay.MORNING) {
+                selectedTime = night ? TimeOfDay.NIGHT : TimeOfDay.AFTERNOON;
+                hud.requestCompose();
+            }
         } else {
             skies[1] = upload(device, "sky/morning-sky.jpg", morningImage.get(), true, false, false);
             if (morningProbe != null) probes[1] = own(ImageBasedLighting3D.create(
                     fdx.graphics().main(), ImageBasedLightingData.decode(morningProbe.get())));
-            changeLight();
+            // A second selection can arrive while the sky and probe are in flight.
+            if (selectedTime == TimeOfDay.MORNING) changeLight();
         }
         morningImage = null;
         morningProbe = null;
     }
 
     private void changeLight() {
-        morning = !morning;
-        canopyReady = false;
-        worldReady = false;
-        distantShadowReady = false;
+        previewBearing = Float.NaN;
+        morning = selectedTime == TimeOfDay.MORNING;
+        night = selectedTime == TimeOfDay.NIGHT;
+        graphicsSettings.resetSun(morning);
+        invalidateLighting(true);
+        hud.requestCompose();
+    }
+
+    private void invalidateLighting(boolean directionChanged) {
+        mainBank.invalidate();
+        mirrorBank.invalidate();
+        reflectedAt = airTime = Double.NEGATIVE_INFINITY;
+        if (!directionChanged) return;
+        freightReady = worldReady = distantShadowReady = localStaticReady = canopyReady = false;
         lastShadowTime = -1;
+    }
+
+    // Keep direct light, building shadows and bounced sunlight live while a
+    // slider moves. The landscape retains its matching shadow projection
+    // until input settles, including when simulation time is paused.
+    private void updateSun(float dt) {
+        float bearing = benchmark == null ? graphicsSettings.azimuth() : BenchmarkTour.AZIMUTH;
+        float altitude = benchmark == null ? graphicsSettings.elevation() : BenchmarkTour.ELEVATION;
+        skyCoverage = benchmark == null ? graphicsSettings.cloudCover() : BenchmarkTour.CLOUD_COVER;
+        skyClearing = benchmark == null ? graphicsSettings.sunClearing() : BenchmarkTour.CLEARING;
+        if (bearing != previewBearing || altitude != previewAltitude) {
+            previewSun = Float.isFinite(previewBearing);
+            previewBearing = bearing;
+            previewAltitude = altitude;
+            previewAge = 0;
+            if (previewSun) {
+                double a = Math.toRadians(bearing), h = Math.toRadians(altitude);
+                previewX = (float) (Math.sin(a) * Math.cos(h));
+                previewY = (float) Math.sin(h);
+                previewZ = (float) (-Math.cos(a) * Math.cos(h));
+                freightReady = false;
+            }
+        } else if (previewSun && (previewAge += dt) >= .075f) {
+            previewSun = false;
+        }
+        if (previewSun) return;
+        boolean sameSun = clouds.matchesSun(morning, bearing, altitude);
+        if (clouds.configure(morning, bearing, altitude, skyCoverage, skyClearing))
+            invalidateLighting(!sameSun);
     }
 
     private void play() {
@@ -990,7 +1268,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
         looking = false;
         clearTouch();
         boolean active = ready && !mainMenu && !settingsOpen;
-        orbit.enabled(active && flight == null && view == View.ORBIT);
+        orbit.enabled(active && flight == null && !walking && view == View.ORBIT);
         if (flight != null) flight.enabled(active);
         hud.requestCompose();
     }
@@ -1006,12 +1284,14 @@ public final class CedarInletApplication extends ApplicationAdapter {
         if (openingTarget == null) return;
         elapsed += dt;
         boolean resized = openingTarget.resize(frame.width(), frame.height());
-        boolean changed = resized || loadingStep != previewStep || mapIndex != previewMap;
+        boolean changed = resized || loadingStep != previewStep || mapIndex != previewMap || previewLayer != layerIndex;
         if (!changed && elapsed < nextPreview) return;
-        if (changed) hud.requestCompose();
+        if (changed || previewShaders != shadersReady) hud.requestCompose();
+        previewShaders = shadersReady;
         previewStep = loadingStep;
         previewMap = mapIndex;
-        nextPreview = elapsed + .25;
+        previewLayer = layerIndex;
+        nextPreview = elapsed + 1. / 30;
         float aspect = (float) frame.width() / frame.height();
         camera.viewport(frame.width(), frame.height()).fieldOfView((float) Math.toDegrees(
                 2 * Math.atan(Math.tan(Math.toRadians(22)) * Math.max(1, 1.20 / aspect)))).update();
@@ -1019,17 +1299,17 @@ public final class CedarInletApplication extends ApplicationAdapter {
         try {
             if (openingPipeline == null) {
                 var device = fdx.graphics().main().device();
-                String code = waterAndTimberSource() + fdx.files().internal("shaders/landing.wgsl").readString(StandardCharsets.UTF_8).get();
-                var module = own(device.createShaderModule(ShaderModuleDescriptor.wgsl("Landing under construction", code)));
-                var layout = module.reflection().requireBinding(0, 0).bufferLayout();
+                String code = readShader("timber") + readShader("landing");
+                openingShader = own(device.createShaderModule(ShaderModuleDescriptor.wgsl("Landing preview", code)));
+                var layout = openingShader.reflection().requireBinding(0, 0).bufferLayout();
                 openingParameters = ShaderParameterBlock.allocate(layout);
                 openingProjection = layout.requireHandle("projection");
                 openingEye = layout.requireHandle("eye");
                 openingScans = layout.requireHandle("scans");
                 openingLayers = layout.requireHandle("layers");
-                openingPipeline = own(device.createRenderPipeline(RenderPipelineDescriptor.shader(module, TextureFormat.RGBA8_UNORM)
+                openingPipeline = own(device.createRenderPipeline(RenderPipelineDescriptor.shader(openingShader, TextureFormat.RGBA8_UNORM)
                         .renderTargetLayout(pass.compatibility().targetLayout()).vertexLayouts(VERTICES)
-                        .sampledTextureCount(4).depthTestEnabled(true).depthWriteEnabled(true)));
+                        .sampledTextureCount(6).depthTestEnabled(true).depthWriteEnabled(true)));
             }
             camera.combined().copyValues(matrix, 0);
             openingParameters.setFloatMatrix(openingProjection, matrix, 0);
@@ -1042,46 +1322,232 @@ public final class CedarInletApplication extends ApplicationAdapter {
             pass.setTexture(1, materials[0] != null ? materials[0] : materials[5]);
             pass.setTexture(2, materials[2] != null ? materials[2] : materials[5]);
             pass.setTexture(3, headwall != null ? headwall : materials[5]);
+            pass.setTexture(4, materials[4] != null ? materials[4] : materials[5]);
+            pass.setTexture(5, materials[6] != null ? materials[6] : materials[5]);
             pass.setVertexBuffer(openingSky);
             pass.draw(firstTerrain, 1, 0, 0);
             if (on(MOUNTAINS) && mountains != null) mountains.draw(pass, camera, false, false, 0, 0, 0);
-            if (on(LAND) && shoreGround != null) shoreGround.draw(pass, camera, false, false, 0, 0, 0);
-            if (on(BUILDINGS) && shoreGround != null) buildingsAndDock.draw(pass, camera, false, false, 0, 0, 0);
+            if (on(LAND)) {
+                if (shoreGround != null) shoreGround.draw(pass, camera, false, false, 0, 0, 0);
+                else {
+                    pass.setVertexBuffer(openingLand);
+                    pass.draw(openingLandCount, 1, 0, 0);
+                }
+            }
+            // The cabin walls and door are part of the exported freight mesh.
+            if (on(BUILDINGS) && warehouse != null) {
+                buildingsAndDock.draw(pass, camera, false, false, 0, 0, 0);
+                warehouse.draw(pass, camera, false, false, 0, 0, 0);
+            }
+            if (on(TREES) && woodland != null && needles != null && materials[4] != null && materials[6] != null) {
+                woodland.draw(pass, camera, false, false, 0, 0, 0);
+                needles.draw(pass, camera, false, false, 0, 0, 0);
+            }
         } finally {
             pass.end();
         }
     }
 
+    private void composeLoading(UiScope ui, float available, float height) {
+        float width = Math.max(1, Math.min(400, available - 32));
+        float y = Math.max(0, height - 112);
+        float progress = .34f * layerIndex / LAYERS.length + .36f * mapIndex / OPENING_IMAGES.length
+                + .13f * (loadingStep + 1) / 11f + .16f * shadersReady / (OPENING_PASSES.length - ridgeRequests.length - wireRequests.length - parallaxRequest.length);
+        String status = layerIndex < 3 ? "Preparing the cabin and dock"
+                : layerIndex < LAYERS.length ? "Building the shoreline"
+                : loadingStep < 10 ? "Planting the forest"
+                : mapIndex < OPENING_IMAGES.length ? "Loading materials"
+                : shadersReady < shadersQueued ? "Compiling shaders" : "Preparing the first frame";
+        ui.stack(Ui.modifier().offset((available - width) * .5f, y).size(width, 84), card -> {
+            card.panel(Ui.modifier().size(width, 84).style("settingsPanel"), null);
+            card.text("Cedar Inlet", Ui.modifier().offset(18, 10).size(width - 40, 29).style("loadingTitle"));
+            card.text(status, Ui.modifier().offset(18, 40).size(width - 76, 22).style("canoeText"));
+            card.text(Math.round(progress * 100) + "%", Ui.modifier().offset(width - 52, 40).size(44, 22).style("canoeText"));
+            card.progressBar(Ui.modifier().offset(18, 66).size(width - 36, 4), progress);
+        });
+    }
+
+    private void startBenchmark() {
+        if (benchmark == null) {
+            parkedCanoe = canoe;
+            savedBoarded = boarded;
+            savedFrozen = frozen;
+            savedLamp = inspectionLamp;
+            savedWinter = winter;
+            savedMorning = morning;
+            savedNight = night;
+            savedElapsed = elapsed;
+            savedStrike = lastStrike;
+            savedView.set(camera.position());
+            savedDirection.set(camera.direction());
+        }
+        canoe = new Canoe();
+        canoe.reset();
+        canoe.simulateWake = parkedCanoe.simulateWake;
+        boarded = frozen = inspectionLamp = false;
+        hull.reset();
+        contacts.reset();
+        wildlife.reset();
+        benchmark = new BenchmarkTour();
+        timeline.reset();
+        morning = night = winter = false;
+        snowCover = nightfall = 0;
+        lastStrike = -10;
+        elapsed = benchmark.sceneTime();
+        benchmarkLabel = "";
+        resetBenchmarkView();
+    }
+
+    private void resetBenchmarkView() {
+        nearReady = farCentered = bedReady = basinBedReady = false;
+        previewBearing = Float.NaN;
+        clouds.invalidate();
+        invalidateLighting(true);
+        updateMenu();
+    }
+
+    private void stopBenchmark() {
+        if (benchmark == null) return;
+        benchmark = null;
+        canoe = parkedCanoe;
+        parkedCanoe = null;
+        boarded = savedBoarded;
+        frozen = savedFrozen;
+        inspectionLamp = savedLamp;
+        winter = savedWinter;
+        morning = savedMorning;
+        night = savedNight;
+        elapsed = savedElapsed;
+        lastStrike = savedStrike;
+        camera.position(savedView.x(), savedView.y(), savedView.z()).up(0, 1, 0)
+                .direction(savedDirection.x(), savedDirection.y(), savedDirection.z()).update();
+        hull.reset();
+        contacts.reset();
+        wildlife.reset();
+        resetBenchmarkView();
+        if (referenceRun) fdx.app().requestExit();
+    }
+
+    private void advanceBenchmark(GraphicsFrame frame) {
+        if (benchmark == null && referenceRun) startBenchmark();
+        if (benchmark == null || benchmark.results() || suspended) return;
+        timeline.readSlider(benchmark);
+        int last = benchmark.second();
+        benchmark.advance(System.nanoTime());
+        frozen = benchmark.paused() || benchmark.finished();
+        boolean jumped = benchmark.consumeSeek();
+        if (jumped) {
+            // These histories describe the old pose and time. Static scenery,
+            // terrain and sun projections can still use their normal spatial checks.
+            hull.reset();
+            contacts.reset();
+            swashTime = Double.NEGATIVE_INFINITY;
+            shadowedBeam = false;
+            lastShadowTime = -1;
+            clouds.invalidate();
+            invalidateLighting(false);
+        }
+        inspectionLamp = benchmark.flashlight();
+        // Retire the summer ground cover only once the snow has settled. The
+        // existing shadow projections remain valid as the light fades.
+        snowCover = benchmark.snow();
+        nightfall = benchmark.nightfall();
+        boolean snow = snowCover == 1;
+        boolean dark = nightfall == 1;
+        if (winter != snow || night != dark) {
+            winter = snow;
+            night = dark;
+            invalidateLighting(false);
+        }
+        if (timeline.refresh(benchmark) || jumped || last != benchmark.second()) hud.requestCompose();
+        if (!benchmark.results()) return;
+        var device = fdx.graphics().main().device();
+        benchmarkLabel = device.providerId().value() + "   " + graphicsSettings.quality() + "   "
+                + graphicsSettings.scenePixels(frame.width()) + " × " + graphicsSettings.scenePixels(frame.height())
+                + "   Day / Snow / Night";
+        fdx.logger().info("Cedar Inlet benchmark " + BenchmarkTour.VERSION + "   " + benchmarkLabel
+                + "   " + activeRelief + "   disabled=" + graphicsSettings.disabledFeatures()
+                + "   sun=" + BenchmarkTour.AZIMUTH + "," + BenchmarkTour.ELEVATION
+                + "   clouds=" + skyCoverage + "," + skyClearing);
+        for (var section : benchmark.sections) fdx.logger().info(section.report());
+        fdx.logger().info(benchmark.overall.report());
+        hud.requestCompose();
+        if (referenceRun) fdx.app().requestExit();
+    }
+
     private void composeMenu(UiScope ui, float available) {
         float w = Math.min(448, available - 16), inner = w - 48;
-        float h = Math.min(ready ? 294 : 224, hud.uiY(fdx.displays().main().height()) - 12);
-        float header = Math.min(w * .33f, h - (ready ? 132 : 72));
+        float h = Math.min(432, hud.uiY(fdx.displays().main().height()) - 12);
+        float header = Math.max(0, Math.min(w * .33f, h - 284));
         ui.modal(Ui.modal("inlet").scrim(UiColor.rgba8888(0x0a171c32)).dismissOnEscape(false), modal ->
                 modal.stack(Ui.modifier().size(w, h), card -> {
                     card.panel(Ui.modifier().size(w, h).style("settingsPanel"), null);
                     card.image(menuLandscape, Ui.modifier().size(w, header));
-                    card.text("Cedar Inlet", Ui.modifier().offset(24, header - 62).size(inner, 54).style("inletTitle"));
+                    if (header >= 62) card.text("Cedar Inlet", Ui.modifier().offset(24, header - 62).size(inner, 54).style("inletTitle"));
                     card.panel(Ui.modifier().offset(0, header).size(w, 2).style("brass"), null);
-                    if (ready) card.button(hasPlayed ? "Resume" : "Play",
+                    card.button(hasPlayed ? "Resume" : "Play",
                             Ui.modifier().offset(24, header + 18).size(inner, 44).style("launchButton"), this::play);
-                    else {
-                        String status = loadingStep >= 9 ? "Finishing scene preparation…"
-                                : loadingStep >= 2 && loadingStep <= 6 ? "Loading shoreline textures…" : "Preparing the shoreline…";
-                        card.text(status,
-                                Ui.modifier().offset(24, header + 18).size(inner, 22).style("canoeText"));
-                        card.progressBar(Ui.modifier().offset(24, header + 45).size(inner, 4),
-                                Math.min(.95f, (loadingStep + 1 + mapIndex) / 20f));
-                    }
-                    if (ready) card.button("Settings", Ui.modifier().offset(24, header + 72).size(inner, 42).style("inletSettings"),
-                            this::toggleSettings);
+                    float half = (inner - 10) * .5f;
+                    card.button(flight != null ? "Land" : walking ? "Canoe" : "Walk", Ui.modifier().offset(24, header + 72)
+                            .size(half, 42).style("inletSettings"), this::toggleWalk);
+                    card.button("Settings", Ui.modifier().offset(34 + half, header + 72)
+                            .size(half, 42).style("inletSettings"), this::toggleSettings);
+                    card.button(w < 354 ? "Beach" : "Sand beach", Ui.modifier().offset(24, header + 124)
+                            .size(half, 42).style("inletSettings"), () -> visit(ShoreWalk.Destination.BEACH));
+                    card.button(w < 354 ? "Snow" : "Snowy inlet", Ui.modifier().offset(34 + half, header + 124)
+                            .size(half, 42).style("inletSettings"), () -> visit(ShoreWalk.Destination.SNOW));
+                    float step = (inner + 10) / 3;
+                    card.button(w < 354 ? "AM" : selectedTime == TimeOfDay.MORNING && !morning ? "Loading…" : "Morning",
+                            Ui.modifier().offset(24, header + 176).size(step - 10, 38).style(timeStyle(TimeOfDay.MORNING)),
+                            () -> selectTime(TimeOfDay.MORNING));
+                    card.button(w < 354 ? "PM" : "Afternoon",
+                            Ui.modifier().offset(24 + step, header + 176).size(step - 10, 38).style(timeStyle(TimeOfDay.AFTERNOON)),
+                            () -> selectTime(TimeOfDay.AFTERNOON));
+                    card.button("Night", Ui.modifier().offset(24 + 2 * step, header + 176)
+                            .size(step - 10, 38).style(timeStyle(TimeOfDay.NIGHT)), () -> selectTime(TimeOfDay.NIGHT));
+                    card.button("Benchmark  ·  " + BenchmarkTour.DURATION / 60 + " min",
+                            Ui.modifier().offset(24, header + 224).size(inner, 40).style("inletSettings"), this::startBenchmark);
                 }));
+    }
+
+    private String timeStyle(TimeOfDay time) {
+        return time == selectedTime ? "launchButton" : "inletSettings";
+    }
+
+    private static UiStyle wireText(int color) {
+        return UiStyle.style().text(UiTextStyle.text().font(UiFonts.defaultFont(14)).size(14)
+                .color(UiColor.rgba8888(color)).wrap(false));
+    }
+
+    private void composeWireLegend(UiScope ui, float uiWidth) {
+        float width = Math.min(312, uiWidth - 24);
+        float height = wireActive ? 104 : 30;
+        ui.stack(Ui.modifier().offset(12, 90).size(width, height), bar -> {
+            bar.panel(Ui.modifier().size(width, height).style("settingsPanel"), null);
+            bar.text(wireActive ? "Wireframe (I)   /   Submitted triangles" : "Preparing wireframe…",
+                    Ui.modifier().offset(10, 5).size(width - 16, 20).style("canoeText"));
+            if (wireActive) {
+                float cell = (width - 12) / 3;
+                wireColumn(bar, 10, cell, "LOD 0", fullCount, "wireFull");
+                wireColumn(bar, 10 + cell, cell, "LOD 1+", reducedCount, "wireReduced");
+                wireColumn(bar, 10 + 2 * cell, cell, "Lake", lakeCount, "wireLake");
+                bar.text(terrainCount, Ui.modifier().offset(10, 77).size(width - 16, 20).style("canoeText"));
+            }
+        });
+    }
+
+    private static void wireColumn(UiScope bar, float x, float width, String name, String count, String style) {
+        bar.text(name, Ui.modifier().offset(x, 30).size(width, 20).style(style));
+        bar.text(count, Ui.modifier().offset(x, 50).size(width, 20).style(style));
     }
 
     private void composeToolbar(UiScope ui, float uiWidth, GraphicsDevice device) {
         var relief = graphicsSettings.relief();
         boolean silhouette = relief == GraphicsSettings.Relief.SILHOUETTE;
         boolean preparingRelief = ready && preparingRelief(relief);
-        if (showHelp || reliefNoticeSeconds > 0 || preparingRelief) {
+        if (graphicsSettings.wireframe()) {
+            if (showHelp || !wireActive) composeWireLegend(ui, uiWidth);
+        } else if (showHelp || reliefNoticeSeconds > 0 || preparingRelief) {
             float width = silhouette ? Math.min(312, uiWidth - (showHelp ? 24 : 155)) : 226;
             String message = preparingRelief ? (silhouette ? "Preparing Silhouette POM…" : "Preparing material parallax…")
                     : silhouette && width >= 295 ? "V   Silhouette POM   ·   G   Inspect pebble bank" : "V   " + relief.label;
@@ -1100,20 +1566,28 @@ public final class CedarInletApplication extends ApplicationAdapter {
                         icon.panel(Ui.modifier().offset(1, 2 + 6 * i).size(21, 2).style("brass"), null);
                 }));
         if (!showHelp) return;
-        boolean narrow = uiWidth < 780;
+        boolean narrow = uiWidth < 842;
         String line =
                 flight != null
-                        ? (narrow ? "WASD fly   Q/E height   F return" : "WASD fly   Q/E height   Drag to look   Wheel speed   Shift faster   V relief   F return")
+                        ? (narrow ? "WASD fly   X land   F return" : "WASD fly   Q/E height   Drag to look   Wheel speed   Shift faster   X land   F return")
+                        : walking
+                        ? (nearDoor ? touch ? "Tap Door to use" : "Q   Open / close door      B   Light"
+                                : touch ? "Left move   Right look" : narrow ? "WASD   B light   E canoe"
+                                : "WASD walk   Drag to look   Shift run   B flashlight   E canoe   F fly   T sky   H hide")
                         : touch
                         ? (view == View.ORBIT && boarded
                                 ? "Drag to look around"
                                 : "Drag to paddle and steer")
                         : narrow
-                                ? (uiWidth < 380 ? "W/S paddle   A/D steer" : "W/S paddle   A/D steer   C view")
-                                : "W/S paddle   A/D steer   Drag to look   Wheel zoom   C view   F fly   R dock   V relief   H hide";
+                                ? (uiWidth < 380 ? "W/S paddle   E walk" : "W/S paddle   A/D steer   E walk")
+                                : "W/S paddle   A/D steer   Drag to look   Wheel zoom   C view   E walk   F fly   R dock   H hide";
         float width = Math.min(uiWidth - 152, touch ? 196 : narrow ? 259 : 690);
+        boolean compact = touch && uiWidth < 396;
+        float switchWidth = compact ? 88 : 150;
+        float step = touch ? Math.min(74, (uiWidth - 24 - (switchRenderer == null ? 0 : switchWidth)) / 3) : 0;
+        float switchX = 3 * step;
         ui.stack(
-                Ui.modifier().offset(12, 12).size(touch && switchRenderer != null ? 297 : width,
+                Ui.modifier().offset(12, 12).size(Math.max(width, switchX + (switchRenderer == null ? 0 : switchWidth)),
                         touch || switchRenderer != null ? 71 : 30),
                 bar -> {
                     bar.panel(
@@ -1126,21 +1600,23 @@ public final class CedarInletApplication extends ApplicationAdapter {
                                     .style("canoeText"));
                     if (touch) {
                         bar.button(
-                                "View",
-                                Ui.modifier().offset(0, 34).size(69, 37),
+                                walking ? "Canoe" : "View",
+                                Ui.modifier().offset(0, 34).size(step - 5, 37),
                                 this::cycleView);
+                        if (walking) bar.button("Lamp", Ui.modifier().offset(2 * step, 34).size(step - 5, 37), this::toggleLamp);
+                        else bar.button("Walk", Ui.modifier().offset(2 * step, 34).size(step - 5, 37), this::toggleWalk);
                         bar.button(
-                                "Dock",
-                                Ui.modifier().offset(74, 34).size(69, 37),
-                                this::resetView);
+                                nearDoor ? "Door" : "Dock",
+                                Ui.modifier().offset(step, 34).size(step - 5, 37),
+                                nearDoor ? walker::toggleDoor : this::resetView);
                     }
                     if (webGpuRequested && !device.providerId().value().equals("wgpu")) {
-                        bar.text("WebGL fallback", Ui.modifier().offset(touch ? 147 : 0, 38)
-                                .size(150, 28).style("canoeText"));
+                        bar.text(compact ? "WebGL" : "WebGL fallback", Ui.modifier().offset(switchX, 38)
+                                .size(switchWidth, 28).style("canoeText"));
                     } else if (switchRenderer != null) {
-                        bar.button(webGpuRequested ? "Use WebGL" : "Use WebGPU",
-                                Ui.modifier().offset(touch ? 147 : 0, 34)
-                                .size(150, 37), switchRenderer::run);
+                        String api = webGpuRequested ? "WebGL" : "WebGPU";
+                        bar.button(compact ? api : "Use " + api, Ui.modifier().offset(switchX, 34)
+                                .size(switchWidth, 37), switchRenderer::run);
                     }
                 });
     }
@@ -1162,6 +1638,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
 
     private void inspectSurface(float x, float y, float z, float lookX, float lookY, float lookZ) {
         settingsOpen = false;
+        walking = false;
         play();
         leaveFlight();
         camera.position(x, y, z).up(0, 1, 0).lookAt(lookX, lookY, lookZ).update();
@@ -1200,6 +1677,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
 
     private void resetView() {
         leaveFlight();
+        walking = false;
         canoe.reset();
         hull.reset();
         wildlife.reset();
@@ -1217,12 +1695,54 @@ public final class CedarInletApplication extends ApplicationAdapter {
 
     private void clearTouch() {
         finger = -1;
+        lookFinger = -1;
         touchDrive = touchSteer = 0;
+    }
+
+    private void toggleLamp() {
+        inspectionLamp = !inspectionLamp;
+    }
+
+    private void setWinter(boolean snow) {
+        if (winter == snow) return;
+        winter = snow;
+        invalidateLighting(true);
+        hud.requestCompose();
+    }
+
+    private void visit(ShoreWalk.Destination destination) {
+        // Only a fresh start gets the clearer morning. Keep the same light between locations.
+        if (!hasPlayed && !timeSelected && graphicsSettings.tryClearMorning()) selectTime(TimeOfDay.MORNING);
+        leaveFlight();
+        walking = true;
+        setWinter(destination == ShoreWalk.Destination.SNOW);
+        walker.visit(camera, destination);
+        resumeTravel();
+    }
+
+    private void toggleWalk() {
+        boolean landHere = flight != null;
+        leaveFlight();
+        walking = landHere || !walking;
+        if (walking) walker.start(camera, landHere);
+        else if (boarded && view == View.ORBIT) orbit.target(canoe.x, .55f + hull.heave * .35f, canoe.z);
+        resumeTravel();
+    }
+
+    private void resumeTravel() {
+        mainBank.invalidate();
+        mirrorBank.invalidate();
+        reflectedAt = airTime = Double.NEGATIVE_INFINITY;
+        play();
     }
 
     private void cycleView() {
         if (flight != null) {
             toggleFlight();
+            return;
+        }
+        if (walking) {
+            toggleWalk();
             return;
         }
         changeView(view == View.ORBIT ? View.CHASE : view == View.CHASE ? View.BOW : View.ORBIT);
@@ -1276,6 +1796,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
         looking = false;
         orbitZoomFactor = 1f;
         lookYaw = lookPitch = 0;
+        chase.reset();
         view = next;
         orbit.enabled(!mainMenu && !settingsOpen && next == View.ORBIT);
         hud.requestCompose();
@@ -1301,18 +1822,27 @@ public final class CedarInletApplication extends ApplicationAdapter {
                         -1,
                         1);
         float oldX = canoe.x, oldZ = canoe.z;
+        boolean helm = benchmark == null && flight == null && !walking;
         if (!frozen && !suspended) {
-            if (flight == null && view == View.ORBIT && !boarded && (drive != 0 || steer != 0)) {
+            if (helm && view == View.ORBIT && !boarded && (drive != 0 || steer != 0)) {
                 changeView(View.CHASE);
                 if (!boarded) drive = steer = 0;
             }
-            canoe.update(dt, flight == null ? drive : 0, flight == null ? -steer : 0,
-                    flight == null && pressed(Key.SHIFT_LEFT, Key.SHIFT_RIGHT), lake);
+            canoe.update(dt, helm ? drive : 0, helm ? -steer : 0,
+                    helm && pressed(Key.SHIFT_LEFT, Key.SHIFT_RIGHT), lake);
         }
-        hull.update(elapsed, frozen || suspended ? 0 : dt, canoe);
+        hull.update(elapsed, frozen || suspended ? 0 : dt, canoe, lake);
         paddle.update(canoe, hull, elapsed, boarded, lake);
+        if (benchmark != null) {
+            benchmark.position(camera);
+            return;
+        }
         if (flight != null) {
             flight.update(suspended ? 0 : dt);
+            return;
+        }
+        if (walking) {
+            walker.update(camera, frozen || suspended ? 0 : dt, drive, steer, pressed(Key.SHIFT_LEFT, Key.SHIFT_RIGHT));
             return;
         }
         if (view == View.ORBIT) {
@@ -1354,21 +1884,8 @@ public final class CedarInletApplication extends ApplicationAdapter {
                     .update();
             return;
         }
-        float pitch = .3f + lookPitch;
-        float behind = chaseRange * (float) Math.cos(pitch);
-        float height = .80f + hull.heave * .35f;
-        float camX = canoe.x - aimX * behind, camZ = canoe.z - aimZ * behind;
-        float y = height + chaseRange * (float) Math.sin(pitch);
-        for (int i = 1; i <= 8; i++) {
-            float t = i / 8f;
-            float clearance =
-                    lake.height(canoe.x - aimX * behind * t, canoe.z - aimZ * behind * t) + .46f;
-            y = Math.max(y, height + (clearance - height) / t);
-        }
-        camera.position(camX, y, camZ)
-                .up(0, 1, 0)
-                .lookAt(canoe.x + aimX * 1.55f, height, canoe.z + aimZ * 1.55f)
-                .update();
+        chase.follow(camera, lake, dt, canoe.x, .80f + hull.heave * .35f, canoe.z,
+                aimX, aimZ, .3f + lookPitch, chaseRange);
     }
 
     private OffscreenTarget target(
@@ -1429,12 +1946,12 @@ public final class CedarInletApplication extends ApplicationAdapter {
         }
     }
 
-    // The two static cascades share a colour atlas. Clear only the local tile on an update.
-    private RenderPass beginLocalShadow(GraphicsFrame frame) {
-        if (localShadowPass == null) {
-            localShadowPass =
+    // The two static cascades share a colour atlas. Clear only the tile being rebuilt.
+    private RenderPass beginShadowTile(GraphicsFrame frame, boolean local) {
+        if (shadowTilePass == null) {
+            shadowTilePass =
                     new RenderPassDescriptor()
-                            .label("Local static shadow")
+                            .label("Static shadow tile")
                             .colorAttachments(
                                     RenderPassColorAttachment.of(
                                             distantShadows.color().view(),
@@ -1452,7 +1969,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
                                             LoadOp.load(),
                                             StoreOp.store()));
         }
-        var pass = frame.commandEncoder().beginRenderPass(localShadowPass);
+        var pass = frame.commandEncoder().beginRenderPass(shadowTilePass);
         try {
             if (clearShadowTile == null) {
                 var device = fdx.graphics().main().device();
@@ -1481,7 +1998,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
                                                 .depthTestEnabled(false)
                                                 .depthWriteEnabled(false)));
             }
-            pass.setViewport(SHADOW_SIZE, 0, SHADOW_SIZE, SHADOW_SIZE);
+            pass.setViewport(local ? SHADOW_SIZE : 0, 0, SHADOW_SIZE, SHADOW_SIZE);
             pass.setPipeline(clearShadowTile);
             pass.draw(3, 1, 0, 0);
             return pass;
@@ -1492,18 +2009,30 @@ public final class CedarInletApplication extends ApplicationAdapter {
     }
 
     // Full-resolution tangent normals and roughness, followed by two half-width AO panels.
-    private Texture loadShoreMaterial(GraphicsDevice device) {
+    private boolean loadShoreMaterial(GraphicsDevice device, long deadline) {
         String name = "terrain/shore-materials.jpg";
-        var packed = openingImage(name);
+        var packed = openingImages.get(name).get();
         int width = packed.width(), height = packed.height() * 4 / 5;
         ByteBuffer rgba = packed.rgba();
-        for (int y = 0; y < height; y++) {
+        for (; channelRow < height; channelRow++) {
+            if ((channelRow & 15) == 0 && System.nanoTime() >= deadline) return false;
+            int y = channelRow;
             int row = (height + (y / 2) % (height / 4)) * width + (y >= height / 2 ? width / 2 : 0);
             for (int x = 0; x < width; x++)
                 rgba.put(4 * (y * width + x) + 3, rgba.get(4 * (row + x / 2)));
         }
         rgba.limit(4 * width * height);
-        return upload(device, name, new ImageData(width, height, rgba), false, false, false);
+        materialDetail = upload(device, name, new ImageData(width, height, rgba), false, false, false);
+        releaseImage(name);
+        return true;
+    }
+
+    private Texture lightmap(GraphicsDevice device, String name) {
+        var image = openingImage(name);
+        var light = own(device.createTexture(TextureDescriptor.rgba8(name, image.width(), image.height())
+                .filters(TextureFilter.LINEAR, TextureFilter.LINEAR, TextureMipmapFilter.NEAREST)));
+        device.writeTexture(light, image.rgba());
+        return light;
     }
 
     private Texture load(
@@ -1535,6 +2064,10 @@ public final class CedarInletApplication extends ApplicationAdapter {
         return resource;
     }
 
+    private void release(Disposable resource) {
+        if (resource != null && owned.remove(resource)) resource.dispose();
+    }
+
     @Override
     public void render() {
         GraphicsFrame frame = fdx.graphics().main().currentFrame();
@@ -1560,14 +2093,15 @@ public final class CedarInletApplication extends ApplicationAdapter {
             if (!first) loadOpening(fdx.graphics().main().device());
             return;
         }
+        advanceBenchmark(frame);
         graphicsSettings.measureFrame();
-        if (compiling[PARALLAX_PIPELINE] != null && compiling[PARALLAX_PIPELINE].isDone()) {
-            finishCompilation(PARALLAX_PIPELINE);
-            hud.requestCompose();
-        }
+        updateWireframe();
         var requested = graphicsSettings.relief();
+        if ((preparingRelief(requested) && requested == GraphicsSettings.Relief.PARALLAX) || compiling[PARALLAX_PIPELINE] != null)
+            advanceOptional(parallaxRequest, PARALLAX_PIPELINE, requested == GraphicsSettings.Relief.PARALLAX);
         if ((requested == GraphicsSettings.Relief.SILHOUETTE && preparingRelief(requested))
-                || compiling[RIDGE_PIPELINE] != null || compiling[RIDGE_MAP] != null) advanceRidge(requested);
+                || compiling[RIDGE_PIPELINE] != null || compiling[RIDGE_MAP] != null)
+            advanceOptional(ridgeRequests, RIDGE_PIPELINE, requested == GraphicsSettings.Relief.SILHOUETTE);
         if (preparingRelief(requested)) requested = activeRelief;
         if (activeRelief != requested) {
             activeRelief = requested;
@@ -1582,43 +2116,84 @@ public final class CedarInletApplication extends ApplicationAdapter {
             hud.requestCompose();
         } else if (reliefNoticeSeconds > 0 && (reliefNoticeSeconds -= dt) <= 0) hud.requestCompose();
         if (openingTarget != null) {
-            openingTarget.dispose();
-            openingSky.dispose();
+            // The last preview command buffer was submitted on the preceding frame.
+            release(openingPipeline);
+            release(openingShader);
+            release(openingTarget);
+            release(openingSky);
+            release(openingLand);
+            openingPipeline = null;
+            openingShader = null;
+            openingParameters = null;
             openingTarget = null;
+            openingSky = openingLand = null;
         }
-        if (morningImage != null) finishMorning(fdx.graphics().main().device());
+        if (benchmark == null && morningImage != null) finishMorning(fdx.graphics().main().device());
         var quality = graphicsSettings.quality();
         boolean full = quality == GraphicsSettings.Quality.FULL;
         boolean economical = quality == GraphicsSettings.Quality.PERFORMANCE;
         bankScale = full ? 1 : economical ? .55f : .8f;
         int sceneWidth = graphicsSettings.scenePixels(width);
         int sceneHeight = graphicsSettings.scenePixels(height);
-        float cloudDivisor = Math.max(full ? 3.5f : economical ? 5.5f : 4.25f,
-                Math.max(sceneWidth, sceneHeight) / (full ? 700f : economical ? 320f : 512f));
+        float cloudDivisor = Math.max(full ? 2.65f : economical ? 5.5f : 3.8f,
+                Math.max(sceneWidth, sceneHeight) / (full ? 784f : economical ? 320f : 512f));
         // Preserve the main chart's angular texel density across the wider guard band.
-        cloudWidth = Math.max(1, (int) Math.ceil(sceneWidth * (1.16f / 1.04f) / cloudDivisor));
-        cloudHeight = Math.max(5, (int) Math.ceil(sceneHeight * (1.16f / 1.04f) / cloudDivisor));
+        cloudWidth = Math.max(1, (int) Math.ceil(sceneWidth * (CloudSky.OVERSCAN / 1.04f) / cloudDivisor));
+        cloudHeight = Math.max(5, (int) Math.ceil(sceneHeight * (CloudSky.OVERSCAN / 1.04f) / cloudDivisor));
+        // Hold the forest silhouette with the multi-view atlas while reducing
+        // close mesh overlap. Keep the grass, rock and terrain LODs independent.
+        float branchScale = economical ? .64f : 1;
         parameters.setFloat4(atmosphere, on(FOG) ? 1 : 0, on(BOUNCE) ? 1 : 0, cloudWidth, cloudHeight);
         float detail = economical ? .5f : 1f;
-        if (!full && !economical && webBudget != null)
-            detail = webBudget.scale(sceneWidth, sceneHeight, frozen || suspended ? 0 : dt);
-        if (!frozen && !suspended) {
-            elapsed += dt;
-        }
+        if (!full && !economical)
+            detail = sceneBudget.scale(sceneWidth, sceneHeight, frozen || suspended || wireActive ? 0 : dt);
+        if (benchmark != null) elapsed = benchmark.sceneTime();
+        else if (!frozen && !suspended) elapsed += dt;
         // Keep the cabin and the dock in the opening composition when the browser is narrow.
         double halfFov =
-                Math.tan(Math.toRadians(view == View.ORBIT ? 22 : 32))
-                        * (view == View.BOW ? bowZoom : 1)
+                Math.tan(Math.toRadians(benchmark != null || walking ? 34 : view == View.ORBIT ? 22 : 32))
+                        * (benchmark == null && !walking && view == View.BOW ? bowZoom : 1)
                         * Math.max(1, 1.20 * height / width);
         camera.viewport(width, height).fieldOfView((float) Math.toDegrees(2 * Math.atan(halfFov)));
-        geometryScale += (detail - geometryScale) * Math.min(1, dt * 2);
+        // There is no previous LOD to blend on the first frame. Starting at full
+        // detail would invalidate both scenery captures throughout the initial fade.
+        if (focalPixels == 0) geometryScale = detail;
+        else geometryScale += (detail - geometryScale) * Math.min(1, dt * 2);
         float targetFocal = (float) (.5 * sceneHeight / halfFov) * geometryScale;
         // Zoom and view changes may be instantaneous. Give the geometry time to cross-fade.
         float ratio = (float) Math.exp(1.8 * Math.min(dt, 1. / 30));
         focalPixels = focalPixels > 0 ? Math.clamp(targetFocal, focalPixels / ratio, focalPixels * ratio) : targetFocal;
+        if (benchmark == null) {
+            nightfall = night ? 1 : 0;
+            snowCover = winter ? 1 : 0;
+        }
+        updateSun(dt);
         applySceneFeatures();
         navigate(dt);
-        boolean nearbyRidge = activeRelief == GraphicsSettings.Relief.SILHOUETTE && on(LAND) && pebbleRidge.nearby(camera);
+        boolean byDoor = benchmark == null && walking && flight == null && on(BUILDINGS) && walker.nearDoor();
+        if (nearDoor != byDoor) {
+            nearDoor = byDoor;
+            hud.requestCompose();
+        }
+        if (benchmark == null && !frozen && !suspended && walker.swing(dt, walking && flight == null)) {
+            shadowedBeam = false;
+            // Keep the close shadow in sync during motion. Rebuild the large
+            // terrain caches once, at the end of the swing.
+            freightReady = false;
+            if (walker.doorAngle() == 0 || walker.doorAngle() == Math.PI * .5) {
+                mainBank.invalidate();
+                mirrorBank.invalidate();
+                reflectedAt = Double.NEGATIVE_INFINITY;
+                localStaticReady = false;
+            }
+        }
+        // From a stationary orbit, reuse the entire opaque shore at native
+        // scene resolution. Rendering nearby trees live costs more than the
+        // full capture even when the distant layer uses a smaller target.
+        if (localOrbit()) bankScale = 1;
+        enclosed = firstPerson() && on(BUILDINGS)
+                && Warehouse.behindBaffle(camera.position().x(), camera.position().z());
+        boolean nearbyRidge = !wireActive && activeRelief == GraphicsSettings.Relief.SILHOUETTE && on(LAND) && pebbleRidge.nearby(camera);
         if (nearbyRidge != traceRidge) {
             traceRidge = nearbyRidge;
             mainBank.invalidate();
@@ -1629,7 +2204,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
         if (traceRidge && ridgeHeights == null) buildRidgeHeightMap(frame, device);
         if (canoe.simulateWake) {
             contacts.update(elapsed, frozen || suspended ? 0 : dt, canoe, paddle, boarded, lake,
-                    camera.position().x(), camera.position().z());
+                    camera.position().x(), camera.position().y(), camera.position().z());
             canoe.wake.upload(device, wakeMap);
             contacts.upload(device);
         }
@@ -1638,22 +2213,26 @@ public final class CedarInletApplication extends ApplicationAdapter {
             wildlife.upload(device, camera, focalPixels);
         }
         if (on(ANIMALS)) {
-            mammals.update(frozen || suspended ? 0 : dt, canoe, lake);
-            mammals.upload(device, camera, focalPixels);
+            if (benchmark == null) mammals.update(frozen || suspended ? 0 : dt, canoe, lake);
+            var herd = benchmark == null ? mammals : benchmark.herd(canoe, lake);
+            mammals.upload(device, camera, focalPixels, herd);
             for (int i = 0; i < mammalSlopes.length; i++) {
-                var first = mammals.animals[2 * i];
-                var second = mammals.animals[Math.min(2 * i + 1, mammals.animals.length - 1)];
+                var first = herd.animals[2 * i];
+                var second = herd.animals[Math.min(2 * i + 1, herd.animals.length - 1)];
                 parameters.setFloat4(mammalSlopes[i], (float) first.slopeX, (float) first.slopeZ,
                         (float) second.slopeX, (float) second.slopeZ);
             }
         }
-        float cx = flight != null || view == View.ORBIT ? camera.position().x() : canoe.x;
+        boolean followCamera = benchmark != null || flight != null || walking || view == View.ORBIT;
+        float cx = followCamera ? camera.position().x() : canoe.x;
         distantBoat = boatMesh.distant(camera, focalPixels, canoe.x, hull.heave, canoe.z, 1, distantBoat);
         if (crewMesh != null) distantCrew = crewMesh.distant(camera, focalPixels, canoe.x, hull.heave + .8, canoe.z, 1, distantCrew);
-        float cz = flight != null || view == View.ORBIT ? camera.position().z() : canoe.z;
+        float cz = followCamera ? camera.position().z() : canoe.z;
         if (forest.updateFloor(lake, camera)) {
             localStaticReady = false;
-            canopyReady = false;
+            // Keep the previous overhead projection for the shadow rebuild frame.
+            // Opening and invalidated lighting still require an immediate first map.
+            canopyDirty = true;
             if (mainBank.local) mainBank.invalidate();
             if (mirrorBank.local) mirrorBank.invalidate();
         }
@@ -1665,26 +2244,44 @@ public final class CedarInletApplication extends ApplicationAdapter {
             localStaticReady = false;
             lastShadowTime = -1;
         }
-        if (!farCentered || Math.abs(cx - farX) > 112 || Math.abs(cz - farZ) > 112) {
+        // Leave a few metres to schedule a basin refresh between local tile updates.
+        float farRange = localStaticReady ? 104 : 112;
+        if (!farCentered || Math.abs(cx - farX) > farRange || Math.abs(cz - farZ) > farRange) {
             farCentered = true;
             farX = Math.round(cx / 64) * 64;
             farZ = Math.round(cz / 64) * 64;
             farY = (float) Math.max(0., lake.floorHeight(farX, farZ));
-            basinBedReady = false;
             distantShadowReady = false;
         }
-        if (on(SKY)) clouds.update(
+        var observer = camera.position();
+        immersion = !wireActive && !enclosed && on(LAKE)
+                ? LakeWaves.immersion(observer.x(), observer.y(), observer.z(), elapsed, lake,
+                        canoe.simulateWake ? canoe.wake : null) : 0;
+        float waveRangeSquared = on(LAKE) && observer.y() > LakeWaves.SURFACE_BOUND
+                ? LakeSurface.displacedRadiusSquared(observer.y(), economical) : -1;
+        parameters.setFloat4(vegetation, snowCover, branchScale, immersion, waveRangeSquared);
+        // Trade empty foreground for depth precision, including over valleys
+        // below the summits. Reserve 64 m above the terrain for trees and buildings.
+        underwater = immersion == 1;
+        final float headroom = 64, maxNear = 64, safetyFactor = 16;
+        float limit = Math.min(observer.y(), headroom + safetyFactor * maxNear);
+        groundClearance = limit > headroom ? Math.max(0, mountains.clearance(camera, limit) - headroom) : 0;
+        float near = underwater ? .045f : Math.max(.18f, groundClearance / safetyFactor);
+        if (camera.near() != near) camera.nearFar(near, underwater ? 96 : 22000).update();
+        if (!wireActive && on(SKY) && !enclosed && !underwater) clouds.update(
                 frame,
                 cloudDensity,
                 morning,
-                on(CLOUDS),
-                on(SUN),
+                on(CLOUDS) && skyCoverage > 0,
+                on(SUN) && !night,
                 elapsed,
                 camera.position().x(),
                 camera.position().y(),
                 camera.position().z());
         camera.combined().copyValues(matrix, 0);
-        effects.edgeSmoothing(!full && !economical).bloom(.9f, economical || !on(BLOOM) ? 0 : .095f);
+        float exposure = on(BUILDINGS) ? Warehouse.exposure(observer.x(), observer.y(), observer.z()) : .94f;
+        effects.exposure(wireActive ? 1 : exposure).edgeSmoothing(!wireActive && !economical)
+                .bloom(.9f, wireActive || economical || !on(BLOOM) ? 0 : .095f);
         effects.resize(sceneWidth, sceneHeight);
         radiance.resize(sceneWidth, sceneHeight);
         // Rough water filters reflected radiance. Keep the surface, normal and sun highlight
@@ -1692,105 +2289,45 @@ public final class CedarInletApplication extends ApplicationAdapter {
         float mirrorScale = full ? .75f : economical
                 ? Math.min(.45f, Math.min(800f / sceneWidth, 450f / sceneHeight))
                 : Math.min(.65f, Math.min(1280f / sceneWidth, 720f / sceneHeight));
-        lakeInView = on(LAKE) && waterMesh.inView(camera);
-        boolean reflect = lakeInView && on(MIRROR);
+        lakeInView = !enclosed && on(LAKE) && waterMesh.prepare(device, camera, economical);
+        blendSand = lakeInView && on(MOUNTAINS) && on(BED) && !underwater
+                && BeachSurf.nearSand(observer.x(), observer.y(), observer.z());
+        lakeMirror = underwater || !on(MIRROR) ? 0 : economical ? ReflectionBudget.lakeWeight(observer.y(), camera.direction().y()) : 1;
+        parameters.setFloat4(debugLake, wildlife.fish ? 1 : 0, lakeMirror,
+                canoe.simulateWake ? 1 : 0, blendSand ? 2 : lakebed() ? 1 : 0);
+        boolean reflect = !wireActive && lakeInView && lakeMirror > 0;
         if (reflect) mirror.resize(
                 Math.max(1, Math.round(radiance.width() * mirrorScale)),
                 Math.max(1, Math.round(radiance.height() * mirrorScale)));
-        boolean sunShadows = on(SUN) && on(SHADOWS);
-        if (sunShadows && !worldReady) {
-            draw(worldShadows.begin(frame, true), WORLD_SHADOW);
-            worldReady = true;
-        }
-        if (sunShadows && !distantShadowReady) {
-            draw(distantShadows.begin(frame, true), BASIN_SHADOW);
-            localStaticReady = false;
-            distantShadowReady = true;
-        }
-        boolean refreshedShadow = sunShadows && !localStaticReady;
-        if (refreshedShadow) {
-            draw(beginLocalShadow(frame), STATIC_SHADOW);
-            localStaticReady = true;
-        }
-        if (sunShadows && lastShadowTime != elapsed) {
-            draw(beginMovingShadows(frame), SUN_SHADOW);
-            lastShadowTime = elapsed;
-        }
-        // Each survey retains its own projection until its next update.
-        boolean needCanopy = (on(SHADOWS) || on(BOUNCE)) && (canopyX != nearX || canopyZ != nearZ);
-        boolean needBed = bedX != nearX || bedZ != nearZ;
-        if ((on(SHADOWS) || on(BOUNCE)) && (!canopyReady || (needCanopy && !refreshedShadow))) {
-            canopyX = nearX;
-            canopyY = nearY;
-            canopyZ = nearZ;
-            canopyReady = true;
-            draw(overhead.begin(frame, true), OVERHEAD);
-            var irradiancePass = shoreIrradiance.begin(frame, false);
-            try {
-                irradiancePass.setPipeline(pipelines[IRRADIANCE_PIPELINE]);
-                irradiancePass.setParameterBlock(0, 0, parameters);
-                irradiancePass.setTextureBinding(1, 24, overhead.color());
-                irradiancePass.setTextureBinding(1, 0, mistHabitat);
-                irradiancePass.setTextureBinding(1, 2, distantShadows.color());
-                irradiancePass.draw(3, 1, 0, 0);
-            } finally {
-                irradiancePass.end();
-            }
-        }
-        if (lakebed() && (!bedReady || (needBed && !needCanopy && !refreshedShadow))) {
-            bedX = nearX;
-            bedZ = nearZ;
-            bedReady = true;
-            draw(bed.begin(frame, true), LOCAL_BED);
-        }
-        if (lakebed() && !basinBedReady) {
-            draw(basinBed.begin(frame, true), BASIN_BED);
-            basinBedReady = true;
-        }
-        if (aerialPerspective.resize(Math.max(1024, CloudSky.chartWidth(cloudWidth)), 512 + cloudHeight + reflectedCloudSize(cloudHeight)))
-            airTime = Double.NEGATIVE_INFINITY;
-        var airEye = camera.position();
-        // The mist chart is world anchored (four metres per near texel) and advects
-        // at 0.65 m/s. Looking around only changes the lookup direction. Refresh the
-        // directional lighting for translation or wind, including the mirrored eye.
-        float travel = Math.abs(airEye.x() - airX) + Math.abs(airEye.z() - airZ)
-                + 2 * Math.abs(airEye.y() - airY);
-        boolean driftingAir = (on(FOG) || on(SKY) && on(SUN) && on(SHAFTS))
-                && (travel > .24f || elapsed - airTime >= .12);
-        boolean resetAir = airTime == Double.NEGATIVE_INFINITY || elapsed < airTime || airMorning != morning || airEconomical != economical;
-        if (resetAir || driftingAir) {
-            // The two world-space mist charts advect slowly and do not depend on the eye.
-            // Camera movement only invalidates the directional scattering tiles.
-            updateAirColumns = resetAir || elapsed - airColumnsAt >= .24;
-            draw(aerialPerspective.begin(frame, false), AERIAL_PERSPECTIVE);
-            if (updateAirColumns) airColumnsAt = elapsed;
-            airTime = elapsed;
-            airX = airEye.x();
-            airY = airEye.y();
-            airZ = airEye.z();
-            airMorning = morning;
-            airEconomical = economical;
-        }
-        int fishDivisor = economical ? 4 : 2;
-        if (lakeInView && wildlife.fish) {
-            fishView.resize(Math.max(1, sceneWidth / fishDivisor), Math.max(1, sceneHeight / fishDivisor));
-            draw(fishView.begin(frame, true), Wildlife.FISH_PASS);
-        }
-        if (on(MOUNTAINS)) forest.basin.update(camera.position().x(), camera.position().y(), camera.position().z());
-        boolean cacheScenery = radiance.color().format() == TextureFormat.RGBA16_FLOAT;
-        boolean mainForestUpdated = forest.prepareView(device, camera, false, focalPixels, false,
-                cacheScenery ? Backdrop.liveCanopyRadius(focalPixels, Math.max(1, Math.round(radiance.height() * bankScale))) : 0, mainBank);
-        boolean mainCapture = prepareBackdrop(frame, radiance, MAIN, cacheScenery);
-        float nextMirrorScale = full ? 1 : reflectionBudget.update(frozen || suspended ? 0 : dt);
+        updateSwash(frame, economical);
+        if (!wireActive) drawLightingAndFish(frame, economical, sceneWidth, sceneHeight);
+        if (!enclosed && on(MOUNTAINS)) forest.basin.update(camera.position().x(), camera.position().y(), camera.position().z());
+        boolean canCache = !enclosed && Backdrop.canReuseShore(immersion, localOrbit())
+                && radiance.color().format() == TextureFormat.RGBA16_FLOAT;
+        // Keep the same foliage batches when crossing the travel limit, and draw
+        // both layers together on frames that would immediately lose their cache.
+        boolean cacheScenery = !wireActive && canCache && (bankScale < 1 || !mainBank.movingBeyondCapture(camera, radiance.height(), localOrbit()));
+        boolean mainForestUpdated = !enclosed && !underwater && forest.prepareView(device, camera, false, focalPixels, branchScale, false,
+                canCache ? Backdrop.liveCanopyRadius(focalPixels, Math.max(1, Math.round(radiance.height() * bankScale))) : 0, mainBank);
+        boolean mainCapture = !wireActive && !enclosed && !underwater && prepareBackdrop(frame, radiance, MAIN, cacheScenery);
+        float nextMirrorScale = full ? 1 : reflectionBudget.update(frozen || suspended || wireActive ? 0 : dt, sceneBudget);
+        // The lake is seen only through the openings. Shrink the reflected
+        // viewport progressively, retaining the target to avoid reallocations.
+        if (benchmark == null && walking && flight == null) nextMirrorScale *= 1 - .29f * (exposure - .94f);
         // March this frame's water rays through the last wide capture in its own coordinates.
         // Give the primary view its capture frame. A valid reflected depth image can
         // cover another display interval without moving the reflection on the waves.
-        double mirrorAge = economical ? .066 : mainCapture ? .052 : 1. / 30;
+        double mirrorAge = economical
+                ? ReflectionBudget.lakeLifetime(dt, cacheScenery && !mainCapture ? mainBank.secondsToRefresh(elapsed) : 0)
+                : mainCapture ? .052 : 1. / 30;
+        // After simultaneous refreshes, bring the next reflection forward into a
+        // free frame. Never extend its lifetime or weaken the coverage test.
         boolean reuseMirror = elapsed >= reflectedAt && elapsed - reflectedAt < mirrorAge
                 && elapsed - lastStrike > 1 && reflectedMorning == morning
                 && reflectedWidth == mirror.width() && reflectedHeight == mirror.height()
-                && mirrorCoversCamera();
+                && mirrorCoversCamera(staggerMirror && !mainCapture);
         if (reflect && !reuseMirror) {
+            staggerMirror = cacheScenery && mainCapture;
             reflectedAt = elapsed;
             reflectedMorning = morning;
             reflectedWidth = mirror.width();
@@ -1805,27 +2342,59 @@ public final class CedarInletApplication extends ApplicationAdapter {
             camera.combined().copyValues(matrix, 0);
             var sourceEye = camera.position();
             // Clip X, Y and W in reflected world coordinates, plus the origin of the depth survey.
-            captureRows.clear();
-            captureRows.putFloat(matrix[0]).putFloat(-matrix[4]).putFloat(matrix[8]).putFloat(sourceEye.x());
-            captureRows.putFloat(matrix[1]).putFloat(-matrix[5]).putFloat(matrix[9]).putFloat(-sourceEye.y());
-            captureRows.putFloat(matrix[3]).putFloat(-matrix[7]).putFloat(matrix[11]).putFloat(sourceEye.z());
-            captureRows.flip();
-            device.writeBuffer(waterCapture, captureRows);
+            parameters.setFloat4(captureX, matrix[0], -matrix[4], matrix[8], sourceEye.x());
+            parameters.setFloat4(captureY, matrix[1], -matrix[5], matrix[9], -sourceEye.y());
+            parameters.setFloat4(captureW, matrix[3], -matrix[7], matrix[11], sourceEye.z());
             float mainFocalPixels = focalPixels;
             focalPixels *= MIRROR_SCALE * mirror.height() / radiance.height();
-            forest.prepareView(device, camera, true, focalPixels, mainForestUpdated,
-                    cacheScenery ? Backdrop.liveCanopyRadius(focalPixels, Math.max(1, Math.round(mirror.height() * bankScale))) : 0, mirrorBank);
-            prepareBackdrop(frame, mirror, REFLECTION, cacheScenery);
-            drawView(frame, mirror, REFLECTION, cacheScenery);
+            forest.prepareView(device, camera, true, focalPixels, branchScale, mainForestUpdated,
+                    canCache ? Backdrop.liveCanopyRadius(focalPixels, Math.max(1, Math.round(mirror.height() * bankScale))) : 0, mirrorBank);
+            // The reflected view can move much farther between updates than the main
+            // camera. A one-use, native-size capture just adds a second full-screen pass.
+            boolean cacheMirror = cacheScenery && (bankScale < 1
+                    || !mirrorBank.movingBeyondCapture(camera, mirror.height(), localOrbit()));
+            prepareBackdrop(frame, mirror, REFLECTION, cacheMirror);
+            drawView(frame, mirror, REFLECTION, cacheMirror);
             focalPixels = mainFocalPixels;
             camera.fieldOfView(viewFov).update();
             camera.combined().copyValues(matrix, 0);
         }
+        boolean nearby = !wireActive && !economical && on(BUILDINGS) && warehouse.hasSurfaceWithin(camera, false, 24);
+        // With standard alpha blending the wash would mix coverage into the
+        // signed distances used by the screen-space contact pass.
+        boolean shoreDetail = full && !wireActive && on(MOUNTAINS) && (!blendSand || separateWaterAlpha)
+                && lake.nearNorthShore(observer.x(), observer.y(), observer.z());
+        screenContacts = (nearby || shoreDetail) && radiance.color().format() == TextureFormat.RGBA16_FLOAT;
+        floorWeight = nearby && !enclosed && on(MIRROR) && Warehouse.inside(observer.x(), observer.z())
+                ? Math.clamp((exposure - .94f) * .7f, 0, 1) : 0;
+        if (floorWeight > 0) {
+            // Cull against the reflected frustum. The shader reflects the
+            // vertices about the slab so the original camera matrix stays live.
+            var forward = camera.direction();
+            var up = camera.up();
+            floorCamera.viewport(camera.viewportWidth(), camera.viewportHeight()).fieldOfView(camera.fieldOfView())
+                    .position(observer.x(), 2 * Warehouse.FLOOR - observer.y(), observer.z())
+                    .direction(forward.x(), -forward.y(), forward.z()).up(up.x(), -up.y(), up.z()).update();
+            int divisor = full ? 5 : 6;
+            floorMirror.resize(Math.max(1, sceneWidth / divisor), Math.max(1, sceneHeight / divisor));
+            draw(floorMirror.begin(frame, true), FLOOR_REFLECTION);
+        }
         drawView(frame, radiance, MAIN, cacheScenery);
-        if (cacheScenery && reflect && (flight != null || boarded && Math.abs(canoe.speed) > .5f)) mirrorBank.staggerTravelAfter(mainBank);
+        if (wireActive && showHelp && (wireLabelTime -= dt) <= 0) {
+            wireLabelTime = .25f;
+            fullCount = Integer.toString(wireframe.primaryTriangles());
+            reducedCount = Integer.toString(wireframe.reducedTriangles());
+            lakeCount = Integer.toString(wireframe.waterTriangles());
+            int original = wireframe.originalTerrain(), selected = wireframe.submittedTerrain();
+            terrainCount = original == 0 ? "Terrain out of view" : "Terrain   " + selected + " / " + original
+                    + "   (" + Math.round(100f * (original - selected) / original) + "% saved)";
+            hud.requestCompose();
+        }
+        if (cacheScenery && reflect && (benchmark != null || flight != null || walking || boarded && Math.abs(canoe.speed) > .5f))
+            mirrorBank.staggerTravelAfter(mainBank);
         effects.process(
                 frame,
-                mainRelief.color(radiance),
+                screenContacts ? resolveContacts(frame) : mainRelief.color(radiance),
                 radiance.origin(),
                 radiance.color().format().isSrgb() ? ColorEncoding.SRGB : ColorEncoding.LINEAR);
         RenderPass presentation =
@@ -1842,7 +2411,205 @@ public final class CedarInletApplication extends ApplicationAdapter {
         if (exitAfterFrames > 0 && ++frames >= exitAfterFrames) fdx.app().requestExit();
     }
 
-    private boolean mirrorCoversCamera() {
+    // Store wave contact in a small world-aligned field. A moving viewer shifts
+    // the old field by whole texels, never by a filtered fraction of a cell.
+    private void updateSwash(GraphicsFrame frame, boolean economical) {
+        var eye = camera.position();
+        double age = elapsed - swashTime;
+        if (wireActive || !on(LAKE) || enclosed || Math.abs(eye.y()) > 54
+                || (!lakeInView && (age < 0 || age >= BeachSurf.DRY_SECONDS))) {
+            swashTime = Double.NEGATIVE_INFINITY;
+            parameters.setFloat4(swash, 0, 0, 0, 0);
+            return;
+        }
+        // Looking inland, let the last footprint drain in place without
+        // running the wave field or refreshing it with unseen crests.
+        if (!lakeInView) {
+            parameters.setFloat4(swash, swashX, swashZ, swashSpan, (float) age);
+            return;
+        }
+        int size = economical ? 112 : 160;
+        float span = size * .25f;
+        if (swashSpan != span || age < 0 || age >= (economical ? 1. / 20 : 1. / 30)) {
+            boolean reset = swashSpan != span || age < 0 || age > BeachSurf.DRY_SECONDS;
+            float x = (float) Math.floor(eye.x() * 4) * .25f;
+            float z = (float) Math.floor(eye.z() * 4) * .25f;
+            swashNext.resize(size, size);
+            parameters.setFloat4(eyeTime, x, eye.y(), z, (float) elapsed);
+            parameters.setFloat4(passInfo, 0, mirror.origin() == TextureOrigin.BOTTOM_LEFT ? 1 : -1, 0, 0);
+            parameters.setFloat4(wakeDomain, canoe.wake.originX(), canoe.wake.originZ(),
+                    1f / (CanoeWake.SIZE * CanoeWake.CELL), canoe.wake.active() ? 1 + canoe.wake.interpolation() : 0);
+            parameters.setFloat4(swash, swashX, swashZ, span, reset ? -1 : (float) age);
+            var pass = swashNext.begin(frame, false);
+            try {
+                pass.setPipeline(pipelines[SWASH_PIPELINE]);
+                pass.setParameterBlock(0, 0, parameters);
+                pass.setTextureBinding(1, 12, wakeMap);
+                pass.setTextureBinding(1, 16, reset ? materials[0] : swashField.color());
+                pass.setTextureBinding(1, 20, waterMesh.survey());
+                pass.draw(3, 1, 0, 0);
+            } finally {
+                pass.end();
+            }
+            var previous = swashField;
+            swashField = swashNext;
+            swashNext = previous;
+            swashTime = elapsed;
+            swashX = x;
+            swashZ = z;
+            swashSpan = span;
+        }
+        parameters.setFloat4(swash, swashX, swashZ, span, (float) (elapsed - swashTime));
+    }
+
+    private Texture resolveContacts(GraphicsFrame frame) {
+        contactOutput.resize(radiance.width(), radiance.height());
+        var pass = contactOutput.begin(frame, false);
+        try {
+            pass.setPipeline(pipelines[CONTACT_PIPELINE]);
+            pass.setParameterBlock(0, 0, parameters);
+            pass.setTextureBinding(1, 0, mainRelief.color(radiance));
+            pass.draw(3, 1, 0, 0);
+        } finally {
+            pass.end();
+        }
+        return contactOutput.color();
+    }
+
+    private void relight(GraphicsFrame frame) {
+        rawProbes.resize(Warehouse.HALL_GRID.width(), Warehouse.HALL_GRID.rows() + Warehouse.CABIN_GRID.rows());
+        var pass = rawProbes.begin(frame, false);
+        try {
+            pass.setPipeline(pipelines[RELIGHT_PIPELINE]);
+            pass.setParameterBlock(0, 0, parameters);
+            pass.setTextureBinding(1, 0, sunPaths);
+            pass.setTextureBinding(1, 18, freightShadow.color());
+            pass.draw(3, 1, 0, 0);
+        } finally {
+            pass.end();
+        }
+        sunProbes.resize(rawProbes.width(), rawProbes.height());
+        pass = sunProbes.begin(frame, false);
+        try {
+            pass.setPipeline(pipelines[FILTER_PROBES]);
+            pass.setParameterBlock(0, 0, parameters);
+            pass.setTextureBinding(1, 0, rawProbes.color());
+            pass.draw(3, 1, 0, 0);
+        } finally {
+            pass.end();
+        }
+    }
+
+    private void drawLightingAndFish(GraphicsFrame frame, boolean economical, int sceneWidth, int sceneHeight) {
+        // The static atlas keeps both full-size cascades. Only the frequently
+        // merged layer and its depth attachment shrink on the smaller preset.
+        int shadowSize = economical ? SHADOW_SIZE / 2 : SHADOW_SIZE;
+        if (shadows.resize(shadowSize, shadowSize)) lastShadowTime = -1;
+        boolean sunShadows = on(SUN) && on(SHADOWS);
+        if (on(BUILDINGS) && sunShadows && !freightReady) {
+            freightShadow.resize(SHADOW_SIZE, SHADOW_SIZE);
+            draw(freightShadow.begin(frame, true), FREIGHT_SHADOW);
+            relight(frame);
+            freightReady = true;
+        }
+        if (sunShadows && !worldReady) {
+            draw(worldShadows.begin(frame, true), WORLD_SHADOW);
+            worldReady = true;
+        }
+        boolean refreshedBasin = sunShadows && !distantShadowReady;
+        if (refreshedBasin) {
+            draw(localStaticReady ? beginShadowTile(frame, false) : distantShadows.begin(frame, true), BASIN_SHADOW);
+            distantShadowReady = true;
+        }
+        boolean refreshedShadow = sunShadows && !localStaticReady;
+        if (refreshedShadow) {
+            draw(beginShadowTile(frame, true), STATIC_SHADOW);
+            localStaticReady = true;
+        }
+        // Merging a 2048² depth map is bandwidth intensive. The static tile is
+        // snapped to world texels, so camera motion alone does not invalidate it.
+        double shadowAge = elapsed - lastShadowTime;
+        if (sunShadows && !enclosed && (refreshedShadow || shadowAge < 0
+                || shadowAge >= (economical ? 1. / 90 : 1. / 120))) {
+            draw(beginMovingShadows(frame), SUN_SHADOW);
+            lastShadowTime = elapsed;
+        }
+        updateFlashlight(frame, economical);
+        // Each survey retains its own projection until its next update.
+        boolean needCanopy = (on(SHADOWS) || on(BOUNCE)) && (canopyDirty || canopyX != nearX || canopyZ != nearZ);
+        boolean needBed = bedX != nearX || bedZ != nearZ;
+        if ((on(SHADOWS) || on(BOUNCE)) && (!canopyReady || (needCanopy && !refreshedShadow))) {
+            canopyX = nearX;
+            canopyY = nearY;
+            canopyZ = nearZ;
+            canopyReady = true;
+            canopyDirty = false;
+            draw(overhead.begin(frame, true), OVERHEAD);
+            var irradiancePass = shoreIrradiance.begin(frame, false);
+            try {
+                irradiancePass.setPipeline(pipelines[IRRADIANCE_PIPELINE]);
+                irradiancePass.setParameterBlock(0, 0, parameters);
+                irradiancePass.setTextureBinding(1, 24, overhead.color());
+                irradiancePass.setTextureBinding(1, 0, mistHabitat);
+                irradiancePass.setTextureBinding(1, 2, distantShadows.color());
+                irradiancePass.draw(3, 1, 0, 0);
+            } finally {
+                irradiancePass.end();
+            }
+        }
+        // Defer refraction captures while looking inland. If the near chart
+        // moved meanwhile, its first visible frame must not use the old bed.
+        boolean surveyLake = lakeInView && lakebed() && camera.position().y() < LakeWaves.BED_RANGE + LakeWaves.SURFACE_BOUND;
+        if (!surveyLake && needBed) bedReady = false;
+        if (surveyLake && (!bedReady || (needBed && !needCanopy && !refreshedShadow))) {
+            bedX = nearX;
+            bedZ = nearZ;
+            bedReady = true;
+            draw(bed.begin(frame, true), LOCAL_BED);
+        }
+        // The basin bed starts to fade at 640 * .92 metres. Even on a busy
+        // frame retain full coverage for the 448 m water detail radius.
+        float x = camera.position().x(), z = camera.position().z();
+        float bedRange = refreshedBasin || refreshedShadow || needCanopy || needBed ? 138 : 124;
+        if (surveyLake && (!basinBedReady || Math.abs(x - basinBedX) > bedRange || Math.abs(z - basinBedZ) > bedRange)) {
+            basinBedX = Math.round(x / 64) * 64;
+            basinBedZ = Math.round(z / 64) * 64;
+            draw(basinBed.begin(frame, true), BASIN_BED);
+            basinBedReady = true;
+        }
+        if (aerialPerspective.resize(Math.max(1024, CloudSky.chartWidth(cloudWidth)),
+                512 + CloudSky.chartHeight(cloudHeight + reflectedCloudSize(cloudHeight))))
+            airTime = Double.NEGATIVE_INFINITY;
+        var airEye = camera.position();
+        // The mist chart is world anchored (four metres per near texel) and advects
+        // at 0.65 m/s. Looking around only changes the lookup direction. Refresh the
+        // directional lighting for translation or wind, including the mirrored eye.
+        float travel = Math.abs(airEye.x() - airX) + Math.abs(airEye.z() - airZ)
+                + 2 * Math.abs(airEye.y() - airY);
+        boolean driftingAir = (on(FOG) || on(SKY) && on(SUN) && on(SHAFTS))
+                && (travel > .24f || elapsed - airTime >= .12);
+        boolean resetAir = airTime == Double.NEGATIVE_INFINITY || elapsed < airTime || airMorning != morning || airEconomical != economical;
+        if (resetAir || (!enclosed && !underwater && driftingAir)) {
+            // The two world-space mist charts advect slowly and do not depend on the eye.
+            // Camera movement only invalidates the directional scattering tiles.
+            updateAirColumns = resetAir || elapsed - airColumnsAt >= .24;
+            draw(aerialPerspective.begin(frame, false), AERIAL_PERSPECTIVE);
+            if (updateAirColumns) airColumnsAt = elapsed;
+            airTime = elapsed;
+            airX = airEye.x();
+            airY = airEye.y();
+            airZ = airEye.z();
+            airMorning = morning;
+            airEconomical = economical;
+        }
+        int fishDivisor = economical ? 4 : 2;
+        if (!underwater && lakeInView && wildlife.fish) {
+            fishView.resize(Math.max(1, sceneWidth / fishDivisor), Math.max(1, sceneHeight / fishDivisor));
+            draw(fishView.begin(frame, true), Wildlife.FISH_PASS);
+        }
+    }
+
+    private boolean mirrorCoversCamera(boolean stagger) {
         if (camera.fieldOfView() != reflectedFov || camera.viewportWidth() / camera.viewportHeight() != reflectedAspect) return false;
         var eye = camera.position();
         float dx = eye.x() - reflectedBasis[12], dy = eye.y() - reflectedBasis[13], dz = eye.z() - reflectedBasis[14];
@@ -1851,12 +2618,15 @@ public final class CedarInletApplication extends ApplicationAdapter {
         double guard = Math.tan(Math.toRadians(reflectedFov) * .5) * Math.min(1, reflectedAspect) * (.5 / MIRROR_SCALE - .5);
         double clearance = Math.max(0, Math.min(eye.y(), reflectedBasis[13]) - 2);
         double travel = Math.max(.22, Math.min(6, clearance * guard));
+        if (stagger) travel *= .5;
         if (dx * dx + dy * dy + dz * dz > travel * travel) return false;
         var basis = camera.inverseViewMatrix();
         float trace = 0;
         for (int col = 0; col < 3; col++) for (int row = 0; row < 3; row++)
             trace += basis.get(row, col) * reflectedBasis[4 * col + row];
-        return trace >= reflectedMinTrace;
+        // trace = 1 + 2 cos(angle). A one-degree turn is enough to shift cadence
+        // after a collision, with no extra work while stationary.
+        return trace >= reflectedMinTrace && (!stagger || trace >= 2.9996953f);
     }
 
     private boolean on(GraphicsSettings.Feature feature) {
@@ -1875,7 +2645,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
         mainBank.invalidate();
         mirrorBank.invalidate();
         reflectedAt = Double.NEGATIVE_INFINITY;
-        worldReady = distantShadowReady = localStaticReady = canopyReady = bedReady = basinBedReady = false;
+        freightReady = worldReady = distantShadowReady = localStaticReady = canopyReady = bedReady = basinBedReady = false;
         lastShadowTime = -1;
         forest.selectLayers(on(TREES), on(LAND), on(MOUNTAINS));
         wildlife.airborne = on(AIR);
@@ -1888,8 +2658,6 @@ public final class CedarInletApplication extends ApplicationAdapter {
         }
         parameters.setFloat4(debugLight, on(SKY) ? 1 : 0, on(SKY) && on(CLOUDS) ? 1 : 0,
                 on(SHADOWS) ? 1 : 0, on(SKY) && on(SUN) && on(SHAFTS) ? 1 : 0);
-        parameters.setFloat4(debugLake, wildlife.fish ? 1 : 0, on(MIRROR) ? 1 : 0,
-                canoe.simulateWake ? 1 : 0, lakebed() ? 1 : 0);
         radiance.clearColor(.018f, .025f, .03f, 1);
         mirror.clearColor(.018f, .025f, .03f, 1);
     }
@@ -1902,13 +2670,19 @@ public final class CedarInletApplication extends ApplicationAdapter {
         return (size + 1) / 2;
     }
 
+    private boolean localOrbit() {
+        return benchmark == null && !boarded && !walking && flight == null && view == View.ORBIT;
+    }
+
     private boolean prepareBackdrop(GraphicsFrame frame, OffscreenTarget target, int mode, boolean cacheScenery) {
         var bank = mode == MAIN ? mainBank : mirrorBank;
-        boolean cloudUpdate = on(SKY) && on(CLOUDS) && clouds.updateView(frame, camera, cloudDensity, mode == REFLECTION,
-                morning, on(SUN), elapsed, aerialPerspective,
+        boolean cloudUpdate = on(SKY) && on(CLOUDS) && skyCoverage > 0
+                && clouds.updateView(frame, camera, cloudDensity, mode == REFLECTION,
+                morning, on(SUN) && !night, elapsed, aerialPerspective,
                 mode == MAIN ? cloudWidth : reflectedCloudSize(cloudWidth),
                 mode == MAIN ? cloudHeight : reflectedCloudSize(cloudHeight),
-                512 + (mode == MAIN ? 0 : cloudHeight), mountains);
+                512 + (mode == MAIN ? 0 : CloudSky.chartHeight(cloudHeight)),
+                graphicsSettings.quality() == GraphicsSettings.Quality.PERFORMANCE);
         if (cloudUpdate) {
             // Only surfaces reached through the cloud layer change when the cloud chart moves.
             // From the shore the distant peaks follow the bank's regular lighting refresh.
@@ -1916,8 +2690,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
             if (cloudEye > 820) bank.invalidate();
         }
         if (cacheScenery && bank.refresh(camera, target, bankScale, focalPixels, elapsed, morning, lastStrike,
-                        bankScale == 1 && !boarded && flight == null && view == View.ORBIT,
-                        mode == MAIN ? 0 : .09, cloudUpdate)) {
+                        localOrbit(), mode == REFLECTION, cloudUpdate)) {
             float w = camera.viewportWidth(), h = camera.viewportHeight(), fov = camera.fieldOfView();
             bank.beginCapture(camera);
             camera.combined().copyValues(matrix, 0);
@@ -1939,18 +2712,50 @@ public final class CedarInletApplication extends ApplicationAdapter {
     private void drawView(GraphicsFrame frame, OffscreenTarget target, int mode, boolean cacheScenery) {
         cacheBank = cacheScenery;
         try {
-            draw(target.begin(frame, true), mode);
+            var pass = target.begin(frame, true);
+            draw(wireActive && mode == MAIN ? wireframe.begin(pass) : pass, mode);
         } finally {
             cacheBank = false;
         }
-        if (usesScreenRelief()) drawScreenRelief(frame, target, mode == REFLECTION);
+        // Only terrain, trees and the dock use the screen-space field. Never
+        // resolve a stale field over an enclosed view or a reduced reflection.
+        boolean reflected = mode == REFLECTION;
+        boolean full = graphicsSettings.quality() == GraphicsSettings.Quality.FULL;
+        boolean interior = walking && flight == null && on(BUILDINGS)
+                && Warehouse.inside(camera.position().x(), camera.position().z());
+        boolean resolve = reflected ? full && !interior : full || !interior;
+        if (!wireActive && usesScreenRelief() && !enclosed && resolve) {
+            drawScreenRelief(frame, target, reflected);
+        } else {
+            (reflected ? reflectedRelief : mainRelief).applied = false;
+        }
     }
 
-    private void advanceRidge(GraphicsSettings.Relief selected) {
-        for (int slot = 0; slot < ridgeRequests.length; slot++) {
-            int index = RIDGE_PIPELINE + slot;
-            var request = ridgeRequests[slot];
-            if (request != null && selected == GraphicsSettings.Relief.SILHOUETTE) {
+    private void updateWireframe() {
+        boolean requested = graphicsSettings.wireframe();
+        if (requested || compiling[WIRE_FILL] != null || compiling[WIRE_EDGES] != null)
+            advanceOptional(wireRequests, WIRE_FILL, requested);
+        boolean active = requested && pipelines[WIRE_FILL] != null && pipelines[WIRE_EDGES] != null;
+        if (active != wireActive) {
+            wireActive = active;
+            wireLabelTime = 0;
+            mainBank.invalidate();
+            mirrorBank.invalidate();
+            reflectedAt = Double.NEGATIVE_INFINITY;
+            hud.requestCompose();
+            if (active) wireframe.configure(pipelines[WIRE_FILL], pipelines[WIRE_EDGES], pipelines[MAIN],
+                    pipelines[GRASS_PIPELINE], pipelines[WATER_PIPELINE], pipelines[SEDGE_EDGE_PIPELINE],
+                    parameters, surfaceRelief, gaitData, wakeMap, waterMesh.survey());
+            else wireframe.releaseEdges();
+        }
+        if (active) wireframe.prepare(fdx.graphics().main().device());
+    }
+
+    private void advanceOptional(ShaderPipelineRequest[] requests, int first, boolean selected) {
+        for (int slot = 0; slot < requests.length; slot++) {
+            int index = first + slot;
+            var request = requests[slot];
+            if (request != null && selected) {
                 var device = fdx.graphics().main().device();
                 if (device.shaderPreparationCapabilities().equals(ShaderPreparationCapabilities.UNAVAILABLE)) {
                     var module = own(device.createShaderModule(request.sourceDescriptor()));
@@ -1958,14 +2763,14 @@ public final class CedarInletApplication extends ApplicationAdapter {
                 } else {
                     compiling[index] = device.prepareRenderPipeline(request);
                 }
-                ridgeRequests[slot] = null;
+                requests[slot] = null;
             }
             var operation = compiling[index];
             if (operation != null) {
                 operation.advanceLoading();
                 if (operation.isDone()) {
                     finishCompilation(index);
-                    reliefNoticeSeconds = 3;
+                    if (first == RIDGE_PIPELINE) reliefNoticeSeconds = 3;
                     hud.requestCompose();
                 }
             }
@@ -1996,12 +2801,17 @@ public final class CedarInletApplication extends ApplicationAdapter {
         return activeRelief == GraphicsSettings.Relief.SCREEN || activeRelief == GraphicsSettings.Relief.SILHOUETTE;
     }
 
+    private float sceneryFocal(boolean reflected) {
+        float focal = reflected ? focalPixels * reflectionScale : focalPixels;
+        return drawingBank ? focal * bankScale : focal;
+    }
+
     private void drawScreenRelief(GraphicsFrame frame, OffscreenTarget target, boolean reflected) {
         ReliefView view = reflected ? reflectedRelief : mainRelief;
         float scale = reflected ? reflectionScale : 1f;
         float pixels = focalPixels * scale / .65f;
         // Use the maximum physical depth in each batch, including the cabin's granite chimney.
-        float terrainRadius = pixels * .082f, shoreRadius = pixels * .12f, trunkRadius = pixels * .048f;
+        float terrainRadius = pixels * .082f, shoreRadius = pixels * .12f, trunkRadius = ForestStands.barkRange(focalPixels * scale);
         boolean structures = on(BUILDINGS) && buildingsAndDock.hasSurfaceWithin(camera, reflected, terrainRadius);
         boolean shore = on(LAND) && shoreGround.hasSurfaceWithin(camera, reflected, shoreRadius);
         boolean woods = on(TREES) && woodland.hasSurfaceWithin(camera, reflected, trunkRadius);
@@ -2015,7 +2825,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
         var eye = camera.position();
         RenderPass field = frame.commandEncoder().beginRenderPass(view.fieldPass);
         try {
-            field.setViewport(0, 0, width, height);
+            CloudSky.setAtlasViewport(field, view.field, 0, width, height);
             field.setPipeline(pipelines[RELIEF_FIELD]);
             field.setParameterBlock(0, 0, parameters);
             field.setVertexBuffer(1, identity);
@@ -2023,14 +2833,14 @@ public final class CedarInletApplication extends ApplicationAdapter {
             field.setTextureBinding(1, 12, materials[6]);
             field.setTextureBinding(1, 20, stoneAlbedo);
             field.setTextureBinding(1, 30, aerialPerspective.color());
-            if (structures) buildingsAndDock.drawLayer(field, camera, reflected, eye.x(), eye.z(), -1, terrainRadius);
-            if (shore) shoreGround.drawLayer(field, camera, reflected, eye.x(), eye.z(), -1, shoreRadius);
-            if (woods) woodland.drawLayer(field, camera, reflected, eye.x(), eye.z(), -1, trunkRadius);
+            if (structures) buildingsAndDock.drawLayer(field, camera, reflected, eye.x(), eye.z(), -1, terrainRadius, sceneryFocal(reflected));
+            if (shore) shoreGround.drawLayer(field, camera, reflected, eye.x(), eye.z(), -1, shoreRadius, sceneryFocal(reflected));
+            if (woods) woodland.drawLayer(field, camera, reflected, eye.x(), eye.z(), -1, trunkRadius, sceneryFocal(reflected));
             if (stands) forest.drawReliefTrunks(field, reflected, trunkRadius);
             if (basin) {
                 field.setVertexBuffer(1, identity);
                 field.setTextureBinding(1, 0, materials[7]);
-                mountains.drawLayer(field, camera, reflected, eye.x(), eye.z(), -1, terrainRadius);
+                mountains.drawLayer(field, camera, reflected, eye.x(), eye.z(), -1, terrainRadius, sceneryFocal(reflected));
             }
         } finally {
             field.end();
@@ -2089,11 +2899,14 @@ public final class CedarInletApplication extends ApplicationAdapter {
             case SKY_PIPELINE -> "skyVertex";
             case AIR_PIPELINE, IRRADIANCE_PIPELINE -> "airVertex";
             case WATER_PIPELINE -> "waterVertex";
-            case FOLIAGE_PIPELINE, SCENERY_PIPELINE, PARALLAX_PIPELINE -> "sceneryVertex";
+            case FOLIAGE_PIPELINE -> "sceneryVertex";
+            case SCENERY_PIPELINE, PARALLAX_PIPELINE -> "groundVertex";
+            case WAREHOUSE_PIPELINE, GLASS_PIPELINE, FLOOR_PIPELINE -> "freightVertex";
             case RELIEF_FIELD -> "reliefVertex";
-            case RELIEF_RESOLVE -> "reliefResolveVertex";
+            case SWASH_PIPELINE, FILTER_PROBES, RELIGHT_PIPELINE, CONTACT_PIPELINE, RELIEF_RESOLVE -> "reliefResolveVertex";
             case RIDGE_PIPELINE -> "ridgeVertex";
             case RIDGE_MAP -> "ridgeMapVertex";
+            case WIRE_FILL, WIRE_EDGES -> "wireVertex";
             case SEDGE_PIPELINE, SEDGE_EDGE_PIPELINE -> "sedgeVertex";
             case GRASS_PIPELINE -> "grassVertex";
             default -> "vertexMain";
@@ -2102,10 +2915,18 @@ public final class CedarInletApplication extends ApplicationAdapter {
 
     private static String fragmentEntry(int index) {
         return switch (index) {
+            case MAIN -> "movingFragment";
             case SKY_PIPELINE -> "skyFragment";
             case AIR_PIPELINE -> "airFragment";
             case IRRADIANCE_PIPELINE -> "irradianceFragment";
             case WATER_PIPELINE -> "waterFragment";
+            case WAREHOUSE_PIPELINE -> "warehouseFragment";
+            case FLOOR_PIPELINE -> "floorFragment";
+            case CONTACT_PIPELINE -> "contactFragment";
+            case RELIGHT_PIPELINE -> "relightFragment";
+            case FILTER_PROBES -> "filterProbesFragment";
+            case SWASH_PIPELINE -> "swashFragment";
+            case GLASS_PIPELINE -> "glassFragment";
             case FOLIAGE_PIPELINE -> "crownFragment";
             case SEDGE_PIPELINE -> "sedgeFragment";
             case SEDGE_EDGE_PIPELINE -> "sedgeEdgeFragment";
@@ -2116,6 +2937,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
             case RELIEF_RESOLVE -> "reliefResolve";
             case RIDGE_PIPELINE -> "ridgeFragment";
             case RIDGE_MAP -> "ridgeMapFragment";
+            case WIRE_FILL, WIRE_EDGES -> "wireFragment";
             case SMOKE_PIPELINE -> "mistFragment";
             default -> "fragmentMain";
         };
@@ -2123,19 +2945,24 @@ public final class CedarInletApplication extends ApplicationAdapter {
 
     private RenderPipelineDescriptor pipelineState(int index, RenderTargetLayout target) {
         TextureFormat color = target.colorFormat(0);
-        boolean translucent = index == SMOKE_PIPELINE || index == SEDGE_EDGE_PIPELINE;
+        boolean translucent = index == SMOKE_PIPELINE || index == SEDGE_EDGE_PIPELINE || index == GLASS_PIPELINE;
+        var colors = translucent ? ColorTargetState.alpha(color) : ColorTargetState.opaque(color);
+        if (index == WATER_PIPELINE && separateWaterAlpha) {
+            // Alpha on the underlying terrain is negative eye distance for contact
+            // shadows. Blending that value creates a false ridge along the wash.
+            var water = BlendState.of(BlendState.alphaBlend().color(), BlendComponent.replace());
+            colors = ColorTargetState.of(color, water, ColorWriteMask.ALL);
+        } else if (index == WATER_PIPELINE) {
+            colors = ColorTargetState.alpha(color);
+        }
         var state = new RenderPipelineDescriptor().label("Cedar Inlet pass " + index)
                 .vertexEntryPoint(vertexEntry(index)).fragmentEntryPoint(fragmentEntry(index))
                 .renderTargetLayout(target).vertexLayouts(VERTICES, INSTANCES)
-                .colorTargets(translucent ? ColorTargetState.alpha(color) : ColorTargetState.opaque(color))
+                .colorTargets(colors)
                 .depthTestEnabled(true).depthWriteEnabled(!translucent && index != RELIEF_FIELD);
         if (index == RIDGE_PIPELINE) state.vertexLayouts(PebbleRidge.CORNERS, PebbleRidge.FACES);
-        if (index == WATER_PIPELINE) state.vertexLayouts(VERTICES, WATER_CAPTURE);
+        if (index == WIRE_EDGES) state.primitiveTopology(PrimitiveTopology.LINE_LIST).depthWriteEnabled(false);
         return state;
-    }
-
-    private String waterAndTimberSource() {
-        return LakeWaves.shaderConstants() + readShader("wind-waves") + readShader("timber");
     }
 
     private String readShader(String name) {
@@ -2143,71 +2970,104 @@ public final class CedarInletApplication extends ApplicationAdapter {
     }
 
     private void beginCompilation(GraphicsDevice device) {
+        separateWaterAlpha = device.capabilities().supports(GraphicsFeature.COMPLETE_RENDER_PIPELINE_STATE);
         cloudSource = readShader("cloud-volume");
         shoreSource = ShoreShaders.source(cloudSource, readShader("wind-waves"), readShader("timber"),
-                readShader("shore"), readShader("surface-relief"));
+                readShader("shore"), readShader("surface-relief"), readShader("warehouse"));
+        cloudSource += readShader("clouds");
         boolean webGpu = device.providerId().value().equals("wgpu");
-        var preparation = device.shaderPreparationCapabilities();
-        pollParallax = webBudget != null && !preparation.pipelineCache()
-                && preparation.nativeExecution() == ShaderPreparationCapabilities.Execution.DRIVER_POLLING;
-        ShoreShaders library = null;
-        if (webBudget != null) {
+        if (browser) {
             var asset = fdx.files().internal(ShoreShaders.ASSET);
             if (asset.exists()) {
                 try {
-                    library = ShoreShaders.read(asset.readBytes().get(), shoreSource, webGpu);
-                    if (library == null) fdx.logger().warn("Shoreline stages are out of date. Compiling from source.");
+                    openingLibrary = ShoreShaders.read(asset.readBytes().get(), shoreSource, webGpu);
+                    if (openingLibrary == null) fdx.logger().warn("Shoreline stages are out of date. Compiling from source.");
                 } catch (java.io.IOException error) {
                     fdx.logger().warn("Could not read the shoreline stages: " + error.getMessage());
                 }
             }
         }
+    }
+
+    private void submitPasses(GraphicsDevice device, long deadline) {
+        boolean webGpu = device.providerId().value().equals("wgpu");
         var target = RenderTargetLayout.of(new TextureFormat[]{EffectQuality.bestSupported(device.capabilities()).sceneFormat()},
                 TextureFormat.DEPTH32_FLOAT, 1);
         var survey = RenderTargetLayout.of(new TextureFormat[]{TextureFormat.RGBA8_UNORM}, TextureFormat.DEPTH32_FLOAT, 1);
-        for (int index : new int[]{MAIN, SCENERY_PIPELINE, FOLIAGE_PIPELINE, WATER_PIPELINE, SUN_SHADOW, SMOKE_PIPELINE, AIR_PIPELINE, SKY_PIPELINE, IRRADIANCE_PIPELINE, SEDGE_PIPELINE, SEDGE_EDGE_PIPELINE, GRASS_PIPELINE, PARALLAX_PIPELINE, RELIEF_FIELD, RELIEF_RESOLVE, RIDGE_PIPELINE, RIDGE_MAP}) {
+        while (nextPass < OPENING_PASSES.length && System.nanoTime() < deadline) {
+            int index = OPENING_PASSES[nextPass++];
+            if (index == CLOUD_SKY || index == CLOUD_VIEW) {
+                var format = index == CLOUD_SKY ? TextureFormat.RGBA8_UNORM : target.colorFormat(0);
+                var source = ShaderModuleDescriptor.wgsl("Cloud optical depth", cloudSource);
+                var state = new RenderPipelineDescriptor().label("Cloud optical depth")
+                        .renderTargetLayout(RenderTargetLayout.color(format)).sampledTextureCount(1)
+                        .colorTargets(ColorTargetState.opaque(format)).depthTestEnabled(false).depthWriteEnabled(false);
+                submitPass(device, index, source, state);
+                continue;
+            }
             var source = ShaderModuleDescriptor.wgsl("Cedar Inlet " + index, shoreSource)
                     .entryPoints(vertexEntry(index), fragmentEntry(index));
-            if (library != null) source = library.prepare(source, webGpu);
+            if (openingLibrary != null) source = openingLibrary.prepare(source, webGpu);
             boolean irradiance = index == IRRADIANCE_PIPELINE;
-            var atlasFormat = irradiance || index == RIDGE_MAP ? TextureFormat.RGBA8_UNORM : target.colorFormat(0);
+            boolean field = index == RELIGHT_PIPELINE || index == FILTER_PROBES || index == SWASH_PIPELINE;
+            var atlasFormat = irradiance || index == RIDGE_MAP || field
+                    ? TextureFormat.RGBA8_UNORM : target.colorFormat(0);
             var state = index == AIR_PIPELINE || irradiance
                     ? new RenderPipelineDescriptor().label(irradiance ? "Shore diffuse irradiance" : "Lake aerial perspective")
                             .vertexEntryPoint(vertexEntry(index)).fragmentEntryPoint(fragmentEntry(index))
                             .colorTargets(ColorTargetState.opaque(atlasFormat))
                             .renderTargetLayout(RenderTargetLayout.color(atlasFormat))
                             .depthTestEnabled(false).depthWriteEnabled(false)
-                    : index == RELIEF_RESOLVE || index == RIDGE_MAP ? new RenderPipelineDescriptor()
-                            .label(index == RIDGE_MAP ? "Cache pebble bank heights" : "Resolve screen-space displacement")
+                    : index == RELIEF_RESOLVE || index == RIDGE_MAP || index == CONTACT_PIPELINE || field
+                    ? new RenderPipelineDescriptor()
+                            .label(index == SWASH_PIPELINE ? "Shoreline wash and drying" :
+                                    index == FILTER_PROBES ? "Filter diffuse probes" :
+                                    index == RELIGHT_PIPELINE ? "Relight diffuse probes" :
+                                    index == CONTACT_PIPELINE ? "Screen-space contact shadows" :
+                                    index == RIDGE_MAP ? "Cache pebble bank heights" : "Resolve screen-space displacement")
                             .vertexEntryPoint(vertexEntry(index)).fragmentEntryPoint(fragmentEntry(index))
                             .renderTargetLayout(RenderTargetLayout.color(atlasFormat)).colorTargets(ColorTargetState.opaque(atlasFormat))
                             .depthTestEnabled(false).depthWriteEnabled(false)
                     : pipelineState(index, index == SUN_SHADOW || index == RELIEF_FIELD ? survey : target);
-            if (index == RIDGE_PIPELINE || index == RIDGE_MAP) {
-                // Link this experimental material only when selected.
-                ridgeRequests[index - RIDGE_PIPELINE] = new ShaderPipelineRequest(source, state, ShaderPassId.FORWARD, 0);
+            if (index == PARALLAX_PIPELINE) {
+                parallaxRequest[0] = new ShaderPipelineRequest(source, state, ShaderPassId.FORWARD, 0);
                 continue;
             }
-            if (device.shaderPreparationCapabilities().equals(ShaderPreparationCapabilities.UNAVAILABLE)) {
-                var module = own(device.createShaderModule(source));
-                pipelines[index] = own(device.createRenderPipeline(state.shaderModule(module)));
-                if (index == MAIN) sceneLayout = module.reflection().requireBinding(0, 0).bufferLayout();
-            } else {
-                var request = new ShaderPipelineRequest(source, state,
-                        ShaderPassId.FORWARD, 0);
-                compiling[index] = device.prepareRenderPipeline(request);
+            if (index == RIDGE_PIPELINE || index == RIDGE_MAP || index == WIRE_FILL || index == WIRE_EDGES) {
+                // Link the optional material and diagnostic pipelines only when selected.
+                boolean wire = index >= WIRE_FILL;
+                var requests = wire ? wireRequests : ridgeRequests;
+                requests[index - (wire ? WIRE_FILL : RIDGE_PIPELINE)] = new ShaderPipelineRequest(source, state, ShaderPassId.FORWARD, 0);
+                continue;
             }
+            submitPass(device, index, source, state);
         }
     }
 
-    private boolean advanceCompilation() {
-        boolean finished = true;
+    private void submitPass(GraphicsDevice device, int index, ShaderModuleDescriptor source, RenderPipelineDescriptor state) {
+        shadersQueued++;
+        if (device.shaderPreparationCapabilities().equals(ShaderPreparationCapabilities.UNAVAILABLE)) {
+            var module = own(device.createShaderModule(source));
+            pipelines[index] = own(device.createRenderPipeline(state.shaderModule(module)));
+            if (index == MAIN) sceneLayout = module.reflection().requireBinding(0, 0).bufferLayout();
+            if (index == CLOUD_SKY) cloudLayout = module.reflection().requireBinding(0, 0).bufferLayout();
+            shadersReady++;
+        } else {
+            compiling[index] = device.prepareRenderPipeline(new ShaderPipelineRequest(source, state, ShaderPassId.FORWARD, 0));
+        }
+    }
+
+    private boolean advanceCompilation(long deadline) {
+        boolean finished = nextPass == OPENING_PASSES.length;
         for (int i = 0; i < compiling.length; i++) {
             var operation = compiling[i];
             if (operation == null) continue;
+            if (System.nanoTime() >= deadline) return false;
             operation.advanceLoading();
-            if (operation.isDone()) finishCompilation(i);
-            else if (!(i == PARALLAX_PIPELINE && pollParallax && operation.phase() == ShaderPreparationPhase.PIPELINE)) finished = false;
+            if (operation.isDone()) {
+                finishCompilation(i);
+                shadersReady++;
+            } else finished = false;
         }
         return finished;
     }
@@ -2218,6 +3078,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
             var pass = own(operation.finish()).pass();
             pipelines[index] = pass.pipeline();
             if (index == MAIN) sceneLayout = pass.resourceLayout().require(0, 0).bufferLayout();
+            if (index == CLOUD_SKY) cloudLayout = pass.resourceLayout().require(0, 0).bufferLayout();
         } finally {
             compiling[index] = null;
             operation.dispose();
@@ -2232,7 +3093,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
     private void draw(RenderPass pass, int mode) {
         try {
             if (mode == REFLECTION && !drawingBank)
-                pass.setViewport(0, 0, Math.max(1, Math.round(mirror.width() * reflectionScale)),
+                CloudSky.setAtlasViewport(pass, mirror, 0, Math.max(1, Math.round(mirror.width() * reflectionScale)),
                         Math.max(1, Math.round(mirror.height() * reflectionScale)));
             var range = camera.clipDepthRange();
             parameters.setFloat4(hullState, hull.heave, hull.heel, hull.trim, focalPixels);
@@ -2261,6 +3122,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
             parameters.setFloat4(surveyCenters, nearX, nearZ, farX, farZ);
             parameters.setFloat4(surveyHeights, nearY, farY, canopyY, on(TREES) ? 1 : 0);
             parameters.setFloat4(localMaps, canopyX, canopyZ, bedX, bedZ);
+            parameters.setFloat4(basinBedCenter, basinBedX, basinBedZ, 0, 0);
             parameters.setFloat4(wakeDomain, canoe.wake.originX(), canoe.wake.originZ(),
                     1f / (CanoeWake.SIZE * CanoeWake.CELL), canoe.wake.active() ? 1 + canoe.wake.interpolation() : 0);
             parameters.setFloatMatrix(projection, matrix, 0);
@@ -2282,14 +3144,38 @@ public final class CedarInletApplication extends ApplicationAdapter {
             var mouth = Boathouse.FLUE_MOUTH;
             parameters.setFloat4(flue, mouth.x(), mouth.y(), mouth.z(), drawingBank ? 1 : 0);
             parameters.setFloat4(illumination, LANTERN.x(), on(BUILDINGS) ? LANTERN.y() : -1000, LANTERN.z(), flash);
+            var forward = camera.direction();
+            parameters.setFloat4(torch, forward.x(), forward.y(), forward.z(),
+                    firstPerson() && inspectionLamp && mode == MAIN ? (shadowedBeam ? 2 : 1) : 0);
+            // Dim skylight and direct light together using the same twilight
+            // phase as the visible sky. Keep the cloud and shadow caches live.
+            float day = 1 - nightfall;
+            float light = day * day * day;
+            float warmth = 4 * day * nightfall;
+            parameters.setFloat4(exterior, light + .016f * (1 - light),
+                    light * (1 - .34f * warmth) + .031f * (1 - light),
+                    light * (1 - .54f * warmth) + .063f * (1 - light), nightfall);
+            parameters.setFloat4(weather, skyCoverage, (float) Math.toRadians(skyClearing),
+                    mode == MAIN ? floorWeight : 0, screenContacts && mode == MAIN ? 1 : 0);
+            double angle = benchmark != null ? Math.PI * .5 : walker == null ? 0 : walker.doorAngle();
+            parameters.setFloat4(doorPose, ShoreWalk.HINGE.x(), ShoreWalk.HINGE.z(),
+                    (float) Math.cos(angle), (float) Math.sin(angle));
             ImageBasedLighting3D probe = probes[morning ? 1 : 0];
-            CloudSky.sunlight(parameters, sunDirection, morning);
+            clouds.sunlight(parameters, landscapeSun, morning);
+            if (previewSun) parameters.setFloat4(sunDirection, previewX, previewY, previewZ, CloudSky.environmentRotation(morning));
+            else clouds.sunlight(parameters, sunDirection, morning);
             parameters.setFloatMatrix(cloudProjection, clouds.projection(mode == REFLECTION), 0);
-            parameters.setFloat4(
-                    sunRadiance,
-                    on(SUN) ? (morning ? 4.15f : 6.65f) : 0,
-                    on(SUN) ? (morning ? 4.06f : 5.81f) : 0,
-                    on(SUN) ? (morning ? 3.82f : 4.67f) : 0,
+            float dusk = Math.clamp((18f - previewAltitude) / 13f, 0f, 1f);
+            dusk = dusk * dusk * (3 - 2 * dusk);
+            dusk = Math.max(dusk, warmth);
+            float red = on(SUN) ? light * (morning ? 4.15f : 6.65f) + (1 - light) * .013f : 0;
+            float green = on(SUN) ? light * (morning ? 4.06f : 5.81f) * (1 - .49f * dusk) + (1 - light) * .023f : 0;
+            float blue = on(SUN) ? light * (morning ? 3.82f : 4.67f) * (1 - .76f * dusk) + (1 - light) * .044f : 0;
+            if (mode == MAIN && cacheBank && !drawingBank) {
+                mainBank.waterline(immersion, (float) elapsed, previewSun ? previewX : clouds.sunX(),
+                        previewSun ? previewZ : clouds.sunZ(), night, on(SKY) && on(SUN) && on(SHAFTS), red, green, blue);
+            }
+            parameters.setFloat4(sunRadiance, red, green, blue,
                     probe == null ? -1 : probe.specularTexture().mipLevelCount() - 1);
             if (mode == AERIAL_PERSPECTIVE) {
                 CloudSky.setAtlasViewport(pass, aerialPerspective, 0, 1024, 512);
@@ -2302,12 +3188,14 @@ public final class CedarInletApplication extends ApplicationAdapter {
                 pass.setPipeline(pipelines[AIR_PIPELINE]);
                 pass.setTextureBinding(1, 0, mistHabitat);
                 pass.setTextureBinding(1, 4, standCanopy);
+                pass.setTextureBinding(1, 12, warehouseVolume);
                 pass.setParameterBlock(0, 0, parameters);
                 pass.setTextureBinding(1, 2, distantShadows.color());
                 pass.setTextureBinding(1, 10, environmentSky());
                 pass.setTextureBinding(1, 14, worldShadows.color());
                 pass.setTextureBinding(1, 18, shadows.color());
                 pass.setTextureBinding(1, 24, shoreIrradiance.color());
+                pass.setTextureBinding(1, 26, probe == null ? materials[5] : probe.diffuseTexture());
                 pass.setTextureBinding(1, 30, probe == null ? materials[0] : probe.brdfTexture());
                 pass.draw(3, 1, 0, 0);
                 return;
@@ -2315,7 +3203,43 @@ public final class CedarInletApplication extends ApplicationAdapter {
             int gpuPipeline = mode >= LOCAL_BED ? OVERHEAD : mode;
             if (mode == Wildlife.FISH_PASS) {
                 bind(pass, mode, MAIN, false, false);
+                pass.setTextureBinding(1, 20, waterMesh.survey());
                 wildlife.draw(pass, true);
+                return;
+            }
+            if (mode == MAIN && enclosed) {
+                bindWarehouse(pass);
+                drawWarehouse(pass, camera, false, false, 0, 0, 0);
+                return;
+            }
+            if (mode == FREIGHT_SHADOW) {
+                bind(pass, mode, SUN_SHADOW, false, false);
+                drawWarehouse(pass, camera, false, true, -21, 16, 40);
+                buildingsAndDock.draw(pass, camera, false, true, -21, 16, 48);
+                if (on(TREES)) {
+                    woodland.draw(pass, camera, false, true, -21, 16, 48);
+                    needles.draw(pass, camera, false, true, -21, 16, 48);
+                    pass.setTextureBinding(1, 12, materials[6]);
+                    pass.setTextureBinding(1, 0, crownAtlas);
+                    pass.setTextureBinding(1, 16, crownNormals);
+                    forest.drawSurvey(pass, false, true, 48, -21, 16);
+                }
+                return;
+            }
+            if (mode == FLOOR_REFLECTION) {
+                pass.setPipeline(pipelines[FLOOR_PIPELINE]);
+                pass.setParameterBlock(0, 0, parameters);
+                pass.setVertexBuffer(1, identity);
+                pass.setTextureBinding(1, 10, environmentSky());
+                pass.setTextureBinding(1, 30, aerialPerspective.color());
+                pass.setTextureBinding(1, 18, freightReady ? freightShadow.color() : materials[0]);
+                pass.setTextureBinding(1, 20, night ? warehouseNight : morning ? warehouseMorning : warehouseLight);
+                drawWarehouse(pass, floorCamera, false, false, 0, 0, 0);
+                return;
+            }
+            if (mode == FLASHLIGHT_SHADOW) {
+                bind(pass, mode, SUN_SHADOW, false, false);
+                drawWarehouse(pass, camera, false, true, beamX, beamZ, 26);
                 return;
             }
             if (mode == SUN_SHADOW) {
@@ -2334,16 +3258,25 @@ public final class CedarInletApplication extends ApplicationAdapter {
                         mode == STATIC_SHADOW ? SHADOW_SIZE : 0, 0, SHADOW_SIZE, SHADOW_SIZE);
             boolean survey = mode >= SUN_SHADOW, reflected = mode == REFLECTION;
             boolean wide = mode == BASIN_SHADOW || mode == BASIN_BED;
-            float cx = wide ? farX : nearX, cz = wide ? farZ : nearZ;
+            float cx = mode == BASIN_BED ? basinBedX : wide ? farX : nearX;
+            float cz = mode == BASIN_BED ? basinBedZ : wide ? farZ : nearZ;
             float surveyRadius =
                     mode == WORLD_SHADOW
                             ? 18000
                             : mode == BASIN_SHADOW
                                     ? 850
-                                    : mode == BASIN_BED ? 641 : mode == STATIC_SHADOW ? 57 : 58;
+                                    : mode == BASIN_BED ? 641 : mode == STATIC_SHADOW ? ForestStands.LOCAL_SHADOW_RANGE : ForestStands.OVERHEAD_RANGE;
+            var lightVolume = mode == STATIC_SHADOW || mode == BASIN_SHADOW
+                    ? forest.sunVolume(wide, clouds.sunX(), clouds.sunY(), clouds.sunZ(), wide ? farY : nearY)
+                    : null;
+            float cellRange = switch (mode) {
+                case OVERHEAD -> 35.5f;
+                case LOCAL_BED -> 54.5f;
+                default -> surveyRadius;
+            };
             if (survey && on(MOUNTAINS)) {
                 bind(pass, mode, gpuPipeline, false, true);
-                mountains.draw(pass, camera, reflected, true, cx, cz, surveyRadius);
+                mountains.drawSurvey(pass, camera, cx, cz, cellRange, lightVolume);
             }
             bind(pass, mode, gpuPipeline, false, false);
             var bank = reflected ? mirrorBank : mainBank;
@@ -2352,7 +3285,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
                 bind(pass, mode, gpuPipeline, false, false);
                 if (on(BOAT)) boatMesh.draw(pass, identity, 1, distantBoat);
                 if (wildlife.airborne) drawBirdsAndInsects(pass);
-                if (mode == MAIN && wildlife.fish && !on(LAKE)) wildlife.draw(pass, true);
+                if (mode == MAIN && wildlife.fish && (underwater || !on(LAKE))) wildlife.draw(pass, true);
                 if (on(ANIMALS)) drawMammals(pass);
                 if (on(BOAT) && boarded && crewMesh != null) {
                     bind(pass, mode, mode, true, false);
@@ -2365,22 +3298,44 @@ public final class CedarInletApplication extends ApplicationAdapter {
             float treeRadius = forest.liveCanopyRadius(reflected);
             // Keep nearby opaque surfaces in the same view as their foliage, rocks and
             // pilings. Reprojecting only the ground or cabin makes occlusion edges swim.
-            float liveRadius = bank.local ? 0 : Math.max(18, treeRadius);
+            if (drawingBank) {
+                float radius = Math.max(18, treeRadius);
+                // When even the closest ground is distant, keep the whole mesh on
+                // one raster grid. Splitting it across resolutions opens pixel cracks.
+                bank.liveGroundRadius = bank.local || groundClearance > radius ? 0 : radius;
+            }
+            float liveRadius = bank.liveGroundRadius;
             if (!survey) {
                 // Terrain, buildings and planted stands have no joint or hull transforms.
                 gpuPipeline = SCENERY_PIPELINE;
                 bind(pass, mode, gpuPipeline, false, false);
             }
             if (aboveGround && on(BUILDINGS)) {
-                if (survey) buildingsAndDock.draw(pass, camera, reflected, true, cx, cz, surveyRadius);
-                else buildingsAndDock.drawLayer(pass, camera, reflected, bank.x, bank.z, layer, liveRadius);
+                if (survey) {
+                    buildingsAndDock.drawSurvey(pass, camera, cx, cz, cellRange, lightVolume);
+                    warehouse.drawSurvey(pass, camera, cx, cz, cellRange, lightVolume);
+                    fittings.drawSurvey(pass, camera, cx, cz, cellRange, lightVolume);
+                } else {
+                    buildingsAndDock.drawLayer(pass, camera, reflected, bank.x, bank.z, layer, liveRadius, sceneryFocal(reflected));
+                    if (!drawingBank && warehouse.hasSurfaceWithin(camera, reflected, camera.far())) {
+                        bindWarehouse(pass);
+                        drawWarehouse(pass, camera, reflected, false, 0, 0, 0);
+                        bind(pass, mode, gpuPipeline, false, false);
+                    }
+                }
             }
             // The island and pier frequently cover the lake at grazing angles. Fill their
             // depth first; water can still reject the much larger submerged basin.
             boolean lakeSurface = mode == MAIN && !drawingBank && lakeInView;
             if (mode != WORLD_SHADOW && on(LAND)) {
-                if (survey) shoreGround.draw(pass, camera, reflected, true, cx, cz, surveyRadius);
-                else shoreGround.drawLayer(pass, camera, reflected, bank.x, bank.z, layer, liveRadius);
+                if (survey) shoreGround.drawSurvey(pass, camera, cx, cz, cellRange, lightVolume);
+                else {
+                    // Use the headland's caustic atlas for the landing floor as well.
+                    boolean wet = mode == MAIN && !drawingBank && immersion > 0;
+                    if (wet) pass.setTextureBinding(1, 8, shoreDeposits);
+                    shoreGround.drawLayer(pass, camera, reflected, bank.x, bank.z, layer, liveRadius, sceneryFocal(reflected));
+                    if (wet) pass.setTextureBinding(1, 8, materials[4]);
+                }
                 if (!survey && !drawingBank && traceRidge && pebbleRidge.visible(camera, reflected)) {
                     bind(pass, mode, RIDGE_PIPELINE, false, false);
                     pass.setTexture(8, ridgeHeights.color());
@@ -2388,57 +3343,77 @@ public final class CedarInletApplication extends ApplicationAdapter {
                     bind(pass, mode, gpuPipeline, false, false);
                 }
             }
-            if (aboveGround && on(LAND)) {
-                if (!drawingBank) groundCover.draw(pass, camera, reflected, survey, cx, cz, surveyRadius);
-                if (survey) shoreSedges.draw(pass, camera, reflected, true, cx, cz, surveyRadius);
+            boolean diving = mode == MAIN && underwater;
+            if (aboveGround && !diving && on(LAND)) {
+                if (survey) groundCover.drawSurvey(pass, camera, cx, cz, cellRange, lightVolume);
+                else if (!drawingBank) groundCover.drawLayer(pass, camera, reflected, 0, 0, 0, 0, sceneryFocal(reflected));
+                if (survey) shoreSedges.drawSurvey(pass, camera, cx, cz, cellRange, lightVolume);
             }
-            if (aboveGround && on(TREES)) {
-                if (survey) woodland.draw(pass, camera, reflected, true, cx, cz, surveyRadius);
-                else woodland.drawLayer(pass, camera, reflected, bank.x, bank.z, layer, treeRadius);
+            if (aboveGround && !diving && on(TREES)) {
+                if (survey) woodland.drawSurvey(pass, camera, cx, cz, cellRange, lightVolume);
+                else woodland.drawLayer(pass, camera, reflected, bank.x, bank.z, layer, treeRadius, sceneryFocal(reflected));
             }
-            if (survey && aboveGround && on(TREES)) needles.draw(pass, camera, reflected, true, cx, cz, surveyRadius);
-            if (lakeSurface && nearY < 16) drawWater(pass);
+            if (survey && aboveGround && on(TREES)) needles.drawSurvey(pass, camera, cx, cz, cellRange, lightVolume);
+            // The last few centimetres of a wave reveal the actual sand underneath.
+            // Keep the early water depth rejection outside the north beach.
+            boolean waterLast = nearY >= 16 || blendSand;
+            if (lakeSurface && !waterLast) drawWater(pass);
             if (!survey && on(MOUNTAINS)) {
                 // Opaque water and mountains reject hidden canopy fragments in the depth test.
                 bind(pass, mode, gpuPipeline, false, true);
-                mountains.drawLayer(pass, camera, reflected, bank.x, bank.z, layer, liveRadius);
+                mountains.drawLayer(pass, camera, reflected, bank.x, bank.z, layer, liveRadius, sceneryFocal(reflected));
                 bind(pass, mode, gpuPipeline, false, false);
             }
-            if (lakeSurface && (nearY >= 16 || !on(MOUNTAINS))) {
-                if (nearY >= 16) drawWater(pass);
+            if (lakeSurface && (waterLast || !on(MOUNTAINS))) {
+                if (waterLast) drawWater(pass);
                 bind(pass, mode, gpuPipeline, false, false);
             }
             pass.setTextureBinding(1, 12, materials[6]);
             pass.setTextureBinding(1, 0, crownAtlas);
             pass.setTextureBinding(1, 16, crownNormals);
 
+            if (diving) {
+                // Only the submerged geometry, the undersurface and the deep-water horizon are visible.
+                drawRange(pass, mode, SKY_PIPELINE, 0, firstTerrain);
+                return;
+            }
             if (!survey) forest.drawVisible(pass, reflected, layer, bank.local);
             else forest.drawSurvey(
                     pass, mode == BASIN_BED || mode == LOCAL_BED,
                     mode == OVERHEAD || mode == STATIC_SHADOW,
                     surveyRadius,
-                    wide ? farX : nearX,
-                    wide ? farZ : nearZ);
+                    cx, cz);
             if (!survey && on(TREES)) {
                 bindFoliage(pass, FOLIAGE_PIPELINE);
-                needles.drawLayer(pass, camera, reflected, bank.x, bank.z, layer, treeRadius);
+                needles.drawLayer(pass, camera, reflected, bank.x, bank.z, layer, treeRadius, sceneryFocal(reflected));
                 forest.drawCrowns(pass, camera, reflected, layer);
             }
-            if (!survey && on(LAND)) {
+            if (!survey && on(LAND) && !winter) {
                 bindFoliage(pass, GRASS_PIPELINE);
                 forest.drawGrass(pass, reflected, layer);
                 bindFoliage(pass, SEDGE_PIPELINE);
-                shoreSedges.drawLayer(pass, camera, reflected, bank.x, bank.z, layer, 32);
+                shoreSedges.drawLayer(pass, camera, reflected, bank.x, bank.z, layer, 32, sceneryFocal(reflected));
             }
             if (!survey && !drawingBank) {
                 if (on(SKY)) drawRange(pass, mode, SKY_PIPELINE, 0, firstTerrain);
                 if (flash > .002f) drawRange(pass, mode, mode, firstTerrain, lightningVertices);
             }
             if (mode < SUN_SHADOW && !drawingBank) {
-                if (mode == MAIN && on(LAND)) {
+                if (mode == MAIN && on(BUILDINGS) && warehouse.hasSurfaceWithin(camera, false, 145)) {
+                    pass.setPipeline(pipelines[GLASS_PIPELINE]);
+                    pass.setParameterBlock(0, 0, parameters);
+                    pass.setVertexBuffer(vertices);
+                    pass.setVertexBuffer(1, identity);
+                    pass.setTextureBinding(1, 0, warehouseGlass);
+                    pass.setTextureBinding(1, 10, environmentSky());
+                    pass.setTextureBinding(1, 26, warehouseFinish);
+                    pass.setTextureBinding(1, 28, warehouseProbes);
+                    pass.draw(firstSmoke - firstGlass, 1, firstGlass, 0);
+                }
+                if (mode == MAIN && on(LAND) && !winter) {
                     bindFoliage(pass, SEDGE_EDGE_PIPELINE);
                     // Include the complete cells touching the six-metre edge transition.
-                    shoreSedges.drawLayer(pass, camera, false, camera.position().x(), camera.position().z(), -1, 7);
+                    shoreSedges.drawLayer(pass, camera, false, camera.position().x(), camera.position().z(), -1, 7, sceneryFocal(false));
                     forest.drawLeafEdges(pass);
                 }
                 if (on(SMOKE) && on(BUILDINGS))
@@ -2449,6 +3424,67 @@ public final class CedarInletApplication extends ApplicationAdapter {
         } finally {
             pass.end();
         }
+    }
+
+    private boolean firstPerson() {
+        return benchmark != null || walking && flight == null;
+    }
+
+    // Only static freight geometry participates in this short-range pass.
+    // Reuse the projection while stationary, including when the sky changes.
+    private void updateFlashlight(GraphicsFrame frame, boolean economical) {
+        if (!firstPerson() || !inspectionLamp || !on(SHADOWS) || !on(BUILDINGS)
+                || !warehouse.hasSurfaceWithin(camera, false, 26)) {
+            shadowedBeam = false;
+            return;
+        }
+        var eye = camera.position();
+        var dir = camera.direction();
+        int resolution = economical ? 512 : 1024;
+        if (shadowedBeam && beamDepth.width() == resolution
+                && beamX == eye.x() && beamY == eye.y() && beamZ == eye.z()
+                && beamDX == dir.x() && beamDY == dir.y() && beamDZ == dir.z()) return;
+        beamX = eye.x();
+        beamY = eye.y();
+        beamZ = eye.z();
+        beamDX = dir.x();
+        beamDY = dir.y();
+        beamDZ = dir.z();
+        beamDepth.resize(resolution, resolution);
+        draw(beamDepth.begin(frame, true), FLASHLIGHT_SHADOW);
+        shadowedBeam = true;
+    }
+
+    private void drawWarehouse(RenderPass pass, Camera view, boolean reflected, boolean shadow,
+            float x, float z, float range) {
+        // Inside the pump room the receivers cover much of the screen.
+        // Let their depth reject the wall shading. Outside, walls hide the fittings.
+        var eye = view.position();
+        boolean machineryFirst = !shadow && !reflected && Warehouse.inPumpRoom(eye.x(), eye.y(), eye.z());
+        if (machineryFirst) fittings.draw(pass, view, reflected, shadow, x, z, range);
+        warehouse.draw(pass, view, reflected, shadow, x, z, range);
+        if (!machineryFirst) fittings.draw(pass, view, reflected, shadow, x, z, range);
+    }
+
+    private void bindWarehouse(RenderPass pass) {
+        pass.setPipeline(pipelines[WAREHOUSE_PIPELINE]);
+        pass.setParameterBlock(0, 0, parameters);
+        pass.setVertexBuffer(1, identity);
+        pass.setTextureBinding(1, 0, warehouseSurfaces);
+        pass.setTextureBinding(1, 2, freightReady ? sunProbes.color() : materials[0]);
+        pass.setTextureBinding(1, 4, materials[0]);
+        pass.setTextureBinding(1, 6, warehouseFinish);
+        pass.setTextureBinding(1, 8, timberDetail);
+        pass.setTextureBinding(1, 10, environmentSky());
+        pass.setTextureBinding(1, 14, floorWeight > 0 ? floorMirror.color() : materials[0]);
+        pass.setTextureBinding(1, 16, warehouseContact);
+        pass.setTextureBinding(1, 18, freightReady ? freightShadow.color() : materials[0]);
+        pass.setTextureBinding(1, 20, night ? warehouseNight : morning ? warehouseMorning : warehouseLight);
+        pass.setTextureBinding(1, 22, warehouseNormals);
+        pass.setTextureBinding(1, 24, shadowedBeam ? beamDepth.color() : materials[0]);
+        pass.setTextureBinding(1, 26, warehousePlaster);
+        pass.setTextureBinding(1, 28, warehouseProbes);
+        pass.setTextureBinding(1, 30, aerialPerspective.color());
     }
 
     private void bindFoliage(RenderPass pass, int index) {
@@ -2475,18 +3511,19 @@ public final class CedarInletApplication extends ApplicationAdapter {
     private void drawWater(RenderPass pass) {
         pass.setPipeline(pipeline(WATER_PIPELINE));
         pass.setParameterBlock(0, 0, parameters);
-        pass.setTextureBinding(1, 0, wildlife.fish ? fishView.color() : materials[0]);
+        pass.setTextureBinding(1, 0, wildlife.fish && !underwater ? fishView.color() : materials[0]);
         pass.setTextureBinding(1, 2, distantShadows.color());
         pass.setTextureBinding(1, 4, basinBed.color());
         pass.setTextureBinding(1, 6, windRipples);
+        pass.setTextureBinding(1, 8, shoreDeposits);
         pass.setTextureBinding(1, 10, environmentSky());
         pass.setTextureBinding(1, 12, wakeMap);
         pass.setTextureBinding(1, 14, worldShadows.color());
-        pass.setTextureBinding(1, 16, on(MIRROR) ? reflectedRelief.color(mirror) : materials[0]);
+        pass.setTextureBinding(1, 16, lakeMirror > 0 ? reflectedRelief.color(mirror) : materials[0]);
         pass.setTextureBinding(1, 18, shadows.color());
         pass.setTextureBinding(1, 24, bed.color());
         pass.setTextureBinding(1, 30, aerialPerspective.color());
-        waterMesh.draw(pass, waterCapture, camera);
+        waterMesh.draw(pass);
     }
 
     private void drawBirdsAndInsects(RenderPass pass) {
@@ -2525,6 +3562,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
             pass.setParameterBlock(0, 0, parameters);
             pass.setTextureBinding(1, 10, environmentSky());
             pass.setTextureBinding(1, 12, gaitData);
+            pass.setTextureBinding(1, 20, waterMesh.survey());
             pass.setTextureBinding(1, 30, aerialPerspective.color());
             return;
         }
@@ -2542,38 +3580,29 @@ public final class CedarInletApplication extends ApplicationAdapter {
             pass.setTextureBinding(1, 22, crewMesh ? paddlerSurface : materialDetail);
             return;
         }
-        for (int i = 0; i < materials.length; i++) {
-            if (materials[i] != null && i != 2 && i != 5 && i != 7)
-                pass.setTexture(i, materials[i]);
+        // Scenery uses the air pass's diffuse probe slot for wave contact.
+        pass.setTextureBinding(1, 0, mountain ? materials[7] : crewMesh ? paddlerColor : materials[0]);
+        pass.setTextureBinding(1, 2, distantShadows.color());
+        pass.setTextureBinding(1, 4, materials[2]);
+        pass.setTextureBinding(1, 6, materials[3]);
+        // Mountain tiles have no needle cards. Reuse the foliage slot for sediment and snow.
+        pass.setTextureBinding(1, 8, mountain ? shoreDeposits : materials[4]);
+        pass.setTextureBinding(1, 10, environmentSky());
+        pass.setTextureBinding(1, 12, mountain ? headwall : materials[6]);
+        pass.setTextureBinding(1, 14, worldShadows.color());
+        pass.setTextureBinding(1, 16, mountain ? reliefMap : timberDetail);
+        pass.setTextureBinding(1, 18, shadows.color());
+        // The basin has no stone instances. Its sand reads wave contact per pixel
+        // here so a 2 m terrain triangle doesn't smear the 25 cm swash field.
+        pass.setTextureBinding(1, 20, mountain && swashTime != Double.NEGATIVE_INFINITY ? swashField.color() : stoneAlbedo);
+        pass.setTextureBinding(1, 22, crewMesh ? paddlerSurface : materialDetail);
+        pass.setTextureBinding(1, 24, shoreIrradiance.color());
+        if (pipelineIndex == SCENERY_PIPELINE || pipelineIndex == RIDGE_PIPELINE) {
+            pass.setTextureBinding(1, 26, swashTime == Double.NEGATIVE_INFINITY ? materials[0] : swashField.color());
         }
-        pass.setTexture(
-                1,
-                mode > SUN_SHADOW && mode != Wildlife.FISH_PASS
-                        ? materials[0]
-                        : distantShadows.color());
-        pass.setTexture(5, environmentSky());
-        if (crewMesh) pass.setTexture(0, paddlerColor);
-        if (mountain) {
-            pass.setTexture(0, materials[7]);
-            pass.setTexture(6, headwall);
-        }
-        pass.setTexture(
-                7,
-                mode >= SUN_SHADOW && mode != Wildlife.FISH_PASS
-                        ? materials[7]
-                        : worldShadows.color());
-        pass.setTexture(8, mountain ? reliefMap : timberDetail);
-        pass.setTexture(
-                9,
-                mode >= SUN_SHADOW && mode != Wildlife.FISH_PASS ? materials[0] : shadows.color());
-        pass.setTexture(10, stoneAlbedo);
-        pass.setTexture(11, crewMesh ? paddlerSurface : materialDetail);
-        pass.setTexture(2, materials[2]);
-        pass.setTexture(12, mode >= SUN_SHADOW && mode != Wildlife.FISH_PASS ? materials[0] : shoreIrradiance.color());
         ImageBasedLighting3D probe = probes[morning ? 1 : 0];
-        pass.setTexture(13, probe == null ? materials[5] : probe.diffuseTexture());
-        pass.setTexture(14, probe == null ? materials[5] : probe.specularTexture());
-        pass.setTexture(15, aerialPerspective.color());
+        pass.setTextureBinding(1, 28, probe == null ? materials[5] : probe.specularTexture());
+        pass.setTextureBinding(1, 30, aerialPerspective.color());
         pass.setParameterBlock(0, 0, parameters);
     }
 
@@ -2582,6 +3611,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
         looking = false;
         clearTouch();
         suspended = true;
+        if (benchmark != null) benchmark.pause();
     }
 
     @Override
@@ -2591,12 +3621,20 @@ public final class CedarInletApplication extends ApplicationAdapter {
 
     @Override
     public void dispose() {
+        if (openingScene != null) openingScene.cancel();
+        wireframe.dispose();
         mainRelief.dispose();
         reflectedRelief.dispose();
         leaveFlight();
-        if (fdx != null) fdx.input().removeProcessor(controls);
+        if (fdx != null) {
+            fdx.input().removeProcessor(hudInput);
+            fdx.input().removeProcessor(controls);
+        }
         for (var operation : compiling) {
-            if (operation != null && !operation.isDisposed()) operation.dispose();
+            if (operation == null || operation.isDisposed()) continue;
+            // Runtime shutdown drains native workers. Never free a live compiler input.
+            if (!operation.isDone()) operation.cancel();
+            if (operation.isDone()) operation.dispose();
         }
         openingImages.clear();
         for (int i = owned.size() - 1; i >= 0; i--) owned.get(i).dispose();

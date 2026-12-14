@@ -18,7 +18,8 @@ final class GltfValidation {
             String name=required.require(i).stringValue();boolean listed=false;
             if(used!=null)for(int j=0;j<used.arrayValues().size();j++)if(name.equals(used.require(j).stringValue()))listed=true;
             if(!listed)throw new FdxException("glTF required extension is absent from extensionsUsed: "+name);
-            if(!"KHR_materials_unlit".equals(name) && !"KHR_texture_transform".equals(name))
+            if(!"KHR_materials_unlit".equals(name) && !"KHR_texture_transform".equals(name)
+                    && !"KHR_mesh_quantization".equals(name))
                 throw new FdxException("Unsupported required glTF extension: "+name);
         }
         return hierarchy(root);

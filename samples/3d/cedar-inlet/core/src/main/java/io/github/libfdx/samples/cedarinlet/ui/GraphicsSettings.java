@@ -1,6 +1,7 @@
 package io.github.libfdx.samples.cedarinlet.ui;
 
 import io.github.libfdx.Fdx;
+import io.github.libfdx.samples.cedarinlet.sky.CloudSky;
 import io.github.libfdx.storage.KeyValueStore;
 import io.github.libfdx.ui.*;
 
@@ -20,7 +21,7 @@ public final class GraphicsSettings {
     public enum Feature {
         SKY("Sky"), CLOUDS("Volumetric clouds"), SUN("Sun"), SHADOWS("Shadows"),
         SHAFTS("Light shafts"), BLOOM("Bloom"), LAND("Shoreline"), MOUNTAINS("Mountains"),
-        TREES("Trees"), BUILDINGS("Cabin and dock"), LAKE("Lake surface"), MIRROR("Lake reflections"),
+        TREES("Trees"), BUILDINGS("Buildings and dock"), LAKE("Lake surface"), MIRROR("Lake reflections"),
         WAKE("Wake and spray"), SMOKE("Chimney smoke"), ANIMALS("Land animals"), AIR("Birds and insects"),
         FISH("Fish"), BOAT("Canoe & paddler"), LIGHTNING("Lightning"), BED("Lakebed"),
         FOG("Lake mist"), BOUNCE("Indirect bounce light");
@@ -49,6 +50,13 @@ public final class GraphicsSettings {
     private static final Feature[] FEATURES = Feature.values();
     private final UiBooleanState[] switches = new UiBooleanState[FEATURES.length];
     private final UiBooleanState debugPage = Ui.state(false);
+    private final UiBooleanState skyPage = Ui.state(false);
+    private final UiFloatState bearing = Ui.state(CloudSky.azimuth(false));
+    private final UiFloatState altitude = Ui.state(CloudSky.elevation(false));
+    private final UiFloatState coverage = Ui.state(1f);
+    private final UiFloatState clearing = Ui.state(0f);
+    private boolean morning;
+    private final UiBooleanState wireframe = Ui.state(false);
     private final UiState<String> fpsText = Ui.state("… FPS");
     private final UiState<String> frameTiming = Ui.state("");
     private long timingStart;
@@ -67,8 +75,20 @@ public final class GraphicsSettings {
     private Relief savedRelief;
 
     public GraphicsSettings(Fdx fdx) {
+        this(fdx, true);
+    }
+
+    /** A reference run uses factory defaults without reading or changing player preferences. */
+    public GraphicsSettings(Fdx fdx, boolean usePreferences) {
         this.fdx = fdx;
         for (Feature feature : FEATURES) switches[feature.ordinal()] = Ui.state(true);
+        if (usePreferences) loadPreferences();
+        savedScale = resolution.get();
+        savedQuality = quality();
+        savedRelief = relief();
+    }
+
+    private void loadPreferences() {
         try {
             store = fdx.storage().local("cedar-inlet-graphics").load();
             for (Feature feature : FEATURES) {
@@ -93,9 +113,6 @@ public final class GraphicsSettings {
             store = null;
             fdx.logger().warn("Could not read Cedar Inlet graphics settings: " + failure.getMessage());
         }
-        savedScale = resolution.get();
-        savedQuality = quality();
-        savedRelief = relief();
     }
 
     public Relief relief() {
@@ -149,6 +166,46 @@ public final class GraphicsSettings {
 
     public void showGraphics() {
         debugPage.set(false);
+        skyPage.set(false);
+    }
+
+    /** Give the shoreline a break in the cloud layer only if the opening sky is still untouched. */
+    public boolean tryClearMorning() {
+        if (azimuth() != CloudSky.azimuth(false) || elevation() != CloudSky.elevation(false)
+                || cloudCover() != 1 || sunClearing() != 0) return false;
+        coverage.set(.35f);
+        clearing.set(29);
+        return true;
+    }
+
+    public void resetSun(boolean morning) {
+        this.morning = morning;
+        bearing.set(CloudSky.azimuth(morning));
+        altitude.set(CloudSky.elevation(morning));
+    }
+
+    public float azimuth() {
+        return bearing.get();
+    }
+
+    public float elevation() {
+        return altitude.get();
+    }
+
+    public float cloudCover() {
+        return coverage.get();
+    }
+
+    public float sunClearing() {
+        return clearing.get();
+    }
+
+    public boolean wireframe() {
+        return wireframe.get();
+    }
+
+    public void toggleWireframe() {
+        wireframe.set(!wireframe.get());
     }
 
     public String fpsText() {
@@ -177,6 +234,10 @@ public final class GraphicsSettings {
 
     public void compose(UiScope ui, float availableWidth, float availableHeight, int outputWidth, int outputHeight,
                         Runnable inspectPebbles, Runnable inspectDock, Runnable close) {
+        if (skyPage.get()) {
+            composeSky(ui, availableWidth, availableHeight);
+            return;
+        }
         if (debugPage.get()) {
             composeDebug(ui, availableWidth, availableHeight);
             return;
@@ -238,10 +299,42 @@ public final class GraphicsSettings {
                                 dimensions(options, 0, dimensionsY + 24, "3D scene",
                                         scenePixels(outputWidth) + " × " + scenePixels(outputHeight));
                             }));
-                    panel.button("Scene debug", Ui.modifier().offset(margin, height - 48).size(Math.min(140, inner - 70), 36)
+                    float cell = Math.min(140, (inner - 78) * .5f);
+                    panel.button(cell < 120 ? "Debug" : "Scene debug", Ui.modifier().offset(margin, height - 48).size(cell, 36)
                             .style("inletSettings"), () -> debugPage.set(true));
+                    panel.button(cell < 120 ? "Sky" : "Sun & clouds", Ui.modifier().offset(margin + cell + 8, height - 48)
+                            .size(cell, 36).style("inletSettings"), () -> skyPage.set(true));
                     panel.button("Done", Ui.modifier().offset(width - margin - 62, height - 48).size(62, 36), close);
                 }));
+    }
+
+    private void composeSky(UiScope ui, float availableWidth, float availableHeight) {
+        float width = Math.min(384, availableWidth - 12), height = Math.min(368, availableHeight - 12);
+        float inner = width - 32;
+        ui.modal(Ui.modal("weather").dismissOnEscape(false), modal ->
+                modal.stack(Ui.modifier().size(width, height), panel -> {
+                    panel.panel(Ui.modifier().size(width, height).style("settingsPanel"), null);
+                    panel.text("Sun & clouds", Ui.modifier().offset(16, 10).size(inner, 32).style("settingsTitle"));
+                    panel.scroll(Ui.modifier().offset(16, 48).size(inner, Math.max(1, height - 105)), scroll ->
+                            scroll.stack(Ui.modifier().size(inner, 256), options -> {
+                                skySlider(options, 0, inner, "Sun azimuth", bearing, 0, 360);
+                                skySlider(options, 64, inner, "Elevation", altitude, 5, 86);
+                                skySlider(options, 128, inner, "Cloud cover", coverage, 0, 1);
+                                skySlider(options, 192, inner, "Clear around sun", clearing, 0, 45);
+                            }));
+                    panel.button("Reset", Ui.modifier().offset(16, height - 48).size(96, 36).style("inletSettings"), () -> {
+                        resetSun(morning);
+                        coverage.set(1);
+                        clearing.set(0);
+                    });
+                    panel.button("Back", Ui.modifier().offset(width - 92, height - 48).size(76, 36), this::showGraphics);
+                }));
+    }
+
+    private void skySlider(UiScope options, float y, float width, String name, UiFloatState value, float min, float max) {
+        String label = max == 1 ? Math.round(100 * value.get()) + "%" : Math.round(value.get()) + "°";
+        options.text(name + "   " + label, Ui.modifier().offset(0, y).size(width, 24).style("canoeText"));
+        options.slider(Ui.modifier().offset(0, y + 25).size(width - 8, 30), value, min, max);
     }
 
     private void composeDebug(UiScope ui, float availableWidth, float availableHeight) {
@@ -249,7 +342,7 @@ public final class GraphicsSettings {
         float inset = width < 300 ? 8 : 16;
         float inner = width - 2 * inset;
         int columns = width >= 440 ? 2 : 1;
-        int rows = (FEATURES.length + columns - 1) / columns;
+        int rows = 1 + (FEATURES.length + columns - 1) / columns;
         float listHeight = rows * 34;
         boolean stackedHeader = inner < 290;
         float listTop = stackedHeader ? 70 : 46;
@@ -263,15 +356,17 @@ public final class GraphicsSettings {
                     panel.text(frameTiming.get(), Ui.modifier().offset(stackedHeader ? inset : width - 152, stackedHeader ? 38 : 12).size(140, 24).style("canoeText"));
                     panel.scroll(Ui.modifier().offset(inset, listTop).size(inner, Math.max(1, height - listTop - 58)), scroll ->
                             scroll.stack(Ui.modifier().size(listWidth, listHeight), grid -> {
+                                grid.toggleSwitch("Wireframe (I)", Ui.modifier().size(cell, 32), wireframe);
                                 for (Feature feature : FEATURES) {
                                     int i = feature.ordinal();
                                     grid.toggleSwitch(feature.label, Ui.modifier()
-                                            .offset(i % columns * cell, i / columns * 34).size(cell, 32), switches[i]);
+                                            .offset(i % columns * cell, (1 + i / columns) * 34).size(cell, 32), switches[i]);
                                 }
                             }));
                     panel.button("Enable all", Ui.modifier().offset(inset, height - 48).size(Math.min(112, inner - 78), 36)
                             .style("inletSettings"), () -> {
                                 for (UiBooleanState state : switches) state.set(true);
+                                wireframe.set(false);
                             });
                     panel.button("Back", Ui.modifier().offset(width - inset - 72, height - 48).size(72, 36), this::showGraphics);
                 }));

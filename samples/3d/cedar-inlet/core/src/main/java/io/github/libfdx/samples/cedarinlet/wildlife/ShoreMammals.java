@@ -10,8 +10,8 @@ import io.github.libfdx.core.Disposable;
 import io.github.libfdx.graphics.*;
 import io.github.libfdx.graphics.camera.Camera;
 
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
+import io.github.libfdx.graphics.g3d.GlbGeometry;
+import io.github.libfdx.samples.cedarinlet.world.ModelGeometry;
 import java.util.Random;
 
 /**
@@ -85,28 +85,15 @@ public final class ShoreMammals implements Disposable {
     }
 
     public void prepare(GraphicsDevice device, SceneryMesh mesh, byte[] shapes) {
-        ByteBuffer data = ByteBuffer.wrap(shapes).order(ByteOrder.LITTLE_ENDIAN);
+        var scene = new GlbGeometry(shapes);
         for (int k = 0; k < 2; k++) {
             int first = mesh.count();
-            int count = data.getInt();
-            for (int i = 0; i < count; i++) {
-                var p =
-                        SceneryMesh.p(
-                                data.getShort() / 12000.,
-                                data.getShort() / 12000.,
-                                data.getShort() / 12000.);
-                var n =
-                        SceneryMesh.p(
-                                data.getShort() / 32767.,
-                                data.getShort() / 32767.,
-                                data.getShort() / 32767.);
-                mesh.vertex(
-                        p,
-                        n,
-                        (data.getShort() & 65535) / 65535.,
-                        (data.getShort() & 65535) / 65535.,
-                        44 + k,
-                        data.getShort() & 65535);
+            var model = new ModelGeometry(scene, k == 0 ? "brown-bear" : "grey-wolf");
+            var gait = model.triangles.attribute("_GAIT", 1);
+            for (int i = 0; i < model.triangles.cornerCount(); i++) {
+                int id = model.triangles.index(i);
+                mesh.vertex(model.position(id), model.normal(id), model.uv.get(id, 0), model.uv.get(id, 1),
+                        44 + k, (int) gait.get(id, 0));
             }
             models[k] = new AnimalInstances(device, mesh.distanceModel(device, first, .075f, 2.5f),
                     "Resident mammal transforms", HABITAT.length);
@@ -352,6 +339,12 @@ public final class ShoreMammals implements Disposable {
     }
 
     public void upload(GraphicsDevice device, Camera camera, float focal) {
+        upload(device, camera, focal, this);
+    }
+
+    /** Borrow the supplied simulation's poses for this frame, using this renderer's existing models. */
+    public void upload(GraphicsDevice device, Camera camera, float focal, ShoreMammals simulation) {
+        Animal[] animals = simulation.animals;
         for (int i = 0; i < animals.length; i++) {
             Animal a = animals[i];
             if (!a.placed) continue;

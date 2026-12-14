@@ -701,6 +701,19 @@ final class GltfModelLoaderTest {
         }
     }
 
+    @Test
+    void loadsQuantizedGlbOnlyWithRequiredExtension() {
+        var loader = new GltfModelLoader(new FakeGraphicsContext());
+        Model model = loader.loadModelBytes("triangle.glb", GlbGeometryTest.quantized(true));
+        try {
+            assertEquals(1, model.nodes().size());
+            assertEquals(1, model.nodes().get(0).parts().size());
+        } finally {
+            model.dispose();
+        }
+        assertThrows(FdxException.class, () -> loader.loadModelBytes("invalid.glb", GlbGeometryTest.quantized(false)));
+    }
+
     private static final class FakeGraphicsContext implements GraphicsContext {
         private final Thread applicationThread = Thread.currentThread();
         private static final ProviderId PROVIDER_ID = ProviderId.of("test");

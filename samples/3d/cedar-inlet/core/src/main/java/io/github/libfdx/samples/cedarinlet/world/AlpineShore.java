@@ -13,6 +13,12 @@ public final class AlpineShore {
     private static final double TAU = 2 * Math.PI;
     // Spend the eight strips at the waterline and on dry ground. The outer strips descend into the lake bed.
     private static final double[] RIM_LEVELS = {0, .4, .8, 1.2, 1.6, 2.1, 3, 5, 8};
+    // Only widen the warehouse side. Keep the dock, the trail and the detailed bank grid fixed.
+    private static final double YARD_START = 19.4;
+    private static final double[] BANKS = stations(-26.1, 121, AlpineShore::bankSteps);
+    private static final double[] ROWS = stations(-49, 205, AlpineShore::rowSteps);
+    private static final double LAST_BANK = BANKS[BANKS.length - 1];
+    private static final double LAST_ROW = ROWS[ROWS.length - 1];
     private final SceneryMesh mesh;
     private final ShoreStones stones;
     private final Random random = new Random(94079);
@@ -33,6 +39,17 @@ public final class AlpineShore {
                         b = TAU * (i + 1) / 80,
                         low = -Math.PI / 2 + j * Math.PI / 12,
                         high = low + Math.PI / 12;
+                if (j == 0 || j == 11) {
+                    // One triangle reaches each pole. Two coincident corners
+                    // would produce a zero-area triangle in every longitude.
+                    Point pole = p(0, j == 0 ? -18000 : 18000, 0);
+                    Point left = skyPoint(a, j == 0 ? high : low);
+                    Point right = skyPoint(b, j == 0 ? high : low);
+                    mesh.vertex(j == 0 ? pole : left, pole.unit(), 0, 0, HORIZON, WHITE);
+                    mesh.vertex(right, pole.unit(), 1, 1, HORIZON, WHITE);
+                    mesh.vertex(j == 0 ? left : pole, pole.unit(), 0, 1, HORIZON, WHITE);
+                    continue;
+                }
                 mesh.quad(
                         skyPoint(a, low),
                         skyPoint(b, low),
@@ -65,6 +82,13 @@ public final class AlpineShore {
                 + 7.8 * Math.exp(-woodedPoint * woodedPoint);
     }
 
+    // Ease the submerged slope into the deep bed with zero grade at the toe.
+    private static double shelf(double distance) {
+        if (distance <= 12) return -.17 - .56 * distance;
+        double t = Math.min(1., (distance - 12) / 23);
+        return -6.89 - t * (12.88 - t * (1.43 + 3.34 * t));
+    }
+
     static double height(double x, double z) {
         double bank = coast(z) - x;
         double rise = 1 - Math.exp(-Math.max(0, bank) * .65);
@@ -74,7 +98,7 @@ public final class AlpineShore {
                         + .04 * Math.sin(2 * x + z * 1.6);
         double h =
                 bank < 0
-                        ? -.17 + .56 * bank
+                        ? shelf(-bank)
                         : -.17 + rise * (1.58 + relief) + .034 * Math.max(0, bank - 11);
         // The builder leveled the land beneath the cabin and its porch.
         double cx = cabinX(x, z), cz = cabinZ(x, z);
@@ -87,7 +111,7 @@ public final class AlpineShore {
         double hummocks = .068 * fold * Math.sin(.94 * x + .71 * z + 1.65 * fold)
                 + .032 * Math.cos(1.76 * z - .84 * x + 2.3 * fold);
         double ground = (h + rise * hummocks) * (1 - pad) + 1.48 * pad;
-        return Landing.grade(x, z, cx, cz, ground);
+        return Warehouse.grade(x, z, Landing.grade(x, z, cx, cz, ground));
     }
 
     // The shoreline rows move with the coast. Interpolate the same diagonal used by groundSurface.
@@ -97,19 +121,21 @@ public final class AlpineShore {
         double z0 = row + dz * Math.floor((z - row) / dz), z1 = z0 + dz;
         double v = (z - z0) / dz, c0 = coast(z0), c1 = coast(z1);
         double bank = c0 + v * (c1 - c0) - x;
+        double scale0 = 1, scale1 = 1;
+        if (bank > YARD_START) {
+            scale0 += widening(z0) / (LAST_BANK - YARD_START);
+            scale1 += widening(z1) / (LAST_BANK - YARD_START);
+            bank = YARD_START + (bank - YARD_START) / (scale0 + v * (scale1 - scale0));
+        }
         double col = -26.1 + .5 * Math.floor((bank + 26.1) * 2);
         double db = .5 / bankSteps(col);
         double b0 = col + db * Math.floor((bank - col) / db), b1 = b0 + db;
-        double u = (bank - b0) / db;
-        double a = height(c0 - b0, z0), c = height(c1 - b1, z1);
-        return u <= v ? (1 - v) * a + (v - u) * height(c1 - b0, z1) + u * c
-                : (1 - u) * a + v * c + (u - v) * height(c0 - b1, z0);
-    }
-
-    static double windwardGround(double x, double z, double flex) {
-        double travel = .028 * flex;
-        double dx = VegetationWind.EAST * travel, dz = VegetationWind.NORTH * travel;
-        return Math.max(surfaceHeight(x, z), Math.max(surfaceHeight(x - dx, z - dz), surfaceHeight(x + dx, z + dz)));
+        // The west row widths vary. Intersect the diagonal in world space.
+        double w = (bank - b0) * (scale0 + v * (scale1 - scale0)) / db;
+        double u = w <= v * scale1 ? w / scale1 : v + (w - v * scale1) / scale0;
+        double a = height(bankX(b0, z0), z0), c = height(bankX(b1, z1), z1);
+        return u <= v ? (1 - v) * a + (v - u) * height(bankX(b0, z1), z1) + u * c
+                : (1 - u) * a + v * c + (u - v) * height(bankX(b1, z0), z0);
     }
 
     /** Next row, bank column or shared diagonal crossed by a line on the detailed shore mesh. */
@@ -121,29 +147,58 @@ public final class AlpineShore {
         double coast0 = coast(z0), coastSlope = (coast(z0 + depth) - coast0) / depth;
         double bank0 = coast0 + (from.z() - z0) * coastSlope - from.x(), db = dz * coastSlope - dx;
         double bank = bank0 + inside * db;
+        double v = (from.z() - z0) / depth, dv = dz / depth;
+        double scale = 1, rate = 0, farScale = 1;
+        if (bank > YARD_START) {
+            double nearScale = 1 + widening(z0) / (LAST_BANK - YARD_START);
+            farScale += widening(z0 + depth) / (LAST_BANK - YARD_START);
+            scale = nearScale + v * (farScale - nearScale);
+            rate = dv * (farScale - nearScale);
+            bank = YARD_START + (bank - YARD_START) / (scale + inside * rate);
+        }
         double col = -26.1 + .5 * Math.floor((bank + 26.1) * 2);
         double width = .5 / bankSteps(col), b0 = col + width * Math.floor((bank - col) / width);
         double next = 1;
         if (Math.abs(dz) > 1e-10) next = Math.min(next, ((dz > 0 ? z0 + depth : z0) - from.z()) / dz);
-        if (Math.abs(db) > 1e-10) next = Math.min(next, ((db > 0 ? b0 + width : b0) - bank0) / db);
-        double slope = db / width - dz / depth;
+        // Measure from the moving edge of this column. The opposite edge
+        // moves by an additional width * rate, and the diagonal ends at z1.
+        double offset = bank0 - b0 - (b0 - YARD_START) * (scale - 1);
+        double speed = db - (b0 - YARD_START) * rate;
+        if (speed < -1e-10) next = Math.min(next, -offset / speed);
+        if (speed > width * rate + 1e-10) next = Math.min(next, (width * scale - offset) / (speed - width * rate));
+        double slope = speed - width * farScale * dv;
         if (Math.abs(slope) > 1e-10) {
-            double diagonal = ((from.z() - z0) / depth - (bank0 - b0) / width) / slope;
+            double diagonal = (width * farScale * v - offset) / slope;
             if (diagonal > inside) next = Math.min(next, diagonal);
         }
         return next > after + 1e-8 ? next : 1;
     }
 
+    /** A small, camera-local sample of the same grade until the fitted soil pages arrive. */
+    public static void previewGround(SceneryMesh mesh) {
+        var row = new Point[61];
+        for (int z = -50; z <= 46; z += 2) {
+            Point left = null;
+            for (int i = 0; i < row.length; i++) {
+                double x = coast(z) + (i - 59) * .75;
+                var next = p(x, height(x, z), z);
+                if (i > 0 && row[i] != null) mesh.quad(left, row[i - 1], next, row[i], EARTH, 0x40ff80, 1, 1);
+                left = row[i];
+                row[i] = next;
+            }
+        }
+    }
+
     public void groundSurface() {
-        double[] banks = stations(-26.1, 121, AlpineShore::bankSteps);
-        double[] rows = stations(-49, 191, AlpineShore::rowSteps);
+        double[] banks = BANKS, rows = ROWS;
         outerBank(banks, rows);
         GroundVertex[] near = new GroundVertex[banks.length], far = new GroundVertex[banks.length];
         sampleRow(near, banks, rows[0]);
         for (int row = 1; row < rows.length; row++) {
+            mesh.budget.checkpoint();
             sampleRow(far, banks, rows[row]);
             for (int i = 0; i + 1 < banks.length; i++)
-                mesh.groundQuad(near[i], far[i], far[i + 1], near[i + 1], EARTH);
+                mesh.groundQuad(near[i], near[i + 1], far[i + 1], far[i], EARTH);
             GroundVertex[] swap = near;
             near = far;
             far = swap;
@@ -170,6 +225,7 @@ public final class AlpineShore {
     public void plantGround(SceneryMesh foliage) {
         cobbleBeds();
         for (int i = 0; i < 320; i++) {
+            mesh.budget.checkpoint();
             double z = -29 + random.nextDouble() * 55;
             double distance = (random.nextDouble() * random.nextDouble() * 7) - .9;
             double x = coast(z) - distance;
@@ -184,6 +240,7 @@ public final class AlpineShore {
         }
         // Broken outcrops hold the bank while finer cobbles collect along the waterline.
         for (int i = 0; i < 720; i++) {
+            mesh.budget.checkpoint();
             double z = -30 + random.nextDouble() * 51, bank = random.nextDouble() * 1.80 - .30;
             double x = coast(z) - bank;
             if (inDock(x, z) || inBuilding(x, z)) continue;
@@ -217,6 +274,7 @@ public final class AlpineShore {
         var terrain = stones.terrain();
         var sedges = new SedgeTuft(foliage, terrain);
         for (int i = 0; i < 410; i++) {
+            mesh.budget.checkpoint();
             double z = -26 + random.nextDouble() * 51,
                     x = coast(z) - .35 - random.nextDouble() * 12;
             int clumps = 3 + random.nextInt(6);
@@ -241,6 +299,7 @@ public final class AlpineShore {
         int specimen = -1;
         double nearestFern = Double.POSITIVE_INFINITY;
         for (int i = 0; i < 440; i++) {
+            mesh.budget.checkpoint();
             double z = -22 + random.nextDouble() * 48,
                     x = coast(z) - .75 - 12 * random.nextDouble();
             if (inBuilding(x, z) || inDock(x, z)) continue;
@@ -250,10 +309,11 @@ public final class AlpineShore {
                 specimen = ferns.size();
             }
             double size = .20 + .31 * random.nextDouble();
-            ferns.add(new FernSite(x, z, ShoreFern.varied(foliage, terrain, size, random, false)));
+            ferns.add(new FernSite(x, z, ShoreFern.varied(foliage, terrain, size, random)));
         }
         if (specimen >= 0 && !new ShoreFern(foliage, terrain).plant()) specimen = -1;
         for (int i = 0; i < ferns.size(); i++) {
+            mesh.budget.checkpoint();
             if (i == specimen) continue;
             var site = ferns.get(i);
             for (int j = 0; j < 9; j++) {
@@ -264,6 +324,7 @@ public final class AlpineShore {
             }
         }
         for (int i = 0; i < 520; i++) {
+            mesh.budget.checkpoint();
             double z = -28 + random.nextDouble() * 54;
             double x = coast(z) - .55 - 18 * Math.pow(random.nextDouble(), 1.6);
             if (inBuilding(x, z) || inDock(x, z) || height(x, z) < .14) continue;
@@ -276,6 +337,7 @@ public final class AlpineShore {
     private void cobbleBeds() {
         Random gravel = new Random(6671);
         for (int cluster = 0; cluster < 86; cluster++) {
+            mesh.budget.checkpoint();
             double along = -28 + gravel.nextDouble() * 48;
             double bank = -.95 + gravel.nextDouble() * 3.6;
             for (int rock = 0; rock < 12; rock++) {
@@ -294,6 +356,11 @@ public final class AlpineShore {
     }
 
     public static boolean inBuilding(double x, double z) {
+        if (Warehouse.reserved(x, z, .4)) return true;
+        return inCabin(x, z);
+    }
+
+    static boolean inCabin(double x, double z) {
         double cx = cabinX(x, z), cz = cabinZ(x, z);
         return cx > -10.65 && cx < -3.53 && cz > -10.95 && cz < -1.40
                 || Math.abs(cx + 7.11) < 1.19
@@ -301,13 +368,13 @@ public final class AlpineShore {
                         && cz < Landing.PORCH_Z + 2.2;
     }
 
-    private static double cabinX(double x, double z) {
+    static double cabinX(double x, double z) {
         return -7
                 + Math.cos(Boathouse.YAW) * (x - Boathouse.X)
                 - Math.sin(Boathouse.YAW) * (z - Boathouse.Z);
     }
 
-    private static double cabinZ(double x, double z) {
+    static double cabinZ(double x, double z) {
         return -7.2
                 + Math.sin(Boathouse.YAW) * (x - Boathouse.X)
                 + Math.cos(Boathouse.YAW) * (z - Boathouse.Z);
@@ -361,7 +428,7 @@ public final class AlpineShore {
             for (int i = 0; i < perimeter; i++) {
                 int j = (i + 1) % perimeter;
                 // Keep the survey diagonal on all four sides, including where the loop reverses.
-                if (i < cols + lines) mesh.groundQuad(inner[i], inner[j], outer[j], outer[i], EARTH);
+                if (i < cols + lines) mesh.groundQuad(inner[i], outer[i], outer[j], inner[j], EARTH);
                 else mesh.groundQuad(inner[j], inner[i], outer[i], outer[j], EARTH);
             }
             GroundVertex[] swap = inner;
@@ -370,17 +437,44 @@ public final class AlpineShore {
         }
     }
 
+    private static double widening(double z) {
+        double t = Math.clamp((z + 16) / 29, 0., 1.);
+        return 20 * t * t * (3 - 2 * t);
+    }
+
+    private static double bankX(double bank, double z) {
+        double t = Math.clamp((bank - YARD_START) / (LAST_BANK - YARD_START), 0., 1.);
+        return coast(z) - bank - t * widening(z);
+    }
+
     private static Point rim(double bank, double z, double ring) {
-        bank += ring * (-3 + 8 * (bank + 26.1) / 60.5);
-        z += ring * (-5 + 10 * (z + 49) / 95.5);
-        double x = coast(z) - bank;
+        double u = (bank - BANKS[0]) / (LAST_BANK - BANKS[0]);
+        z += ring * (-5 + 10 * (z - ROWS[0]) / (LAST_ROW - ROWS[0]));
+        double x = bankX(bank, z) + ring * (3 - 8 * u);
         return p(x, rimHeight(x, z, ring), z);
+    }
+
+    // The basin uses these exact edges, in increasing x or z order.
+    static Point[] bedEdge(boolean alongX, boolean high) {
+        Point[] edge = new Point[alongX ? BANKS.length : ROWS.length];
+        double ring = RIM_LEVELS[RIM_LEVELS.length - 1];
+        for (int i = 0; i < edge.length; i++) {
+            edge[i] = alongX ? rim(BANKS[edge.length - 1 - i], high ? LAST_ROW : ROWS[0], ring)
+                    : rim(high ? BANKS[0] : LAST_BANK, ROWS[i], ring);
+        }
+        return edge;
+    }
+
+    static double rimDistance(double x, double z) {
+        double bank = coast(z) - x;
+        return Math.max(Math.max((BANKS[0] - bank) / 3, (bank - LAST_BANK - widening(z)) / 5),
+                Math.max((ROWS[0] - z) / 5, (z - LAST_ROW) / 5));
     }
 
     static double rimHeight(double x, double z, double ring) {
         double fade = ring / 8.;
         fade = fade * fade * (3 - 2 * fade);
-        return height(x, z) * (1 - fade) - 16 * fade;
+        return height(x, z) * (1 - fade) - InletBed.DEPTH * fade;
     }
 
     private void shadeRoot(double x, double z, double width, double depth) {
@@ -409,9 +503,8 @@ public final class AlpineShore {
     }
 
     private void sampleRow(GroundVertex[] row, double[] banks, double z) {
-        double coast = coast(z);
         for (int i = 0; i < row.length; i++) {
-            double x = coast - banks[i];
+            double x = bankX(banks[i], z);
             row[i] = landingVertex(p(x, height(x, z), z));
         }
     }
@@ -419,7 +512,7 @@ public final class AlpineShore {
     private GroundVertex landingVertex(Point position) {
         double x = position.x(), z = position.z();
         Point n = p(height(x - .1, z) - height(x + .1, z), .2, height(x, z - .1) - height(x, z + .1)).unit();
-        int track = (int) Math.round(255 * Landing.trail(x, z));
+        int track = (int) Math.round(255 * Math.max(Landing.trail(x, z), Warehouse.approach(x, z)));
         int meadow = (int) Math.round(255 * meadowWeight(x, z));
         int visibility = grassRoots.isEmpty() ? 255 : groundVisibility(x, z);
         return new GroundVertex(position, n, (track << 16) | (visibility << 8) | meadow);
@@ -463,76 +556,13 @@ public final class AlpineShore {
         }
     }
 
-    // At a few pixels in height each surface represents a group of leaves.
-    void distantCover(boolean shrub) {
-        if (!shrub) {
-            new SedgeTuft(mesh).basin(true);
-            return;
-        }
-        ShoreFern.basin(mesh, true);
-        Random seeds = new Random(777);
-        for (int i = 0; i < 25; i++) {
-            double angle = TAU * (i * .61803398875),
-                    radius = seeds.nextDouble() * .9;
-            double dx = Math.cos(angle), dz = Math.sin(angle);
-            Point foot = p(dx * radius, 0, dz * radius);
-            double h = .32 + .67 * seeds.nextDouble();
-            Point side = p(-dz, 0, dx).times(.145);
-            Point mid = foot.add(p(dx * .13, h * .65, dz * .13)),
-                    tip = foot.add(p(dx * .49, h, dz * .49));
-            mesh.quad(
-                    foot,
-                    mid.add(side),
-                    tip,
-                    mid.minus(side),
-                    37,
-                    0x788352,
-                    1,
-                    1);
-        }
-    }
-
-    /** Returns the number of leading brush vertices to skip when drawing translucent fern leaflets. */
-    int bankPrototype(ForestStands.Cover cover) {
-        random.setSeed(913 + cover.ordinal());
-        if (cover == ForestStands.Cover.SNAG) {
-            // Stranded trunk with a broken root plate and bleached branch stubs.
-            Point base = p(-1.9, .23, .04), tip = p(1.85, .13, .14);
-            mesh.taperedTimber(base, tip, .24, .105, 11, BARK, 0xb7ada0);
-            for (int i = 0; i < 7; i++) {
-                double angle = i * TAU / 7;
-                Point elbow = base.add(p(-.18, Math.sin(angle) * .34, Math.cos(angle) * .38));
-                mesh.taperedTimber(base, elbow, .09, .055, 6, BARK, 0xb4a48f);
-                mesh.taperedTimber(
-                        elbow, elbow.add(p(-.27, .14, .11)), .055, .014, 6, BARK, 0xae9e8f);
-            }
-            for (int i = 0; i < 3; i++) {
-                Point limb = base.add(tip.minus(base).times(.29 + i * .24));
-                mesh.taperedTimber(
-                        limb,
-                        limb.add(p(.28, .30, i % 2 == 0 ? .24 : -.24)),
-                        .079,
-                        .028,
-                        6,
-                        BARK,
-                        0xb8aea1);
-            }
-        } else if (cover == ForestStands.Cover.BRUSH) {
-            int start = mesh.count();
-            shrub(p(0, 0, 0), 1.15);
-            int shrubVertices = mesh.count() - start;
-            ShoreFern.basin(mesh, false);
-            return shrubVertices;
-        } else new SedgeTuft(mesh).basin(false);
-        return 0;
-    }
-
     public void forest(ForestStands forest) {
         random.setSeed(41379);
         tree(forest, -7.2, 3.2, 15.6, true);
         tree(forest, -16.8, 4.9, 18, true);
-        tree(forest, -13, -3, 13, true);
-        tree(forest, -11.9, -11.8, 14, true);
+        // Allow the full swept boughs to clear the cabin's rear corners.
+        tree(forest, -15.6, -2.5, 13, true);
+        tree(forest, -13.7, -14, 14, true);
         tree(forest, -4.1, -12.7, 9.2, true);
         tree(forest, -20, 10, 17, true);
         for (int i = 0; i < 20; i++) {
@@ -541,6 +571,7 @@ public final class AlpineShore {
             tree(forest, x, z, 8.5 + 6.6 * random.nextDouble(), false);
         }
         for (int i = 0; i < 118; i++) {
+            mesh.budget.checkpoint();
             double z = -43 + random.nextDouble() * 79,
                     x = coast(z) - 2.3 - random.nextDouble() * 30;
             if ((z > -12 && z < 22 && x > -13) || inBuilding(x, z)) continue;
@@ -553,22 +584,15 @@ public final class AlpineShore {
     }
 
     private void tree(ForestStands forest, double x, double z, double h, boolean near) {
+        if (Warehouse.reserved(x, z, 2.2) || Warehouse.approach(x, z) > 0) return;
         Point root = p(x, surfaceHeight(x, z), z);
         if (near) {
             forest.matureTrunk(root, h);
             int first = mesh.count();
-            tree(root, h, true, 20, forest.terrain.perches, FirCrown.at(root));
+            shoreTree(root, h, forest.terrain.perches, FirCrown.at(root));
             mesh.shadeFirCrown(first, root, h);
             mesh.rigTree(first, root, h);
         } else forest.plant(root, h, random);
-    }
-
-    public void coniferPrototype(FirCrown form) {
-        random.setSeed(form.seed);
-        int first = mesh.count();
-        Point root = p(0, 0, 0);
-        tree(root, 16, false, 15, null, form);
-        mesh.shadeFirCrown(first, root, 16);
     }
 
     private static Point stemAt(Point base, double height, double t, FirCrown form) {
@@ -587,12 +611,12 @@ public final class AlpineShore {
                 .add(in.times(length * t * s * s)).minus(out.times(length * s * t * t));
     }
 
-    private void tree(Point base, double h, boolean near, int tiers, BirdPerches perches, FirCrown form) {
+    private void shoreTree(Point base, double h, BirdPerches perches, FirCrown form) {
+        int tiers = 20;
         double x = base.x(), y = base.y(), z = base.z();
         Point crown = p(x + .12, y + h, z - .11);
         boolean mature = h > 12;
-        double[] levels = near ? new double[]{0, .025, .07, .15, .32, .51, .70, .86, 1}
-                : new double[]{0, .05, .18, .46, .73, 1};
+        double[] levels = {0, .025, .07, .15, .32, .51, .70, .86, 1};
         Point[] centres = new Point[levels.length];
         double[] radii = new double[levels.length];
         for (int i = 0; i < levels.length; i++) {
@@ -601,7 +625,7 @@ public final class AlpineShore {
             radii[i] = Math.max(.006, h * (mature ? .017 : .010) * Math.pow(1 - t, .80)
                     * (.72 + .28 * Math.exp(-t * h * 1.8)));
         }
-        mesh.limb(centres, radii, near ? 18 : 9, 0xb2b6b3, true);
+        mesh.limb(centres, radii, 18, 0xb2b6b3, true);
         if (mature) {
             for (int k = 0; k < 8; k++) {
                 double a = random.nextDouble() * TAU, level = .18 + .25 * random.nextDouble();
@@ -613,11 +637,9 @@ public final class AlpineShore {
                 double heel = .036 + .042 * reach, fork = .013 + .023 * reach;
                 Point perch = root.add(elbow.minus(root).times(.90));
                 double perchRadius = .10 * heel + .90 * fork;
-                if (near) {
-                    mesh.limb(new Point[]{root, perch, elbow, limbAt(snag, 1, .45), tip},
-                            new double[]{heel, perchRadius, fork, .55 * fork, .005}, 7, 0xb3b2a8, false);
-                } else mesh.limb(snag, new double[]{heel, fork, .005}, 5, 0xb3b2a8, false);
-                if (perches != null && Math.cos(a) > .1 && reach > .47) {
+                mesh.limb(new Point[]{root, perch, elbow, limbAt(snag, 1, .45), tip},
+                        new double[]{heel, perchRadius, fork, .55 * fork, .005}, 7, 0xb3b2a8, false);
+                if (Math.cos(a) > .1 && reach > .47) {
                     // The feet straddle the upward-facing side of this exposed piece of branch.
                     Point seat = perch.add(p(0, perchRadius, 0));
                     perches.branch(seat, Math.cos(a), Math.sin(a),
@@ -629,23 +651,22 @@ public final class AlpineShore {
         double seed = random.nextDouble() * TAU;
         // In older pines the shaded lower crown self-prunes. Exposed shoots persist on
         // branch tips, with a different live crown length and windward side on each tree.
-        boolean oldPine = near && mature;
-        double crownBase = form.crownBase + (oldPine ? .075 + .055 * Math.sin(seed) : 0);
+        double crownBase = form.crownBase + (mature ? .075 + .055 * Math.sin(seed) : 0);
         for (int i = 0; i < tiers; i++) {
             double level = (i + .5) / tiers;
             double start = crownBase + (.99 - crownBase) * (level + .28 / tiers * Math.sin(2.13 * i + seed));
-            int limbs = near ? 5 : form == FirCrown.OPEN_PINE ? 4 : form == FirCrown.WIND_PRUNED ? 5 : 6;
+            int limbs = 5;
             for (int j = 0; j < limbs; j++) {
                 double a = seed + 2.40 * i + TAU * j / limbs + .88 * random.nextDouble();
                 // Broken lower whorls leave gaps between the live boughs of older trees.
-                if (oldPine && level < .67 && Math.sin(a * 2 + seed + .7 * i) > .60) continue;
+                if (mature && level < .67 && Math.sin(a * 2 + seed + .7 * i) > .60) continue;
                 double light = .5 + .5 * Math.cos(a - seed + level);
                 double windward = Math.cos(a - seed);
                 double len = h * form.width * (.15 + .09 * random.nextDouble()) * (.92 + form.asymmetry * windward)
                         * Math.pow(1 - level, form.taper);
                 Point dir = p(Math.cos(a), 0, Math.sin(a)), side = p(-dir.z(), 0, dir.x());
                 Point root = stemAt(base, h, start + .020 * Math.sin(a + i), form);
-                double droop = form.droop + .12 * Math.cos(2 * a + seed);
+                double droop = form.droop + .186 * Math.cos(2 * a + seed) - .083 * Math.sin(1.9 * i);
                 double twist = Math.sin(a * 1.7 + .8 * i);
                 Point elbow = root.add(dir.times(len * .52)).add(side.times(len * .13 * twist))
                         .add(p(0, len * (droop + .39 * level), 0));
@@ -654,24 +675,19 @@ public final class AlpineShore {
                 Point collar = root.add(dir.times(len * .17)).add(p(0, len * (.27 * droop + .13 * level), 0));
                 Point[] limb = {root, collar, elbow, end};
                 double heel = Math.max(.014, len * .034), neck = Math.max(.012, len * .022);
-                if (near) {
-                    mesh.limb(new Point[]{root, limbAt(limb, 0, .5), collar, limbAt(limb, 1, .5), elbow, limbAt(limb, 2, .5), end},
-                            new double[]{heel, .5 * (heel + neck), neck, .5 * (neck + .016), .016, .009, .004},
-                            6, 0x9aa296, false);
-                } else {
-                    mesh.limb(limb, new double[]{heel, neck, .016, .004}, 4, 0x9aa296, false);
-                }
+                mesh.limb(new Point[]{root, limbAt(limb, 0, .5), collar, limbAt(limb, 1, .5), elbow, limbAt(limb, 2, .5), end},
+                        new double[]{heel, .5 * (heel + neck), neck, .5 * (neck + .016), .016, .009, .004},
+                        6, 0x9aa296, false);
                 int tint = random.nextBoolean() ? form.pigment : form.pigment - 0x0c0d09;
                 double exposure = .5 + .5 * Math.cos(a - seed + .9 * i);
-                double liveFrom = oldPine ? .14 + (1 - level) * (.18 + .32 * exposure) : .09;
+                double liveFrom = mature ? .14 + (1 - level) * (.18 + .32 * exposure) : .09;
                 Point joint = liveFrom < .17 ? limbAt(limb, 0, liveFrom / .17) : limbAt(limb, 1, (liveFrom - .17) / .35);
-                if (near) curvedSpray(joint, dir, (.97 - liveFrom) * len,
-                        oldPine ? .29 : .37, .03 + .10 * level, droop + .24 * level, tint);
-                else spray(joint, dir, (.97 - liveFrom) * len, .43, .03 + .10 * level, droop + .24 * level, tint);
-                int forks = near ? 6 : tiers >= 12 ? 5 : 2;
+                curvedSpray(joint, dir, (.97 - liveFrom) * len,
+                        mature ? .29 : .37, .03 + .10 * level, droop + .24 * level, tint);
+                int forks = 6;
                 for (int k = 0; k < forks; k++) {
                     double t = (.4 + k) / forks, sign = (k % 2 == 0 ? 1 : -1);
-                    Point fork = near ? limbAt(limb, 2, t) : elbow.add(end.minus(elbow).times(t));
+                    Point fork = limbAt(limb, 2, t);
                     Point axis = dir.times(.47 + .35 * t).add(side.times(sign * (.91 - .33 * t)));
                     double size = len * (.42 + .24 * random.nextDouble()) * (1 - .43 * t);
                     double fall = droop - .12 + .38 * level + .17 * Math.sin(a + k);
@@ -681,22 +697,19 @@ public final class AlpineShore {
                     double curtain = form == FirCrown.SLENDER ? -.82 : form == FirCrown.BROAD ? -.59
                             : form == FirCrown.OPEN_PINE ? .27 : -.39;
                     if ((k & 1) == 0) {
-                        Point young = near ? shootSpine(fork, axis, size, arch, fall, .68)
-                                : fork.add(axis.times(size * .68)).add(p(0, size * (arch + (fall - arch) * (.22 / .54)), 0));
+                        Point young = shootSpine(fork, axis, size, arch, fall, .68);
                         Point onward = axis.times(.75).add(side.times(sign * .22));
                         spray(young, onward, size * (.58 + .18 * light), .29, .05, curtain + .13 * twist, tint + 0x090c07);
-                        if (k == 4 && (near ? ((i + j) & 1) == 0 : i % 4 == 0 && j == 1) && size > .48)
+                        if (k == 4 && ((i + j) & 1) == 0 && size > .48)
                             needleShoot(young, onward, Math.min(.29, size * .31), curtain, tint);
                     }
-                    if (near) {
-                        curvedSpray(fork, axis, size, .38, arch, fall, tint);
-                        if (size > .78) {
-                            Point split = shootSpine(fork, axis, size, arch, fall, .41);
-                            Point shoot = axis.times(.46).add(dir.times(.67)).add(side.times(-sign * .23));
-                            spray(split, shoot, .59 * size, .33, .17, fall + .18, tint + 0x080905);
-                        }
-                    } else spray(fork, axis, size, .49, arch, fall, tint);
-                    if (near && (!oldPine || t + .45 * level > .22 + .35 * exposure))
+                    curvedSpray(fork, axis, size, .38, arch, fall, tint);
+                    if (size > .78) {
+                        Point split = shootSpine(fork, axis, size, arch, fall, .41);
+                        Point shoot = axis.times(.46).add(dir.times(.67)).add(side.times(-sign * .23));
+                        spray(split, shoot, .59 * size, .33, .17, fall + .18, tint + 0x080905);
+                    }
+                    if (!mature || t + .45 * level > .22 + .35 * exposure)
                         spray(
                                 shootSpine(fork, axis, size, arch, fall, .33),
                                 dir,

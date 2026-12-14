@@ -4,6 +4,7 @@ import io.github.libfdx.samples.cedarinlet.boating.Canoe;
 import io.github.libfdx.samples.cedarinlet.world.AlpineShore;
 import io.github.libfdx.samples.cedarinlet.world.LakeTerrain;
 import io.github.libfdx.samples.cedarinlet.world.Landing;
+import io.github.libfdx.samples.cedarinlet.world.CedarModels;
 import io.github.libfdx.samples.cedarinlet.world.SceneryMesh;
 
 import io.github.libfdx.core.Disposable;
@@ -18,14 +19,20 @@ import java.util.Random;
  */
 public final class Wildlife implements Disposable {
     public enum Kind {
-        TROUT,
-        SWALLOW,
-        BUTTERFLY,
-        MOSQUITO
+        TROUT("trout"),
+        SWALLOW(null),
+        BUTTERFLY("butterfly"),
+        MOSQUITO("mosquito");
+
+        final String model;
+
+        Kind(String model) {
+            this.model = model;
+        }
+
     }
 
     public static final int FISH_PASS = 7;
-    static final int FIRST_MATERIAL = 40;
     private static final Kind[] KINDS = Kind.values();
     private static final int[] POPULATION = {32, 12, 18, 56};
     private static final float[] LOD_SPACING = {.032f, .022f, .0035f, .00075f};
@@ -48,6 +55,7 @@ public final class Wildlife implements Disposable {
     private final AnimalInstances[] models = new AnimalInstances[KINDS.length];
     private final BirdFlight[] flights = new BirdFlight[POPULATION[Kind.SWALLOW.ordinal()]];
     private BirdRenderer birds;
+    private int prepared;
     private double sceneTime;
     private final Random rng = new Random(713411);
     public boolean airborne = true, fish = true;
@@ -68,17 +76,20 @@ public final class Wildlife implements Disposable {
         }
     }
 
-    public void prepare(GraphicsDevice device, SceneryMesh mesh) {
-        for (Kind kind : KINDS) {
-            int k = kind.ordinal();
-            if (kind == Kind.SWALLOW) {
-                birds = new BirdRenderer(device, mesh, flights.length);
-                continue;
-            }
+    /** Build one animal or one bird detail level at a time on the device thread. */
+    public boolean prepareNext(GraphicsDevice device, SceneryMesh mesh, CedarModels library) {
+        if (prepared == KINDS.length) return true;
+        int k = prepared;
+        Kind kind = KINDS[k];
+        if (kind == Kind.SWALLOW) {
+            if (birds == null) birds = new BirdRenderer();
+            if (!birds.prepareNext(device, mesh, library, flights.length)) return false;
+        } else {
             int first = mesh.count();
-            new WildlifeModels(mesh, FIRST_MATERIAL + k).build(kind);
+            library.append(mesh, kind.model);
             models[k] = new AnimalInstances(device, mesh.distanceModel(device, first, LOD_SPACING[k], 1.7f), kind.name(), POPULATION[k]);
         }
+        return ++prepared == KINDS.length;
     }
 
     public void reset() {

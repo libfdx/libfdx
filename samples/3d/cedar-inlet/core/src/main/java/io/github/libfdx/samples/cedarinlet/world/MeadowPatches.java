@@ -154,11 +154,16 @@ final class MeadowPatches {
     }
 
     void plantIslands() {
+        plantIslands(OpeningBudget.UNLIMITED);
+    }
+
+    void plantIslands(OpeningBudget budget) {
         if (islandsPlanted) return;
         // These blocks contain the modelled islands, cabin and their hand-placed obstacles.
         // Sample only after the application has registered those meshes and every planted trunk.
         var planter = new Planter();
         for (int z = MIN_LOCAL_Z; z <= MAX_LOCAL_Z; z++) for (int x = MIN_LOCAL_X; x <= MAX_LOCAL_X; x++) {
+            budget.checkpoint();
             planter.grow(lake, x, z);
             if (planter.count > 0) {
                 float low = Float.POSITIVE_INFINITY, high = -low;

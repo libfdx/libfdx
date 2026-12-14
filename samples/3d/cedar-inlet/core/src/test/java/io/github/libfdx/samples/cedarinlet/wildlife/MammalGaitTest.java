@@ -3,8 +3,8 @@ package io.github.libfdx.samples.cedarinlet.wildlife;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.io.IOException;
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
+import io.github.libfdx.graphics.g3d.GlbGeometry;
+import io.github.libfdx.samples.cedarinlet.world.ModelGeometry;
 import java.util.BitSet;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
@@ -12,19 +12,15 @@ import org.junit.jupiter.api.Test;
 class MammalGaitTest {
     @Test
     void wolfKeepsItsProportionsAndGroundContactInBothClips() throws IOException {
-        try (var mesh = getClass().getResourceAsStream("/wildlife/shore-mammals.bin");
+        try (var mesh = getClass().getResourceAsStream("/wildlife/shore-mammals.glb");
                 var texture = getClass().getResourceAsStream("/wildlife/mammal-gaits.png")) {
-            var data = ByteBuffer.wrap(mesh.readAllBytes()).order(ByteOrder.LITTLE_ENDIAN);
+            var model = new ModelGeometry(new GlbGeometry(mesh.readAllBytes()), "grey-wolf");
             var atlas = ImageIO.read(texture);
-            int bearVertices = data.getInt();
-            data.position(4 + bearVertices * 18);
-            int wolfVertices = data.getInt();
+            var gait = model.triangles.attribute("_GAIT", 1);
             BitSet poseVertices = new BitSet();
-            for (int i = 0; i < wolfVertices; i++) {
-                data.position(data.position() + 16);
-                poseVertices.set(Short.toUnsignedInt(data.getShort()));
-            }
-            assertFalse(data.hasRemaining());
+            for (int i = 0; i < model.triangles.cornerCount(); i++)
+                poseVertices.set((int) gait.get(model.triangles.index(i), 0));
+            assertFalse(poseVertices.isEmpty());
             assertEquals(1024, atlas.getWidth());
             assertEquals(288, atlas.getHeight());
             int rows = atlas.getHeight() / 48;

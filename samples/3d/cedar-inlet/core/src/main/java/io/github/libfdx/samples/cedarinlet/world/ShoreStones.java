@@ -2,8 +2,7 @@ package io.github.libfdx.samples.cedarinlet.world;
 
 import static io.github.libfdx.samples.cedarinlet.world.SceneryMesh.*;
 
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
+import io.github.libfdx.graphics.g3d.GlbGeometry;
 
 /** Normalized photogrammetry meshes. Every placement retains the UVs of the scanned surface. */
 public final class ShoreStones {
@@ -12,36 +11,66 @@ public final class ShoreStones {
     private final Vertex[][] stones;
     private final ForestStands forest;
 
-    public ShoreStones(byte[] asset, ForestStands forest) {
+    private final ModelGeometry driftwood;
+
+    public ShoreStones(byte[] asset, byte[] driftwood, ForestStands forest) {
+        this.driftwood = new ModelGeometry(new GlbGeometry(driftwood), "driftwood");
         this.forest = forest;
-        ByteBuffer bytes = ByteBuffer.wrap(asset).order(ByteOrder.LITTLE_ENDIAN);
-        stones = new Vertex[bytes.getInt()][];
+        var scene = new GlbGeometry(asset);
+        if (scene.meshCount() == 0 || scene.meshCount() % 3 != 0)
+            throw new IllegalArgumentException("Expected three LODs for each shore stone");
+        stones = new Vertex[scene.meshCount()][];
+        // Placement IDs refer to medium, distant and then close scans.
         for (int shape = 0; shape < stones.length; shape++) {
-            Vertex[] vertices = stones[shape] = new Vertex[bytes.getInt()];
+            int level = (shape / count() + 1) % 3;
+            int rock = 1 + shape % count();
+            var scan = new ModelGeometry(scene, "rock-" + (rock < 10 ? "0" : "") + rock + "-" + level);
+            var vertices = stones[shape] = new Vertex[scan.triangles.cornerCount()];
+            var shared = new Vertex[scan.triangles.vertexCount()];
             for (int i = 0; i < vertices.length; i++) {
-                Point offset = vector(bytes, 15000);
-                Point normal = vector(bytes, 32767);
-                vertices[i] =
-                        new Vertex(
-                                offset,
-                                normal,
-                                (bytes.getShort() & 65535) / 65535.,
-                                (bytes.getShort() & 65535) / 65535.);
+                int id = scan.triangles.index(i);
+                if (shared[id] == null) shared[id] = new Vertex(scan.position(id), scan.normal(id),
+                        scan.uv.get(id, 0), scan.uv.get(id, 1));
+                vertices[i] = shared[id];
             }
         }
         forest.surveySolids(this);
+    }
+
+    // Exported by the Windfall scene. The survey and both mesh levels share this prototype.
+    void windfall(SceneryMesh mesh) {
+        var color = driftwood.triangles.attribute("COLOR_0", 3);
+        for (int i = 0; i < driftwood.triangles.cornerCount(); i++) {
+            int id = driftwood.triangles.index(i);
+            int tint = Math.round(color.get(id, 0) * 255) << 16 | Math.round(color.get(id, 1) * 255) << 8
+                    | Math.round(color.get(id, 2) * 255);
+            mesh.vertex(driftwood.position(id), driftwood.normal(id),
+                    driftwood.uv.get(id, 0), driftwood.uv.get(id, 1), BARK, tint);
+        }
     }
 
     LakeTerrain terrain() {
         return forest.terrain;
     }
 
-    private static Point vector(ByteBuffer bytes, double scale) {
-        return p(bytes.getShort() / scale, bytes.getShort() / scale, bytes.getShort() / scale);
-    }
-
     int count() {
         return stones.length / 3;
+    }
+
+    /** Embed a glacial erratic in the sloping point. Loose cobbles still use the flat contact fitter. */
+    void outcrop(int shape, Point root, float size, double yaw) {
+        LakeTerrain lake = terrain();
+        double x = root.x(), z = root.z();
+        double gx = Math.rint((lake.plantingHeight(x + size, z) - lake.plantingHeight(x - size, z)) * 256 / size) / 512.;
+        double gz = Math.rint((lake.plantingHeight(x, z + size) - lake.plantingHeight(x, z - size)) * 256 / size) / 512.;
+        if (gx * gx + gz * gz > 1.5) return;
+        for (double depth = .11; depth < .40; depth += .12) {
+            double y = root.y() - depth * size;
+            if (lake.buriedOnPoint(x, z, y, gx, gz, BasinTalus.RADIUS * size)) {
+                forest.placeFittedStone(shape, p(x, y, z), size, yaw, new double[]{gx, gz});
+                return;
+            }
+        }
     }
 
     void place(int shape, Point base, double radius, double angle) {

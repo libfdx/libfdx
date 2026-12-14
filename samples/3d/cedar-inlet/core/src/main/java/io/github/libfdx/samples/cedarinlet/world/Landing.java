@@ -93,7 +93,8 @@ public final class Landing {
     }
 
     public static boolean reserved(double x, double z, double radius) {
-        return (x >= BANK_X - .34 - radius
+        return Warehouse.reserved(x, z, radius) || Warehouse.approach(x, z) > .06
+                || (x >= BANK_X - .34 - radius
                         && x <= PIER_X + PIER_WIDTH + radius
                         && Math.abs(z - WALK_Z) <= WALK_WIDTH * .5 + .20 + radius)
                 || (x >= PIER_X - .22 - radius

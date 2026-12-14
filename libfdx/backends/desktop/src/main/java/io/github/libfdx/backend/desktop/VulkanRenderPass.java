@@ -57,6 +57,9 @@ final class VulkanRenderPass implements RenderPass {
     private VulkanBuffers.Handle vertexBuffer;
     private VulkanBuffers.Handle indexBuffer;
     private VulkanTextureHandle[] textures = new VulkanTextureHandle[0];
+    // A texture handle can acquire new native storage during an upload. Compare the
+    // allocation bound in this pass, even if the application reuses the same handle.
+    private VulkanTextureAllocation[] boundTextures = new VulkanTextureAllocation[0];
     private long uniformDescriptorSet;
     private boolean uniformDataDirty;
     private boolean hasUniformData;
@@ -80,6 +83,7 @@ final class VulkanRenderPass implements RenderPass {
         vertexBuffer = null;
         indexBuffer = null;
         Arrays.fill(textures, null);
+        Arrays.fill(boundTextures, null);
         uniformDescriptorSet = VK_NULL_HANDLE;
         uniformDataDirty = false;
         hasUniformData = false;
@@ -344,6 +348,7 @@ final class VulkanRenderPass implements RenderPass {
         vertexBuffer = null;
         indexBuffer = null;
         Arrays.fill(textures, null);
+        Arrays.fill(boundTextures, null);
         colorAttachment = null;
         renderTargetAllocation = null;
         compatibility = null;
@@ -384,26 +389,34 @@ final class VulkanRenderPass implements RenderPass {
         if (sampledTextureCount == 0) {
             return;
         }
+        boolean changed = false;
         for (int i = 0; i < sampledTextureCount; i++) {
-            if (textures[i] == null) {
+            VulkanTextureHandle texture = textures[i];
+            if (texture == null) {
                 throw new FdxException("Texture slot " + i + " must be set before drawing with Vulkan pipeline");
             }
-            VulkanTextureHandle texture = VulkanResources.requireTexture(textures[i], context.resourceDomain(),
-                    "Texture slot " + i);
-            context.markRecordedResource(texture.allocation());
+            // setTexture checked ownership. Disposal can still occur between two draws.
+            if (texture.isDisposed()) throw new FdxException("Texture slot " + i + " has been disposed");
+            changed |= boundTextures[i] != texture.allocation();
         }
+        if (!changed) return;
+        for (int i = 0; i < sampledTextureCount; i++) context.markRecordedResource(textures[i].allocation());
         long descriptorSet = context.textureDescriptorSet(textures, sampledTextureCount);
         try (MemoryStack stack = stackPush()) {
             vkCmdBindDescriptorSets(context.commandBuffer(), VK_PIPELINE_BIND_POINT_GRAPHICS,
-                    pipeline.pipelineLayout(), 0, stack.longs(descriptorSet), null);
+                    pipeline.pipelineLayout(), pipeline.resourceBindings().textureSetIndex(),
+                    stack.longs(descriptorSet), null);
         }
+        for (int i = 0; i < sampledTextureCount; i++) boundTextures[i] = textures[i].allocation();
     }
 
     private void prepareTextureSlots(int sampledTextureCount) {
         if (textures.length < sampledTextureCount) {
             textures = new VulkanTextureHandle[sampledTextureCount];
+            boundTextures = new VulkanTextureAllocation[sampledTextureCount];
         }
         Arrays.fill(textures, null);
+        Arrays.fill(boundTextures, null);
     }
 
     private void bindUniforms() {
@@ -413,16 +426,15 @@ final class VulkanRenderPass implements RenderPass {
         if (!hasUniformData) {
             throw new FdxException("Vulkan uniform parameter block must be bound before drawing");
         }
-        if (uniformDescriptorSet == VK_NULL_HANDLE || uniformDataDirty) {
-            uniformDescriptorSet = context.uniformDescriptorSet(uniformBytes,
-                    pipeline.resourceBindings().uniformByteCount());
-            uniformDataDirty = false;
-        }
+        if (uniformDescriptorSet != VK_NULL_HANDLE && !uniformDataDirty) return;
+        uniformDescriptorSet = context.uniformDescriptorSet(uniformBytes,
+                pipeline.resourceBindings().uniformByteCount());
         try (MemoryStack stack = stackPush()) {
             vkCmdBindDescriptorSets(context.commandBuffer(), VK_PIPELINE_BIND_POINT_GRAPHICS,
                     pipeline.pipelineLayout(), pipeline.uniformDescriptorSetIndex(),
                     stack.longs(uniformDescriptorSet), null);
         }
+        uniformDataDirty = false;
     }
 
     private void markUniformDirty() {

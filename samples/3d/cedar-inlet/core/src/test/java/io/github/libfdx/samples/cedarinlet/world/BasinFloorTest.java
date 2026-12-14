@@ -1,5 +1,7 @@
 package io.github.libfdx.samples.cedarinlet.world;
 
+import static io.github.libfdx.samples.cedarinlet.world.ModelFixtures.MODELS;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.nio.ByteBuffer;
@@ -59,12 +61,14 @@ class BasinFloorTest {
         lake.trunk(SceneryMesh.p(-24, 2, 12), 18);
         var floor = new BasinFloor();
         floor.update(lake, -24, 12);
-        for (int[] site : new int[][] {{-24, 12}, {-30, -23}, {-18, 38}}) {
+        // Sample the grass behind the back door and keep the whole slab free of shoots.
+        for (int[] site : new int[][] {{-24, 12}, {-30, -23}, {-18, 52}}) {
             int crowns = 0;
             for (var tile : floor.tiles) for (int i = 0; i < tile.count; i++) {
                 int at = 6 * i;
                 float[] pose = tile.instances;
                 double x = pose[at], z = pose[at + 2];
+                if (tile.kind[i] == BasinFloor.MEADOW) assertFalse(Warehouse.onSlab(x, z));
                 if (tile.kind[i] != BasinFloor.MEADOW || Math.hypot(x - site[0], z - site[1]) > 8) continue;
                 assertTrue(tile.island[i]);
                 assertEquals(lake.plantingHeight(x, z), pose[at + 1], .00001);
@@ -79,7 +83,7 @@ class BasinFloorTest {
     void gatheredLeavesRemainAboveThePlacementEnvelopeAtBothDetailsAndWindExtremes() {
         for (boolean distant : new boolean[] {false, true}) {
             var mesh = new SceneryMesh();
-            new SedgeTuft(mesh).meadow(distant);
+            MODELS.append(mesh, "meadow", distant ? 1 : 0);
             float[] vertices = mesh.copyVertices();
             for (int at = 0; at < vertices.length; at += SceneryMesh.FLOATS) {
                 double scale = .10, wind = .028 * (1 - vertices[at + 7]);
@@ -107,10 +111,7 @@ class BasinFloorTest {
     void slopingCrownsKeepClearOfRocksAcrossFloorTileEdges() throws IOException {
         var terrain = new LakeTerrain();
         var forest = new ForestStands(terrain);
-        try (var asset = getClass().getResourceAsStream("/terrain/shore-stones.bin")) {
-            assertNotNull(asset);
-            new ShoreStones(asset.readAllBytes(), forest);
-        }
+        ShoreAssets.stones(forest);
         int n = MountainBasin.SAMPLES;
         for (int i = 0; i < n * n; i++) terrain.surveyPoint(i, 320 + 8f * (i % n - n / 2));
         byte[] green = new byte[MountainBasin.COVER_SIDE * MountainBasin.COVER_SIDE];

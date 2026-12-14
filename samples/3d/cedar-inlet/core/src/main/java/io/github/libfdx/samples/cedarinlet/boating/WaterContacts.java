@@ -21,7 +21,7 @@ import java.util.Random;
 public final class WaterContacts implements Disposable {
     public static final int RIPPLES = 8;
     public final float[] ripples = new float[RIPPLES * 4];
-    private static final int CAPACITY = 640, STRIDE = 9;
+    private static final int CAPACITY = 1664, STRIDE = 9;
     // x, y, z, vx, vy, vz, radius, age, lifetime
     private final float[] drops = new float[CAPACITY * STRIDE];
     private final ByteBuffer instances =
@@ -32,7 +32,7 @@ public final class WaterContacts implements Disposable {
     int dropCount;
     public boolean bankSpray = true;
     private boolean disposed, tracked;
-    private double previousImmersion, previousX, previousZ, paddleClock, bowBudget;
+    private double previousImmersion, previousX, previousZ, paddleClock, bowBudget, breakerBudget;
     private int patchX = Integer.MIN_VALUE, patchZ, sites;
     private static final int BANK_GRID = 48;
     private static final double BANK_SPACING = 64.0 / BANK_GRID;
@@ -50,7 +50,7 @@ public final class WaterContacts implements Disposable {
     public void reset() {
         dropCount = rippleCursor = 0;
         tracked = false;
-        paddleClock = bowBudget = 0;
+        paddleClock = bowBudget = breakerBudget = 0;
         patchX = Integer.MIN_VALUE;
         Arrays.fill(ripples, 0);
     }
@@ -63,15 +63,16 @@ public final class WaterContacts implements Disposable {
             boolean boarded,
             LakeTerrain lake,
             float eyeX,
+            float eyeY,
             float eyeZ) {
         if (dt <= 0) return;
-        age(dt, time, boat.wake);
+        age(dt, time, boat.wake, lake);
         for (int i = 0; i < RIPPLES; i++) ripples[i * 4 + 2] += dt;
         if (boarded) {
-            bow(dt, time, boat);
-            stroke(time, dt, boat, paddle);
+            bow(dt, time, boat, lake);
+            stroke(time, dt, boat, paddle, lake);
         }
-        if (!bankSpray) {
+        if (!bankSpray || Math.abs(eyeY) >= 47) {
             patchX = Integer.MIN_VALUE;
             return;
         }
@@ -83,13 +84,72 @@ public final class WaterContacts implements Disposable {
             double bx = banks[k], bz = banks[k + 1];
             double threshold = .045 + .022 * Math.sin(bx * .83 + bz * 2.32);
             double wake = boat.wake.height(bx, bz);
-            double level = LakeWaves.height(bx, bz, time) + wake;
+            double level = LakeWaves.height(bx, bz, time, lake) + wake;
             double previous = newSites ? level : bankLevels[i];
             bankLevels[i] = (float) level;
             int rise = runUpBand(level, threshold) - runUpBand(previous, threshold);
             if (rise > 0) {
                 double strength = .80 + .80 * Math.min(.90, (level - previous) / dt);
-                burst(bx, level, bz, -banks[k + 2], -banks[k + 3], strength, 3 + 2 * rise, 0, 0);
+                // A rock turns the incoming sheet upward. The shallow sandy strand
+                // generates a thin wash instead of a row of miniature fountains.
+                double coast = BeachSurf.weight(bx, bz);
+                if (coast > .5) {
+                    double up = lake.height(bx + .42 * banks[k + 2], bz + .42 * banks[k + 3]);
+                    if (up < .115) continue;
+                    strength *= 1.5;
+                }
+                double dx = -banks[k + 2], dz = -banks[k + 3];
+                if (coast < .5 && lake.distanceToBank(bx, bz) < 3) {
+                    // Spread a splash across the impact face and throw mist above the larger hits.
+                    double ex = bx - eyeX, ez = bz - eyeZ;
+                    double detail = 1 - BeachSurf.ramp(81, 625, ex * ex + eyeY * eyeY + ez * ez);
+                    if (detail <= 0) continue;
+                    double offset = (random.nextDouble() - .5) * .68;
+                    double x0 = bx + offset * dz + .06 * dx;
+                    double z0 = bz - offset * dx + .06 * dz;
+                    int firstDrop = dropCount;
+                    int count = (int) Math.round((6 + 4 * rise) * detail);
+                    burst(x0, level + .045, z0, dx, dz, strength * 1.45, count, 0, 0);
+                    if (dropCount > firstDrop && strength > 1.08) {
+                        int k0 = firstDrop * STRIDE;
+                        drops[k0 + 6] = (float) (.12 + .085 * detail);
+                        drops[k0 + 4] = (float) (strength * 1.72);
+                    }
+                } else {
+                    burst(bx, level, bz, dx, dz, strength, 3 + 2 * rise, 0, 0);
+                }
+            }
+        }
+        if (eyeX > -40 && eyeX < 134 && eyeZ > -255 && eyeZ < -104) {
+            spilling(time, dt, eyeX, eyeY, eyeZ, lake);
+        }
+    }
+
+    private void spilling(double time, float dt, float eyeX, float eyeY, float eyeZ, LakeTerrain lake) {
+        // A fixed emission budget in seconds keeps the density independent of
+        // frame rate. Reserve headroom for paddle strokes and impacts on rocks.
+        breakerBudget += 495 * dt;
+        int events = (int) breakerBudget;
+        breakerBudget -= events;
+        for (int i = 0; i < events && dropCount < CAPACITY - 192; i++) {
+            double x = 10 + 71 * random.nextDouble();
+            if (Math.abs(x - eyeX) > 47) continue;
+            double d = BeachSurf.breaker(x, time);
+            double z = BeachSurf.tideLine(x) + d;
+            double range = (x - eyeX) * (x - eyeX) + eyeY * eyeY + (z - eyeZ) * (z - eyeZ);
+            double power = BeachSurf.strength(x, time) * BeachSurf.ramp(3, 6, d) * (1 - BeachSurf.ramp(14, 18, d))
+                    * (1 - BeachSurf.ramp(30 * 30, 47 * 47, range));
+            if (random.nextDouble() >= power) continue;
+            double y = BeachSurf.height(x, z, time);
+            if (lake.height(x, z) > y) continue;
+            double slope = BeachSurf.tideLine(x + .5) - BeachSurf.tideLine(x - .5);
+            double scale = 1 / Math.sqrt(1 + slope * slope);
+            double speed = 2.5 * scale;
+            int start = dropCount;
+            burst(x, y, z, slope * scale, -scale, .74 + 1.09 * power, 7, speed * slope, -speed);
+            for (int j = start; j < dropCount; j++) {
+                int k = j * STRIDE;
+                drops[k + 6] = j == start ? .089f + .095f * (float) power : Math.min(.042f, drops[k + 6] * 1.92f);
             }
         }
     }
@@ -98,7 +158,7 @@ public final class WaterContacts implements Disposable {
         return Math.clamp((int) Math.floor((height - threshold) / .035) + 1, 0, 4);
     }
 
-    private void bow(double dt, double time, Canoe boat) {
+    private void bow(double dt, double time, Canoe boat, LakeTerrain lake) {
         double speed = Math.abs(boat.speed);
         if (speed < .45) {
             bowBudget = 0;
@@ -115,7 +175,7 @@ public final class WaterContacts implements Disposable {
             boat.wake.aerate(x, z, .48, .16 + .028 * speed);
             burst(
                     x,
-                    LakeWaves.height(x, z, time) + boat.wake.height(x, z),
+                    LakeWaves.height(x, z, time, lake) + boat.wake.height(x, z),
                     z,
                     cs * side + .24 * sn * sign,
                     -sn * side + .24 * cs * sign,
@@ -124,7 +184,7 @@ public final class WaterContacts implements Disposable {
         }
     }
 
-    private void stroke(double time, float dt, Canoe boat, PaddlePose blade) {
+    private void stroke(double time, float dt, Canoe boat, PaddlePose blade, LakeTerrain lake) {
         if (tracked && boat.effort > .10) {
             double vx = (blade.contactX - previousX) / dt, vz = (blade.contactZ - previousZ) / dt;
             double speed = Math.hypot(vx, vz), immersed = blade.immersion;
@@ -148,7 +208,7 @@ public final class WaterContacts implements Disposable {
                 double norm = Math.max(.25, speed);
                 burst(
                         x,
-                        LakeWaves.height(x, z, time) + boat.wake.height(x, z),
+                        LakeWaves.height(x, z, time, lake) + boat.wake.height(x, z),
                         z,
                         side * vx / norm,
                         side * vz / norm,
@@ -218,7 +278,7 @@ public final class WaterContacts implements Disposable {
         }
     }
 
-    private void age(float dt, double time, CanoeWake wake) {
+    private void age(float dt, double time, CanoeWake wake, LakeTerrain lake) {
         for (int i = dropCount - 1; i >= 0; i--) {
             int k = i * STRIDE;
             drops[k] += drops[k + 3] * dt;
@@ -227,7 +287,7 @@ public final class WaterContacts implements Disposable {
             drops[k + 4] -= 9.81f * dt;
             drops[k + 7] += dt;
             boolean landed = drops[k + 4] < 0 && drops[k + 1] <
-                    LakeWaves.height(drops[k], drops[k + 2], time) + wake.height(drops[k], drops[k + 2]);
+                    LakeWaves.height(drops[k], drops[k + 2], time, lake) + wake.height(drops[k], drops[k + 2]);
             if (landed || drops[k + 7] >= drops[k + 8]) {
                 if (landed) wake.aerate(drops[k], drops[k + 2], .27, Math.min(.15, 5 * drops[k + 6]));
                 dropCount--;

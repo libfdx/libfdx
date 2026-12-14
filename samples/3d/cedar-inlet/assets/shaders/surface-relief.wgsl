@@ -63,6 +63,7 @@ struct RidgeBounds {
     @location(4) @interpolate(flat) a:vec4f, @location(5) @interpolate(flat) b:vec4f,
     @location(6) @interpolate(flat) c:vec4f,
     @location(7) @interpolate(flat) gravel:vec3f,
+    @location(8) wash:vec2f,
 };
 
 fn ridgeGravel(position:vec4f,normal:vec3f)->f32 {
@@ -106,6 +107,7 @@ fn ridgeClip(p:vec3f)->vec4f {
         default: {}
     }
     // Only the exit face per ray is needed; this also works inside a prism.
+    out.wash=swashAt(out.world);
     out.clip=select(vec4f(2.,2.,2.,1.),ridgeClip(out.world),dot(outward,out.world-eyePosition())>0.);
     return out;
 }
@@ -221,6 +223,7 @@ struct RidgeHit { @location(0) color:vec4f, @builtin(frag_depth) depth:f32 };
     s.normal=normalize(weights.x*v.a.xyz+weights.y*v.b.xyz+weights.z*v.c.xyz);
     s.tint=weights.x*ridgeTint(v.a.w)+weights.y*ridgeTint(v.b.w)+weights.z*ridgeTint(v.c.w);
     s.lodPlane=vec3f(0.,0.,1.); s.inclination=2.;
+    s.tree=vec4f(0.,v.wash,0.);
     // Different helper pixels can hit different stones. Use the ray footprint on
     // the underlying triangle for stable texture mips across disocclusion edges.
     let face=normalize(vec3f(-v.gradX.z,1.,-v.gradZ.z));
@@ -328,6 +331,8 @@ fn isCutTimber(v:Surface,mat:f32)->bool {
 }
 
 fn surfaceDepth(v:Surface,mat:f32)->f32 {
+    // Deposits use their own measured-scale normals. Do not displace them with the pebble scan.
+    if(mat==17. && max(v.tint.r,v.tint.g)>.01){return 0.;}
     if(isCutTimber(v,mat)){return .008;}
     return reliefDepth(mat,v.world);
 }

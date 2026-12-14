@@ -1,6 +1,7 @@
 package io.github.libfdx.samples.cedarinlet.render;
 
 import io.github.libfdx.graphics.g3d.PbrLighting;
+import io.github.libfdx.graphics.g3d.DiffuseProbeGrid;
 import io.github.libfdx.graphics.shader.ShaderModuleDescriptor;
 import io.github.libfdx.graphics.shader.ShaderModuleDescriptors;
 import io.github.libfdx.graphics.shader.reflection.ShaderReflection;
@@ -33,9 +34,9 @@ public final class ShoreShaders {
     private final ShaderReflection layout;
     private ShaderModuleDescriptor webGpuModule;
 
-    public static String source(String clouds, String waves, String timber, String scenery, String relief) {
-        return (PbrLighting.WGSL + clouds + LakeWaves.shaderConstants() + waves + timber + FirCrown.shaderConstants()
-                + VegetationWind.shaderSource() + PebbleRidge.SHADER_BOUNDS + scenery + relief).replace("\r\n", "\n");
+    public static String source(String clouds, String waves, String timber, String scenery, String relief, String warehouse) {
+        return (PbrLighting.WGSL + DiffuseProbeGrid.WGSL + clouds + LakeWaves.shaderConstants() + waves + timber + FirCrown.shaderConstants()
+                + VegetationWind.shaderSource() + PebbleRidge.SHADER_BOUNDS + WaterOptics.WGSL + scenery + relief + warehouse).replace("\r\n", "\n");
     }
 
     public static String fingerprint(String source) {

@@ -24,10 +24,11 @@ public final class PebbleRidge implements Disposable {
     private static final int[][] SHELL = {{0,2,1}, {3,4,5}, {0,1,4,0,4,3}, {1,2,5,1,5,4}, {2,0,3,2,3,5}};
     private final FrustumCuller3D frustum = new FrustumCuller3D();
     private final BoundingBox bounds, reflected;
-    private final Buffer corners, faces;
+    private ByteBuffer prepared;
+    private Buffer corners, faces;
     private final int count;
 
-    PebbleRidge(GraphicsDevice device, float[] vertices, int firstVertex, int endVertex) {
+    PebbleRidge(float[] vertices, int firstVertex, int endVertex) {
         int stride = SceneryMesh.FLOATS, first = endVertex * stride, last = 0, selected = 0;
         for (int i = firstVertex * stride; i < endVertex * stride; i += 3 * stride) {
             if (touches(vertices, i)) {
@@ -54,13 +55,18 @@ public final class PebbleRidge implements Disposable {
         }
         bounds = BoundingBox.of(Vector3.of(X - RX, low - .07f, Z - RZ), Vector3.of(X + RX, high + .07f, Z + RZ));
         reflected = BoundingBox.of(Vector3.of(X - RX, -high - .07f, Z - RZ), Vector3.of(X + RX, -low + .07f, Z + RZ));
+        prepared = data.flip();
+    }
+
+    public void upload(GraphicsDevice device) {
         var topology = ByteBuffer.allocateDirect(24 * 4).order(ByteOrder.nativeOrder());
         for (int side = 0; side < SHELL.length; side++) {
             for (int corner : SHELL[side]) topology.putFloat(6 * side + corner);
         }
         corners = upload(device, "Pebble displacement prism", topology.flip());
         try {
-            faces = upload(device, "Pebble ridge faces", data.flip());
+            faces = upload(device, "Pebble ridge faces", prepared);
+            prepared = null;
         } catch (RuntimeException | Error failure) {
             corners.dispose();
             throw failure;

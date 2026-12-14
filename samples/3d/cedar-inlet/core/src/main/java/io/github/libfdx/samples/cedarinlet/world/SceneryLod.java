@@ -22,24 +22,29 @@ final class SceneryLod {
         this.errors = errors;
     }
 
-    void build(GraphicsDevice device, float[] data, int first, int[] ids, int unique) {
+    ByteBuffer reduce(float[] data, int first, int[] ids, int unique, OpeningBudget budget) {
         offsets = new int[ids.length / 3 + 1];
         var out = ByteBuffer.allocateDirect(ids.length * 2).order(ByteOrder.nativeOrder());
         var work = new Reduction(data, ids, unique, first, spacing, terrain);
         int cell = Arrays.binarySearch(ends, first + 1);
         if (cell < 0) cell = -cell - 1;
         for (int begin = 0; begin < ids.length; cell++) {
+            if ((cell & 15) == 0) budget.checkpoint();
             int end = Math.min(ids.length, ends[cell] - first);
             float error = work.reduce(begin, end, out, offsets);
             errors[cell] = Math.max(errors[cell], error);
             begin = end;
         }
         offsets[ids.length / 3] = out.position() / 2;
-        out.flip();
+        return out.flip();
+    }
+
+    void upload(GraphicsDevice device, ByteBuffer out, SceneryMesh.IndexSink inspection) {
         if (out.hasRemaining()) {
             indices = device.createBuffer(BufferDescriptor.staticIndex("Distant scenery triangles", out.remaining()));
             try {
                 device.writeBuffer(indices, out);
+                if (inspection != null) inspection.register(indices, out, 1);
             } catch (RuntimeException | Error e) {
                 indices.dispose();
                 throw e;

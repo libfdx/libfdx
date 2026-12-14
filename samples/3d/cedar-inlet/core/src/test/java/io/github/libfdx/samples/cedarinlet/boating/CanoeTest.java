@@ -1,6 +1,7 @@
 package io.github.libfdx.samples.cedarinlet.boating;
 
-import io.github.libfdx.samples.cedarinlet.world.Boathouse;
+import static io.github.libfdx.samples.cedarinlet.world.ModelFixtures.MODELS;
+
 import io.github.libfdx.samples.cedarinlet.world.ForestStands;
 import io.github.libfdx.samples.cedarinlet.world.LakeTerrain;
 import io.github.libfdx.samples.cedarinlet.world.Landing;
@@ -17,7 +18,7 @@ final class CanoeTest {
     void hullShellIsWatertightAtTheStemsKeelAndRails() {
         record Edge(SceneryMesh.Point from, SceneryMesh.Point to) {}
         SceneryMesh shell = new SceneryMesh();
-        new Boathouse(shell).hullShell();
+        MODELS.append(shell, "hull");
         float[] vertices = shell.copyVertices();
         var edges = new HashSet<Edge>();
         var face = new SceneryMesh.Point[3];

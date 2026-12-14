@@ -47,6 +47,22 @@ class BasinVisibilityTest {
     }
 
     @Test
+    void cameraClearanceUsesNearbyTerrainEvenWhenLookingAway() {
+        var points = new float[6 * SceneryMesh.FLOATS];
+        for (int i = 0; i < 6; i++) {
+            points[i * SceneryMesh.FLOATS] = (i < 3 ? 0 : 3000) + (i % 3 == 1 ? 4 : 0);
+            points[i * SceneryMesh.FLOATS + 1] = i < 3 ? 50 : 1600;
+            points[i * SceneryMesh.FLOATS + 2] = i % 3 == 2 ? 4 : 0;
+        }
+        var ground = new SceneryCells(points, 0, 6, 352);
+        var camera = new Camera().position(2, 900, 2).direction(0, 0, -1);
+        assertEquals(850, ground.clearance(camera, 1024), .15);
+        assertEquals(75, ground.clearance(camera, 75));
+        camera.position(3002, 1600, 2);
+        assertEquals(0, ground.clearance(camera, 1024));
+    }
+
+    @Test
     void liveCanopyFollowsFieldOfViewAndIncludesStandsCrossingTheBoundary() {
         float radius = Backdrop.liveCanopyRadius(800, 900);
         assertEquals(radius, Backdrop.liveCanopyRadius(1600, 1800), .001f);
@@ -55,6 +71,64 @@ class BasinVisibilityTest {
         assertTrue(Backdrop.distant(box(1200, 12, 0), 0, 0, radius));
         assertFalse(Backdrop.distant(box(radius + 1, 10, 0), 0, 0, radius));
         assertTrue(Backdrop.distant(box(radius + 3, 10, 0), 0, 0, radius));
+    }
+
+    @Test
+    void partialImmersionKeepsTheDistantShoreOnlyWhenTheNearFloorIsLive() {
+        assertTrue(Backdrop.canReuseShore(0, true));
+        assertTrue(Backdrop.canReuseShore(.001f, false));
+        assertTrue(Backdrop.canReuseShore(.999f, false));
+        assertFalse(Backdrop.canReuseShore(.5f, true));
+        assertFalse(Backdrop.canReuseShore(1, false));
+        assertFalse(Backdrop.canReuseShore(1, true));
+    }
+
+    @Test
+    void firBlocksUseClosestPointAndTallestCrownIncludingReflections() {
+        // A 16 m crown with a 100 px focal length fades to zero at a kilometre.
+        var stand = box(1001, 20, 0);
+        assertTrue(ForestStands.visibleCardSize(stand, 0, 20, 0, 16, 100));
+        assertFalse(ForestStands.visibleCardSize(stand, -2, 20, 0, 16, 100));
+        assertTrue(ForestStands.visibleCardSize(stand, -2, 20, 0, 17, 100));
+        assertTrue(ForestStands.visibleCardSize(stand, 1001, 20, 0, 16, 100));
+        assertTrue(ForestStands.visibleCardSize(stand, 0, 40, 0, 16, 100));
+        assertFalse(ForestStands.visibleCardSize(stand, 0, -40, 0, 16, 100));
+        assertFalse(ForestStands.visibleCardSize(stand, 0, 20, 500, 16, 100));
+    }
+
+    @Test
+    void localLightingKeepsTreesWhoseCrownsCanReachTheMap() {
+        var projection = new ForestStands.LocalProjection();
+        assertTrue(projection.update(0, 0, 1, 0));
+        assertFalse(projection.update(0, 0, 1, 0));
+        assertTrue(projection.intersects(44, 8, -44, 9, 8.5f, true));
+        assertFalse(projection.intersects(45, 8, 0, 9, 8.5f, true));
+        assertTrue(projection.intersects(-32, 8, 40, 9, 8.5f, false));
+        assertFalse(projection.intersects(-32, 8, 75, 9, 8.5f, false));
+        assertFalse(projection.intersects(38, 8, 8, 9, 8.5f, false));
+        assertTrue(projection.intersects(38, 16, 8, 18, 17, false));
+        assertTrue(projection.update(1, 0, 0, 0));
+        assertFalse(projection.intersects(-32, 8, 75, 9, 8.5f, false));
+        assertFalse(projection.intersects(0, 34, 0, 4, 6, false));
+        assertTrue(projection.update(1, 0, 0, 30));
+        assertTrue(projection.intersects(0, 34, 0, 4, 6, false));
+        assertTrue(projection.update(0, 1, 0, 0));
+        assertTrue(projection.intersects(0, 0, 90, 4, 6, false));
+    }
+
+    @Test
+    void surveyUsesTheLightVolumeAndResolutionInsteadOfViewerDistance() {
+        var volume = new ForestStands.LocalProjection();
+        volume.update(0, 0, 1, 0);
+        assertTrue(volume.intersects(box(124, 2, -40), 100, 0));
+        assertFalse(volume.intersects(box(129, 2, 0), 100, 0));
+        assertFalse(volume.intersects(box(100, 2, 50), 100, 0));
+        assertFalse(volume.intersects(box(100, 31, 0), 100, 0));
+        assertTrue(volume.withinHalfTexel(.01f));
+        assertFalse(volume.withinHalfTexel(.02f));
+        assertEquals(2, ForestStands.stoneLevel(3.99f));
+        assertEquals(1, ForestStands.stoneLevel(4));
+        assertEquals(0, ForestStands.stoneLevel(12));
     }
 
     private static BoundingBox box(float x, float y, float z) {

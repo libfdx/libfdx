@@ -46,13 +46,13 @@ final class ShoreFern {
         this.stemV = stemV;
     }
 
-    static ShoreFern varied(SceneryMesh mesh, LakeTerrain terrain, double size, Random layout, boolean distant) {
+    static ShoreFern varied(SceneryMesh mesh, LakeTerrain terrain, double size, Random layout) {
         // Keep the bank's original yaw and eight pairs of direction/length draws. Extra growth
         // varies independently, so changing the number of young fronds cannot move the next plant.
         double yaw = layout.nextDouble() * Math.PI * 2;
         var growth = new Random((long) (yaw * 67108864));
         // Both scans contain an opaque stem here. It stays visible down to the soil on the narrower strips.
-        var fern = new ShoreFern(mesh, terrain, 10 + growth.nextInt(4), distant ? 3 : 14, distant ? 1 : 2, .958);
+        var fern = new ShoreFern(mesh, terrain, 10 + growth.nextInt(4), 14, 2, .958);
         double reach = .76 + .27 * growth.nextDouble(), rise = 1.10 + .26 * growth.nextDouble();
         double bend = (growth.nextDouble() - .5) * .56;
         for (int i = 0; i < fern.crown.length; i++) {
@@ -107,19 +107,6 @@ final class ShoreFern {
         return true;
     }
 
-    static void basin(SceneryMesh mesh, boolean distant) {
-        var growth = new Random(9124);
-        for (int plant = 0; plant < 2; plant++) {
-            double x = plant == 0 ? .56 : -.39, z = plant == 0 ? .31 : .43;
-            var fern = varied(mesh, null, plant == 0 ? .91 : .64, growth, distant);
-            // The same four outer fronds carry the silhouette through the distance transition.
-            for (int i = 0; i < (distant ? 8 : fern.crown.length); i += distant ? 2 : 1) {
-                var f = fern.crown[i];
-                fern.frond(x, z, f, f.length, distant ? 37 : GRASS);
-            }
-        }
-    }
-
     private static Point spine(double x, double z, Frond f, double length, double t) {
         double a = f.angle + f.bend * t;
         double run = .014 + length * f.reach * (.28 * t + .72 * t * t);
@@ -145,6 +132,13 @@ final class ShoreFern {
         return true;
     }
 
+    private double windwardGround(double x, double z, double flex) {
+        double travel = .028 * flex;
+        double dx = VegetationWind.EAST * travel, dz = VegetationWind.NORTH * travel;
+        return Math.max(terrain.islandHeight(x, z), Math.max(terrain.islandHeight(x - dx, z - dz),
+                terrain.islandHeight(x + dx, z + dz)));
+    }
+
     private record Sample(Point position, Point normal, double u, double v, int tint) {}
 
     private void frond(double x, double z, Frond f, double length, int material) {
@@ -152,7 +146,7 @@ final class ShoreFern {
         double[] roots = new double[columns + 1];
         for (int j = 0; j <= columns; j++) {
             double side = 2. * j / columns - 1, across = length * f.width * spread(0) * side;
-            double soil = terrain == null ? 0 : AlpineShore.windwardGround(
+            double soil = windwardGround(
                     origin.x() - Math.sin(f.angle) * across, origin.z() + Math.cos(f.angle) * across, 1 - stemV);
             roots[j] = soil - across * (f.roll + .34 * Math.sin(f.angle) - .185 * side);
         }
@@ -173,8 +167,8 @@ final class ShoreFern {
                 double y = roots[j] + axis.y() + across * (roll - .185 * side);
                 // Lift the whole arch toward open air on an uphill bank. Each point keeps the
                 // curvature of its midrib, even where the terrain changes inclination abruptly.
-                if (i > 0 && terrain != null) {
-                    double support = AlpineShore.windwardGround(px, pz, 1 - v) + length * .035 * t;
+                if (i > 0) {
+                    double support = windwardGround(px, pz, 1 - v) + length * .035 * t;
                     rise = Math.max(rise, (support - y) / t);
                 }
                 Point n = p(-lift * Math.cos(angle) - reach * fold * sx, reach,

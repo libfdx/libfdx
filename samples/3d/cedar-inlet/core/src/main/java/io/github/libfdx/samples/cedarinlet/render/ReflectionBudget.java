@@ -5,12 +5,30 @@ public final class ReflectionBudget {
     private int samples, late, spare, spareWindows;
     private float target = 1, scale = 1;
 
-    public float update(float seconds) {
+    /** Performance mode can refresh early when the next frame also needs a new distant view. */
+    public static double lakeLifetime(float frameSeconds, double untilRefresh) {
+        // Allow for frame jitter when forecasting the next frame. Never advance
+        // the deadline by more than half an interval, even after a long stall.
+        double interval = .066;
+        double lead = Math.min(interval * .5, frameSeconds * 1.17);
+        return untilRefresh > 0 && untilRefresh <= lead ? interval - lead : interval;
+    }
+
+    /** Weight of the planar capture for a Performance view, given metres above water and unit view direction Y. */
+    public static float lakeWeight(float altitude, float forwardY) {
+        // At near-normal incidence water only reflects about two percent. A high
+        // overhead view sees mostly the sky in that lobe. Cross-fade both axes
+        // so banking down or climbing through the treetops never switches abruptly.
+        float height = Math.clamp((altitude - 15) / 23, 0f, 1f);
+        float tilt = Math.clamp((-forwardY - .42f) / .32f, 0f, 1f);
+        return 1 - height * height * (3 - 2 * height) * (tilt * tilt * (3 - 2 * tilt));
+    }
+
+    public float update(float seconds, SceneBudget budget) {
         if (seconds <= 0 || seconds > .1f) return scale;
         samples++;
-        if (seconds > .0174f) late++;
-        // A display locked to 60 Hz can report a full interval even with ample GPU headroom.
-        if (seconds < .017f) spare++;
+        if (budget.late(seconds)) late++;
+        if (budget.spare(seconds)) spare++;
         if (samples == 30) {
             if (late >= 2) {
                 target = Math.max(.55f, target - .12f);

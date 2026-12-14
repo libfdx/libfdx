@@ -1,5 +1,7 @@
 package io.github.libfdx.samples.cedarinlet.boating;
 
+import io.github.libfdx.samples.cedarinlet.world.LakeTerrain;
+
 /** Wave vectors, amplitudes and deep-water angular frequencies, shared with the lake shader. */
 public final class LakeWaves {
     private static final float[][] spectrum = {
@@ -15,6 +17,8 @@ public final class LakeWaves {
     static final float GROUP_MEAN = .94f, GROUP_CONTRAST = .47f, CREST_BEND = 1.4f, CREST_SHAPE = .34f;
     /** Conservative vertical extent of the wind surface plus the signed, one-metre wake field. */
     public static final float SURFACE_BOUND = surfaceBound();
+    /** Leave room within the 640 m bed chart for recentring and refracted ray travel. */
+    public static final int BED_RANGE = 448;
 
     private static float surfaceBound() {
         float bound = 1.01f;
@@ -44,12 +48,16 @@ public final class LakeWaves {
         var source = new StringBuilder("const WAVE_COUNT = ").append(COUNT).append(";\n");
         appendBands(source, "WAVE_BANDS", spectrum);
         appendBands(source, "WAVE_GROUPS", groups);
-        return source.append("const LEE_SWELL = ").append(LEE_SWELL)
+        return source.append("const SURF_FREQUENCY = ").append(BeachSurf.FREQUENCY)
+                .append(";\nconst SAND_DRY_SECONDS = ").append(BeachSurf.DRY_SECONDS)
+                .append(";\nconst SHEET_RANGE = ").append(BeachSurf.SHEET_RANGE)
+                .append(";\nconst LEE_SWELL = ").append(LEE_SWELL)
                 .append(";\nconst COVE_EXTENT = vec2f(").append(COVE_ACROSS).append(", ")
                 .append(COVE_ALONG).append(");\nconst GROUP_MEAN = ").append(GROUP_MEAN)
                 .append(";\nconst GROUP_CONTRAST = ").append(GROUP_CONTRAST)
                 .append(";\nconst CREST_BEND = ").append(CREST_BEND)
                 .append(";\nconst CREST_SHAPE = ").append(CREST_SHAPE)
+                .append(";\nconst BED_RANGE = ").append(BED_RANGE).append(".0")
                 .append(";\nconst WATER_HEIGHT_BOUND = ").append((int) Math.ceil(SURFACE_BOUND * 10000.)).append("e-4;\n").toString();
     }
 
@@ -76,7 +84,29 @@ public final class LakeWaves {
         };
     }
 
-    static double height(double x, double z, double time) {
+    /** Undisturbed surface in metres at the given world position and time in seconds, excluding the canoe wake. */
+    public static double height(double x, double z, double time) {
+        return height(x, z, time, null);
+    }
+
+    /**
+     * Blend across the moving waterline over the eye's near plane. Exclude dry land,
+     * the inside of the terrain and positions beyond the bathymetric survey.
+     * Pass a null wake when the canoe simulation is disabled.
+     */
+    public static float immersion(double x, double y, double z, double time, LakeTerrain lake, CanoeWake wake) {
+        if (y > SURFACE_BOUND + .14) return 0;
+        double floor = lake.plantingHeight(x, z);
+        if (floor <= -1000 || y < floor) return 0;
+        double level = height(x, z, time, lake) + (wake == null ? 0 : wake.height(x, z));
+        if (floor >= level) return 0;
+        return (float) BeachSurf.ramp(-.14, .14, level - y);
+    }
+
+    /** Includes waves refracted towards the loaded island contours. */
+    public static double height(double x, double z, double time, LakeTerrain lake) {
+        double coast = BeachSurf.weight(x, z);
+        if (coast >= 1) return BeachSurf.height(x, z, time);
         double y = 0;
         for (int i = 0; i < COUNT; i++) {
             float[] w = spectrum[i], g = groups[i];
@@ -86,7 +116,42 @@ public final class LakeWaves {
             double s = Math.sin(phase);
             y += amplitude * (s + CREST_SHAPE * (s*s - .5));
         }
-        return y * exposure(x, z);
+        y *= exposure(x, z);
+        if (coast > 0) y += coast * (BeachSurf.height(x, z, time) - y);
+        if (lake == null) return y;
+        double d = lake.distanceToBank(x, z);
+        if (d >= 8 || d <= -2) return y;
+        // Match bankSurface in shore.wgsl. The shallows shorten the wavelength.
+        // The lee of the pier and the shallow sand beach have their own wave climates.
+        double shelter = .32 + .68 * BeachSurf.ramp(9, 121, x * x + z * z);
+        double weight = (1 - coast) * shelter * BeachSurf.ramp(-2, -.45, d) * (1 - BeachSurf.ramp(3.3, 8, d));
+        double set = .213 * time - .009 * x + .014 * z;
+        double phase = 1.93 * time + 1.19 * packet(set, 0) + .91 * d + .42 * Math.atan(.92 * d)
+                + .58 * Math.sin(.36 * x + .42 * z - .69 * time)
+                + .22 * Math.sin(.87 * x - .58 * z + .73 * time);
+        double c = Math.cos(phase);
+        double lip = .5 + .5 * Math.cos(phase + .42 * Math.sin(phase) - .24 * (1 - c));
+        double group = .716 + .197 * Math.cos(.26 * x - .38 * z + .91 * time) + .152 * packet(set, 16);
+        double chop = .053 * Math.sin(2.81 * x + 3.73 * z + 2.46 * time);
+        double crest = group * (.287 + .113 * BeachSurf.ramp(.05, 1.7, d) + chop) * lip * lip * lip * lip;
+        double backwash = .03 * Math.sin(1.7 * d - 2.16 * time + .31 * z);
+        return y + weight * (.106 * c - .069 + crest + backwash - .45 * y);
+    }
+
+    // Two independent lanes for arrival and energy. The bounded derivative
+    // keeps crests advancing even through the longest lull. Match wavePacket
+    // in wind-waves.wgsl, including the wrapping 32-bit product.
+    static double packet(double u, int shift) {
+        int i = (int) Math.floor(u);
+        double f = u - i;
+        int a = knot(i, shift), b = knot(i + 1, shift);
+        return (a + (b - a) * f * f * (3 - 2 * f)) * (2. / 65535) - 1;
+    }
+
+    private static int knot(int i, int shift) {
+        int h = i * 0x9e3779b9 + 0x6d2b79f5;
+        h = (h ^ (h >>> 16)) * 0x7feb352d;
+        return ((h ^ (h >>> 15)) >>> shift) & 65535;
     }
 
     // The headland shelters the landing. The full fetch of the open basin
@@ -107,15 +172,19 @@ public final class LakeWaves {
         }
 
         public void update(double end, double dt, Canoe boat) {
+            update(end, dt, boat, null);
+        }
+
+        public void update(double end, double dt, Canoe boat, LakeTerrain lake) {
             double sn = Math.sin(boat.yaw), cs = Math.cos(boat.yaw), length = 1.82, beam = .45;
             int n = Math.max(1, (int) Math.ceil(dt * 90));
             double step = dt / n;
             for (int i = 1; i <= n; i++) {
                 double t = end - (n - i) * step;
-                double bow = height(boat.x + sn * length, boat.z + cs * length, t),
-                        stern = height(boat.x - sn * length, boat.z - cs * length, t);
-                double port = height(boat.x - cs * beam, boat.z + sn * beam, t),
-                        starboard = height(boat.x + cs * beam, boat.z - sn * beam, t);
+                double bow = height(boat.x + sn * length, boat.z + cs * length, t, lake),
+                        stern = height(boat.x - sn * length, boat.z - cs * length, t, lake);
+                double port = height(boat.x - cs * beam, boat.z + sn * beam, t, lake),
+                        starboard = height(boat.x + cs * beam, boat.z - sn * beam, t, lake);
                 double level = (bow + stern + port + starboard) * .25,
                         roll = (starboard - port) / (2 * beam) - boat.turn * .035,
                         pitch = (bow - stern) / (2 * length);

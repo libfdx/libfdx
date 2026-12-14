@@ -27,9 +27,6 @@ import io.github.libfdx.graphics.Texture;
 import io.github.libfdx.json.JsonReader;
 import io.github.libfdx.json.JsonValue;
 
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
-import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Base64;
 
@@ -39,9 +36,6 @@ import java.util.Base64;
  * @author xpenatan
  */
 final class GltfModelLoader implements AssetLoader<Model> {
-    private static final int GLB_MAGIC = 0x46546c67;
-    private static final int GLB_JSON_CHUNK = 0x4e4f534a;
-    private static final int GLB_BIN_CHUNK = 0x004e4942;
     private static final int MODE_TRIANGLES = 4;
     private static final ArrayView<JsonValue> EMPTY_JSON_ARRAY = new Array<JsonValue>(0).view();
 
@@ -93,11 +87,11 @@ final class GltfModelLoader implements AssetLoader<Model> {
     public FdxFuture<Model> load(final AssetLoadContext context, final AssetDescriptor<Model> descriptor) {
         final FileHandle file = context.files().internal(descriptor.path());
         final FdxFuture<Model> future = FdxFuture.pending();
-        context.readBytes(file).onSuccess(bytes -> context.async(() -> documentSource(bytes))
+        context.readBytes(file).onSuccess(bytes -> context.async(() -> GltfSource.read(bytes))
                 .onSuccess(source -> {
                     JsonReader reader = new JsonReader().begin(source.json);
                     context.asyncSteps(() -> reader.step(8192)).onSuccess(ignored ->
-                            context.async(() -> prepareDocument(new GltfDocument(reader.result(), source.binary)))
+                            context.async(() -> prepareDocument(new GltfDocument(reader.result(), source)))
                                     .onSuccess(document -> resolveDependencies(context, file, descriptor.path(), document, future))
                                     .onFailure(future::completeExceptionally)).onFailure(future::completeExceptionally);
                 }).onFailure(future::completeExceptionally)).onFailure(future::completeExceptionally);
@@ -115,8 +109,8 @@ final class GltfModelLoader implements AssetLoader<Model> {
     }
 
     private GltfDocument prepareDocument(byte[] bytes) {
-        DocumentSource source = documentSource(bytes);
-        return prepareDocument(new GltfDocument(root(source.json), source.binary));
+        GltfSource source = GltfSource.read(bytes);
+        return prepareDocument(new GltfDocument(root(source.json), source));
     }
 
     private GltfDocument prepareDocument(GltfDocument document) {
@@ -133,10 +127,10 @@ final class GltfModelLoader implements AssetLoader<Model> {
             JsonValue buffer = object(buffers.get(i), "buffer");
             String uri = string(buffer, "uri", null);
             if (uri == null || uri.length() == 0) {
-                if (document.binaryChunk == null) {
+                if (i != 0 || document.source.binary == null) {
                     throw new FdxException("glTF buffer " + i + " has no uri and no GLB binary chunk");
                 }
-                document.buffers[i] = document.binaryChunk;
+                document.buffers[i] = document.source.binary;
             }
             else if (uri.startsWith("data:")) {
                 document.buffers[i] = decodeDataUri(uri);
@@ -229,7 +223,7 @@ final class GltfModelLoader implements AssetLoader<Model> {
         StructurePreparation(GltfDocument document) { this.document = document; }
         boolean step() {
             switch (stage++) {
-                case 0 -> document.accessors = new GltfAccessors(document.root, document.buffers);
+                case 0 -> document.accessors = new GltfAccessors(document.root, document.buffers, document.source);
                 case 1 -> {
                     if (validation == null) validation = new GeometryValidation(document);
                     if (!validation.step()) stage--;
@@ -316,47 +310,6 @@ final class GltfModelLoader implements AssetLoader<Model> {
             return false;
         }
     }
-
-    private DocumentSource documentSource(byte[] bytes) {
-        if (bytes.length >= 12 && ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).getInt(0) == GLB_MAGIC) {
-            return parseGlb(bytes);
-        }
-        String json = new String(bytes, StandardCharsets.UTF_8);
-        return new DocumentSource(json, null);
-    }
-
-    private DocumentSource parseGlb(byte[] bytes) {
-        ByteBuffer buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
-        int magic = buffer.getInt();
-        int version = buffer.getInt();
-        int length = buffer.getInt();
-        if (magic != GLB_MAGIC || version != 2 || length > bytes.length) {
-            throw new FdxException("Invalid GLB header");
-        }
-        String root = null;
-        byte[] binaryChunk = null;
-        while (buffer.position() + 8 <= length) {
-            int chunkLength = buffer.getInt();
-            int chunkType = buffer.getInt();
-            if (chunkLength < 0 || buffer.position() + chunkLength > length) {
-                throw new FdxException("Invalid GLB chunk length");
-            }
-            byte[] chunk = new byte[chunkLength];
-            buffer.get(chunk);
-            if (chunkType == GLB_JSON_CHUNK) {
-                root = new String(chunk, StandardCharsets.UTF_8).trim();
-            }
-            else if (chunkType == GLB_BIN_CHUNK) {
-                binaryChunk = chunk;
-            }
-        }
-        if (root == null) {
-            throw new FdxException("GLB did not contain a JSON chunk");
-        }
-        return new DocumentSource(root, binaryChunk);
-    }
-
-    private record DocumentSource(String json, byte[] binary) { }
 
     private Model buildModel(String path, GltfDocument document) {
         Array<Mesh> meshResources = new Array<Mesh>();
@@ -1456,7 +1409,7 @@ final class GltfModelLoader implements AssetLoader<Model> {
      */
     private static final class GltfDocument {
         private final JsonValue root;
-        private final byte[] binaryChunk;
+        private final GltfSource source;
         private byte[][] buffers;
         private ImageData[] images;
         private Texture[] gpuTextures;
@@ -1470,9 +1423,9 @@ final class GltfModelLoader implements AssetLoader<Model> {
         private Array<AnimationClip> animations;
         private GeometryBuilder[][] geometry;
 
-        GltfDocument(JsonValue root, byte[] binaryChunk) {
+        GltfDocument(JsonValue root, GltfSource source) {
             this.root = root;
-            this.binaryChunk = binaryChunk;
+            this.source = source;
         }
     }
 

@@ -33,7 +33,7 @@ import java.util.function.Consumer;
  */
 public final class RuntimeShaderTargetCompiler implements ShaderTargetCompiler {
     public static final ShaderCompilerId ID = ShaderCompilerId.of("libfdx.tint");
-    public static final String VERSION = "runtime-abi-2";
+    public static final String VERSION = "runtime-abi-3";
 
     private final RuntimeShaderCompiler compiler;
     private final String version;
@@ -208,6 +208,9 @@ public final class RuntimeShaderTargetCompiler implements ShaderTargetCompiler {
         }
         ShaderReflection reflection = resolveReflection(request.shaderInterface(), results);
         ShaderTranslatedInterface translated = translatedInterface(reflection, selections, results);
+        if (ShaderTargets.VULKAN_SPIRV.equals(request.target()) && stages.length > 1) {
+            translated = SpirvRenderBindings.link(stages, translated);
+        }
         return success(request, stages, translated);
     }
 

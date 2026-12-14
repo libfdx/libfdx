@@ -13,8 +13,7 @@ public final class MistHabitat {
     public static final int SIDE = 256;
     private static final int[] REACH = {24, 80, 220, 610};
 
-    public static Texture upload(GraphicsDevice device, LakeTerrain lake) {
-        ByteBuffer data = columns(lake);
+    public static Texture upload(GraphicsDevice device, ByteBuffer data) {
         Texture map = device.createTexture(TextureDescriptor.rgba8("Inlet open water and wind shelter", SIDE, SIDE)
                 .filter(TextureFilter.LINEAR));
         try {
