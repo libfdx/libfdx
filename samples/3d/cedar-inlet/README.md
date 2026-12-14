@@ -47,6 +47,10 @@ On foot, left-drag to look around. Walking follows the terrain, gangway, dock an
 
 ## Freight house
 
+The project generator includes the finished models and textures in `assets/`.
+For links to files under `art/` and the Blender tasks below, use the
+[Cedar Inlet source checkout](https://github.com/libfdx/libfdx/tree/master/samples/3d/cedar-inlet).
+
 The [warehouse scene](art/models/warehouse/warehouse.blend) contains the 17.5 × 30.8 m hall, a 12 m wide west wing and an 8 × 10.3 m electrical room. It links the furnished interior from the [cabin scene](art/models/cabin/cabin.blend) for the combined lighting bake. Edit the cabin in its own file. The front sill is at (0, −20, 0) with Blender +Y pointing indoors. The importer aligns the interior with the separately exported cabin shell. Materials carry a `cedar_surface` value. Codes 40–42 rotate around the hinged jamb. Give each solid obstacle its own object with the `cedar_obstacle` property. The exporter uses its horizontal bounds for collision. Keep doorways and the aisle open when moving cargo.
 
 The glass pass fits the sash openings after opaque geometry has drawn. The cabin has intact panes. On the freight house, the side windows, arched fanlights, office windows and roof lantern carry weathered glass. The glass reflects the room or sky according to the viewing angle. Dust gathers near the putty and the sill. Some industrial panes have hairline cracks or missing sections with chipped edges. When moving a frame in Blender, adjust the corresponding opening in `Warehouse.glazing` or `Boathouse.glazing`. Torn sheets of roofing remain open to the sky.

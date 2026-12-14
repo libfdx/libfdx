@@ -58,15 +58,18 @@ libfdx {
     }
 }
 
-// Keep existing task paths usable by local workflows and automation.
-listOf(
-    "bakeFirImpostors", "bakeShoreDeposits", "bakeWindRipples", "bakeShoreStones",
-    "bakeBasinCover", "bakeMeadowGrass", "bakeHeadwall", "bakeCloudVolume",
-    "bakeSurfaceHeights", "exportDriftwood", "exportWarehouse", "bakeSurfaceWear",
-    "bakeWindowGlass", "bakeWarehouse", "bakeShoreShaders"
-).forEach { name ->
-    tasks.register(name) {
-        description = "Forward to the Cedar Inlet art project."
-        dependsOn("$sampleProjectPath:art:$name")
+// Keep the original task paths available in checkouts with the authoring project.
+val art = "$sampleProjectPath:art"
+if (findProject(art) != null) {
+    listOf(
+        "bakeFirImpostors", "bakeShoreDeposits", "bakeWindRipples", "bakeShoreStones",
+        "bakeBasinCover", "bakeMeadowGrass", "bakeHeadwall", "bakeCloudVolume",
+        "bakeSurfaceHeights", "exportDriftwood", "exportWarehouse", "bakeSurfaceWear",
+        "bakeWindowGlass", "bakeWarehouse", "bakeShoreShaders"
+    ).forEach { name ->
+        tasks.register(name) {
+            description = "Forward to the Cedar Inlet art project."
+            dependsOn("$art:$name")
+        }
     }
 }

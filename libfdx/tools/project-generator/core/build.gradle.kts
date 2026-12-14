@@ -1,4 +1,3 @@
-import java.io.ByteArrayOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import org.gradle.api.publish.PublishingExtension
@@ -34,8 +33,10 @@ val knownPlatforms = linkedMapOf(
 )
 
 fun sampleFiles(root: File): List<File> {
+    // Authoring projects stay in the checkout. Keep runtime assets, including assets/art.
+    val sourceArt = root.resolve("art")
     return root.walkTopDown()
-        .onEnter { directory -> directory == root || directory.name !in ignoredSampleDirectories }
+        .onEnter { directory -> directory != sourceArt && directory.name !in ignoredSampleDirectories }
         .filter { file ->
             file.isFile
                 && file.name != "local.properties"
@@ -57,7 +58,8 @@ val bundledSampleRoots = samplesDirectory.walkTopDown()
     ))
     .toList()
 
-val bundledSampleFiles = bundledSampleRoots.flatMap(::sampleFiles)
+val filesBySample = bundledSampleRoots.associateWith(::sampleFiles)
+val bundledSampleFiles = filesBySample.values.flatten()
 val localLibfdxDependency = Regex("""project\("(:libfdx:[\w:-]+)"\)""")
 val sampleLibfdxProjects = bundledSampleFiles.asSequence()
     .filter { it.name == "build.gradle.kts" }
@@ -146,10 +148,9 @@ fun description(sampleRoot: File): String {
     return paragraph.joinToString(" ").ifEmpty { "Bundled libFDX sample." }
 }
 
-fun zipSample(sampleRoot: File, modules: Map<String, String>): ByteArray {
-    val bytes = ByteArrayOutputStream()
-    ZipOutputStream(bytes).use { zip ->
-        sampleFiles(sampleRoot).forEach { file ->
+fun zipSample(sampleRoot: File, modules: Map<String, String>, archive: File) {
+    ZipOutputStream(archive.outputStream().buffered()).use { zip ->
+        filesBySample.getValue(sampleRoot).forEach { file ->
             val path = file.relativeTo(sampleRoot).path.replace(File.separatorChar, '/')
             val entry = ZipEntry(path)
             entry.time = 0L
@@ -166,7 +167,6 @@ fun zipSample(sampleRoot: File, modules: Map<String, String>): ByteArray {
             zip.closeEntry()
         }
     }
-    return bytes.toByteArray()
 }
 
 val generatedBundledSamplesDirectory =
@@ -248,7 +248,7 @@ val generateBundledSamples = tasks.register("generate_bundled_project_samples") 
         for (sample in bundledSampleRoots) {
             val archive = resources.resolve("libfdx-assets/project-generator/${sampleId(sample)}.zip")
             archive.parentFile.mkdirs()
-            archive.writeBytes(zipSample(sample, modules))
+            zipSample(sample, modules, archive)
         }
     }
 }

@@ -8,10 +8,13 @@ code and assets of their sample.
 ## Sample and version model
 
 When the generator core is compiled, its build discovers every directory under
-`samples/` that owns a `core/build.gradle.kts`. Each complete sample directory
-is packaged as a ZIP resource. The desktop generator reads it locally. The web
-generator fetches the selected sample from the same deployment when you choose
-**Create project**.
+`samples/` that owns a `core/build.gradle.kts`. It streams each sample into a ZIP
+resource with the code and ready-to-use assets. The sample's top-level `art/`
+directory stays in the repository. Use the [Cedar Inlet source art](../../../samples/3d/cedar-inlet/art/README.md)
+from a checkout to edit models or regenerate assets.
+
+The desktop generator reads the ZIP locally. The web generator fetches the
+selected sample from the same deployment when you choose **Create project**.
 
 By default, the development generator records the first seven hexadecimal characters of the
 checked-out libFDX commit followed by `-SNAPSHOT`, for example
