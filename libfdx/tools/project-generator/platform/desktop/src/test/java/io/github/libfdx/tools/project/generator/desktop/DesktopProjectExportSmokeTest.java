@@ -81,6 +81,12 @@ public final class DesktopProjectExportSmokeTest {
             require(sampleExport.success(), "Expected " + sample.id() + " export to succeed: "
                     + sampleExport.message());
             requireFile(sampleDestination.resolve("settings.gradle.kts"), "include(\":core\")");
+            if ("3d/cedar-inlet".equals(sample.id())) {
+                require(!Files.exists(sampleDestination.resolve("art")),
+                        "Cedar Inlet export included the offline authoring project");
+                require(Files.size(sampleDestination.resolve("assets/structures/warehouse.glb")) > 0,
+                        "Cedar Inlet export lost the runtime warehouse model");
+            }
             if (ProjectGenerationSettings.DEFAULT_SAMPLE_ID.equals(sample.id())) {
                 requireFile(sampleDestination.resolve(
                                 "core/src/main/java/org/example/starter/StarterProjectApplication.java"),
