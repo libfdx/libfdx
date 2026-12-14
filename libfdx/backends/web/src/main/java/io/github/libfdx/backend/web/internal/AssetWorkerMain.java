@@ -58,12 +58,18 @@ public final class AssetWorkerMain {
     private static native void fail(int id, String message);
 
     @JSBody(params={"id","bytes"},script="""
+        if (typeof createImageBitmap !== 'function' || typeof OffscreenCanvas !== 'function') {
+            self.postMessage({id:id,needsDocument:true});
+            return;
+        }
         createImageBitmap(new Blob([bytes])).then(function(image) {
             try {
                 var width=image.width,height=image.height;
                 if(width<1||height<1||width*height>16777216) throw new Error('Image exceeds 16M pixels');
-                var canvas=new OffscreenCanvas(width,height),context=canvas.getContext('2d');
-                if(!context) throw new Error('Worker canvas decode unavailable');
+                var context;
+                try { context=new OffscreenCanvas(width,height).getContext('2d'); }
+                catch(error) { context=null; }
+                if(!context) { self.postMessage({id:id,needsDocument:true}); return; }
                 context.drawImage(image,0,0);
                 var rgba=context.getImageData(0,0,width,height).data.buffer;
                 self.postMessage({id:id,width:width,height:height,levels:[rgba]},[rgba]);

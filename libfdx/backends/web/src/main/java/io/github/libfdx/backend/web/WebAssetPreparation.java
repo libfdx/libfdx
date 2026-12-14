@@ -25,8 +25,10 @@ import org.teavm.jso.typedarrays.Uint8Array;
  * at a time. Manager-owned defaults use cooperative overflow; explicit instances reject saturation.
  * Sources are borrowed unchanged until completion; transfers copy them before detaching
  * the message buffer. Completion runs on the browser event loop (managed loaders marshal through
- * update). Missing Worker/OffscreenCanvas support, startup failure, or a crashed worker selects
- * cooperative fallback for accepted jobs. Invalid input fails its future.
+ * update). Missing Worker support, startup failure, or a crashed worker selects cooperative
+ * fallback for accepted jobs. If the bundled worker lacks a 2D canvas, only images requiring
+ * browser decoding move to the application thread. Raw PNG and mip jobs still run in the worker.
+ * Invalid input fails its future.
  * Disposal terminates the worker and cancels accepted jobs; late replies cannot publish results.
  * Raw PNG and mip filtering use the same Java implementation as the main application.
  */
@@ -57,7 +59,7 @@ public final class WebAssetPreparation implements ImageDecoder, TextureMipmapPre
     private WebAssetPreparation(String workerUrl, boolean cooperativeOverflow, boolean bundled) {
         this.cooperativeOverflow = cooperativeOverflow;
         if (!bundled && (workerUrl == null || workerUrl.isEmpty())) throw new FdxException("Worker URL is required");
-        if (imageWorkersAvailable()) worker = bundled
+        worker = bundled
                 ? WebWorkerConnection.bundled("assets", 10000, this::receive, this::unavailable)
                 : WebWorkerConnection.open(workerUrl, 10000, this::receive, this::unavailable);
         if (worker == null) fallback = true;
@@ -144,6 +146,12 @@ public final class WebAssetPreparation implements ImageDecoder, TextureMipmapPre
         if (job == null || messageId(message) != job.id) { unavailable(); return; }
         String error = messageError(message);
         if (error != null) { finish(job, new FdxException("Asset worker: " + error)); return; }
+        // The worker can decode raw PNG channels even on browsers that only expose a
+        // canvas in the window. Keep the queue and the worker alive for the next job.
+        if (job.encoded != null && needsDocument(message)) {
+            runFallback(job);
+            return;
+        }
         try {
             int width = messageWidth(message), height = messageHeight(message);
             if (width < 1 || height < 1 || (long) width * height > MAX_INPUT / 4
@@ -267,8 +275,10 @@ public final class WebAssetPreparation implements ImageDecoder, TextureMipmapPre
     private interface Step extends JSObject { void run(); }
     @JSBody(params="step",script="requestAnimationFrame(function(){step();});")
     private static native void nextFrame(Step step);
-    @JSBody(script="return typeof OffscreenCanvas === 'function' && typeof createImageBitmap === 'function';")
-    private static native boolean imageWorkersAvailable();
+
+    @JSBody(params = "m", script = "return m.needsDocument === true;")
+    private static native boolean needsDocument(JSObject m);
+
     @JSBody(params={"id","decode","bytes","width","height","srgb","alphaWeighted"},script="""
         return {id:id,decode:decode,bytes:bytes.buffer,width:width,height:height,srgb:srgb,alphaWeighted:alphaWeighted};
         """)
