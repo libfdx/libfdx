@@ -51,6 +51,7 @@ import io.github.libfdx.graphics.VertexAttribute;
 import io.github.libfdx.graphics.VertexFormat;
 import io.github.libfdx.graphics.VertexLayout;
 import io.github.libfdx.graphics.VertexStepMode;
+import io.github.libfdx.graphics.internal.DrawValidation;
 import io.github.libfdx.graphics.internal.ShaderRenderBindings;
 
 import java.nio.ByteBuffer;
@@ -684,7 +685,7 @@ public final class IosCMetalProvider implements GraphicsAttachmentProvider, Grap
                     descriptor.depthTestEnabled(), descriptor.depthWriteEnabled()),
                     descriptor.primitiveTopology(), descriptor.sampledTextureCount(), resourceBindings,
                     textureBindings(descriptor), samplerBindings(descriptor),
-                    descriptor.renderTargetLayout());
+                    descriptor.renderTargetLayout(), new DrawValidation(descriptor));
         }
 
         /**
@@ -913,7 +914,7 @@ public final class IosCMetalProvider implements GraphicsAttachmentProvider, Grap
         private IosCMetalRenderPipelineHandle pipeline;
         private RenderPassCompatibility compatibility;
         private IosCMetalBufferHandle indexBuffer;
-        private IosCMetalBufferHandle[] vertexBuffers = new IosCMetalBufferHandle[0];
+        private final IosCMetalBufferHandle[] vertexBuffers = new IosCMetalBufferHandle[CAPABILITIES.limits().maxVertexBuffers()];
         private IosCMetalTextureHandle[] textures = new IosCMetalTextureHandle[0];
         private boolean uniformDataDirty;
         private boolean hasUniformData;
@@ -992,15 +993,13 @@ public final class IosCMetalProvider implements GraphicsAttachmentProvider, Grap
         @Override
         public void setVertexBuffer(int slot, Buffer buffer) {
             ensureOpen();
-            if (slot < 0) {
-                throw new FdxException("Vertex buffer slot cannot be negative");
-            }
+            DrawValidation.requireSlot(slot, vertexBuffers.length);
             IosCMetalBufferHandle metalBuffer = IosCMetalResources.requireBuffer(buffer, attachment,
                     "Vertex buffer");
             if (metalBuffer.usage() != BufferUsage.VERTEX) {
                 throw new FdxException("RenderPass.setVertexBuffer requires a vertex buffer");
             }
-            rememberVertexBuffer(slot, metalBuffer);
+            vertexBuffers[slot] = metalBuffer;
             IosCMetal.setVertexBuffer(attachment.context, slot, metalBuffer.handle());
         }
 
@@ -1012,11 +1011,12 @@ public final class IosCMetalProvider implements GraphicsAttachmentProvider, Grap
         @Override
         public void setIndexBuffer(Buffer buffer) {
             ensureOpen();
-            indexBuffer = IosCMetalResources.requireBuffer(buffer, attachment, "Index buffer");
-            if (indexBuffer.usage() != BufferUsage.INDEX) {
+            var nextIndex = IosCMetalResources.requireBuffer(buffer, attachment, "Index buffer");
+            if (nextIndex.usage() != BufferUsage.INDEX) {
                 throw new FdxException("RenderPass.setIndexBuffer requires an index buffer");
             }
-            IosCMetal.setIndexBuffer(attachment.context, indexBuffer.handle());
+            IosCMetal.setIndexBuffer(attachment.context, nextIndex.handle());
+            indexBuffer = nextIndex;
         }
 
         /**
@@ -1220,7 +1220,10 @@ public final class IosCMetalProvider implements GraphicsAttachmentProvider, Grap
          */
         @Override
         public void draw(int vertexCount, int instanceCount, int firstVertex, int firstInstance) {
+            ensureOpen();
+            if (!DrawValidation.hasWork(vertexCount, instanceCount, firstVertex, firstInstance)) return;
             ensureReadyToDraw(false);
+            pipeline.draws.draw(vertexBuffers, vertexCount, instanceCount, firstVertex, firstInstance);
             bindUniforms();
             IosCMetal.draw(attachment.context, vertexCount, instanceCount, firstVertex, firstInstance);
         }
@@ -1236,10 +1239,10 @@ public final class IosCMetalProvider implements GraphicsAttachmentProvider, Grap
          */
         @Override
         public void drawIndexed(int indexCount, int instanceCount, int firstIndex, int baseVertex, int firstInstance) {
+            ensureOpen();
+            if (!DrawValidation.hasWork(indexCount, instanceCount, firstIndex, firstInstance)) return;
             ensureReadyToDraw(true);
-            if (indexBuffer == null) {
-                throw new FdxException("Index buffer must be set before indexed draws");
-            }
+            pipeline.draws.drawIndexed(vertexBuffers, indexBuffer, indexCount, instanceCount, firstIndex, baseVertex, firstInstance);
             bindUniforms();
             IosCMetal.drawIndexed(attachment.context, indexCount, instanceCount, firstIndex, baseVertex, firstInstance);
         }
@@ -1289,16 +1292,10 @@ public final class IosCMetalProvider implements GraphicsAttachmentProvider, Grap
         }
 
         private void ensureReadyToDraw(boolean indexed) {
-            ensureOpen();
             if (pipeline == null) {
                 throw new FdxException("Render pipeline must be set before draw");
             }
             IosCMetalResources.requirePipeline(pipeline, attachment, "Render pipeline");
-            for (int i = 0; i < vertexBuffers.length; i++) {
-                if (vertexBuffers[i] != null) {
-                    IosCMetalResources.requireBuffer(vertexBuffers[i], attachment, "Vertex buffer at slot " + i);
-                }
-            }
             if (indexed) {
                 IosCMetalResources.requireBuffer(indexBuffer, attachment, "Index buffer");
             }
@@ -1320,15 +1317,6 @@ public final class IosCMetalProvider implements GraphicsAttachmentProvider, Grap
             }
         }
 
-        private void rememberVertexBuffer(int slot, IosCMetalBufferHandle buffer) {
-            if (slot >= vertexBuffers.length) {
-                int nextLength = Math.max(slot + 1, Math.max(1, vertexBuffers.length * 2));
-                IosCMetalBufferHandle[] grown = new IosCMetalBufferHandle[nextLength];
-                System.arraycopy(vertexBuffers, 0, grown, 0, vertexBuffers.length);
-                vertexBuffers = grown;
-            }
-            vertexBuffers[slot] = buffer;
-        }
 
         private void bindUniforms() {
             if (!pipeline.uniformBufferEnabled()) {
@@ -1717,6 +1705,7 @@ public final class IosCMetalProvider implements GraphicsAttachmentProvider, Grap
     }
 
     private static final class IosCMetalRenderPipelineHandle implements RenderPipeline {
+        private final DrawValidation draws;
         private final IosCMetalGraphicsAttachment attachment;
         private final long handle;
         private final PrimitiveTopology primitiveTopology;
@@ -1729,7 +1718,7 @@ public final class IosCMetalProvider implements GraphicsAttachmentProvider, Grap
 
         IosCMetalRenderPipelineHandle(IosCMetalGraphicsAttachment attachment, long handle,
                 PrimitiveTopology primitiveTopology, int sampledTextureCount, ShaderRenderBindings resourceBindings,
-                int[] textureBindings, int[] samplerBindings, RenderTargetLayout targetLayout) {
+                int[] textureBindings, int[] samplerBindings, RenderTargetLayout targetLayout, DrawValidation draws) {
             this.attachment = attachment;
             this.handle = handle;
             this.primitiveTopology = primitiveTopology != null ? primitiveTopology : PrimitiveTopology.TRIANGLE_LIST;
@@ -1740,6 +1729,7 @@ public final class IosCMetalProvider implements GraphicsAttachmentProvider, Grap
             this.samplerBindings = samplerBindings != null ? samplerBindings.clone() : sequentialBindings(
                     sampledTextureCount);
             this.targetLayout = targetLayout;
+            this.draws = draws;
         }
 
         long handle() {

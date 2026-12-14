@@ -24,6 +24,7 @@ import io.github.libfdx.graphics.GraphicsEnvironment;
 import io.github.libfdx.graphics.GraphicsFeature;
 import io.github.libfdx.graphics.GraphicsFrame;
 import io.github.libfdx.graphics.GraphicsLimits;
+import io.github.libfdx.graphics.internal.DrawValidation;
 import io.github.libfdx.graphics.internal.ShaderRenderBindings;
 import io.github.libfdx.graphics.internal.TextureUploads;
 import io.github.libfdx.graphics.LoadOp;
@@ -3668,7 +3669,7 @@ public final class DesktopVulkanProvider implements GraphicsAttachmentProvider {
                     context.resourceDomain(), prepared.pipeline(), prepared.layout());
             try {
                 return new VulkanRenderPipelineHandle(context, allocation, descriptor.primitiveTopology(), descriptor.sampledTextureCount(),
-                        prepared.resources(), prepared.uniformSetIndex(), descriptor.renderTargetLayout());
+                        prepared.resources(), prepared.uniformSetIndex(), descriptor.renderTargetLayout(), new DrawValidation(descriptor));
             } catch (RuntimeException | Error failure) { allocation.retire(); throw failure; }
         }
 
@@ -5677,6 +5678,7 @@ public final class DesktopVulkanProvider implements GraphicsAttachmentProvider {
      * @author xpenatan
      */
     static final class VulkanRenderPipelineHandle implements RenderPipeline {
+        final DrawValidation draws;
         private final VulkanContext context;
         private final VulkanRenderPipelineAllocation allocation;
         private final PrimitiveTopology primitiveTopology;
@@ -5689,7 +5691,7 @@ public final class DesktopVulkanProvider implements GraphicsAttachmentProvider {
         VulkanRenderPipelineHandle(VulkanContext context, VulkanRenderPipelineAllocation allocation,
                 PrimitiveTopology primitiveTopology, int sampledTextureCount,
                 ShaderRenderBindings resourceBindings, int uniformDescriptorSetIndex,
-                RenderTargetLayout targetLayout) {
+                RenderTargetLayout targetLayout, DrawValidation draws) {
             this.context = context;
             this.allocation = allocation;
             this.primitiveTopology = primitiveTopology;
@@ -5697,6 +5699,7 @@ public final class DesktopVulkanProvider implements GraphicsAttachmentProvider {
             this.resourceBindings = resourceBindings;
             this.uniformDescriptorSetIndex = uniformDescriptorSetIndex;
             this.targetLayout = targetLayout;
+            this.draws = draws;
         }
 
         long pipeline() {

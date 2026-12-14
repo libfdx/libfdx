@@ -128,6 +128,14 @@ application-owned unless another owner explicitly accepts them. Resources,
 descriptors, bindings, and commands reject disposed or incompatible values
 before native calls where possible.
 
+Games targeting desktop and web can check vertex layouts in a JVM test before
+creating a device. Supply the same layouts and shader reflection used by the
+game, then call `pipeline.validateVertexInputs(GraphicsLimits.conservativeRender())`
+on the `RenderPipelineDescriptor`. This checks stream counts, byte strides,
+locations and reflected vertex inputs. Pipeline creation always checks the
+actual device limits and features. See `VertexLayout` and `RenderPass` for
+alignment, binding lifetime and indexed draw requirements.
+
 Recorded-command providers retain native allocations referenced by recorded
 work until it is submitted or abandoned. Later CPU rewrites or resource
 disposal must not mutate already recorded commands. Immediate execution on one

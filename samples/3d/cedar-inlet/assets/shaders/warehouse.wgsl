@@ -1,6 +1,6 @@
 // Static, world-space geometry. Keep the rig, foliage and terrain transforms
 // out of the three freight house views.
-@vertex fn freightVertex(original:Input)->Surface {
+@vertex fn freightVertex(original:WorldVertex)->Surface {
     var v=original;
     var o:Surface;
     o.normal=surfaceNormal(v.packedNormal);

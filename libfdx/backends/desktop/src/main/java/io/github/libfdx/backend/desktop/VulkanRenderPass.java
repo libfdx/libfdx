@@ -10,6 +10,7 @@ import io.github.libfdx.backend.desktop.DesktopVulkanProvider.VulkanTextureViewH
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.core.ProviderId;
 import io.github.libfdx.graphics.Buffer;
+import io.github.libfdx.graphics.internal.DrawValidation;
 import io.github.libfdx.graphics.BufferUsage;
 import io.github.libfdx.graphics.RenderPass;
 import io.github.libfdx.graphics.RenderPassCompatibility;
@@ -54,7 +55,7 @@ final class VulkanRenderPass implements RenderPass {
     private ShaderParameterBlock compatibilityUniformBlock;
     private VulkanRenderPipelineHandle pipeline;
     private RenderPassCompatibility compatibility;
-    private VulkanBuffers.Handle vertexBuffer;
+    private final VulkanBuffers.Handle[] vertexBuffers = new VulkanBuffers.Handle[DesktopVulkanProvider.CAPABILITIES.limits().maxVertexBuffers()];
     private VulkanBuffers.Handle indexBuffer;
     private VulkanTextureHandle[] textures = new VulkanTextureHandle[0];
     // A texture handle can acquire new native storage during an upload. Compare the
@@ -80,7 +81,7 @@ final class VulkanRenderPass implements RenderPass {
         this.renderTargetHeight = renderTargetHeight;
         this.compatibility = compatibility;
         pipeline = null;
-        vertexBuffer = null;
+        Arrays.fill(vertexBuffers, null);
         indexBuffer = null;
         Arrays.fill(textures, null);
         Arrays.fill(boundTextures, null);
@@ -130,7 +131,8 @@ final class VulkanRenderPass implements RenderPass {
         if (buffer == null) {
             throw new FdxException("Vertex buffer cannot be null");
         }
-        vertexBuffer = VulkanResources.requireBuffer(buffer, context.resourceDomain(), "Vertex buffer");
+        DrawValidation.requireSlot(slot, vertexBuffers.length);
+        var vertexBuffer = VulkanResources.requireBuffer(buffer, context.resourceDomain(), "Vertex buffer");
         if (vertexBuffer.usage() != BufferUsage.VERTEX) {
             throw new FdxException("RenderPass.setVertexBuffer requires a vertex buffer");
         }
@@ -140,6 +142,7 @@ final class VulkanRenderPass implements RenderPass {
             vkCmdBindVertexBuffers(context.commandBuffer(), slot, buffers, offsets);
         }
         context.markRecordedResource(vertexBuffer.resource());
+        vertexBuffers[slot] = vertexBuffer;
     }
 
     @Override
@@ -148,12 +151,13 @@ final class VulkanRenderPass implements RenderPass {
         if (buffer == null) {
             throw new FdxException("Index buffer cannot be null");
         }
-        indexBuffer = VulkanResources.requireBuffer(buffer, context.resourceDomain(), "Index buffer");
-        if (indexBuffer.usage() != BufferUsage.INDEX) {
+        var nextIndex = VulkanResources.requireBuffer(buffer, context.resourceDomain(), "Index buffer");
+        if (nextIndex.usage() != BufferUsage.INDEX) {
             throw new FdxException("RenderPass.setIndexBuffer requires an index buffer");
         }
-        vkCmdBindIndexBuffer(context.commandBuffer(), indexBuffer.buffer(), 0L, VK_INDEX_TYPE_UINT16);
-        context.markRecordedResource(indexBuffer.resource());
+        vkCmdBindIndexBuffer(context.commandBuffer(), nextIndex.buffer(), 0L, VK_INDEX_TYPE_UINT16);
+        context.markRecordedResource(nextIndex.resource());
+        indexBuffer = nextIndex;
     }
 
     @Override
@@ -315,7 +319,9 @@ final class VulkanRenderPass implements RenderPass {
     @Override
     public void draw(int vertexCount, int instanceCount, int firstVertex, int firstInstance) {
         ensureOpen();
+        if (!DrawValidation.hasWork(vertexCount, instanceCount, firstVertex, firstInstance)) return;
         validateBoundResources(false);
+        pipeline.draws.draw(vertexBuffers, vertexCount, instanceCount, firstVertex, firstInstance);
         bindTextures();
         bindUniforms();
         vkCmdDraw(context.commandBuffer(), vertexCount, instanceCount, firstVertex, firstInstance);
@@ -324,7 +330,9 @@ final class VulkanRenderPass implements RenderPass {
     @Override
     public void drawIndexed(int indexCount, int instanceCount, int firstIndex, int baseVertex, int firstInstance) {
         ensureOpen();
+        if (!DrawValidation.hasWork(indexCount, instanceCount, firstIndex, firstInstance)) return;
         validateBoundResources(true);
+        pipeline.draws.drawIndexed(vertexBuffers, indexBuffer, indexCount, instanceCount, firstIndex, baseVertex, firstInstance);
         bindTextures();
         bindUniforms();
         vkCmdDrawIndexed(context.commandBuffer(), indexCount, instanceCount, firstIndex, baseVertex, firstInstance);
@@ -345,7 +353,7 @@ final class VulkanRenderPass implements RenderPass {
             colorAttachment.markRenderPassEnded(renderTargetAllocation);
         }
         pipeline = null;
-        vertexBuffer = null;
+        Arrays.fill(vertexBuffers, null);
         indexBuffer = null;
         Arrays.fill(textures, null);
         Arrays.fill(boundTextures, null);
@@ -373,9 +381,6 @@ final class VulkanRenderPass implements RenderPass {
             throw new FdxException("Render pipeline must be set before drawing");
         }
         VulkanResources.requirePipeline(pipeline, context.resourceDomain(), "Render pipeline");
-        if (vertexBuffer != null) {
-            VulkanResources.requireBuffer(vertexBuffer, context.resourceDomain(), "Vertex buffer");
-        }
         if (indexed) {
             if (indexBuffer == null) {
                 throw new FdxException("Index buffer must be set before drawIndexed");

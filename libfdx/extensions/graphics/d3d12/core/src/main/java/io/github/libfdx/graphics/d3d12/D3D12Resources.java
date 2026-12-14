@@ -9,6 +9,7 @@ import io.github.libfdx.graphics.FrameBuffer;
 import io.github.libfdx.graphics.GraphicsFrame;
 import io.github.libfdx.graphics.RenderPipeline;
 import io.github.libfdx.graphics.RenderTargetLayout;
+import io.github.libfdx.graphics.internal.DrawValidation;
 import io.github.libfdx.graphics.internal.ShaderRenderBindings;
 import io.github.libfdx.graphics.shader.ShaderLanguage;
 import io.github.libfdx.graphics.shader.ShaderModule;
@@ -393,16 +394,18 @@ final class D3D12Shader extends D3D12Resource implements ShaderModule {
 }
 
 final class D3D12Pipeline extends D3D12Resource implements RenderPipeline {
+    final DrawValidation draws;
     private final int sampledTextureCount;
     private final ShaderRenderBindings resourceBindings;
     private final RenderTargetLayout targetLayout;
 
     D3D12Pipeline(D3D12Context context, long nativeHandle, int sampledTextureCount,
-            ShaderRenderBindings resourceBindings, RenderTargetLayout targetLayout) {
+            ShaderRenderBindings resourceBindings, RenderTargetLayout targetLayout, DrawValidation draws) {
         super(context, nativeHandle);
         this.sampledTextureCount = sampledTextureCount;
         this.resourceBindings = resourceBindings;
         this.targetLayout = targetLayout;
+        this.draws = draws;
     }
 
     int sampledTextureCount() {

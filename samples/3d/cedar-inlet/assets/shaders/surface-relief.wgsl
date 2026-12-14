@@ -628,8 +628,10 @@ fn materialOffset(v:Surface,mat:f32,n:vec3f,px:vec3f,py:vec3f,dx:vec2f,dy:vec2f)
 
 // Reuse sceneryVertex's instance and wind pose. A millimetric allowance compensates for
 // quantization when the depth attachment was filled from the cached HDR bank.
-@vertex fn reliefVertex(v:Input)->Surface {
-    var s=transformSurface(v,false);
+@vertex fn reliefVertex(v:Input)->Surface { return reliefBias(transformSurface(v,false)); }
+@vertex fn worldReliefVertex(v:WorldVertex)->Surface { return reliefBias(worldSurface(v)); }
+fn reliefBias(surface:Surface)->Surface {
+    var s=surface;
     let bias=min(.002*s.clip.w+.0008,.018)*.18*select(1.,2.,scene.passInfo.z<0.)/max(.12,s.clip.w);
     s.clip.z+=select(-bias,bias,scene.passInfo.w<.5);
     return s;

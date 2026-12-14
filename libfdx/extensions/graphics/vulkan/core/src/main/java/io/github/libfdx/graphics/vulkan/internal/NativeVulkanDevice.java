@@ -15,6 +15,7 @@ import io.github.libfdx.graphics.RenderPipelineDescriptor;
 import io.github.libfdx.graphics.Texture;
 import io.github.libfdx.graphics.TextureDescriptor;
 import io.github.libfdx.graphics.VertexLayout;
+import io.github.libfdx.graphics.internal.DrawValidation;
 import io.github.libfdx.graphics.internal.ShaderRenderBindings;
 import io.github.libfdx.graphics.internal.TextureUploads;
 import io.github.libfdx.graphics.shader.ShaderLanguage;
@@ -449,7 +450,7 @@ final class NativeVulkanDevice implements GraphicsDevice {
                 descriptor.sampledTextureCount(),
                 resourceBindings,
                 resourceBindings.uniformSetIndex(),
-                descriptor.renderTargetLayout());
+                descriptor.renderTargetLayout(), new DrawValidation(descriptor));
     }
 
     @Override

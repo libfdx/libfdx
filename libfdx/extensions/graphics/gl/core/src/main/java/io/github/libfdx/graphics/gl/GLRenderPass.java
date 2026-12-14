@@ -3,6 +3,7 @@ package io.github.libfdx.graphics.gl;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.core.ProviderId;
 import io.github.libfdx.graphics.Buffer;
+import io.github.libfdx.graphics.internal.DrawValidation;
 import io.github.libfdx.graphics.BufferUsage;
 import io.github.libfdx.graphics.RenderPass;
 import io.github.libfdx.graphics.RenderPassCompatibility;
@@ -38,7 +39,7 @@ final class GLRenderPass implements RenderPass {
 
     void multipleTargets(GLMultipleTargets targets) { multipleTargets = targets; }
     private GLRenderPipelineHandle pipeline;
-    private GLBufferHandle[] vertexBuffers = new GLBufferHandle[2];
+    private final GLBufferHandle[] vertexBuffers = new GLBufferHandle[GLGraphicsDevice.MAX_VERTEX_BUFFERS];
     private boolean[] enabledVertexAttributes = new boolean[16];
     private GLTextureHandle[] textures = new GLTextureHandle[0];
     private int activeTextureSlot;
@@ -165,15 +166,12 @@ final class GLRenderPass implements RenderPass {
     @Override
     public void setVertexBuffer(int slot, Buffer buffer) {
         ensureOpen();
-        if (slot < 0) {
-            throw new FdxException("Vertex buffer slot cannot be negative");
-        }
+        DrawValidation.requireSlot(slot, vertexBuffers.length);
         GLBufferHandle vertexBuffer =
                 GLResources.requireBuffer(buffer, resourceDomain, "Vertex buffer");
         if (vertexBuffer.usage() != BufferUsage.VERTEX) {
             throw new FdxException("RenderPass.setVertexBuffer requires a vertex buffer");
         }
-        ensureVertexBufferSlot(slot);
         if (vertexBuffers[slot] == vertexBuffer) {
             return;
         }
@@ -436,19 +434,18 @@ final class GLRenderPass implements RenderPass {
      */
     @Override
     public void draw(int vertexCount, int instanceCount, int firstVertex, int firstInstance) {
-        validateDraw(instanceCount);
-        if (instanceCount == 0) {
-            return;
-        }
+        ensureOpen();
+        if (!DrawValidation.hasWork(vertexCount, instanceCount, firstVertex, firstInstance)) return;
         if (pipeline == null) {
             throw new FdxException("Render pipeline must be set before draw");
         }
         validateBoundResources(false);
+        pipeline.draws.draw(vertexBuffers, vertexCount, instanceCount, firstVertex, firstInstance);
         if (firstInstance != 0) {
             throw new FdxException("GL draw currently supports firstInstance=0 only");
         }
         applyUniformBuffer();
-        if (instanceCount == 1) {
+        if (instanceCount == 1 && !pipeline.draws.instanced()) {
             gl.drawArrays(pipeline.primitiveTopology(), firstVertex, vertexCount);
             return;
         }
@@ -466,10 +463,8 @@ final class GLRenderPass implements RenderPass {
      */
     @Override
     public void drawIndexed(int indexCount, int instanceCount, int firstIndex, int baseVertex, int firstInstance) {
-        validateDraw(instanceCount);
-        if (instanceCount == 0) {
-            return;
-        }
+        ensureOpen();
+        if (!DrawValidation.hasWork(indexCount, instanceCount, firstIndex, firstInstance)) return;
         if (pipeline == null) {
             throw new FdxException("Render pipeline must be set before drawIndexed");
         }
@@ -477,12 +472,13 @@ final class GLRenderPass implements RenderPass {
             throw new FdxException("Index buffer must be set before drawIndexed");
         }
         validateBoundResources(true);
+        pipeline.draws.drawIndexed(vertexBuffers, indexBuffer, indexCount, instanceCount, firstIndex, baseVertex, firstInstance);
         if (firstInstance != 0) {
             throw new FdxException("GL drawIndexed currently supports firstInstance=0 only");
         }
         applyUniformBuffer();
         int offsetBytes = firstIndex * 2;
-        if (instanceCount == 1) {
+        if (instanceCount == 1 && !pipeline.draws.instanced()) {
             gl.drawElementsBaseVertex(pipeline.primitiveTopology(), indexCount, offsetBytes, baseVertex);
             return;
         }
@@ -585,7 +581,7 @@ final class GLRenderPass implements RenderPass {
         if (pipeline == null || slot >= vertexBuffers.length || vertexBuffers[slot] == null) {
             return;
         }
-        if (slot >= pipeline.vertexLayoutCount()) {
+        if (slot >= pipeline.vertexLayoutCount() || vertexBuffers[slot].isDisposed()) {
             return;
         }
         VertexLayout layout = pipeline.vertexLayout(slot);
@@ -624,17 +620,6 @@ final class GLRenderPass implements RenderPass {
         enabledVertexAttributes = Arrays.copyOf(enabledVertexAttributes, next);
     }
 
-    private void ensureVertexBufferSlot(int slot) {
-        if (slot < vertexBuffers.length) {
-            return;
-        }
-        int next = vertexBuffers.length;
-        while (next <= slot) {
-            next *= 2;
-        }
-        vertexBuffers = Arrays.copyOf(vertexBuffers, next);
-    }
-
     private void ensureTextureSlots(int textureCount) {
         // The active pipeline bounds the slots. Reuse capacity across smaller layouts.
         if (textures.length < textureCount) {
@@ -642,13 +627,6 @@ final class GLRenderPass implements RenderPass {
             return;
         }
         Arrays.fill(textures, null);
-    }
-
-    private void validateDraw(int instanceCount) {
-        ensureOpen();
-        if (instanceCount < 0) {
-            throw new FdxException("Instance count cannot be negative");
-        }
     }
 
     private void ensureOpen() {
@@ -664,14 +642,6 @@ final class GLRenderPass implements RenderPass {
 
     private void validateBoundResources(boolean indexed) {
         GLResources.requireUsable(pipeline, resourceDomain, "Render pipeline");
-        for (int slot = 0; slot < pipeline.vertexLayoutCount(); slot++) {
-            if (slot >= vertexBuffers.length || vertexBuffers[slot] == null) {
-                throw new FdxException("Vertex buffer slot " + slot + " must be set before draw");
-            }
-            if (vertexBuffers[slot].isDisposed()) {
-                throw new FdxException("Vertex buffer slot " + slot + " has been disposed");
-            }
-        }
         if (indexed) {
             GLResources.requireUsable(indexBuffer, resourceDomain, "Index buffer");
         }

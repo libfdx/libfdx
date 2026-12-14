@@ -7,6 +7,7 @@ import io.github.libfdx.collections.Array;
 import io.github.libfdx.core.ProviderId;
 import io.github.libfdx.graphics.RenderPipeline;
 import io.github.libfdx.graphics.RenderTargetLayout;
+import io.github.libfdx.graphics.internal.DrawValidation;
 import io.github.libfdx.graphics.internal.ShaderRenderBindings;
 
 /**
@@ -21,7 +22,7 @@ final class WGPURenderPipelineHandle extends WGPURecordedResource implements Ren
     private final WGPUBindGroupLayout[] uniformBindGroupLayouts;
     private final int sampledTextureCount;
     private final int textureBindGroupIndex;
-    private final int vertexBufferCount;
+    final DrawValidation draws;
     private final ShaderRenderBindings resourceBindings;
     private final RenderTargetLayout targetLayout;
     private Array<WGPUTextureBindGroupResource> textureBindGroups;
@@ -37,7 +38,7 @@ final class WGPURenderPipelineHandle extends WGPURecordedResource implements Ren
             WGPUBindGroupLayout textureBindGroupLayout,
             WGPUBindGroupLayout[] uniformBindGroupLayouts,
             int sampledTextureCount, int textureBindGroupIndex,
-            int vertexBufferCount, ShaderRenderBindings resourceBindings,
+            DrawValidation draws, ShaderRenderBindings resourceBindings,
             RenderTargetLayout targetLayout) {
         super(resourceDomain);
         this.nativePipeline = nativePipeline;
@@ -46,7 +47,7 @@ final class WGPURenderPipelineHandle extends WGPURecordedResource implements Ren
         this.uniformBindGroupLayouts = uniformBindGroupLayouts;
         this.sampledTextureCount = sampledTextureCount;
         this.textureBindGroupIndex = textureBindGroupIndex;
-        this.vertexBufferCount = vertexBufferCount;
+        this.draws = draws;
         this.resourceBindings = resourceBindings;
         this.targetLayout = targetLayout;
     }
@@ -73,10 +74,6 @@ final class WGPURenderPipelineHandle extends WGPURecordedResource implements Ren
 
     int uniformBindGroupIndex(int index) {
         return resourceBindings.uniformSetIndex(index);
-    }
-
-    int vertexBufferCount() {
-        return vertexBufferCount;
     }
 
     ShaderRenderBindings resourceBindings() {

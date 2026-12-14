@@ -4,6 +4,7 @@ import io.github.libfdx.backend.psp.natives.PSPMemory;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.core.ProviderId;
 import io.github.libfdx.graphics.Buffer;
+import io.github.libfdx.graphics.internal.DrawValidation;
 import io.github.libfdx.graphics.BufferDescriptor;
 import io.github.libfdx.graphics.BufferUsage;
 import io.github.libfdx.graphics.CommandEncoder;
@@ -687,10 +688,11 @@ public final class PspGraphicsContext implements GraphicsContext {
         @Override
         public void setVertexBuffer(Buffer buffer) {
             ensureOpen();
-            vertexBuffer = checked(buffer, PspBuffer.class, "vertex buffer");
-            if (vertexBuffer.usage() != BufferUsage.VERTEX) {
+            var next = checked(buffer, PspBuffer.class, "vertex buffer");
+            if (next.usage() != BufferUsage.VERTEX) {
                 throw new FdxException("PSP RenderPass.setVertexBuffer requires a vertex buffer");
             }
+            vertexBuffer = next;
         }
 
         /**
@@ -719,11 +721,17 @@ public final class PspGraphicsContext implements GraphicsContext {
         @Override
         public void draw(int vertexCount, int instanceCount, int firstVertex, int firstInstance) {
             ensureOpen();
+            if (!DrawValidation.hasWork(vertexCount, instanceCount, firstVertex, firstInstance)) return;
             if (pipeline == null) {
                 throw new FdxException("PSP render pipeline must be set before draw");
             }
-            if (vertexBuffer == null) {
-                throw new FdxException("PSP vertex buffer must be set before draw");
+            if (vertexBuffer == null || vertexBuffer.isDisposed()) {
+                throw new FdxException("PSP draw requires a live vertex buffer");
+            }
+            int outputStride = pipeline.textured ? PspSpriteVertex.BYTES : PspShapeVertex.BYTES;
+            if (vertexCount > vertexBuffer.writtenSize / pipeline.stride - firstVertex
+                    || vertexCount > Integer.MAX_VALUE / outputStride) {
+                throw new FdxException("PSP draw exceeds the written vertex data or conversion buffer limit");
             }
             if (instanceCount != 1 || firstInstance != 0) {
                 throw new FdxException("PSP render path does not support instanced draws");
@@ -777,9 +785,6 @@ public final class PspGraphicsContext implements GraphicsContext {
             ByteBuffer convertedVertices = spriteVertexBuffer(outputBytes);
             int stride = pipeline.stride;
             int sourceOffset = firstVertex * stride;
-            if (sourceOffset + vertexCount * stride > vertexBuffer.writtenSize) {
-                throw new FdxException("PSP draw range exceeds the written vertex buffer");
-            }
             for (int i = 0; i < vertexCount; i++) {
                 int offset = sourceOffset + i * stride;
                 float x = vertexBuffer.floatAt(offset);
@@ -811,9 +816,6 @@ public final class PspGraphicsContext implements GraphicsContext {
             ByteBuffer convertedVertices = shapeVertexBuffer(outputBytes);
             int stride = pipeline.stride;
             int sourceOffset = firstVertex * stride;
-            if (sourceOffset + vertexCount * stride > vertexBuffer.writtenSize) {
-                throw new FdxException("PSP draw range exceeds the written vertex buffer");
-            }
             for (int i = 0; i < vertexCount; i++) {
                 int offset = sourceOffset + i * stride;
                 float x = vertexBuffer.floatAt(offset);

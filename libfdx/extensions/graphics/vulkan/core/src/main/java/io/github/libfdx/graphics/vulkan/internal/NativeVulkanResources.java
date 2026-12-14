@@ -12,6 +12,7 @@ import io.github.libfdx.graphics.TextureDescriptor;
 import io.github.libfdx.graphics.TextureFormat;
 import io.github.libfdx.graphics.TextureUsage;
 import io.github.libfdx.graphics.TextureView;
+import io.github.libfdx.graphics.internal.DrawValidation;
 import io.github.libfdx.graphics.internal.ShaderRenderBindings;
 import io.github.libfdx.graphics.shader.ShaderLanguage;
 import io.github.libfdx.graphics.shader.ShaderModule;
@@ -404,6 +405,7 @@ final class NativeVulkanResources {
     }
 
     static final class PipelineHandle implements RenderPipeline {
+        final DrawValidation draws;
         boolean published = true;
         private final NativeVulkanAttachment attachment;
         private final long handle;
@@ -421,7 +423,7 @@ final class NativeVulkanResources {
                 int sampledTextureCount,
                 ShaderRenderBindings resourceBindings,
                 int uniformDescriptorSetIndex,
-                RenderTargetLayout targetLayout) {
+                RenderTargetLayout targetLayout, DrawValidation draws) {
             this.attachment = attachment;
             this.handle = handle;
             this.primitiveTopology = primitiveTopology;
@@ -429,6 +431,7 @@ final class NativeVulkanResources {
             this.resourceBindings = resourceBindings;
             this.uniformDescriptorSetIndex = uniformDescriptorSetIndex;
             this.targetLayout = targetLayout;
+            this.draws = draws;
         }
 
         long handle() {

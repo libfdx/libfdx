@@ -196,6 +196,22 @@ tasks.register("verify_gallery_hud") {
     dependsOn(captureGalleryWidgets)
 }
 
+tasks.register<JavaExec>("validate_desktop_instancing") {
+    group = "verification"
+    description = "Checks rendered pixels for packed and instanced draws on desktop graphics providers."
+    classpath(tasks.named("libfdx_desktop_jvm_tests_auto_build"))
+    mainClass.set("io.github.libfdx.tests.utils.desktoptestlauncher.DesktopTestLauncher")
+    workingDir = rootProject.projectDir
+    jvmArgs("--enable-native-access=ALL-UNNAMED")
+    systemProperties(gradle.startParameter.systemPropertiesArgs.filterKeys { it.startsWith("libfdx.test.") })
+    systemProperty("libfdx.test.name", "auto")
+    systemProperty("libfdx.test.autoTests", "InstancingBasicTest")
+    val os = System.getProperty("os.name").lowercase()
+    if ("libfdx.test.autoGraphics" !in systemProperties && !os.startsWith("windows")) {
+        systemProperty("libfdx.test.autoGraphics", if (os.startsWith("mac")) "gl,wgpu" else "gl,vulkan,wgpu")
+    }
+}
+
 tasks.register("validate_desktop_graphics") {
     group = "verification"
     description = "Runs the desktop test/API matrix and writes an incremental checklist."

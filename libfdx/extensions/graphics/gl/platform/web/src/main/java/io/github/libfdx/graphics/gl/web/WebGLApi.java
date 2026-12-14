@@ -32,6 +32,11 @@ import java.nio.ByteBuffer;
  */
 final class WebGLApi implements GLApi {
     @Override
+    public int maxVertexBufferStride() {
+        return io.github.libfdx.graphics.GraphicsLimits.PORTABLE_VERTEX_BUFFER_STRIDE_LIMIT;
+    }
+
+    @Override
     public long shaderLoadingBudgetNanos() { return 2_000_000L; }
     private Boolean parallelCompilationSupported;
     @Override

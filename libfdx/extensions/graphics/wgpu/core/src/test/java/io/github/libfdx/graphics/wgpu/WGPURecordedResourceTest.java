@@ -232,7 +232,7 @@ final class WGPURecordedResourceTest {
         WGPUResourceDomain domain = new WGPUResourceDomain();
         WGPURenderPipelineHandle pipeline = new WGPURenderPipelineHandle(
                 domain, null, null, null, new WGPUBindGroupLayout[0],
-                0, -1, 0, null, null);
+                0, -1, null, null, null);
         WGPURecordedResources first = new WGPURecordedResources();
         WGPURecordedResources second = new WGPURecordedResources();
         first.mark(pipeline);
@@ -257,7 +257,7 @@ final class WGPURecordedResourceTest {
         WGPUShaderModuleHandle shader = new WGPUShaderModuleHandle(firstDomain, null, ShaderLanguage.WGSL);
         WGPURenderPipelineHandle pipeline = new WGPURenderPipelineHandle(
                 firstDomain, null, null, null,
-                new WGPUBindGroupLayout[0], 0, -1, 0, null, null);
+                new WGPUBindGroupLayout[0], 0, -1, null, null, null);
 
         assertSame(texture, WGPUResources.requireTexture(texture, firstDomain, "Texture"));
         assertSame(shader, WGPUResources.requireShaderModule(shader, firstDomain, "Shader"));

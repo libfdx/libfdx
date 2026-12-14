@@ -78,6 +78,13 @@ struct Scene {
 @group(1) @binding(30) var brdfMap : texture_2d<f32>;
 @group(1) @binding(31) var brdfSampler : sampler;
 
+// Packed scenery is already in world space. It has no instance stream.
+struct WorldVertex {
+    @location(0) position : vec3f,
+    @location(1) packedNormal : vec4f,
+    @location(2) uv : vec2f,
+    @location(3) paint : vec4f,
+};
 struct Input {
     @location(0) position : vec3f,
     @location(1) packedNormal : vec4f,
@@ -279,8 +286,8 @@ fn swashAt(p:vec3f)->vec2f {
     return levels;
 }
 
-@vertex fn groundVertex(v:Input)->Surface {
-    var o=transformSurface(v,false);
+fn withSwash(surface:Surface)->Surface {
+    var o=surface;
     let mat=sceneryMaterial(round(o.uvMaterial.z));
     if(mat==2. || mat==3. || mat==12. || mat==16. || mat==17.){
         o.tree=vec4f(o.tree.x,swashAt(o.world),o.tree.w);
@@ -288,6 +295,9 @@ fn swashAt(p:vec3f)->vec2f {
     return o;
 }
 
+@vertex fn groundVertex(v:Input)->Surface { return withSwash(transformSurface(v,false)); }
+@vertex fn worldGroundVertex(v:WorldVertex)->Surface { return withSwash(worldSurface(v)); }
+@vertex fn worldCrownVertex(v:WorldVertex)->Surface { return worldSurface(v); }
 @vertex fn sceneryVertex(v:Input)->Surface { return transformSurface(v, false); }
 fn plantTexel(uv:vec2f,dx:vec2f,dy:vec2f)->vec4f {
     // Boughs, understory, individual sedge sprays, and grouped fans share one atlas.
@@ -405,21 +415,14 @@ fn swingDoor(v:vec3f,origin:vec2f)->vec3f {
     return vec3f(r.x,v.y,r.y);
 }
 
-fn transformSurface(inputVertex : Input, animated:bool) -> Surface {
-    var v=inputVertex;
+struct DecodedSurface { surface:Surface, bend:f32 };
+fn decodeSurface(vertex:WorldVertex)->DecodedSurface {
+    var v=vertex;
     var o : Surface;
     let surfaceCode=round(255.*v.paint.a);
     if(surfaceCode>=90. && surfaceCode<=92.){v.position=swingDoor(v.position,scene.doorPose.xy);}
     var uvMaterial=vec3f(v.uv,timberMaterial(surfaceCode));
-    if(scene.passInfo.x==11.){
-        let q=beamSpace(v.position);
-        let z=scene.passInfo.z*q.z+(scene.passInfo.w-scene.passInfo.z)*(q.z-.04)*(25./24.96);
-        o.clip=vec4f(q.xy,z,q.z);
-        o.world=v.position;
-        o.uvMaterial=uvMaterial;
-        return o;
-    }
-    var authoredNormal=surfaceNormal(v.packedNormal);
+    o.normal=surfaceNormal(v.packedNormal);
     let species=floor(uvMaterial.z+.5);
     var woodBend=0.;
     if((species==4. || species==13. || species==31. || species==32.) && uvMaterial.x>12.){
@@ -439,17 +442,48 @@ fn transformSurface(inputVertex : Input, animated:bool) -> Surface {
         tint.b=floor(soilAndShade/8.)/31.;
         o.inclination=(soilAndShade%8.)/7.;
     }
-    if(!animated && (species<30. || species>=50.) && all(v.placement==vec4f(0.,0.,0.,1.)) && all(v.rotation==vec2f(1.,0.))){
-        // These vertices were baked into world space. Scenery passes only draw
-        // them to the main or mirrored camera and require no instance or rig math.
-        let wind=vegetationPose(v.position,uvMaterial.xy,species,woodBend);
-        o.world=v.position+wind.delta;
-        let renderY=select(o.world.y,-o.world.y,scene.passInfo.x==1.);
-        o.clip=scene.viewProjection*vec4f(o.world.x,renderY,o.world.z,1.);
-        o.normal=vec3f(authoredNormal.x,authoredNormal.y-dot(authoredNormal.xz,wind.tilt),authoredNormal.z);
-        o.uvMaterial=uvMaterial;o.tint=tint;
-        return o;
+    o.world=v.position;
+    o.uvMaterial=uvMaterial;
+    o.tint=tint;
+    return DecodedSurface(o,woodBend);
+}
+
+// Ground, buildings and individually authored vegetation have no placement,
+// scale or rig. Keep their positions independent of the prototype stream.
+fn worldSurface(v:WorldVertex)->Surface {
+    let data=decodeSurface(v);
+    var o=data.surface;
+    let wind=vegetationPose(o.world,o.uvMaterial.xy,o.uvMaterial.z,data.bend);
+    o.world+=wind.delta;
+    o.normal.y-=dot(o.normal.xz,wind.tilt);
+    let renderY=select(o.world.y,-o.world.y,scene.passInfo.x==1.);
+    o.clip=scene.viewProjection*vec4f(o.world.x,renderY,o.world.z,1.);
+    return o;
+}
+
+@vertex fn worldSurveyVertex(v:WorldVertex)->Surface {
+    var o=decodeSurface(v).surface;
+    if(scene.passInfo.x==11.){
+        let q=beamSpace(o.world);
+        let z=scene.passInfo.z*q.z+(scene.passInfo.w-scene.passInfo.z)*(q.z-.04)*(25./24.96);
+        o.clip=vec4f(q.xy,z,q.z);
+    }else{
+        let q=depthPosition(o.world);
+        o.clip=vec4f(q.xy,mix(scene.passInfo.z,scene.passInfo.w,q.z),1.);
     }
+    return o;
+}
+
+fn transformSurface(inputVertex:Input, animated:bool)->Surface {
+    var v=inputVertex;
+    let data=decodeSurface(WorldVertex(v.position,v.packedNormal,v.uv,v.paint));
+    var o=data.surface;
+    v.position=o.world;
+    var authoredNormal=o.normal;
+    var uvMaterial=o.uvMaterial;
+    var woodBend=data.bend;
+    let tint=o.tint;
+    let species=floor(uvMaterial.z+.5);
     let fittedCover=species>=37. && species<=39. && v.rotation.y>2048.;
     let fittedStone=(species==35. || species==36.) && v.rotation.y>2048.;
     let shoreProp=(fittedStone || species==13. || species==16.) && v.rotation.y>2048. && v.rotation.x<0.;
@@ -2286,7 +2320,7 @@ fn sampleCrown(v:Surface,uv:vec2f,dx:vec2f,dy:vec2f)->Crown{
     return Crown(vec4f(base.rgb/base.a,base.a),normal,v.world+v.normal*((surface.a-.5)*20.));
 }
 struct CloudRay { @builtin(position) clip:vec4f, @location(0) ray:vec3f };
-@vertex fn skyVertex(v:Input)->CloudRay {
+@vertex fn skyVertex(v:WorldVertex)->CloudRay {
     var out:CloudRay;out.ray=v.position;
     let dir=vec3f(v.position.x,select(v.position.y,-v.position.y,scene.passInfo.x==1.),v.position.z);
     out.clip=scene.viewProjection*vec4f(scene.eyeTime.xyz+dir,1.);
@@ -2432,11 +2466,13 @@ const SEDGE_DISTANT:f32=.29;
 fn sedgeEdgeWeight(world:vec3f)->f32 {
     return 1.-smoothstep(3.,6.,distance(world,scene.eyeTime.xyz));
 }
-@vertex fn sedgeVertex(v:Input)->Surface {
-    var o=transformSurface(v,false);
+@vertex fn sedgeVertex(v:Input)->Surface { return sedgeLight(transformSurface(v,false),v.uv.x); }
+@vertex fn worldSedgeVertex(v:WorldVertex)->Surface { return sedgeLight(worldSurface(v),v.uv.x); }
+fn sedgeLight(surface:Surface,u:f32)->Surface {
+    var o=surface;
     // Broad fans share incoming light across each curved section. The individual
     // leaf textures and their fractional coverage are still resolved per pixel.
-    if(v.uv.x < -4.5){o.lodPlane=foliageIrradiance(o.world,o.normal,standCover(o.world));}
+    if(u < -4.5){o.lodPlane=foliageIrradiance(o.world,o.normal,standCover(o.world));}
     return o;
 }
 fn fernPigment(leaf:vec3f)->vec3f {
@@ -3176,13 +3212,18 @@ fn encodeSurface(v:Surface,color:vec4f,underwaterGround:bool)->vec4f {
     return encodeSurface(v,shade(32.,v,MaterialOffset(),px,py,gx,gy),underwater);
 }
 
-// Boats, wildlife and lightning never need the shoreline material graph.
-@fragment fn movingFragment(v:Surface)->@location(0) vec4f {
+// Instanced props and moving objects never draw the terrain materials. Keep
+// the large shoreline graph out of these programs, including parallax.
+fn objectColor(v:Surface,shift:MaterialOffset)->vec4f {
     let uv=vec4f(v.uvMaterial.xy,v.lodPlane.xy);
     let gx=dpdx(uv);let gy=dpdy(uv);let px=dpdx(v.world);let py=dpdy(v.world);
     let underwater=submergedSurface(v);
     if(underwater && hiddenBed(v)){discard;return vec4f(0.);}
-    return encodeSurface(v,shade(floor(v.uvMaterial.z+.5),v,MaterialOffset(),px,py,gx,gy),underwater);
+    return encodeSurface(v,shade(floor(v.uvMaterial.z+.5),v,shift,px,py,gx,gy),underwater);
+}
+
+@fragment fn movingFragment(v:Surface)->@location(0) vec4f {
+    return objectColor(v,MaterialOffset());
 }
 
 fn sceneColorAt(v:Surface,shift:MaterialOffset,px:vec3f,py:vec3f)->vec4f {
@@ -3219,11 +3260,16 @@ fn sceneColor(v:Surface,shift:MaterialOffset)->vec4f {
         && ridgeDistance(distance(eyePosition(),v.world))>0.){discard;}
     return sceneColor(v,MaterialOffset());
 }
-@fragment fn parallaxFragment(v:Surface)->@location(0) vec4f {
+fn parallaxShift(v:Surface)->MaterialOffset {
     let mat=sceneryMaterial(round(v.uvMaterial.z));
-    let shift=materialOffset(v,mat,sceneryNormal(v,mat),dpdx(v.world),dpdy(v.world),
+    return materialOffset(v,mat,sceneryNormal(v,mat),dpdx(v.world),dpdy(v.world),
             dpdx(v.uvMaterial.xy),dpdy(v.uvMaterial.xy));
-    return sceneColor(v,shift);
+}
+@fragment fn parallaxFragment(v:Surface)->@location(0) vec4f {
+    return sceneColor(v,parallaxShift(v));
+}
+@fragment fn propParallaxFragment(v:Surface)->@location(0) vec4f {
+    return objectColor(v,parallaxShift(v));
 }
 
 @vertex fn waterVertex(@location(0) position:vec3f, @location(2) uv:vec2f,

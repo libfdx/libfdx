@@ -4,6 +4,9 @@ import io.github.libfdx.graphics.Buffer;
 import io.github.libfdx.graphics.BufferDescriptor;
 import io.github.libfdx.graphics.GraphicsDevice;
 import io.github.libfdx.graphics.RenderPass;
+import io.github.libfdx.graphics.VertexAttribute;
+import io.github.libfdx.graphics.VertexFormat;
+import io.github.libfdx.graphics.VertexLayout;
 import io.github.libfdx.graphics.camera.Camera;
 import io.github.libfdx.graphics.g3d.GlbGeometry;
 
@@ -59,6 +62,14 @@ public final class SceneryMesh {
     static final int CEDAR_PLANK = 64, DOCK_PLANK = 68, PILE_END = 72;
     public static final int FLOATS = 12;
     public static final int VERTEX_BYTES = 28;
+    public static final VertexLayout VERTICES = VertexLayout.of(VERTEX_BYTES,
+            VertexAttribute.of(0, VertexFormat.FLOAT32X3, 0),
+            VertexAttribute.of(1, VertexFormat.UNORM8X4, 12),
+            VertexAttribute.of(2, VertexFormat.FLOAT32X2, 16),
+            VertexAttribute.of(3, VertexFormat.UNORM8X4, 24));
+    public static final VertexLayout INSTANCES = VertexLayout.instance(24,
+            VertexAttribute.of(4, VertexFormat.FLOAT32X4, 0),
+            VertexAttribute.of(5, VertexFormat.FLOAT32X2, 16));
     public static final int WHITE = 0xffffff;
     private float[] data = new float[32768];
     private int used;

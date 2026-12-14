@@ -6,6 +6,7 @@ import com.github.xpenatan.webgpu.WGPUIndexFormat;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.core.ProviderId;
 import io.github.libfdx.graphics.Buffer;
+import io.github.libfdx.graphics.internal.DrawValidation;
 import io.github.libfdx.graphics.BufferUsage;
 import io.github.libfdx.graphics.RenderPass;
 import io.github.libfdx.graphics.RenderPassCompatibility;
@@ -33,7 +34,7 @@ final class WGPURenderPass implements RenderPass {
     private ByteBuffer[] uniformBytes = new ByteBuffer[0];
     private ShaderParameterBlock compatibilityUniformBlock;
     private WGPURenderPipelineHandle pipeline;
-    private WGPUBufferHandle[] vertexBuffers = new WGPUBufferHandle[2];
+    private final WGPUBufferHandle[] vertexBuffers = new WGPUBufferHandle[WGPUGraphicsDevice.MAX_VERTEX_BUFFERS];
     private WGPUBufferHandle indexBuffer;
     private WGPUTextureHandle[] textures = new WGPUTextureHandle[0];
     private WGPUTextureAllocation[] textureAllocations = new WGPUTextureAllocation[0];
@@ -144,14 +145,11 @@ final class WGPURenderPass implements RenderPass {
     @Override
     public void setVertexBuffer(int slot, Buffer buffer) {
         ensureOpen();
-        if (slot < 0) {
-            throw new FdxException("Vertex buffer slot cannot be negative");
-        }
+        DrawValidation.requireSlot(slot, vertexBuffers.length);
         WGPUBufferHandle wgpuBuffer = WGPUResources.requireBuffer(buffer, context.resourceDomain(), "Vertex buffer");
         if (wgpuBuffer.usage() != BufferUsage.VERTEX) {
             throw new FdxException("RenderPass.setVertexBuffer requires a vertex buffer");
         }
-        ensureVertexBufferSlot(slot);
         vertexBuffers[slot] = wgpuBuffer;
         context.markRecordedResource(wgpuBuffer.allocation());
         nativePass.setVertexBuffer(slot, wgpuBuffer.nativeBuffer(), 0, wgpuBuffer.size());
@@ -418,7 +416,9 @@ final class WGPURenderPass implements RenderPass {
     @Override
     public void draw(int vertexCount, int instanceCount, int firstVertex, int firstInstance) {
         ensureOpen();
+        if (!DrawValidation.hasWork(vertexCount, instanceCount, firstVertex, firstInstance)) return;
         validateBoundResources(false);
+        pipeline.draws.draw(vertexBuffers, vertexCount, instanceCount, firstVertex, firstInstance);
         applyBindGroups();
         nativePass.draw(vertexCount, instanceCount, firstVertex, firstInstance);
     }
@@ -435,7 +435,9 @@ final class WGPURenderPass implements RenderPass {
     @Override
     public void drawIndexed(int indexCount, int instanceCount, int firstIndex, int baseVertex, int firstInstance) {
         ensureOpen();
+        if (!DrawValidation.hasWork(indexCount, instanceCount, firstIndex, firstInstance)) return;
         validateBoundResources(true);
+        pipeline.draws.drawIndexed(vertexBuffers, indexBuffer, indexCount, instanceCount, firstIndex, baseVertex, firstInstance);
         applyBindGroups();
         nativePass.drawIndexed(indexCount, instanceCount, firstIndex, baseVertex, firstInstance);
     }
@@ -574,30 +576,11 @@ final class WGPURenderPass implements RenderPass {
         Arrays.fill(samplerTextureAllocations, null);
     }
 
-    private void ensureVertexBufferSlot(int slot) {
-        if (slot < vertexBuffers.length) {
-            return;
-        }
-        int next = vertexBuffers.length;
-        while (next <= slot) {
-            next *= 2;
-        }
-        vertexBuffers = Arrays.copyOf(vertexBuffers, next);
-    }
-
     private void validateBoundResources(boolean indexed) {
         if (pipeline == null) {
             throw new FdxException("Render pipeline must be set before draw");
         }
         WGPUResources.requireUsable(pipeline, context.resourceDomain(), "Render pipeline");
-        for (int slot = 0; slot < pipeline.vertexBufferCount(); slot++) {
-            if (slot >= vertexBuffers.length || vertexBuffers[slot] == null) {
-                throw new FdxException("Vertex buffer slot " + slot + " must be set before draw");
-            }
-            if (vertexBuffers[slot].isDisposed()) {
-                throw new FdxException("Vertex buffer slot " + slot + " has been disposed");
-            }
-        }
         if (indexed) {
             if (indexBuffer == null) {
                 throw new FdxException("Index buffer must be set before drawIndexed");

@@ -129,6 +129,7 @@ import io.github.libfdx.graphics.VertexAttribute;
 import io.github.libfdx.graphics.VertexFormat;
 import io.github.libfdx.graphics.VertexLayout;
 import io.github.libfdx.graphics.VertexStepMode;
+import io.github.libfdx.graphics.internal.DrawValidation;
 import io.github.libfdx.graphics.internal.ShaderRenderBindings;
 
 import java.nio.ByteBuffer;
@@ -145,6 +146,7 @@ import io.github.libfdx.graphics.shader.runtime.ShaderPreparationOperation;
  * @author xpenatan
  */
 final class WGPUGraphicsDevice implements GraphicsDevice {
+    static final int MAX_VERTEX_BUFFERS = 8;
     private static final int COPY_BUFFER_WRITE_ALIGNMENT = 4;
     private static final int COPY_BYTES_PER_ROW_ALIGNMENT = 256;
     private static final GraphicsCapabilities CAPABILITIES = GraphicsCapabilities.builder()
@@ -190,7 +192,7 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
                     .maxSamplersPerStage(16)
                     .maxStorageTexturesPerStage(4)
                     .maxColorAttachments(8)
-                    .maxVertexBuffers(8)
+                    .maxVertexBuffers(MAX_VERTEX_BUFFERS)
                     .maxVertexAttributes(16)
                     .maxComputeWorkgroupsPerDimension(65535)
                     .maxComputeWorkgroupSize(256, 256, 64)
@@ -810,7 +812,7 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
             if (closed || transferred) throw new FdxException("WGPU pipeline inputs already consumed");
             WGPURenderPipelineHandle result = new WGPURenderPipelineHandle(domain, pipeline, layout,
                     textures, uniforms, state.sampledTextureCount(), bindings.textureSetIndex(),
-                    state.vertexLayouts().length, bindings, state.renderTargetLayout());
+                    new DrawValidation(state), bindings, state.renderTargetLayout());
             transferred = true;
             return result;
         }
@@ -822,7 +824,7 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
             WGPUCleanup cleanup = new WGPUCleanup();
             cleanup.run(inputs::close);
             if (!transferred) cleanup.run(() -> new WGPURenderPipelineHandle(domain, null, layout,
-                    textures, uniforms, 0, -1, 0, bindings, null).dispose());
+                    textures, uniforms, 0, -1, null, bindings, null).dispose());
             cleanup.throwIfFailed();
         }
     }
@@ -1440,7 +1442,7 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
             ShaderRenderBindings bindings, Throwable failure) {
         suppressRollback(failure, () -> new WGPURenderPipelineHandle(domain, pipeline,
                 pipelineLayout, textureBindGroupLayout, uniformBindGroupLayouts, 0,
-                -1, 0, bindings, null).dispose());
+                -1, null, bindings, null).dispose());
     }
 
     private void rollbackComputePipeline(WGPUComputePipeline pipeline,

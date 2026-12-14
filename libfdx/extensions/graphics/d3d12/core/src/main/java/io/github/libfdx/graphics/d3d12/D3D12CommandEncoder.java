@@ -3,6 +3,7 @@ package io.github.libfdx.graphics.d3d12;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.core.ProviderId;
 import io.github.libfdx.graphics.Buffer;
+import io.github.libfdx.graphics.internal.DrawValidation;
 import io.github.libfdx.graphics.BufferUsage;
 import io.github.libfdx.graphics.CommandEncoder;
 import io.github.libfdx.graphics.LoadOp;
@@ -141,7 +142,7 @@ final class D3D12RenderPass implements RenderPass {
     private D3D12Pipeline pipeline;
     private RenderPassCompatibility compatibility;
     private D3D12Buffer indexBuffer;
-    private D3D12Buffer[] vertexBuffers = new D3D12Buffer[4];
+    private final D3D12Buffer[] vertexBuffers = new D3D12Buffer[D3D12Device.MAX_VERTEX_BUFFERS];
     private D3D12Texture[] textures = new D3D12Texture[0];
     private boolean hasUniformData;
     private boolean ended = true;
@@ -198,15 +199,10 @@ final class D3D12RenderPass implements RenderPass {
     @Override
     public void setVertexBuffer(int slot, Buffer buffer) {
         ensureOpen();
-        if (slot < 0) {
-            throw new FdxException("Vertex buffer slot cannot be negative");
-        }
+        DrawValidation.requireSlot(slot, vertexBuffers.length);
         D3D12Buffer target = context.requireBuffer(buffer, "Vertex buffer");
         if (target.usage() != BufferUsage.VERTEX) {
             throw new FdxException("RenderPass.setVertexBuffer requires a vertex buffer");
-        }
-        if (slot >= vertexBuffers.length) {
-            vertexBuffers = Arrays.copyOf(vertexBuffers, Math.max(slot + 1, vertexBuffers.length * 2));
         }
         vertexBuffers[slot] = target;
         D3D12Native.setVertexBuffer(context.nativeHandle(), slot, target.nativeHandle());
@@ -215,11 +211,12 @@ final class D3D12RenderPass implements RenderPass {
     @Override
     public void setIndexBuffer(Buffer buffer) {
         ensureOpen();
-        indexBuffer = context.requireBuffer(buffer, "Index buffer");
-        if (indexBuffer.usage() != BufferUsage.INDEX) {
+        var nextIndex = context.requireBuffer(buffer, "Index buffer");
+        if (nextIndex.usage() != BufferUsage.INDEX) {
             throw new FdxException("RenderPass.setIndexBuffer requires an index buffer");
         }
-        D3D12Native.setIndexBuffer(context.nativeHandle(), indexBuffer.nativeHandle());
+        D3D12Native.setIndexBuffer(context.nativeHandle(), nextIndex.nativeHandle());
+        indexBuffer = nextIndex;
     }
 
     @Override
@@ -365,7 +362,9 @@ final class D3D12RenderPass implements RenderPass {
     @Override
     public void draw(int vertexCount, int instanceCount, int firstVertex, int firstInstance) {
         ensureOpen();
+        if (!DrawValidation.hasWork(vertexCount, instanceCount, firstVertex, firstInstance)) return;
         validateBoundResources(false);
+        pipeline.draws.draw(vertexBuffers, vertexCount, instanceCount, firstVertex, firstInstance);
         bindTextures();
         bindUniforms();
         D3D12Native.draw(context.nativeHandle(), vertexCount, instanceCount, firstVertex, firstInstance);
@@ -374,7 +373,9 @@ final class D3D12RenderPass implements RenderPass {
     @Override
     public void drawIndexed(int indexCount, int instanceCount, int firstIndex, int baseVertex, int firstInstance) {
         ensureOpen();
+        if (!DrawValidation.hasWork(indexCount, instanceCount, firstIndex, firstInstance)) return;
         validateBoundResources(true);
+        pipeline.draws.drawIndexed(vertexBuffers, indexBuffer, indexCount, instanceCount, firstIndex, baseVertex, firstInstance);
         bindTextures();
         bindUniforms();
         D3D12Native.drawIndexed(context.nativeHandle(), indexCount, instanceCount, firstIndex, baseVertex, firstInstance);

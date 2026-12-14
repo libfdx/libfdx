@@ -11,6 +11,7 @@ import io.github.libfdx.graphics.GraphicsCapabilities;
 import io.github.libfdx.graphics.GraphicsDevice;
 import io.github.libfdx.graphics.GraphicsFeature;
 import io.github.libfdx.graphics.GraphicsLimits;
+import io.github.libfdx.graphics.internal.DrawValidation;
 import io.github.libfdx.graphics.internal.ShaderRenderBindings;
 import io.github.libfdx.graphics.internal.TextureUploads;
 import io.github.libfdx.graphics.RenderPipeline;
@@ -42,6 +43,7 @@ import java.nio.ByteBuffer;
 import java.util.Objects;
 
 final class D3D12Device implements GraphicsDevice {
+    static final int MAX_VERTEX_BUFFERS = 4;
     private static GraphicsCapabilities capabilities(boolean hdr, boolean multisample) {
         GraphicsCapabilities.Builder builder = GraphicsCapabilities.builder()
             .profile(ShaderProfile.PORTABLE_WEBGL2)
@@ -81,7 +83,7 @@ final class D3D12Device implements GraphicsDevice {
                     .maxSampledTexturesPerStage(16)
                     .maxSamplersPerStage(16)
                     .maxColorAttachments(8)
-                    .maxVertexBuffers(4)
+                    .maxVertexBuffers(MAX_VERTEX_BUFFERS)
                     .maxVertexAttributes(16)
                     .maxUniformBufferBindingSize(64L * 1024L)
                     .build());
@@ -314,7 +316,7 @@ final class D3D12Device implements GraphicsDevice {
                 bindings.textureGroups, bindings.textureBindings,
                 bindings.samplerGroups, bindings.samplerBindings, descriptor);
         return new D3D12Pipeline(context, handle, descriptor.sampledTextureCount(), resources,
-                descriptor.renderTargetLayout());
+                descriptor.renderTargetLayout(), new DrawValidation(descriptor));
     }
 
     @Override

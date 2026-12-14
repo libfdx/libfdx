@@ -1,6 +1,8 @@
 package io.github.libfdx.tests.utils.runner;
 
 import com.microsoft.playwright.*;
+import io.github.libfdx.tests.utils.instancingbasictest.InstancingPixels;
+import javax.imageio.ImageIO;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -105,6 +107,15 @@ public final class WebMatrixWorker {
                 long readyTime = System.nanoTime();
                 // Wait until the scenario installed input handlers before activating browser audio.
                 page.locator("#libfdx-canvas").click(new Locator.ClickOptions().setTimeout(15_000));
+                if ("InstancingBasicTest".equals(testName)) {
+                    // WebGPU may have no synchronous readback. Check the displayed canvas before disposal.
+                    page.evaluate("() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))");
+                    Path capture = Path.of(marker + ".instancing.png");
+                    page.locator("#libfdx-canvas").screenshot(new Locator.ScreenshotOptions().setPath(capture));
+                    var image = ImageIO.read(capture.toFile());
+                    InstancingPixels.verify(image.getWidth(), image.getHeight(), image::getRGB);
+                    System.out.println("InstancingBasicTest CANVAS_PIXELS_VERIFIED " + variant);
+                }
                 if (concurrentGltf) {
                     int inputSequence = 0;
                     double maxInputMillis = 0;
