@@ -23,6 +23,8 @@ env:
   LIBFDX_PUBLICATION_BUILD: "true"
 
 jobs:
+  # Desktop and web only need CMake and the fdx-natives release. Build them
+  # without resolving the root project's Kotlin, publishing or Android plugins.
   build_windows:
     name: Build Windows Natives
     runs-on: windows-latest
@@ -43,13 +45,13 @@ jobs:
 
       - name: Build runtime fdx Windows native
         shell: bash
-        run: bash .github/scripts/gradle.sh libfdx_build_windows_native_artifact_prebuilt
+        run: bash ./gradlew --offline -p libfdx/framework/fdx/fdx-build build_runtime_fdx_windows_native_prebuilt
 
       - name: Upload runtime fdx Windows native
         uses: actions/upload-artifact@v7
         with:
           name: runtime-fdx-desktop-windows-x64
-          path: libfdx/framework/fdx/platform/desktop/build/generated/resources/runtimeFdxDesktop/libfdx-native/desktop/windows-x64/fdx.dll
+          path: libfdx/framework/fdx/fdx-build/build/generated/resources/runtimeFdxDesktop/libfdx-native/desktop/windows-x64/fdx.dll
           if-no-files-found: error
 
   build_linux:
@@ -71,13 +73,13 @@ jobs:
           sudo apt-get install -y build-essential cmake libgl1-mesa-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev
 
       - name: Build runtime fdx Linux native
-        run: bash .github/scripts/gradle.sh libfdx_build_linux_native_artifact_prebuilt
+        run: bash ./gradlew --offline -p libfdx/framework/fdx/fdx-build build_runtime_fdx_linux_native_prebuilt
 
       - name: Upload runtime fdx Linux native
         uses: actions/upload-artifact@v7
         with:
           name: runtime-fdx-desktop-linux-x64
-          path: libfdx/framework/fdx/platform/desktop/build/generated/resources/runtimeFdxDesktop/libfdx-native/desktop/linux-x64/libfdx.so
+          path: libfdx/framework/fdx/fdx-build/build/generated/resources/runtimeFdxDesktop/libfdx-native/desktop/linux-x64/libfdx.so
           if-no-files-found: error
 
   build_macos_x64:
@@ -94,13 +96,13 @@ jobs:
           java-version: 25
 
       - name: Build runtime fdx macOS x64 native
-        run: bash .github/scripts/gradle.sh libfdx_build_macos_native_artifact_prebuilt
+        run: bash ./gradlew --offline -p libfdx/framework/fdx/fdx-build build_runtime_fdx_macos_native_prebuilt
 
       - name: Upload runtime fdx macOS x64 native
         uses: actions/upload-artifact@v7
         with:
           name: runtime-fdx-desktop-macos-x64
-          path: libfdx/framework/fdx/platform/desktop/build/generated/resources/runtimeFdxDesktop/libfdx-native/desktop/macos-x64/libfdx.dylib
+          path: libfdx/framework/fdx/fdx-build/build/generated/resources/runtimeFdxDesktop/libfdx-native/desktop/macos-x64/libfdx.dylib
           if-no-files-found: error
 
   build_macos_arm64:
@@ -117,13 +119,13 @@ jobs:
           java-version: 25
 
       - name: Build runtime fdx macOS arm64 native
-        run: bash .github/scripts/gradle.sh libfdx_build_macos_native_artifact_prebuilt
+        run: bash ./gradlew --offline -p libfdx/framework/fdx/fdx-build build_runtime_fdx_macos_native_prebuilt
 
       - name: Upload runtime fdx macOS arm64 native
         uses: actions/upload-artifact@v7
         with:
           name: runtime-fdx-desktop-macos-arm64
-          path: libfdx/framework/fdx/platform/desktop/build/generated/resources/runtimeFdxDesktop/libfdx-native/desktop/macos-arm64/libfdx.dylib
+          path: libfdx/framework/fdx/fdx-build/build/generated/resources/runtimeFdxDesktop/libfdx-native/desktop/macos-arm64/libfdx.dylib
           if-no-files-found: error
 
   build_web:
@@ -145,15 +147,15 @@ jobs:
           version: 6.0.3
 
       - name: Build web native artifacts
-        run: bash .github/scripts/gradle.sh libfdx_build_web_native_artifacts_prebuilt
+        run: bash ./gradlew --offline -p libfdx/framework/fdx/fdx-build build_runtime_fdx_web_native_prebuilt
 
       - name: Upload runtime fdx web natives
         uses: actions/upload-artifact@v7
         with:
           name: runtime-fdx-web
           path: |
-            libfdx/framework/fdx/platform/web/build/generated/resources/runtimeFdxWeb/fdx.js
-            libfdx/framework/fdx/platform/web/build/generated/resources/runtimeFdxWeb/fdx.wasm
+            libfdx/framework/fdx/fdx-build/build/generated/resources/runtimeFdxWeb/fdx.js
+            libfdx/framework/fdx/fdx-build/build/generated/resources/runtimeFdxWeb/fdx.wasm
           if-no-files-found: error
 
   build_android:
@@ -343,7 +345,7 @@ jobs:
           SIGNING_KEY: ${{ secrets.PGP_SECRET }}
           SIGNING_PASSWORD: ${{ secrets.PGP_PASSPHRASE }}
           CENTRAL_PUBLISHING_TYPE: ${{ inputs.autoPublish && 'AUTOMATIC' || 'USER_MANAGED' }}
-        run: ./gradlew publishRelease
+        run: bash .github/scripts/gradle.sh --once publishRelease
 
       - name: Prepare snapshot staging files
         if: ${{ !inputs.isRelease }}
@@ -359,7 +361,7 @@ jobs:
       - name: Upload snapshot to repository
         timeout-minutes: 50
         if: ${{ inputs.shouldUpload && !inputs.isRelease }}
-        run: ./gradlew publishSnapshot --parallel --max-workers=4
+        run: bash .github/scripts/gradle.sh --once publishSnapshot --parallel --max-workers=4
 
       - name: Export Starter against the published snapshot
         if: ${{ inputs.shouldUpload && !inputs.isRelease }}

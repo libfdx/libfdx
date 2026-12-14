@@ -16,12 +16,13 @@ plugins {
 
 description = "Internal runtime fdx native build orchestration."
 
-val runtimeFdxSharedNativeRoot = rootProject.layout.projectDirectory.dir("libfdx/framework/fdx/platform/shared/src/main/cpp")
+val platformRoot = layout.projectDirectory.dir("../platform")
+val runtimeFdxSharedNativeRoot = platformRoot.dir("shared/src/main/cpp")
 val runtimeFdxNativeDir = runtimeFdxSharedNativeRoot.dir("runtime_fdx")
 val runtimeFdxShaderCompilerDir = runtimeFdxSharedNativeRoot.dir("shader_compiler")
 val runtimeFdxDesktopCmakeDir = runtimeFdxSharedNativeRoot.dir("runtime_fdx")
-val runtimeFdxAndroidCmakeDir = rootProject.layout.projectDirectory.dir("libfdx/framework/fdx/platform/android/src/main/cpp")
-val runtimeFdxWebCmakeDir = rootProject.layout.projectDirectory.dir("libfdx/framework/fdx/platform/web/src/main/cpp")
+val runtimeFdxAndroidCmakeDir = platformRoot.dir("android/src/main/cpp")
+val runtimeFdxWebCmakeDir = platformRoot.dir("web/src/main/cpp")
 
 val runtimeFdxPrebuiltVersion = "0.1.1"
 
