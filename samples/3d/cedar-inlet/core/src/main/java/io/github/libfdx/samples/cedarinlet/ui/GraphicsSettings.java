@@ -57,8 +57,10 @@ public final class GraphicsSettings {
     private final UiFloatState clearing = Ui.state(0f);
     private boolean morning;
     private final UiBooleanState wireframe = Ui.state(false);
-    private final UiBooleanState forceDirect = Ui.state(false);
-    private boolean savedDirect;
+    private static final String DIRECT_ONCE = "directSceneryOnce";
+    private final UiBooleanState directNextLaunch = Ui.state(false);
+    private boolean savedDirectRequest;
+    private boolean directThisLaunch;
     private final UiState<String> fpsText = Ui.state("… FPS");
     private final UiState<String> frameTiming = Ui.state("");
     private long timingStart;
@@ -88,24 +90,16 @@ public final class GraphicsSettings {
         savedScale = resolution.get();
         savedQuality = quality();
         savedRelief = relief();
-        savedDirect = forceDirect.get();
     }
 
-    /** Debug override sampled only when building the world. Normal startup tests the indexed path first. */
+    /** A one-use request from the previous launch. The switch in the panel controls the next launch. */
     public boolean forceDirectScenery() {
-        return forceDirect.get();
+        return directThisLaunch;
     }
 
     private void loadPreferences() {
         try {
             store = fdx.storage().local("cedar-inlet-graphics").load();
-            for (Feature feature : FEATURES) {
-                if (store.getInt(feature.name(), 1) == 0) {
-                    switches[feature.ordinal()].set(false);
-                    disabled |= feature.bit;
-                }
-            }
-            forceDirect.set(store.getInt("directScenery", 0) == 1);
             int scale = store.getInt("resolution", 100);
             for (int choice : SCALES) {
                 if (choice == scale) resolution.set(scale);
@@ -118,6 +112,13 @@ public final class GraphicsSettings {
             for (Quality choice : QUALITIES) {
                 if (choice.name().equals(name)) detail.set(choice.ordinal());
             }
+            // Older builds persisted hidden layers across restarts and web renderer changes.
+            for (Feature feature : FEATURES) store.remove(feature.name());
+            store.remove("directScenery");
+            boolean requested = store.getBoolean(DIRECT_ONCE, false);
+            store.remove(DIRECT_ONCE);
+            if (store.dirty()) store.flush();
+            directThisLaunch = requested;
         } catch (RuntimeException failure) {
             store = null;
             fdx.logger().warn("Could not read Cedar Inlet graphics settings: " + failure.getMessage());
@@ -145,22 +146,27 @@ public final class GraphicsSettings {
         for (Feature feature : FEATURES) {
             if (!switches[feature.ordinal()].get()) next |= feature.bit;
         }
-        int changed = disabled ^ next;
-        if (changed == 0 && savedScale == resolution.get() && savedQuality == quality() && savedRelief == relief()
-                && savedDirect == forceDirect.get()) return;
-        savedDirect = forceDirect.get();
+        boolean displayChanged = savedScale != resolution.get() || savedQuality != quality() || savedRelief != relief();
+        boolean requestChanged = savedDirectRequest != directNextLaunch.get();
+        if (disabled == next && !displayChanged && !requestChanged) return;
         disabled = next;
         timingStart = 0;
+        if (!displayChanged && !requestChanged) return;
+        savedDirectRequest = directNextLaunch.get();
         savedScale = resolution.get();
         savedQuality = quality();
         savedRelief = relief();
         if (store != null) {
             try {
-                for (Feature feature : FEATURES) {
-                    if ((changed & feature.bit) != 0) store.putInt(feature.name(), enabled(feature) ? 1 : 0);
+                if (displayChanged) {
+                    store.putInt("resolution", savedScale).putString("quality", savedQuality.name())
+                            .putString("relief", savedRelief.name());
                 }
-                store.putInt("resolution", savedScale).putString("quality", savedQuality.name())
-                        .putString("relief", savedRelief.name()).putInt("directScenery", savedDirect ? 1 : 0).flush();
+                if (requestChanged) {
+                    if (savedDirectRequest) store.putBoolean(DIRECT_ONCE, true);
+                    else store.remove(DIRECT_ONCE);
+                }
+                store.flush();
             } catch (RuntimeException failure) {
                 fdx.logger().warn("Could not save Cedar Inlet graphics settings: " + failure.getMessage());
             }
@@ -369,8 +375,8 @@ public final class GraphicsSettings {
                     panel.scroll(Ui.modifier().offset(inset, listTop).size(inner, Math.max(1, height - listTop - 58)), scroll ->
                             scroll.stack(Ui.modifier().size(listWidth, listHeight), grid -> {
                                 grid.toggleSwitch("Wireframe (I)", Ui.modifier().size(cell, 32), wireframe);
-                                if (store != null) grid.toggleSwitch("Direct on reload",
-                                        Ui.modifier().offset(columns == 2 ? cell : 0, columns == 2 ? 0 : 34).size(cell, 32), forceDirect);
+                                if (store != null) grid.toggleSwitch("Direct next launch",
+                                        Ui.modifier().offset(columns == 2 ? cell : 0, columns == 2 ? 0 : 34).size(cell, 32), directNextLaunch);
                                 for (Feature feature : FEATURES) {
                                     int i = feature.ordinal() + controls;
                                     grid.toggleSwitch(feature.label, Ui.modifier()
@@ -381,6 +387,7 @@ public final class GraphicsSettings {
                             .style("inletSettings"), () -> {
                                 for (UiBooleanState state : switches) state.set(true);
                                 wireframe.set(false);
+                                directNextLaunch.set(false);
                             });
                     panel.button("Back", Ui.modifier().offset(width - inset - 72, height - 48).size(72, 36), this::showGraphics);
                 }));

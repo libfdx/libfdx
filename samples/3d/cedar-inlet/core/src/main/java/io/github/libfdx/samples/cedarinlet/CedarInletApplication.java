@@ -84,6 +84,7 @@ import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.function.Consumer;
 
 public final class CedarInletApplication extends ApplicationAdapter {
     private static final float MIRROR_SCALE = .69f;
@@ -157,7 +158,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
     private Canoe parkedCanoe;
     private BenchmarkTour benchmark;
     private final BenchmarkOverlay timeline = new BenchmarkOverlay();
-    private boolean referenceRun, savedBoarded, savedFrozen, savedLamp;
+    private boolean benchmarkOnLoad, referenceRun, savedBoarded, savedFrozen, savedLamp;
     private boolean savedWinter, savedMorning, savedNight;
     private float snowCover, nightfall;
     private final Vector3 savedView = new Vector3(), savedDirection = new Vector3();
@@ -203,7 +204,6 @@ public final class CedarInletApplication extends ApplicationAdapter {
     private int nextPass;
     private ShoreShaders openingLibrary;
     private ShaderParameterHandle surfaceRelief;
-    private double reliefNoticeSeconds;
     private float focalPixels;
     private final ReflectionBudget reflectionBudget = new ReflectionBudget();
     private float reflectionScale = 1;
@@ -283,7 +283,8 @@ public final class CedarInletApplication extends ApplicationAdapter {
     private FdxFuture<byte[]> morningProbe;
     private FdxFuture<ImageData> morningImage;
     private int outputWidth, outputHeight;
-    private boolean boarded, touch, showHelp = true;
+    private boolean boarded, touch, uiVisible = true;
+    private Consumer<Boolean> uiVisibilityChanged;
     private ShoreWalk walker;
     private boolean walking, inspectionLamp;
     private boolean enclosed;
@@ -361,10 +362,14 @@ public final class CedarInletApplication extends ApplicationAdapter {
     private double lastShadowTime = -1;
     private boolean frozen, suspended;
 
-    // Transport shortcuts take precedence over a focused slider or button.
-    private final InputAdapter benchmarkControls = new InputAdapter() {
+    // Global and transport shortcuts take precedence over a focused slider or button.
+    private final InputAdapter overlayControls = new InputAdapter() {
         @Override
         public boolean keyDown(KeyEvent event) {
+            if (event.key() == Key.H) {
+                if (!event.repeat()) setUiVisible(!uiVisible);
+                return true;
+            }
             if (benchmark == null || benchmark.results()) return false;
             switch (event.key()) {
                 case SPACE -> {
@@ -395,7 +400,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
 
     };
 
-    private final InputRouter hudInput = new InputRouter(2).add(benchmarkControls);
+    private final InputRouter hudInput = new InputRouter(2).add(overlayControls);
 
     private final InputAdapter controls =
             new InputAdapter() {
@@ -480,13 +485,6 @@ public final class CedarInletApplication extends ApplicationAdapter {
                         if (!event.repeat()) cycleView();
                         return true;
                     }
-                    if (event.key() == Key.H) {
-                        if (!event.repeat()) {
-                            showHelp = !showHelp;
-                            hud.requestCompose();
-                        }
-                        return true;
-                    }
                     if (event.key() == Key.R) {
                         resetView();
                         return true;
@@ -548,10 +546,10 @@ public final class CedarInletApplication extends ApplicationAdapter {
                 @Override
                 public boolean touchDown(TouchEvent e) {
                     if (mainMenu || settingsOpen || flight != null) return false;
-                    if (showHelp && hud.uiY(e.point().y()) < 52
+                    if (uiVisible && hud.uiY(e.point().y()) < 52
                             && hud.uiX(fdx.displays().main().width() - e.point().x()) < 122) return false;
                     if (touch
-                            && showHelp
+                            && uiVisible
                             && hud.uiX(e.point().x()) < (switchRenderer != null ? 384 : 229)
                             && hud.uiY(e.point().y()) < 83) return false;
                     if (walking && e.point().x() > fdx.displays().main().width() / 2) {
@@ -646,6 +644,23 @@ public final class CedarInletApplication extends ApplicationAdapter {
         this.switchRenderer = switchRenderer;
     }
 
+    /** Call before startup to enter the interactive tour once, with the player's graphics settings. */
+    public void benchmarkOnLoad(boolean enabled) {
+        benchmarkOnLoad = enabled;
+    }
+
+    /** The host can mirror visibility changes for controls drawn outside the game canvas. */
+    public void onUiVisibilityChanged(Consumer<Boolean> listener) {
+        uiVisibilityChanged = listener;
+    }
+
+    private void setUiVisible(boolean visible) {
+        if (uiVisible == visible) return;
+        uiVisible = visible;
+        hud.requestCompose();
+        if (uiVisibilityChanged != null) uiVisibilityChanged.accept(visible);
+    }
+
     @Override
     public void create(Fdx fdx) {
         this.fdx = fdx;
@@ -713,10 +728,12 @@ public final class CedarInletApplication extends ApplicationAdapter {
                             ui.stack(Ui.modifier().size(uiWidth, height), screen -> {
                                 if (openingTarget != null && openingTarget.width() > 0)
                                     screen.image(TextureRegion.rendered(openingTarget), Ui.modifier().size(uiWidth, height));
-                                composeLoading(screen, uiWidth, height);
+                                if (uiVisible) composeLoading(screen, uiWidth, height);
                             });
                             return;
                         }
+                        // Remove hidden widgets from hit testing as well as the rendered frame.
+                        if (!uiVisible) return;
                         if (benchmark != null) {
                             timeline.compose(ui, benchmark, uiWidth, hud.uiY(fdx.displays().main().height()),
                                     graphicsSettings.fpsText(), benchmarkLabel, this::stopBenchmark, this::startBenchmark,
@@ -729,10 +746,10 @@ public final class CedarInletApplication extends ApplicationAdapter {
                             return;
                         }
                         if (mainMenu) {
-                            composeMenu(ui, uiWidth);
+                            composeMenu(ui, uiWidth, device);
                             return;
                         }
-                        ui.stack(Ui.modifier().fillWidth().height(wireActive && showHelp ? 194 : 86),
+                        ui.stack(Ui.modifier().fillWidth().height(wireActive ? 194 : 86),
                                 toolbar -> composeToolbar(toolbar, uiWidth, device));
                     });
             orbit.enabled(false);
@@ -1086,7 +1103,8 @@ public final class CedarInletApplication extends ApplicationAdapter {
                     activeRelief = GraphicsSettings.Relief.SCREEN;
                 resetView();
                 ready = true;
-                hud.requestCompose();
+                if (referenceRun || benchmarkOnLoad) startBenchmark();
+                else hud.requestCompose();
             }
         }
         loadingStep++;
@@ -1279,6 +1297,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
     }
 
     private void openMenu() {
+        setUiVisible(true);
         mainMenu = true;
         if (crewFailed) {
             crewData = null;
@@ -1431,6 +1450,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
 
     private void stopBenchmark() {
         if (benchmark == null) return;
+        setUiVisible(true);
         benchmark = null;
         canoe = parkedCanoe;
         parkedCanoe = null;
@@ -1452,7 +1472,6 @@ public final class CedarInletApplication extends ApplicationAdapter {
     }
 
     private void advanceBenchmark(GraphicsFrame frame) {
-        if (benchmark == null && referenceRun) startBenchmark();
         if (benchmark == null || benchmark.results() || suspended) return;
         timeline.readSlider(benchmark);
         int last = benchmark.second();
@@ -1504,7 +1523,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
         fdx.input().clipboard().setText(benchmark.reportText(benchmarkHeader));
     }
 
-    private void composeMenu(UiScope ui, float available) {
+    private void composeMenu(UiScope ui, float available, GraphicsDevice device) {
         float w = Math.min(448, available - 16), inner = w - 48;
         float h = Math.min(432, hud.uiY(fdx.displays().main().height()) - 12);
         float header = Math.max(0, Math.min(w * .33f, h - 284));
@@ -1534,8 +1553,11 @@ public final class CedarInletApplication extends ApplicationAdapter {
                             () -> selectTime(TimeOfDay.AFTERNOON));
                     card.button("Night", Ui.modifier().offset(24 + 2 * step, header + 176)
                             .size(step - 10, 38).style(timeStyle(TimeOfDay.NIGHT)), () -> selectTime(TimeOfDay.NIGHT));
-                    card.button("Benchmark  ·  " + BenchmarkTour.DURATION / 60 + " min",
-                            Ui.modifier().offset(24, header + 224).size(inner, 40).style("inletSettings"), this::startBenchmark);
+                    float benchmarkWidth = switchRenderer == null ? inner : half;
+                    String label = benchmarkWidth < 174 ? "Benchmark" : "Benchmark  ·  " + BenchmarkTour.DURATION / 60 + " min";
+                    card.button(label, Ui.modifier().offset(24, header + 224).size(benchmarkWidth, 40)
+                            .style("inletSettings"), this::startBenchmark);
+                    if (switchRenderer != null) composeRendererSwitch(card, device, 34 + half, header + 224, half, 40);
                 }));
     }
 
@@ -1576,12 +1598,12 @@ public final class CedarInletApplication extends ApplicationAdapter {
         boolean silhouette = relief == GraphicsSettings.Relief.SILHOUETTE;
         boolean preparingRelief = ready && preparingRelief(relief);
         if (graphicsSettings.wireframe()) {
-            if (showHelp || !wireActive) composeWireLegend(ui, uiWidth);
-        } else if (showHelp || reliefNoticeSeconds > 0 || preparingRelief) {
-            float width = silhouette ? Math.min(312, uiWidth - (showHelp ? 24 : 155)) : 226;
+            composeWireLegend(ui, uiWidth);
+        } else {
+            float width = silhouette ? Math.min(312, uiWidth - 24) : 226;
             String message = preparingRelief ? (silhouette ? "Preparing Silhouette POM…" : "Preparing material parallax…")
                     : silhouette && width >= 295 ? "V   Silhouette POM   ·   G   Inspect pebble bank" : "V   " + relief.label;
-            ui.stack(Ui.modifier().offset(12, showHelp ? 90 : 14).size(width, 30), notice -> {
+            ui.stack(Ui.modifier().offset(12, 90).size(width, 30), notice -> {
                 notice.panel(Ui.modifier().size(width, 30).style("canoeHint"), null);
                 notice.text(message, Ui.modifier().offset(8, 5).size(width - 14, 22).style("canoeText"));
             });
@@ -1595,7 +1617,6 @@ public final class CedarInletApplication extends ApplicationAdapter {
                     for (int i = 0; i < 3; i++)
                         icon.panel(Ui.modifier().offset(1, 2 + 6 * i).size(21, 2).style("brass"), null);
                 }));
-        if (!showHelp) return;
         boolean narrow = uiWidth < 842;
         String line =
                 flight != null
@@ -1640,19 +1661,25 @@ public final class CedarInletApplication extends ApplicationAdapter {
                                 Ui.modifier().offset(step, 34).size(step - 5, 37),
                                 nearDoor ? walker::toggleDoor : this::resetView);
                     }
-                    if (webGpuRequested && !device.providerId().value().equals("wgpu")) {
-                        bar.text(compact ? "WebGL" : "WebGL fallback", Ui.modifier().offset(switchX, 38)
-                                .size(switchWidth, 28).style("canoeText"));
-                    } else if (switchRenderer != null) {
-                        String api = webGpuRequested ? "WebGL" : "WebGPU";
-                        bar.button(compact ? api : "Use " + api, Ui.modifier().offset(switchX, 34)
-                                .size(switchWidth, 37), switchRenderer::run);
-                    }
+                    if (switchRenderer != null) composeRendererSwitch(bar, device, switchX, 34, switchWidth, 37);
                 });
+    }
+
+    private void composeRendererSwitch(UiScope ui, GraphicsDevice device, float x, float y, float width, float height) {
+        boolean compact = width < 130;
+        if (webGpuRequested && !device.providerId().value().equals("wgpu")) {
+            ui.text(compact ? "WebGL" : "WebGL fallback", Ui.modifier().offset(x, y + 4)
+                    .size(width, height - 8).style("canoeText"));
+            return;
+        }
+        String api = webGpuRequested ? "WebGL" : "WebGPU";
+        ui.button(compact ? api : "Use " + api, Ui.modifier().offset(x, y).size(width, height)
+                .style("inletSettings"), switchRenderer::run);
     }
 
     private void toggleSettings() {
         if (!ready) return;
+        setUiVisible(true);
         graphicsSettings.showGraphics();
         settingsOpen = !settingsOpen;
         updateMenu();
@@ -1674,7 +1701,6 @@ public final class CedarInletApplication extends ApplicationAdapter {
         camera.position(x, y, z).up(0, 1, 0).lookAt(lookX, lookY, lookZ).update();
         toggleFlight();
         flight.speed(1.4f);
-        reliefNoticeSeconds = 3;
     }
 
     private static void lightning(SceneryMesh mesh) {
@@ -2143,9 +2169,8 @@ public final class CedarInletApplication extends ApplicationAdapter {
                 mainRelief.dispose();
                 reflectedRelief.dispose();
             }
-            reliefNoticeSeconds = 2.5;
             hud.requestCompose();
-        } else if (reliefNoticeSeconds > 0 && (reliefNoticeSeconds -= dt) <= 0) hud.requestCompose();
+        }
         if (openingTarget != null) {
             // The last preview command buffer was submitted on the preceding frame.
             release(openingPipeline);
@@ -2414,7 +2439,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
             draw(floorMirror.begin(frame, true), FLOOR_REFLECTION);
         }
         drawView(frame, radiance, MAIN, cacheScenery);
-        if (wireActive && showHelp && (wireLabelTime -= dt) <= 0) {
+        if (wireActive && uiVisible && (wireLabelTime -= dt) <= 0) {
             wireLabelTime = .25f;
             fullCount = Integer.toString(wireframe.primaryTriangles());
             reducedCount = Integer.toString(wireframe.reducedTriangles());
@@ -2440,7 +2465,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
             presentation.end();
         }
         hud.update(dt);
-        hud.render();
+        if (uiVisible) hud.render();
         if (on(BOAT) && crewMesh == null && !crewFailed) streamCrew(device);
         if (exitAfterFrames > 0 && ++frames >= exitAfterFrames) fdx.app().requestExit();
     }
@@ -2804,7 +2829,6 @@ public final class CedarInletApplication extends ApplicationAdapter {
                 operation.advanceLoading();
                 if (operation.isDone()) {
                     finishCompilation(index);
-                    if (first == RIDGE_PIPELINE) reliefNoticeSeconds = 3;
                     hud.requestCompose();
                 }
             }

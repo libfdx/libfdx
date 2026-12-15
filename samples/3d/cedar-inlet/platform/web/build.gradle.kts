@@ -33,5 +33,13 @@ libfdx {
             defaultPath.set("/?graphics=webgpu")
             buildDescription.set("Builds the Cedar Inlet WebGPU application.")
         }
+        target("webgl_benchmark") {
+            defaultPath.set("/?benchmark=1")
+            runDescription.set("Serves Cedar Inlet with the WebGL benchmark selected.")
+        }
+        target("webgpu_benchmark") {
+            defaultPath.set("/?graphics=webgpu&benchmark=1")
+            runDescription.set("Serves Cedar Inlet with the WebGPU benchmark selected.")
+        }
     }
 }

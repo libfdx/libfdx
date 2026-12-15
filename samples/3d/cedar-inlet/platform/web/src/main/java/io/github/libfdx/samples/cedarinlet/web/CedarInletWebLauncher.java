@@ -25,13 +25,24 @@ public final class CedarInletWebLauncher {
                 .title("Cedar Inlet").size(0, 0).canvasId("libfdx-canvas")
                 .deferAssets(CedarInletApplication.streamedWebAssets())
                 .graphics(provider);
-        new WebApplicationBackend().start(config, new CedarInletApplication(0, gpu,
-                () -> switchRenderer(gpu ? "webgl" : "webgpu"), store,
-                new WebOpeningScheduler()));
+        var demo = new CedarInletApplication(0, gpu, () -> switchRenderer(gpu ? "webgl" : "webgpu"),
+                store, new WebOpeningScheduler());
+        demo.benchmarkOnLoad(benchmarkRequested());
+        demo.onUiVisibilityChanged(CedarInletWebLauncher::showRevision);
+        new WebApplicationBackend().start(config, demo);
     }
 
     @JSBody(script = "return new URLSearchParams(location.search).get('graphics') === 'webgpu';")
     private static native boolean webGpuRequested();
+
+    @JSBody(script = "var value = new URLSearchParams(location.search).get('benchmark');"
+            + "return value === '' || value === '1' || value === 'true';")
+    private static native boolean benchmarkRequested();
+
+    // The hosted sample adds a revision link outside the canvas.
+    @JSBody(params = "visible", script = "var link = document.querySelector('body > .libfdx-revision');"
+            + "if (link) link.style.display = visible ? '' : 'none';")
+    private static native void showRevision(boolean visible);
 
     @JSBody(params = "renderer", script = "var url = new URL(location.href);"
             + "url.searchParams.set('graphics', renderer); location.assign(url.href);")

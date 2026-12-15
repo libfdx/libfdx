@@ -34,7 +34,8 @@ These adjustments last for the session. Choosing a time of day restores its ligh
 | Left-drag / mouse wheel | Look around and zoom. In chase view the camera orbits the moving canoe. In bow view the wheel changes the field of view. |
 | R | Return the canoe and camera to the dock. |
 | T / L | Cycle through afternoon, morning and night / trigger distant lightning. |
-| Space / H | Pause or resume the simulation / toggle the controls hint. |
+| Space | Pause or resume the simulation. |
+| H | Hide or restore the entire interface, including menus, FPS, wireframe counters and the benchmark timeline. |
 | Escape | Open the main menu, return from Settings, or resume play. |
 
 The lake stays animated while the scene loads. The cabin and dock appear together once the roof, walls and door are ready. Progress appears near the bottom of the window. Travel and settings become available when the full scene is ready.
@@ -101,6 +102,15 @@ After moving the walls or ceiling lights, check the ground and exposure bounds i
 
 Choose **Benchmark** in the main menu on desktop or web. **Inlet 3** takes five minutes plus a three-second warm-up. One continuous flight covers daylight, outdoor snow, sunset and night. The benchmark keeps your graphics quality and enabled features. Leave the sky, sun and clouds enabled to see the full cycle.
 
+To start the tour automatically after loading, open the [WebGL benchmark](https://libfdx.github.io/samples/3d/cedar-inlet/?benchmark=1) or [WebGPU benchmark](https://libfdx.github.io/samples/3d/cedar-inlet/?graphics=webgpu&benchmark=1). The browser accepts `?benchmark`, `?benchmark=1` and `?benchmark=true`. Omit the parameter or use `?benchmark=0` to start at the menu. **Esc** stops the tour and returns to the menu. Reloading a benchmark link starts a fresh run.
+
+To serve these links locally, run one of the following tasks and open the URL it prints.
+
+```shell
+./gradlew :samples:3d:cedar-inlet:platform:web:libfdx_web_js_webgl_benchmark_run
+./gradlew :samples:3d:cedar-inlet:platform:web:libfdx_web_js_webgpu_benchmark_run
+```
+
 | Tour time | What to look for |
 | --- | --- |
 | 0:00–1:14 | Boat, trout, dock, cabin and warehouse. The camera turns towards the light shafts through the windows at 0:57. |
@@ -124,6 +134,7 @@ The timeline shows the current location and elapsed time in minutes, seconds and
 | Control | Action |
 | --- | --- |
 | **Space** or **Pause** / **Play** | Hold the current view or resume from it. Play at the end returns to the beginning. |
+| **H** | Hide or restore the overlay. Timing continues and keyboard controls stay active. |
 | **Left** / **Right** or the **−0.1s** / **+0.1s** buttons | Step back or forward 100 ms. |
 | **Shift + Left** / **Shift + Right** | Step back or forward 10 ms. |
 | **Ctrl + Left** / **Ctrl + Right** | Step back or forward 1 ms to match an exact timestamp. |
@@ -177,7 +188,9 @@ All three presets use a separate 2048² sun shadow map covering both buildings. 
 
 The lake reprojects reflections from their capture position while the waves animate every frame. Full and Balanced normally refresh the reflection at 30 Hz. They can reuse it for up to 52 ms when another capture is due. Performance can reuse it for up to 66 ms. A turn outside the captured view, zoom or movement beyond the travel allowance triggers a fresh reflection. Close to the water the travel allowance stays at 22 cm. With HDR scene targets, Balanced and Performance cache distant scenery at 80% and 55% of the scene dimensions respectively. The unboarded orbit view caches the entire shore at scene resolution. Native and Full are the defaults. Changes apply immediately and are saved locally.
 
-Open **Settings → Scene debug** to switch individual parts of the running scene on or off. The panel shows average FPS and milliseconds per frame over the last second. Changing a switch starts a fresh measurement. Land animals, birds and insects, and fish have separate switches. Hiding a scene object also removes it from reflections and shadow maps. Turning off the lake skips its mirror, lakebed, wake and underwater passes. Enabled fish remain visible in 3D so you can inspect the school directly. With only **Lake reflections** off, the water still reflects the sky. **Sky** controls the visible sky and cloud pass. Materials keep their baked ambient lighting where supported. Navigation and collision stay active so you can repeat the same paddling route. Choices are saved per device and shared between web renderers on the same origin. **Enable all** restores the scene switches while keeping your resolution and quality.
+Open **Settings → Scene debug** to switch individual parts of the running scene on or off for this session. Restarting, reloading the page or switching web renderers restores all layers, including any hidden by older versions. **Enable all** restores them immediately. Resolution, quality and material relief stay saved.
+
+The panel shows average FPS and milliseconds per frame over the last second. Changing a switch starts a fresh measurement. Land animals, birds and insects, and fish have separate switches. Hiding a scene object also removes it from reflections and shadow maps. Turning off the lake skips its mirror, lakebed, wake and underwater passes. Enabled fish remain visible in 3D so you can inspect the school directly. With only **Lake reflections** off, the water still reflects the sky. **Sky** controls the visible sky and cloud pass. Materials keep their baked ambient lighting where supported. Navigation and collision stay active so you can repeat the same paddling route.
 
 **Inspect mesh detail** with **I** during play or **Settings → Scene debug → Wireframe**. Press **F**, rise with **E** and look down as you back away from the dock. Turn off **Trees** to see the terrain behind the distant crown meshes. **H** hides the legend. Wireframe is session-only and **Enable all** returns to shaded rendering.
 
@@ -189,9 +202,9 @@ Counts include instances before depth testing and update four times a second. Wi
 
 **Missing scenery**. During loading, renderers with offscreen readback check two overhead views of the cabin. The console reports the number of vertices submitted and pixels covered in each view. If indexed draws submit geometry but leave a view empty, Cedar Inlet retries with direct triangles and checks the result before continuing. This preserves the geometry and LODs at the cost of additional vertex memory. The check runs only during loading.
 
-If scenery disappears later, turn on **Settings → Scene debug → Direct on reload** and reload the page or restart the sample. Press **I** during play to confirm **Direct scenery** and see the terrain counts. Turn the switch off and reload to restore automatic selection. The switch requires writable preferences.
+If scenery disappears during play, try **Settings → Scene debug → Enable all** first. To test direct drawing once, select **Direct next launch** and reload the page or restart the sample. Press **I** during play to confirm **Direct scenery** and see the terrain counts. The following launch returns to automatic selection. **Enable all** cancels a pending request. This diagnostic requires writable preferences.
 
-On the web, **Use WebGPU** and **Use WebGL** relaunch the scene with that renderer. A direct link can select WebGPU with `?graphics=webgpu`. Browsers without a working WebGPU device fall back to WebGL. Both renderers respect the same saved graphics settings and reuse validated shader artifacts across visits when browser storage is available.
+On the web, **Use WebGPU** and **Use WebGL** appear beside **Benchmark** in the start and pause menus and on the in-game toolbar. Switching reloads the page with the selected renderer and preserves other URL options, including `benchmark`. A direct link can select WebGPU with `?graphics=webgpu`. Browsers without a working WebGPU device fall back to WebGL. Both renderers respect the same saved graphics settings and reuse validated shader artifacts across visits when browser storage is available.
 
 Near the pier, rocks or driftwood, the paddler checks the grip, shaft and blade against the surrounding surfaces, lifts the blade and draws it forward as space closes. The stroke resumes as the canoe clears the obstruction.
 
