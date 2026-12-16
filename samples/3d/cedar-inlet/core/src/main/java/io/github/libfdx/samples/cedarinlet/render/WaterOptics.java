@@ -6,10 +6,17 @@ final class WaterOptics {
     }
 
     static final String WGSL = """
+            // Both neighbours must get the same value at a shared lattice corner.
+            // Different rounding of (cell+1)*k in a float hash cut the foam into strips.
+            fn cellHash(p:vec2f)->u32 {
+                let key=vec2u(vec2i(p));
+                var h=(key.x*0x9e3779b9u)^(key.y*0x85ebca6bu)^0xd1b54a35u;
+                h=(h^(h>>16u))*0x7feb352du;
+                h=(h^(h>>15u))*0x846ca68bu;
+                return h^(h>>16u);
+            }
             fn valueHash(p:vec2f)->f32 {
-                let h=fract(vec3f(p.xyx)*vec3f(.1031,.1030,.0973));
-                let q=h+dot(h,h.yzx+33.33);
-                return fract((q.x+q.y)*q.z);
+                return f32(cellHash(p)>>8u)*(1./16777216.);
             }
             fn valueNoise(p:vec2f)->f32 {
                 let cell=floor(p);let f=fract(p);let u=f*f*(3.-2.*f);

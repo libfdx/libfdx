@@ -23,7 +23,7 @@ import javax.imageio.ImageIO;
  * Orthographic, supersampled albedo/coverage and object-normal views of the actual instanced mesh.
  */
 public final class FirAtlasBaker {
-    private static final int WIDTH = 144, HEIGHT = 216, SS = 3, W = WIDTH * SS, H = HEIGHT * SS;
+    private static final int WIDTH = 96, HEIGHT = 144, SS = 3, W = WIDTH * SS, H = HEIGHT * SS;
     private final int[] color = new int[W * H], normal = new int[W * H];
     private final float[] depth = new float[W * H];
     private final BufferedImage needles, bark;
@@ -63,17 +63,25 @@ public final class FirAtlasBaker {
         FirAtlasBaker bake = new FirAtlasBaker(assets, bough);
         var models = new CedarModels(Files.readAllBytes(assets.resolve(CedarModels.FILE)));
         var profiles = FirCrown.values();
-        int width = WIDTH * FirCrown.AZIMUTHS * FirCrown.ATLAS_COLUMNS;
+        int width = WIDTH * (FirCrown.POLE_COLUMN + 1);
         int height = HEIGHT * FirCrown.ELEVATIONS * ((profiles.length + FirCrown.ATLAS_COLUMNS - 1) / FirCrown.ATLAS_COLUMNS);
         BufferedImage color = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
         BufferedImage normals = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
         for (FirCrown profile : profiles) {
             SceneryMesh mesh = new SceneryMesh();
-            models.append(mesh, profile.model);
+            profile.appendTo(mesh, models);
             float[] vertices = mesh.copyVertices();
-            for (int v = 0; v < FirCrown.AZIMUTHS * FirCrown.ELEVATIONS; v++) {
-                bake.view(vertices, profile.ordinal(), v, color, normals);
+            int column = (profile.ordinal() % FirCrown.ATLAS_COLUMNS) * FirCrown.AZIMUTHS;
+            int row = (profile.ordinal() / FirCrown.ATLAS_COLUMNS) * FirCrown.ELEVATIONS;
+            for (int j = 0; j < FirCrown.ELEVATIONS; j++) {
+                double elevation = FirCrown.elevation(j);
+                for (int i = 0; i < FirCrown.AZIMUTHS; i++) {
+                    bake.view(vertices, column + i, row + j, i * 2 * Math.PI / FirCrown.AZIMUTHS,
+                            elevation, color, normals);
+                }
             }
+            bake.view(vertices, FirCrown.POLE_COLUMN, 2 * profile.ordinal(), 0, -Math.PI / 2, color, normals);
+            bake.view(vertices, FirCrown.POLE_COLUMN, 2 * profile.ordinal() + 1, 0, Math.PI / 2, color, normals);
         }
         ImageIO.write(color, "png", assets.resolve("forest/fir-crowns.png").toFile());
         ImageIO.write(normals, "png", assets.resolve("forest/fir-crown-normals.png").toFile());
@@ -118,25 +126,31 @@ public final class FirAtlasBaker {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
             Random rng = new Random(78233);
-            stem(g, 8, 382, 900, 379, 5);
-            for (int i = 0; i < 12; i++) {
-                for (int side = -1; side <= 1; side += 2) {
-                    double t = (i + .3 + .42 * rng.nextDouble()) / 12.;
-                    double x = 26 + 837 * t, y = 382 - 4 * t;
-                    double reach = (.73 + .22 * rng.nextDouble()) * (1 - .66 * t);
-                    double dx = 235 * reach, dy = side * (70 + 202 * Math.sin(Math.PI * t)) * reach;
-                    stem(g, x, y, x + dx, y + dy, 2.6 * reach);
-                    double angle = Math.atan2(dy, dx);
-                    for (int j = 1; j <= 6; j++) {
-                        double u = j / 7.;
-                        double turn = ((j & 1) == 0 ? 1 : -1) * (.49 + .28 * rng.nextDouble());
-                        twig(g, shoot, x + dx*u, y + dy*u, angle + turn,
-                                (110 + 43 * rng.nextDouble()) * (1 - .38 * u) * reach);
-                    }
-                    twig(g, shoot, x + dx*.80, y + dy*.80, angle, 103 * reach);
+            // The ridge of the mesh goes through the centre of the chart. The
+            // first pixel must touch the parent and later sprays attach along it.
+            double x = 0, y = 384;
+            for (int joint = 0; joint < 25; joint++) {
+                double t = (joint + .65 + .58 * rng.nextDouble()) / 25.;
+                double nextX = 18 + 836 * t, nextY = 384 + (rng.nextDouble() - .5) * 3;
+                stem(g, x, y, nextX, nextY, 6.4 - 4.6 * t);
+                x = nextX;
+                y = nextY;
+                double reach = (.68 + .32 * rng.nextDouble()) * (1 - .63 * t);
+                double side = (joint & 1) == 0 ? -1 : 1;
+                double width = 44 + 244 * Math.sin(Math.PI * t);
+                branchlet(g, shoot, rng, x, y, 235 * reach, side * width * reach, reach);
+                if (joint > 1 && rng.nextDouble() < .66) {
+                    twig(g, shoot, x, y, -side * (.18 + .24 * rng.nextDouble()), 125 * reach);
                 }
             }
-            twig(g, shoot, 851, 379, -.03, 167);
+            twig(g, shoot, x, y, -.03, 1019 - x);
+            // One annual shoot in the unused corner above the bough chart.
+            g.drawImage(shoot, 8, 8, 176, 109, null);
+            // An opaque sample for the fully modeled needles. Leave a filtering
+            // gutter around their exact UV even when the twig photograph changes.
+            g.setColor(new Color(78, 88, 58));
+            g.fillRect((int) (FirCrown.NEEDLE_U * out.getWidth()) - 4,
+                    (int) (FirCrown.NEEDLE_V * out.getHeight()) - 4, 8, 8);
         } finally {
             g.dispose();
         }
@@ -153,6 +167,28 @@ public final class FirAtlasBaker {
         return out;
     }
 
+    // A branchlet curves towards the light. New shoots grow on alternate sides
+    // of its local tangent with a smaller terminal bud in line with the tip.
+    private static void branchlet(Graphics2D g, BufferedImage shoot, Random rng, double x, double y,
+                                  double dx, double dy, double reach) {
+        int shoots = 5 + rng.nextInt(3);
+        double bow = (.12 + .24 * rng.nextDouble()) * dy;
+        double angle = 0;
+        for (int j = 1; j <= shoots; j++) {
+            double u = j / (shoots + .74);
+            double s = (j - 1.) / (shoots + .74);
+            double endX = x + dx * (u - s);
+            double endY = y + (dy + bow * (1 - u - s)) * (u - s);
+            stem(g, x, y, endX, endY, (3.5 - 2.0 * u) * reach);
+            angle = Math.atan2(endY - y, endX - x);
+            x = endX;
+            y = endY;
+            double turn = ((j & 1) == 0 ? 1 : -1) * (.33 + .56 * rng.nextDouble());
+            twig(g, shoot, x, y, angle + turn, (104 + 65 * rng.nextDouble()) * (1 - .39 * u) * reach);
+        }
+        twig(g, shoot, x, y, angle, 102 * reach);
+    }
+
     private static void stem(Graphics2D g, double x, double y, double endX, double endY, double width) {
         g.setColor(new Color(81, 67, 45));
         g.setStroke(new BasicStroke((float) width, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
@@ -163,18 +199,16 @@ public final class FirAtlasBaker {
         var pose = AffineTransform.getTranslateInstance(x, y);
         pose.rotate(angle);
         pose.scale(length / shoot.getWidth(), length / shoot.getWidth());
-        pose.translate(-.018 * shoot.getWidth(), -.53 * shoot.getHeight());
+        pose.translate(-.029 * shoot.getWidth(), -.554 * shoot.getHeight());
         g.drawImage(shoot, pose, null);
     }
 
-    private void view(float[] data, int profile, int view, BufferedImage colors, BufferedImage normals) {
+    private void view(float[] data, int tileX, int tileY, double angle, double elevation,
+                      BufferedImage colors, BufferedImage normals) {
         Arrays.fill(depth, Float.NEGATIVE_INFINITY);
         Arrays.fill(color, 0);
-        int azimuth = view % FirCrown.AZIMUTHS, elevationRow = view / FirCrown.AZIMUTHS;
-        double angle = azimuth * 2 * Math.PI / FirCrown.AZIMUTHS, cs = Math.cos(angle), sn = Math.sin(angle);
-        double elevation = Math.toRadians((elevationRow - 2) * 37.5),
-                up = Math.cos(elevation),
-                tilt = Math.sin(elevation);
+        double cs = Math.cos(angle), sn = Math.sin(angle);
+        double up = Math.cos(elevation), tilt = Math.sin(elevation);
         double[] x = new double[3], y = new double[3], z = new double[3];
         for (int i = 0; i < data.length; i += 36) {
             for (int k = 0; k < 3; k++) {
@@ -248,13 +282,12 @@ public final class FirAtlasBaker {
                         surfaceDepth += .5 + depth[i] / 20.;
                     }
                 if (n == 0) continue;
-                int alpha = (255 * n / (SS * SS)) << 24,
-                        x0 = ((profile % FirCrown.ATLAS_COLUMNS) * FirCrown.AZIMUTHS + azimuth) * WIDTH + col,
-                        y0 = ((profile / FirCrown.ATLAS_COLUMNS) * FirCrown.ELEVATIONS + elevationRow) * HEIGHT + row;
-                colors.setRGB(x0, y0, alpha | rgb(r / n, g / n, b / n));
-                // All four channels are coverage weighted so the complete surface record
-                // can be linearly filtered across texels, mip levels and view angles.
-                int samples = SS * SS;
+                // Weight both maps by the same coverage before filtering across texels,
+                // mip levels and view directions. The shader divides once after blending.
+                int samples = SS * SS, half = samples / 2;
+                int alpha = ((255 * n + half) / samples) << 24;
+                int x0 = tileX * WIDTH + col, y0 = tileY * HEIGHT + row;
+                colors.setRGB(x0, y0, alpha | rgb((r + half) / samples, (g + half) / samples, (b + half) / samples));
                 int depthByte = (int) Math.round(255 * surfaceDepth / samples);
                 normals.setRGB(x0, y0, (depthByte << 24) | rgb(nx / samples, ny / samples, nz / samples));
             }

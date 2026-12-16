@@ -11,10 +11,13 @@ struct ReliefProfile {
 // Metres represented by the registered scan and by SurfaceHeightBaker's horizon maps.
 const PEBBLE_DEPTH=.12;
 const PEBBLE_PERIOD=1.54;
+// The scan includes buried material. Convert the slopes and occluding
+// horizon angles to the portion exposed on this bank.
+const PEBBLE_EXPOSURE=.65;
 
 // Each original shore triangle bounds a continuous piece of the registered pebble
 // height field. The extra 2 mm enclose both extremes after filtering and rounding.
-const RIDGE_DEPTH=.078;
+const RIDGE_DEPTH=PEBBLE_DEPTH*PEBBLE_EXPOSURE;
 const RIDGE_HALF=RIDGE_DEPTH*.5+.002;
 
 fn ridgeWindow(xz:vec2f)->f32 {
@@ -26,7 +29,8 @@ fn ridgeDistance(range:f32)->f32 {
     return (1.-smoothstep(20.,29.,range))*smoothstep(.65,2.,projectedRelief(RIDGE_DEPTH,range));
 }
 
-const RIDGE_MAP_EXTENT=2.*(RIDGE_RADII+vec2f(.08));
+// Include the full offset of the chart at the rim and the filter footprint.
+const RIDGE_MAP_EXTENT=2.*(RIDGE_RADII+vec2f(RIDGE_MARGIN));
 
 @vertex fn ridgeMapVertex(@builtin(vertex_index) id:u32)->@builtin(position) vec4f {
     let corner=vec2f(f32((id<<1u)&2u),f32(id&2u));
@@ -54,6 +58,7 @@ struct RidgeInput {
     @location(1) a:vec4f, @location(2) na:vec3f,
     @location(3) b:vec4f, @location(4) nb:vec3f,
     @location(5) c:vec4f, @location(6) nc:vec3f,
+    @location(7) ua:vec2f, @location(8) ub:vec2f, @location(9) uc:vec2f,
 };
 
 struct RidgeBounds {
@@ -64,11 +69,13 @@ struct RidgeBounds {
     @location(6) @interpolate(flat) c:vec4f,
     @location(7) @interpolate(flat) gravel:vec3f,
     @location(8) wash:vec2f,
+    @location(9) offset:vec2f, @location(10) @interpolate(flat) change:vec4f,
 };
 
 fn ridgeGravel(position:vec4f,normal:vec3f)->f32 {
     let bands=shoreBands(position.xyz);
-    let coast=smoothstep(-1.3,.16,position.y+bands*.36)*(1.-smoothstep(.18,1.40,position.y+bands));
+    let roots=rootBed(ridgeTint(position.w).g);
+    let coast=(1.-bedCover(position.y,bands))*(1.-shoreSoil(position.y,bands,roots));
     let path=floor(position.w/65536.)/255.*smoothstep(.64,.92,normal.y);
     return coast*smoothstep(.46,.87,normal.y)*(1.-path);
 }
@@ -96,6 +103,11 @@ fn ridgeClip(p:vec3f)->vec4f {
     let uv=vec2f(select(0.,1.,baseCorner==1.),select(0.,1.,baseCorner==2.));
     let h=select(-RIDGE_HALF,RIDGE_HALF,top);
     out.local=vec3f(uv,h);
+    // The chart is affine across the same triangle as the bed. Each
+    // metre of ray travel changes the offset by the same differential.
+    let delta=mat2x2f(v.ub-v.ua,v.uc-v.ua);
+    out.change=vec4f(delta*gx,delta*gz);
+    out.offset=v.ua+delta*uv;
     out.world=select(select(v.a.xyz,v.b.xyz,baseCorner==1.),v.c.xyz,baseCorner==2.)+vec3f(0.,h,0.);
     let up=vec3f(-out.gradX.z,1.,-out.gradZ.z);
     var outward=up;
@@ -120,6 +132,20 @@ fn ridgeBacktrack(value:f32,rate:f32)->f32 {
 fn ridgeTint(rgb24:f32)->vec3f {
     let bits=u32(rgb24);
     return vec3f(f32(bits>>16u),f32((bits>>8u)&255u),f32(bits&255u))/255.;
+}
+
+// The hard fragments occupy the top few centimetres of the bed. Seat them
+// in that layer, blending back to the full pebble height outside their toes.
+fn gravelClearance(point:vec3f)->f32 {
+    let bed=point.zx-GRAVEL_ROOTS.origin;
+    let edge=min(bed,GRAVEL_ROOTS.extent-bed);
+    if(scene.surveyHeights.w>.5 && scene.debugLight.z>.5 && all(edge>vec2f(.25))){
+        let uv=(bed*GRAVEL_SCALE+GRAVEL_ROOTS.offset)/ROOT_SPAN;
+        let clear=textureSampleLevel(geology,stoneSampler,uv,0.).a;
+        let seated=1.-smoothstep(.33,1.,clear);
+        return 1.-.91*seated*smoothstep(.25,.60,min(edge.x,edge.y));
+    }
+    return 1.;
 }
 
 fn ridgeStrength(v:RidgeBounds,point:vec3f,local:vec3f)->f32 {
@@ -170,14 +196,16 @@ struct RidgeHit { @location(0) color:vec4f, @builtin(frag_depth) depth:f32 };
         else if(limit<0.){discard;}
     }
     if(start>stop){discard;}
-    let mapUv=.5+(v.world.xz-RIDGE_CENTER)/RIDGE_MAP_EXTENT;
-    let mapRay=ray.xz/RIDGE_MAP_EXTENT;
+    let change=mat2x2f(v.change.xy,v.change.zw);
+    let drift=change*ray.xz;
+    let mapUv=.5+(v.world.xz+v.offset-RIDGE_CENTER)/RIDGE_MAP_EXTENT;
+    let mapRay=(ray.xz+drift)/RIDGE_MAP_EXTENT;
     let coarse=smoothstep(.0075,.033,foot);
     let bands=vec2f(1.-coarse,coarse);
     // Resolve features that survive the scan's filter. Chasing single isolated
     // height texels at grazing angles creates unstable razor-thin stone edges.
     let scanFoot=max(.0075,foot);
-    let steps=clamp(ceil((stop-start)*length(ray.xz)/clamp(scanFoot*.55,.004,.022)),2.,48.);
+    let steps=clamp(ceil((stop-start)*length(ray.xz+drift)/clamp(scanFoot*.55,.004,.022)),2.,48.);
     let spacing=(stop-start)/steps;
     var t=start;
     var previous=t;
@@ -191,7 +219,7 @@ struct RidgeHit { @location(0) color:vec4f, @builtin(frag_depth) depth:f32 };
     // March front to back inside this triangle only. Refine the earliest crossing
     // from either direction so holes expose their real background or the next face.
     for(var i=0;i<54;i++){
-        let strength=exitStrength+t*strengthRate;
+        let strength=(exitStrength+t*strengthRate)*gravelClearance(v.world+t*ray);
         let height=dot(textureSampleLevel(reflection,lakeSampler,mapUv+t*mapRay,0.).rg,bands)-.5;
         let error=v.local.z+t*rate.z-RIDGE_DEPTH*strength*height;
         if(abs(error)<.000015){bracket=true;break;}
@@ -219,7 +247,7 @@ struct RidgeHit { @location(0) color:vec4f, @builtin(frag_depth) depth:f32 };
     let local=v.local+t*rate;
     let weights=vec3f(1.-local.x-local.y,local.xy);
     var s:Surface;
-    s.clip=v.clip; s.world=hit; s.uvMaterial=vec3f(hit.xz*.62,2.);
+    s.clip=v.clip; s.world=hit; s.uvMaterial=vec3f(v.offset+t*drift,2.);
     s.normal=normalize(weights.x*v.a.xyz+weights.y*v.b.xyz+weights.z*v.c.xyz);
     s.tint=weights.x*ridgeTint(v.a.w)+weights.y*ridgeTint(v.b.w)+weights.z*ridgeTint(v.c.w);
     s.lodPlane=vec3f(0.,0.,1.); s.inclination=2.;
@@ -233,24 +261,28 @@ struct RidgeHit { @location(0) color:vec4f, @builtin(frag_depth) depth:f32 };
     let py=(range+t)*(ry-ray*dot(ry,face)/divisor);
     var offset:MaterialOffset;
     offset.world.y=-local.z;
-    let hitStrength=exitStrength+t*strengthRate;
+    let hitStrength=(exitStrength+t*strengthRate)*gravelClearance(hit);
     if(hitStrength>.001){
         let sine=clamp(2.*textureSampleLevel(reflection,lakeSampler,mapUv+t*mapRay,0.).ba-1.,vec2f(-.99),vec2f(.99));
-        let slope=hitStrength*sine*inverseSqrt(1.-sine*sine);
+        let grade=hitStrength*sine*inverseSqrt(1.-sine*sine);
+        let slope=grade+transpose(change)*grade;
         offset.ridgeFace=normalize(vec3f(-v.gradX.z-slope.x,1.,-v.gradZ.z-slope.y))*hitStrength;
     }
-    return RidgeHit(sceneColorAt(s,offset,px,py),depth);
+    let submerged=submergedSurface(s);
+    if(submerged && hiddenBed(s)){discard;}
+    let rgb=terrainColor(s,offset,px,py,2.,change*px.xz,change*py.xz);
+    return RidgeHit(encodeSurface(s,rgb,submerged),depth);
 }
 
 fn reliefDepth(mat:f32,p:vec3f)->f32 {
     if(mat==2. || mat==17.){
         let bands=shoreBands(p);
-        let dry=smoothstep(-1.3,.16,p.y+bands*.36)*(1.-smoothstep(.18,1.40,p.y+bands));
-        return mix(.082,PEBBLE_DEPTH,dry);
+        let dry=(1.-bedCover(p.y,bands))*(1.-shoreSoil(p.y,bands,0.));
+        return mix(.082,RIDGE_DEPTH,dry);
     }
-    if(mat==3.){return .082;}
+    if(mat==3.){return .012;}
     if(mat==12.){return .077;}
-    if(mat==13.){return .048;}
+    if(mat==13.){return .023;}
     if(mat==1. || mat==18. || mat==15.){return .024;}
     if(mat==0. || mat==10.){return .014;}
     return 0.;
@@ -314,16 +346,30 @@ fn cutMapUv(uv:vec2f,phase:f32)->vec2f {
 }
 
 fn cutHeight(st:vec2f,lod:f32)->f32 {
-    return textureSampleLevel(stoneColor,rockSampler,st+vec2f(.0625),lod).a;
+    return textureSampleLevel(geology,stoneSampler,st+vec2f(.0625),lod).a;
 }
 
 fn cutColor(st:vec2f,lod:f32,mat:f32,tint:vec3f)->vec3f {
-    let cut=vec3f(textureSampleLevel(stoneColor,rockSampler,st,lod).a,
-                 textureSampleLevel(stoneColor,rockSampler,st+vec2f(.0625,0.),lod).a,
-                 textureSampleLevel(stoneColor,rockSampler,st+vec2f(0.,.0625),lod).a);
+    let cut=vec3f(textureSampleLevel(geology,stoneSampler,st,lod).a,
+                 textureSampleLevel(geology,stoneSampler,st+vec2f(.0625,0.),lod).a,
+                 textureSampleLevel(geology,stoneSampler,st+vec2f(0.,.0625),lod).a);
     let gray=dot(cut,vec3f(.30,.49,.21));
-    let weathered=mix(cut,gray*vec3f(1.03,1.,.96),select(.24,.66,mat==15.));
-    return weathered*(.72+.28*tint)*select(vec3f(.77,.71,.65),vec3f(.71,.70,.67),mat==15.);
+    // Aged heartwood and radial checks. The face chart already rotates
+    // around each log's pith. Broaden fine checks as their projection shrinks.
+    let uv=(st*4096.-vec2f(1664.,640.))/252.;
+    let p=uv-vec2f(-.019,.014);
+    let r=length(p);
+    let filterWidth=.0028*exp2(lod);
+    let wander=.007*sin(39.*p.y)+.04*(gray-.71);
+    let seam=abs(p.x+.27*p.y+wander);
+    let second=abs(p.y-.83*p.x+.45*wander);
+    let mainCheck=smoothstep(.05,.39,p.y)*(1.-smoothstep(.003,.010+filterWidth,seam));
+    let split=smoothstep(.12,.30,-p.x)*(1.-smoothstep(.002,.007+filterWidth,second));
+    let cracks=(mainCheck+.76*split)*.007/(.006+filterWidth);
+    let rim=smoothstep(.322,.489,r+.21*(.72-gray));
+    let values=clamp(1.+2.6*(gray-.697),.57,1.31)*(1.-.25*rim-.82*cracks);
+    let weathered=mix(cut,gray*vec3f(1.03,1.,.96),select(.29,.74,mat==15.));
+    return weathered*(.56+.44*tint)*select(vec3f(.742,.674,.592),vec3f(.68,.65,.62),mat==15.)*values;
 }
 
 fn isCutTimber(v:Surface,mat:f32)->bool {
@@ -332,7 +378,16 @@ fn isCutTimber(v:Surface,mat:f32)->bool {
 
 fn surfaceDepth(v:Surface,mat:f32)->f32 {
     // Deposits use their own measured-scale normals. Do not displace them with the pebble scan.
-    if(mat==17. && max(v.tint.r,v.tint.g)>.01){return 0.;}
+    if(mat==17.){
+        let drift=smoothstep(.04,.76,scene.vegetation.x)*smoothstep(-.08,.20,v.world.y);
+        // The cove extends up the hillside. Its sand only covers the low
+        // bank. Fade back to soil relief across the upper reach of bankDeposit.
+        let beach=smoothstep(0.,.45,v.tint.r)*(1.-smoothstep(1.58,2.36,v.world.y+.23*shoreBands(v.world)));
+        let deposit=max(beach,drift);
+        if(deposit>=1.){return 0.;}
+        return reliefDepth(mat,v.world)*(1.-deposit);
+    }
+    if(mat==2.){return reliefDepth(mat,v.world)*(1.-.64*rootBed(v.tint.g))*gravelClearance(v.world);}
     if(isCutTimber(v,mat)){return .008;}
     return reliefDepth(mat,v.world);
 }
@@ -351,18 +406,18 @@ struct TimberLight { normal:vec3f, sun:f32, sky:f32, height:f32 };
 
 fn timberLight(chart:vec2f,frame:TimberFrame,face:vec3f,scan:vec2f,depth:f32,lod:f32)->TimberLight {
     let st=timberMapUv(chart);
-    let h=textureSampleLevel(stoneColor,rockSampler,st,lod).a;
+    let h=textureSampleLevel(geology,stoneSampler,st,lod).a;
     let reach=exp2(lod);
     let step=reach/4096.;
-    let right=textureSampleLevel(stoneColor,rockSampler,timberMapUv(chart+vec2f(reach/1020.,0.)),lod).a;
+    let right=textureSampleLevel(geology,stoneSampler,timberMapUv(chart+vec2f(reach/1020.,0.)),lod).a;
     // Stay in this face's scan strip when estimating the cross-grain derivative.
     let vStep=select(step,-step,fract(chart.y*8.)>.5);
-    let across=textureSampleLevel(stoneColor,rockSampler,st+vec2f(0.,vStep),lod).a;
+    let across=textureSampleLevel(geology,stoneSampler,st+vec2f(0.,vStep),lod).a;
     let slope=depth*(frame.u*((right-h)*1020./reach)+frame.v*((across-h)*(.986*60.)*sign(vStep)/reach));
     let raised=normalize(face-slope);
     let detail=normalize(face+frame.u*(scan.x/max(.0001,length(frame.u)))-frame.v*(scan.y/max(.0001,length(frame.v))));
-    let horizons=vec2f(textureSampleLevel(stoneColor,rockSampler,st+vec2f(0.,.125),lod).a,
-                       textureSampleLevel(stoneColor,rockSampler,st+vec2f(0.,.25),lod).a);
+    let horizons=vec2f(textureSampleLevel(geology,stoneSampler,st+vec2f(0.,.125),lod).a,
+                       textureSampleLevel(geology,stoneSampler,st+vec2f(0.,.25),lod).a);
     let ray=sunlight();let upward=dot(ray,face);
     let crossRate=dot(ray,frame.v)*.25*.986;
     let elevation=upward*inverseSqrt(max(.0001,upward*upward+crossRate*crossRate));
@@ -399,7 +454,7 @@ fn plankFinish(local:vec2f,axes:TimberFrame,uv:vec2f,pixel:f32,dock:bool)->Plank
 
 fn reliefAt(chart:ReliefChart,uv:vec2f)->f32 {
     let st=chart.tile+(vec2f(2.)+fract(uv)*chart.extent)/4096.;
-    return textureSampleLevel(stoneColor,rockSampler,st,chart.lod).a;
+    return textureSampleLevel(geology,stoneSampler,st,chart.lod).a;
 }
 
 fn pebbleChart(p:vec3f,travel:vec3f,foot:f32,fullyResolved:bool)->ReliefChart {
@@ -436,10 +491,12 @@ fn pebbleLevels(chart:ReliefChart,st:vec2f)->vec3f {
 fn pebbleLightMap(tile:f32,uv:vec2f,lod:f32)->f32 {
     let row=floor(tile*.125);
     let origin=vec2f((tile-row*8.)*256.,1024.+row*256.);
-    return textureSampleLevel(stoneColor,rockSampler,(origin+2.+fract(uv)*252.)/4096.,max(0.,lod-1.)).a;
+    return textureSampleLevel(geology,stoneSampler,(origin+2.+fract(uv)*252.)/4096.,max(0.,lod-1.)).a;
 }
 
-fn pebbleGround(p:vec3f,n:vec3f,px:vec3f,py:vec3f,strength:f32)->GroundSample {
+struct BankChart { p:vec2f, dx:vec2f, dy:vec2f };
+fn pebbleGround(bank:BankChart,n:vec3f,px:vec3f,py:vec3f,strength:f32)->GroundSample {
+    let p=vec3f(bank.p.x,0.,bank.p.y);
     let chart=pebbleChart(p,vec3f(0.),max(length(px),length(py)),strength==1.);
     var weights=chart.weights;
     if(weights.x<1.){
@@ -450,21 +507,22 @@ fn pebbleGround(p:vec3f,n:vec3f,px:vec3f,py:vec3f,strength:f32)->GroundSample {
     }
     let offsets=array<vec2f,3>(chart.first,chart.second,chart.third);
     let light=sunlight();let incidence=dot(light,n);
-    let along=(light-incidence*n).xz;
+    let tangent=light-incidence*n;
+    let along=tangent.xz-tangent.y*n.xz/(1.+n.y);
     let sector=fract(atan2(along.y,select(along.x,1.,dot(along,along)<1e-10))/(2.*PI))*8.;
     let elevation=incidence*inverseSqrt(max(.0001,incidence*incidence+dot(along,along)));
     var sum:GroundSample;
     for(var i=0;i<3;i++){
         if(weights[i]>0.){
             let uv=chart.uv+offsets[i];
-            let scan=scannedGround(n,px,py,uv,vec2f(1.,0.),px.xz/PEBBLE_PERIOD,py.xz/PEBBLE_PERIOD);
+            let scan=scannedGround(n,px,py,uv,vec2f(1.,0.),bank.dx/PEBBLE_PERIOD,bank.dy/PEBBLE_PERIOD);
             let sine=clamp(2.*vec2f(pebbleLightMap(8.,uv,chart.lod),pebbleLightMap(9.,uv,chart.lod))-1.,vec2f(-.98),vec2f(.98));
-            let slope=sine*inverseSqrt(1.-sine*sine);
-            let gradient=vec3f(slope.x,0.,slope.y);
-            let face=normalize(n-gradient+dot(n,gradient)*n);
+            let slope=PEBBLE_EXPOSURE*sine*inverseSqrt(1.-sine*sine);
+            let face=bump(n,px,py,bank.dx,bank.dy,slope);
             let sky=pebbleLightMap(10.,uv,chart.lod);
             let start=floor(sector);let end=select(start+1.,0.,start>=7.);
-            let horizon=mix(pebbleLightMap(start,uv,chart.lod),pebbleLightMap(end,uv,chart.lod),fract(sector));
+            let h=mix(pebbleLightMap(start,uv,chart.lod),pebbleLightMap(end,uv,chart.lod),fract(sector));
+            let horizon=PEBBLE_EXPOSURE*h*inverseSqrt(1.+(PEBBLE_EXPOSURE*PEBBLE_EXPOSURE-1.)*h*h);
             let sun=smoothstep(horizon-.07,horizon+.045,elevation+.025);
             let w=weights[i];
             sum.base+=w*scan.base;sum.rough+=w*scan.rough;
@@ -517,7 +575,7 @@ fn materialProfile(v:Surface,mat:f32,n:vec3f,travel:vec3f,uvTravel:vec2f,foot:f3
         profile.charts[0].tile=vec2f(1792.,768.)/4096.;profile.charts[0].extent=vec2f(252.);return profile;
     }
     if(mat==0. || mat==1. || mat==15. || mat==18.){
-        let chart=timberChart(uv,mat,v.tint);
+        let chart=timberChart(uv,mat);
         let strip=chart.y*8.;
         // Establish atlas coordinates once. Ray samples stay on the same board's scan.
         let edge=min(fract(uv.y),1.-fract(uv.y));
@@ -539,27 +597,35 @@ fn materialProfile(v:Surface,mat:f32,n:vec3f,travel:vec3f,uvTravel:vec2f,foot:f3
     }
     let cliff=select(0.,1.-smoothstep(.46,.87,n.y),mat==2.);
     if(mat==3. || cliff>.999){
+        let chart=rockChart(mat,uv);
+        let point=p*chart.w+chart.xyz;
         let w=pow(abs(n),vec3f(4.));profile.weights=vec4f(w/max(.0001,dot(w,vec3f(1.))),0.);
-        profile.charts[0]=reliefChart(0,p.zy*.22,travel.zy*.22,foot*.22);
-        profile.charts[1]=reliefChart(0,p.xz*.22,travel.xz*.22,foot*.22);
-        profile.charts[2]=reliefChart(0,p.xy*.22,travel.xy*.22,foot*.22);return profile;
+        profile.charts[0]=reliefChart(0,point.zy,travel.zy*chart.w,foot*chart.w);
+        profile.charts[1]=reliefChart(0,point.xz,travel.xz*chart.w,foot*chart.w);
+        profile.charts[2]=reliefChart(0,point.xy,travel.xy*chart.w,foot*chart.w);return profile;
     }
     let bands=shoreBands(p);
-    let soil=smoothstep(.18,1.40,p.y+bands);
-    let wet=select(1.-smoothstep(-1.3,.16,p.y+bands*.36),0.,soil>=1.);
+    let roots=select(0.,rootBed(v.tint.g),mat==2.);
+    let soil=shoreSoil(p.y,bands,roots);
+    let wet=bedCover(p.y,bands);
     if(wet>0.){profile.weights=vec4f(1.-wet,wet,0.,0.);}
     else if(soil>0.){
         let meadow=meadowWeight(p,standCover(p));
         profile.weights=vec4f(1.-soil,soil*(1.-meadow),soil*meadow,0.);
     }
-    if(profile.weights.x>0.){profile.charts[0]=pebbleChart(p,travel,foot,true);}
+    if(profile.weights.x>0.){
+        let bank=p.xz+uv;
+        let slide=travel.xz+uvTravel;
+        profile.charts[0]=pebbleChart(vec3f(bank.x,0.,bank.y),vec3f(slide.x,0.,slide.y),foot,true);
+    }
     if(wet>0.){profile.charts[1]=reliefScatter(3,p,travel,foot,2.56);}
     else if(profile.weights.y>0.){profile.charts[1]=reliefScatter(2,p,travel,foot,2.38);}
     if(profile.weights.z>0.){
         let st=meadowUv(p);
         profile.charts[2]=reliefChart(4,st,meadowUv(p+travel)-st,foot*.15);
     }
-    let path=select(0.,v.tint.r*smoothstep(.64,.92,n.y),mat==2.);
+    var path=0.;
+    if(mat==2.){path=wornTrail(p,n,v.tint.r);}
     if(path>cliff && path>0.){
         profile.weights*=1.-path;profile.weights.w=path;
         profile.charts[3]=reliefChart(5,p.xz/1.4,travel.xz/1.4,foot/1.4);
@@ -580,9 +646,30 @@ fn projectedRelief(depth:f32,range:f32)->f32 {
     return depth*scene.hullState.w*scale/max(.18,range);
 }
 
+// Cap the projected parallax span at a fixed viewing angle. A constant
+// pixel cap changes physical height when the scene resolution changes.
+// Reserve headroom for the quantized field and bound the ray step size.
+fn reliefSpan()->f32 {return clamp(projectedRelief(1.,1.)*.040,10.,56.);}
+
+// A worn board is already cut and bevelled in the mesh. Keep the virtual
+// grain below the lip and taper to the actual surface at each open joint.
+fn displacementDepth(v:Surface,mat:f32)->f32 {
+    let full=surfaceDepth(v,mat);
+    if(mat==15. && v.lodPlane.z<-.5 && v.lodPlane.z> -1.5){
+        let rim=min(v.lodPlane.xy,1.-v.lodPlane.xy)*vec2f(1.45,.188);
+        return .42*full*smoothstep(.0005,.018,min(rim.x,rim.y));
+    }
+    if(mat==18.){
+        if(v.lodPlane.z>.5){return 0.;}
+        let rim=min(v.lodPlane.xy,1.-v.lodPlane.xy);
+        return .42*full*smoothstep(.004,.079,min(rim.x,rim.y));
+    }
+    return full;
+}
+
 fn materialOffset(v:Surface,mat:f32,n:vec3f,px:vec3f,py:vec3f,dx:vec2f,dy:vec2f)->MaterialOffset {
     var offset:MaterialOffset;
-    let depth=surfaceDepth(v,mat);
+    let depth=displacementDepth(v,mat);
     if(depth<=0.){return offset;}
     let foot=max(length(px),length(py));
     let eye=normalize(eyePosition()-v.world);
@@ -594,7 +681,7 @@ fn materialOffset(v:Surface,mat:f32,n:vec3f,px:vec3f,py:vec3f,dx:vec2f,dy:vec2f)
     var travel=(eye-n*incidence)*(depth*strength/max(.20,incidence));
     let face=cross(px,py);let inverse=face/max(1e-20,dot(face,face));
     var screenTravel=vec2f(dot(cross(travel,py),inverse),dot(cross(px,travel),inverse));
-    let limit=min(1.,24./max(1.,length(screenTravel)));
+    let limit=min(1.,reliefSpan()/max(1.,length(screenTravel)));
     screenTravel*=limit;travel*=limit;
     if(dot(screenTravel,screenTravel)<.16){return offset;}
     let uvTravel=dx*screenTravel.x+dy*screenTravel.y;
@@ -649,7 +736,7 @@ struct ReliefPixel { @builtin(position) clip:vec4f, @location(0) uv:vec2f };
     let original=textureSampleLevel(cedar,woodSampler,v.uv,0.);
     let field=textureSampleLevel(floorMap,floorSampler,v.uv,0.);
     if(field.a==0.){return original;}
-    let pixels=(field.rg*255.-128.)*.2;
+    let pixels=(field.rg*255.-128.)*(reliefSpan()/120.);
     let direction=pixels/vec2f(textureDimensions(cedar,0));
     let count=clamp(ceil(length(pixels)*.55),2.,9.);
     let stride=1./count;var t=.5;
@@ -684,8 +771,8 @@ struct ReliefPixel { @builtin(position) clip:vec4f, @location(0) uv:vec2f };
 @fragment fn reliefField(v:Surface)->@location(0) vec4f {
     let raw=round(v.uvMaterial.z);
     let mat=select(raw,13.,raw==32. || raw==39.);
-    var n=normalize(v.normal);let depth=surfaceDepth(v,mat);
-    if((mat==1. || mat==18.) && n.y<0.){n=-n;}
+    let n=sceneryNormal(v,mat);
+    let depth=displacementDepth(v,mat);
     let px=dpdx(v.world);let py=dpdy(v.world);let dx=dpdx(v.uvMaterial.xy);let dy=dpdy(v.uvMaterial.xy);
     let reflected=scene.passInfo.x==1.;
     if(depth==0. || (reflected && v.world.y<-.015)){discard;}
@@ -693,6 +780,12 @@ struct ReliefPixel { @builtin(position) clip:vec4f, @location(0) uv:vec2f };
     if(raw==39. && !propLodVisible(v,raw)){discard;}
     let distanceToEye=distance(eyePosition(),v.world);
     var screenWeight=1.;
+    // Grazing rays leave small trunks before reaching the next ridge. The
+    // screen lookup has no back surface to sample past that silhouette.
+    if(mat==13.){
+        let facing=dot(n,normalize(eyePosition()-v.world));
+        screenWeight=smoothstep(.02,.52,facing);
+    }
     if(scene.surfaceRelief.w>0. && raw==2.){
         let pos=(v.world.xz-RIDGE_CENTER)/RIDGE_RADII;
         screenWeight=1.-ridgeDistance(distanceToEye)*(1.-smoothstep(1.,1.38,dot(pos,pos)));
@@ -703,11 +796,14 @@ struct ReliefPixel { @builtin(position) clip:vec4f, @location(0) uv:vec2f };
     let signY=select(1.,-1.,reflected);
     let mirror=vec3f(1.,signY,1.);
     let base=scene.viewProjection*vec4f(v.world*mirror,1.);
-    let lifted=base+scene.viewProjection*vec4f(n*depth*mirror,0.);
-    let span=(lifted.xy/lifted.w-base.xy/base.w)*.5*scene.surfaceRelief.xy
+    // Project the tangent-plane differential at the surface instead of
+    // taking a full step towards the eye. Match materialOffset's ray.
+    let lift=scene.viewProjection*vec4f(n*depth*mirror,0.);
+    let span=(lift.xy-base.xy*(lift.w/base.w))*(.5/base.w)*scene.surfaceRelief.xy
             *vec2f(1.,scene.passInfo.y)*smoothstep(.65,1.65,projected)*screenWeight;
     if(dot(span,span)<.04){discard;}
     let profile=materialProfile(v,mat,n,vec3f(0.),vec2f(0.),max(length(px),length(py)),max(abs(dx),abs(dy)));
-    return vec4f((clamp(span,vec2f(-24.),vec2f(24.))*5.+128.)/255.,sampleProfile(profile,0.),
+    let encoded=span*(120./max(reliefSpan(),length(span)));
+    return vec4f((encoded+128.)/255.,sampleProfile(profile,0.),
             (1.+min(254.,log2(1.+distanceToEye)*30.))/255.);
 }

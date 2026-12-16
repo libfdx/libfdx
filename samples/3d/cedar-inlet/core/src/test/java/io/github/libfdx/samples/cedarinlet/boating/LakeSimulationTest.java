@@ -6,6 +6,7 @@ import io.github.libfdx.samples.cedarinlet.wildlife.Wildlife;
 import io.github.libfdx.samples.cedarinlet.world.BasinRidges;
 import io.github.libfdx.samples.cedarinlet.world.ForestStands;
 import io.github.libfdx.samples.cedarinlet.world.LakeTerrain;
+import io.github.libfdx.samples.cedarinlet.world.Landing;
 import io.github.libfdx.samples.cedarinlet.world.MountainBasin;
 import io.github.libfdx.samples.cedarinlet.world.SceneryMesh;
 
@@ -25,7 +26,11 @@ final class LakeSimulationTest {
         fast.update(0, 0, boat);
         double min = 1, max = -1, peakRoll = 0, peakPitch = 0;
         for (int n = 1; n <= 1440; n++) {
+            float heave = fast.heave, heel = fast.heel, trim = fast.trim;
             fast.update(n / 120., 1. / 120, boat);
+            assertEquals(120. * (fast.heave - heave), fast.heaveRate(), .00001);
+            assertEquals(120. * (fast.heel - heel), fast.heelRate(), .00001);
+            assertEquals(120. * (fast.trim - trim), fast.trimRate(), .00001);
             if (n % 4 == 0) {
                 slow.update(n / 120., 1. / 30, boat);
                 assertEquals(fast.heave, slow.heave, .006);
@@ -52,6 +57,28 @@ final class LakeSimulationTest {
         }
         assertEquals(expected * LakeWaves.exposure(17, -21), LakeWaves.height(17, -21, 4), 1e-6);
         assertEquals(1., LakeWaves.exposure(boat.x, boat.z), 1e-7);
+    }
+
+    @Test
+    void longSwellSpreadsAcrossTheFetchWithoutReversingTheWindSea() {
+        // In deep water the transport speed of a wave group is half
+        // its phase speed. Weight the directions by energy times speed.
+        double east = 0, south = 0, transport = 0, oblique = 0, swell = 0;
+        for (int i = 0; i < LakeWaves.COUNT; i++) {
+            var w = LakeWaves.parameters(i);
+            double k = Math.hypot(w[0], w[1]);
+            double weight = w[2] * w[2] * w[3] / (2 * k);
+            east += weight * w[0] / k;
+            south += weight * w[1] / k;
+            transport += weight;
+            if (2 * Math.PI / k >= 18) {
+                double cross = (.78 * w[0] - .62 * w[1]) / k;
+                oblique += weight * cross * cross;
+                swell += weight;
+            }
+        }
+        assertTrue((.62 * east + .78 * south) / transport > .72);
+        assertTrue(oblique > .12 * swell, "Allow crossing swells after the short waves fade");
     }
 
     @Test
@@ -192,6 +219,40 @@ final class LakeSimulationTest {
         assertFalse(life.present(Wildlife.Kind.BUTTERFLY, 0));
         assertFalse(life.present(Wildlife.Kind.MOSQUITO, 0));
         assertTrue(life.present(Wildlife.Kind.TROUT, 0));
+    }
+
+    @Test
+    void troutCanSwimBeneathTheDeckButAvoidItsEightPiles() {
+        double outer = Landing.PIER_X + Landing.PIER_WIDTH - .15;
+        for (double x : new double[]{Landing.PIER_X + .15, outer}) {
+            for (int i = 0; i < 4; i++) {
+                double z = Landing.PIER_Z + .18 + i * (Landing.PIER_LENGTH - .36) / 3;
+                assertTrue(Landing.hitsPile(x, z, 0));
+                assertTrue(Landing.hitsPile(x + .29, z, .18));
+                assertFalse(Landing.hitsPile(x + .30, z, .18));
+                assertFalse(Landing.hitsPile(Landing.PIER_X + Landing.PIER_WIDTH * .5, z, .35));
+            }
+        }
+        LakeTerrain lake = new LakeTerrain();
+        for (int i = 0; i < MountainBasin.SAMPLES * MountainBasin.SAMPLES; i++) lake.surveyPoint(i, -6);
+        var boat = new Canoe();
+        boat.reset();
+        var wildlife = new Wildlife();
+        wildlife.airborne = false;
+        wildlife.update(0, 0, boat, lake);
+        var lead = wildlife.animal(Wildlife.Kind.TROUT, 0);
+        lead.x = outer + 1.25;
+        lead.z = Landing.PIER_Z + .18;
+        lead.bearing = -Math.PI / 2;
+        lead.vx = -1;
+        lead.vz = 0;
+        for (int frame = 1; frame <= 35 * 30; frame++) {
+            wildlife.update(frame / 30., 1. / 30, boat, lake);
+            for (int i = 0; i < 32; i++) {
+                var fish = wildlife.animal(Wildlife.Kind.TROUT, i);
+                assertFalse(Landing.hitsPile(fish.x, fish.z, .34 * fish.size));
+            }
+        }
     }
 
     @Test

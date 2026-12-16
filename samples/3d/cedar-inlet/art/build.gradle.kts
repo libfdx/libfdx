@@ -13,7 +13,11 @@ val assets = sampleRoot.dir("assets")
 val samplePath = project.path.substringBeforeLast(':')
 
 dependencies {
-    implementation(project("$samplePath:core"))
+    // The shader baker reads the asset directory directly. Packaging the
+    // sample's resources on its classpath would copy the previous bake.
+    implementation(project("$samplePath:core")) {
+        attributes { attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements.CLASSES)) }
+    }
     implementation(project(":libfdx:framework:g3d"))
     implementation(project(":libfdx:backends:desktop"))
     runtimeOnly(project(":libfdx:extensions:graphics:gl:platform:desktop"))
@@ -66,6 +70,17 @@ tasks.register<JavaExec>("bakeFirImpostors") {
     args(assets.asFile.absolutePath, art.asFile.absolutePath)
 }
 
+tasks.register<JavaExec>("bakeShoreChart") {
+    group = "assets"
+    description = "Fit continuous gravel coordinates to the relief of the landing and north shore."
+    classpath = tools
+    mainClass.set("io.github.libfdx.samples.cedarinlet.world.ShoreChartBaker")
+    val chart = assets.file("terrain/shingle.bin")
+    args(chart.asFile.absolutePath)
+    outputs.file(chart)
+    maxHeapSize = "1g"
+}
+
 tasks.register<JavaExec>("bakeShoreDeposits") {
     group = "assets"
     description = "Bake the wind-rippled sand and snow microstructure and shallow-water caustics."
@@ -82,6 +97,22 @@ tasks.register<JavaExec>("bakeWindRipples") {
     args(assets.file("water/wind-ripples.png").asFile.absolutePath)
 }
 
+tasks.register<JavaExec>("bakeShoreMaterials") {
+    group = "assets"
+    description = "Pack the geology colours and matching terrain, bark and rock normals, roughness and occlusion."
+    classpath = tools
+    mainClass.set("io.github.libfdx.samples.cedarinlet.art.ShoreMaterialBaker")
+    val source = art.dir("materials")
+    val target = assets.file("terrain/shore-materials.jpg")
+    val geology = assets.file("terrain/shore-geology.jpg")
+    inputs.files(source.asFileTree.matching {
+        include("fir/bark-*.jpg", "fir/fir-shoot.png", "rock-moss/*.jpg", "terrain/*.jpg")
+        exclude("fir/bark-Diffuse.jpg", "rock-moss/*-Diffuse.jpg", "terrain/aerial_grass_rock-Diffuse.jpg", "*/*-diff.jpg")
+    })
+    outputs.files(target, geology)
+    args(source.asFile.absolutePath, target.asFile.absolutePath, geology.asFile.absolutePath)
+}
+
 tasks.register<Exec>("bakeShoreStones") {
     group = "assets"
     description = "Trim the scanned rocks to their ground contact at all three levels of detail and export GLB."
@@ -92,9 +123,10 @@ tasks.register<Exec>("bakeShoreStones") {
 
 tasks.register<JavaExec>("bakeBasinCover") {
     group = "assets"
-    description = "Bake forest habitat from the orthoimage and canopy closure from the planted trees."
-    dependsOn("bakeShoreStones", "exportDriftwood")
+    description = "Bake forest habitat, fit the conifers to the slopes and measure canopy closure."
+    dependsOn(exportModels, "bakeShoreStones", "exportDriftwood")
     classpath = tools
+    maxHeapSize = "2g"
     mainClass.set("io.github.libfdx.samples.cedarinlet.art.BasinCoverBaker")
     args(assets.asFile.absolutePath)
 }
@@ -128,11 +160,23 @@ tasks.register<JavaExec>("bakeCloudVolume") {
 
 tasks.register<JavaExec>("bakeSurfaceHeights") {
     group = "assets"
-    description = "Bake the Cedar Inlet surface heights, pebble and timber lighting, and sawn end grain."
+    description = "Bake the surface heights, pebble and timber lighting, sawn ends and pier contact shadows."
+    dependsOn(exportModels)
     classpath = tools
     mainClass.set("io.github.libfdx.samples.cedarinlet.art.SurfaceHeightBaker")
-    args(art.dir("materials/heights").asFile.absolutePath,
-            assets.file("terrain/surface-heights.png").asFile.absolutePath)
+    val scans = art.dir("materials/heights")
+    val prototypes = assets.file("prototypes.glb")
+    val target = assets.file("terrain/surface-heights.png")
+    inputs.dir(scans)
+    inputs.files(art.file("materials/fir/fir-shoot.png"), prototypes)
+    outputs.file(target)
+    args(scans.asFile.absolutePath, target.asFile.absolutePath, prototypes.asFile.absolutePath)
+}
+
+tasks.register("bakeForestFloor") {
+    group = "assets"
+    description = "Regenerate the forest floor appearance and relief together from the same bed of fallen needles."
+    dependsOn("bakeShoreMaterials", "bakeSurfaceHeights")
 }
 
 tasks.register<Exec>("exportDriftwood") {
@@ -153,6 +197,17 @@ val exportWarehouse = tasks.register<Exec>("exportWarehouse") {
     blender(source, "exec(bpy.data.texts['Bake freight house'].as_string())")
 }
 
+tasks.register<JavaExec>("bakePorchLight") {
+    group = "assets"
+    description = "Trace the walls, railing and stair shadows from the porch lantern."
+    dependsOn(exportModels, exportWarehouse)
+    classpath = tools
+    mainClass.set("io.github.libfdx.samples.cedarinlet.art.PorchLightBaker")
+    inputs.files(assets.file("prototypes.glb"), assets.file("structures/warehouse.glb"))
+    outputs.file(assets.file("structures/porch-depth.png"))
+    args(assets.asFile.absolutePath)
+}
+
 tasks.register<JavaExec>("bakeSurfaceWear") {
     group = "assets"
     description = "Bake a seamless mask of patina, nicks, scratches and surface gradients for the two interiors."
@@ -163,9 +218,19 @@ tasks.register<JavaExec>("bakeSurfaceWear") {
     outputs.file(target)
 }
 
+val bakePrintedFittings = tasks.register<JavaExec>("bakePrintedFittings") {
+    group = "assets"
+    description = "Bake labels, leather and foil, the clock dial and the woven rug for the cabin."
+    classpath = tools
+    mainClass.set("io.github.libfdx.samples.cedarinlet.art.PrintBaker")
+    val target = assets.file("structures/print.png")
+    args(target.asFile.absolutePath)
+    outputs.file(target)
+}
+
 val bakeWindowGlass = tasks.register<JavaExec>("bakeWindowGlass") {
     group = "assets"
-    description = "Bake broken panes and hairline cracks for the freight house windows."
+    description = "Bake broken panes, hairline cracks and dried rain on the glass."
     classpath = tools
     mainClass.set("io.github.libfdx.samples.cedarinlet.art.WindowGlassBaker")
     val target = assets.file("structures/window-glass.png")
@@ -173,10 +238,26 @@ val bakeWindowGlass = tasks.register<JavaExec>("bakeWindowGlass") {
     outputs.file(target)
 }
 
+tasks.register<JavaExec>("bakeWindowViews") {
+    group = "assets"
+    description = "Project nearby trees and the basin skyline into the glass on the landing."
+    dependsOn("bakeFirImpostors", "bakeBasinCover")
+    classpath = tools
+    maxHeapSize = "2g"
+    mainClass.set("io.github.libfdx.samples.cedarinlet.world.WindowViewBaker")
+    val target = assets.file("structures/window-views.png")
+    inputs.files(assets.file("forest/fir-needles.png"), assets.file("forest/growth.bin"), assets.file("prototypes.glb"))
+    inputs.files(assets.dir("terrain").asFileTree.matching {
+        include("elevation.bin", "basin-ridges.bin", "basin-cover.bin", "shore-stones.glb", "driftwood.glb")
+    })
+    args(assets.asFile.absolutePath, target.asFile.absolutePath)
+    outputs.file(target)
+}
+
 tasks.register<JavaExec>("bakeWarehouse") {
     group = "assets"
     description = "Export both buildings, trace solar transport and bake sky and fixture lighting."
-    dependsOn(exportWarehouse, "bakeSurfaceWear", bakeWindowGlass)
+    dependsOn(exportWarehouse, "bakeSurfaceWear", bakeWindowGlass, bakePrintedFittings)
     classpath = tools
     mainClass.set("io.github.libfdx.samples.cedarinlet.art.WarehouseLightBaker")
     args(assets.dir("structures").asFile.absolutePath)
@@ -184,7 +265,6 @@ tasks.register<JavaExec>("bakeWarehouse") {
     outputs.files(assets.file("structures/warehouse-light.png"), assets.file("structures/warehouse-morning.png"))
     outputs.file(assets.file("structures/warehouse-contact.png"))
     outputs.file(assets.file("structures/fitting-light.bin"))
-    outputs.file(assets.file("structures/warehouse-night.png"))
     outputs.file(assets.file("structures/warehouse-probes.png"))
     outputs.file(assets.file("structures/warehouse-volume.png"))
     outputs.file(assets.file("structures/sun-transfer.png"))
@@ -201,8 +281,14 @@ tasks.register<JavaExec>("bakeShoreShaders") {
     args(assets.asFile.absolutePath)
 }
 
+tasks.register("bakeForest") {
+    group = "assets"
+    description = "Rebuild tree prototypes, crown views, forest floor and dependent forest and ground placement data."
+    dependsOn("bakeWindowViews", "bakeMeadowGrass", "bakeForestFloor")
+}
+
 tasks.register("bakeModels") {
     group = "assets"
     description = "Rebuild the scene models, their lighting, directional foliage and planting maps."
-    dependsOn("bakeWarehouse", "bakeMeadowGrass", "bakeFirImpostors")
+    dependsOn("bakeWarehouse", "bakeForest", "bakeShoreChart", "bakePorchLight")
 }

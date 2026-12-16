@@ -1,8 +1,10 @@
 package io.github.libfdx.samples.cedarinlet.world;
 
+import java.util.Arrays;
 import java.util.Random;
+import java.util.function.Consumer;
 
-/** A rolling window of world-seeded undergrowth. Each tile is regenerated identically on a return visit. */
+/** World-seeded undergrowth. Fixed tussocks and rolling tiles share the same loose stone survey. */
 final class BasinFloor {
     static final int METRES = 16, SIDE = 9;
     private static final int SCATTER = 48, GRASS_SIDE = 22, SITES = SCATTER + GRASS_SIDE * GRASS_SIDE;
@@ -26,6 +28,7 @@ final class BasinFloor {
 
     }
 
+    private final Consumer<Tile> changed;
     final Tile[] tiles = new Tile[SIDE * SIDE];
     // Include the next tile's rocks before accepting leaves at the edge of a visible tile.
     private static final int BORDER_SIDE = SIDE + 2;
@@ -51,6 +54,13 @@ final class BasinFloor {
     }
 
     BasinFloor() {
+        this(null);
+    }
+
+    // Invokes changed for the outgoing and incoming tiles immediately before publishing.
+    // Both refer to reused storage and are only valid during the callback.
+    BasinFloor(Consumer<Tile> changed) {
+        this.changed = changed;
         for (int i = 0; i < tiles.length; i++) tiles[i] = new Tile(SITES);
         for (int i = 0; i < candidates.length; i++) candidates[i] = new Tile(SCATTER);
     }
@@ -95,11 +105,19 @@ final class BasinFloor {
                 if (tile.x != x || tile.z != z) populate(lake, tile, x, z);
                 if (++neighbour == 9) fitPlants(lake, candidatesAt(pending.x, pending.z), pending);
             } else {
-                grass.count = 0;
-                grass(lake, grass, pending.x, pending.z, row);
-                fitPlants(lake, grass, pending);
-                if (++row == GRASS_SIDE) {
+                if (row == 0 && !lake.canGrowGrass((pending.x + .5) * METRES, (pending.z + .5) * METRES, METRES * .5)) {
+                    row = GRASS_SIDE;
+                } else {
+                    grass.count = 0;
+                    grass(lake, grass, pending.x, pending.z, row++);
+                    fitPlants(lake, grass, pending);
+                }
+                if (row == GRASS_SIDE) {
                     Tile tile = tiles[slot(pending.x, pending.z)];
+                    if (changed != null) {
+                        changed.accept(tile);
+                        changed.accept(pending);
+                    }
                     tile.x = pending.x;
                     tile.z = pending.z;
                     tile.count = pending.count;
@@ -220,6 +238,106 @@ final class BasinFloor {
         return bits ^ bits >>> 16;
     }
 
+    // Fine grass is planted once alongside the tree roots. Reuse the same stone
+    // candidates as the rolling undergrowth, including on the edges of a tile.
+    record Tussocks(float x, float z, boolean island, float[] roots) {
+        boolean near(float eyeX, float eyeZ, float distance) {
+            float dx = Math.max(0, Math.abs(x - eyeX) - METRES / 2);
+            float dz = Math.max(0, Math.abs(z - eyeZ) - METRES / 2);
+            return dx * dx + dz * dz <= distance * distance;
+        }
+
+    }
+
+    private static final int SHOOTS = 54;
+
+    void plantTussocks(LakeTerrain lake, OpeningBudget budget) {
+        lake.tussocks.clear();
+        float[] roots = new float[SHOOTS * SHOOTS * 6];
+        plantTussocks(lake, budget, roots, true);
+        plantTussocks(lake, budget, roots, false);
+    }
+
+    private void plantTussocks(LakeTerrain lake, OpeningBudget budget, float[] roots, boolean island) {
+        var region = island ? LakeTerrain.LANDING_ROOTS : LakeTerrain.NORTHERN_ROOTS;
+        int limit = island ? region.x() + region.width() : NorthShore.RIVER_WEST;
+        for (int tz = Math.floorDiv(region.z(), METRES); tz * METRES < region.z() + region.depth(); tz++) {
+            for (int tx = Math.floorDiv(region.x(), METRES); tx * METRES < limit; tx++) {
+                budget.checkpoint();
+                float cx = (tx + .5f) * METRES, cz = (tz + .5f) * METRES;
+                if (!lake.grassPlot(cx, cz, METRES * .5, island)) continue;
+                for (int z = tz - 1; z <= tz + 1; z++) {
+                    for (int x = tx - 1; x <= tx + 1; x++) {
+                        Tile tile = candidatesAt(x, z);
+                        if (tile.x != x || tile.z != z) populate(lake, tile, x, z);
+                    }
+                }
+                int count = 0;
+                for (int strip = 0; strip < SHOOTS; strip++) {
+                    budget.checkpoint();
+                    count = tussocks(lake, tx, tz, island, strip, roots, count);
+                }
+                if (count > 0) lake.tussocks.add(new Tussocks(cx, cz, island, Arrays.copyOf(roots, count)));
+            }
+        }
+    }
+
+    private int tussocks(LakeTerrain lake, int tx, int tz, boolean island, int strip, float[] roots, int count) {
+        for (int j = 0; j < SHOOTS; j++) {
+            int ix = tx * SHOOTS + j, iz = tz * SHOOTS + strip;
+            int seed = meadowSeed(ix + 1571, iz - 2017);
+            double x = (float) ((ix + .01 + .98 * ((seed & 255) + .5) / 256) * METRES / SHOOTS);
+            double z = (float) ((iz + .01 + .98 * (((seed >>> 8) & 255) + .5) / 256) * METRES / SHOOTS);
+            double roll = (((seed >>> 16) & 255) + .5) / 256, size = ((seed >>> 24) + .5) / 256;
+            double y = lake.grassPlane(x, z, plane);
+            if (y < .45 || y > 21) continue;
+            if (island && (!lake.onStartingIsland(x, z) || !AlpineShore.canPlant(x, z)
+                    || lake.nearGrassRoot(x, z, .26))) continue;
+            double grade = Math.hypot(plane[0], plane[1]);
+            if (grade >= 1.12) continue;
+            double patch = island ? (.34 + .66 * meadow(x, z)) * AlpineShore.meadowWeight(x, z)
+                    : NorthShore.forestGrass(x, z, y, meadow(x, z));
+            if (patch < .052) continue;
+            // Wide sunlit patches contain small, uneven mats of taller grass.
+            double clutch = .50 + .24 * Math.sin(1.23 * x + .87 * z + Math.sin(z))
+                    + .26 * Math.cos(1.73 * z - .93 * x);
+            double mat = .31 + .16 * Math.cos(4.31 * x + 2.79 * z + Math.sin(1.87 * z))
+                    + .15 * Math.sin(3.84 * z - 4.73 * x);
+            double density = Math.clamp(.97 * clutch + .74 * patch + mat - .55, 0., 1.);
+            double growth = density * Math.clamp((1.15 - grade) * 3., 0., 1.);
+            if (roll >= growth) continue;
+            float scale = (float) ((.91 + 1.27 * size) * (.49 + .47 * patch + .53 * clutch + .52 * mat));
+            double radius = .236 * scale + .04;
+            if (lake.blocksPlant(x, z, radius, y - grade * radius - .033)) {
+                scale *= .52f;
+                radius = .236 * scale + .04;
+                if (lake.blocksPlant(x, z, radius, y - grade * radius - .033)) continue;
+            }
+            if (touchesLooseStone(lake, x, z, radius)) continue;
+            if (island && (Landing.reserved(x, z, radius) || AlpineShore.inCabin(x + radius, z)
+                    || AlpineShore.inCabin(x - radius, z) || AlpineShore.inCabin(x, z + radius)
+                    || AlpineShore.inCabin(x, z - radius))) continue;
+            int slope = LakeTerrain.packedGrade(plane);
+            double gx = (slope % 2048 - 1024) / 512., gz = (slope / 2048 - 1024) / 512.;
+            if (plane[2] < radius && !lake.clearsCrown(x, z, y, gx, gz, radius)) continue;
+            // Cover the off-centre fans on the downhill side of a crease.
+            // Their feet are 12.5 mm below the model origin at full scale.
+            double foot = .079 * scale;
+            // The clearance query also includes the four corners of the box.
+            if (plane[2] < Math.sqrt(2) * foot && !(island
+                    ? lake.buriedOnIsland(x, z, y - .011 * scale, gx, gz, foot)
+                    : lake.buriedOnPoint(x, z, y - .011 * scale, gx, gz, foot))) continue;
+            roots[count++] = (float) x;
+            roots[count++] = (float) y;
+            roots[count++] = (float) z;
+            roots[count++] = scale;
+            // Negative angles distinguish these tufts from the long meadow grass in grassSurface.
+            roots[count++] = (float) (-1. - ((seed * 0x9e3779b9) >>> 16) * (2 * Math.PI / 65536));
+            roots[count++] = slope;
+        }
+        return count;
+    }
+
     private void grass(LakeTerrain lake, Tile tile, int tx, int tz, int row) {
         for (int j = row * GRASS_SIDE; j < (row + 1) * GRASS_SIDE; j++) {
             int ix = tx * GRASS_SIDE + j % GRASS_SIDE, iz = tz * GRASS_SIDE + j / GRASS_SIDE;
@@ -230,13 +348,19 @@ final class BasinFloor {
             double yaw = ((seed * 0x9e3779b9) >>> 16) * (2 * Math.PI / 65536);
             double h = lake.plantingHeight(x, z);
             if (h < .16 || h >= 815) continue;
+            // A steeper grade can only reduce growth. Test the upper bound before
+            // querying the four neighbouring faces of the soil mesh.
+            double patch = meadow(x, z);
+            double bank = NorthShore.bankGrass(x, z, h, patch);
+            double fertility = Math.max(lake.meadowSoil(x, z, h) * (.12 + .88 * patch), bank);
+            if (roll >= fertility) continue;
             double grade = Math.hypot(lake.plantingHeight(x + .5, z) - lake.plantingHeight(x - .5, z),
                     lake.plantingHeight(x, z + .5) - lake.plantingHeight(x, z - .5));
             double growth = Math.clamp((h - .16) * 2.8, 0., 1.) * Math.clamp((815 - h) / 185, 0., 1.)
                     * Math.clamp((1.04 - grade) * 2.5, 0., 1.);
-            double patch = meadow(x, z);
-            double density = growth * lake.meadowSoil(x, z, h) * (.12 + .88 * patch);
+            double density = growth * fertility;
             if (roll >= density) continue;
+            if (bank > 0 && lake.nearGrassRoot(x, z, .24)) continue;
             boolean island = lake.onStartingIsland(x, z);
             if (island) {
                 // The planted shoreline already has photographed tufts and their contact litter.
@@ -244,6 +368,7 @@ final class BasinFloor {
                         || lake.nearGrassRoot(x, z, .34)) continue;
             }
             double scale = (.42 + .76 * size) * (.78 + .57 * patch) * (.72 + .28 * growth);
+            if (bank > 0) scale *= .78 + .46 * bank;
             for (int attempt = 0; attempt < 3; attempt++, scale *= .66) {
                 scale = (float) scale;
                 if (!GroundCoverSite.suitable(lake, MEADOW, x, z, scale)) continue;

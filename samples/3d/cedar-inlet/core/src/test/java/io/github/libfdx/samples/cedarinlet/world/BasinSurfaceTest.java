@@ -3,10 +3,12 @@ package io.github.libfdx.samples.cedarinlet.world;
 import static org.junit.jupiter.api.Assertions.*;
 
 import io.github.libfdx.samples.cedarinlet.boating.LakeWaves;
+import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Set;
+import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 
 class BasinSurfaceTest {
@@ -18,6 +20,8 @@ class BasinSurfaceTest {
         MountainBasin.build(mesh, asset("terrain/elevation.bin"), asset("terrain/basin-ridges.bin"), asset("terrain/basin-cover.bin"),
                 forest, ShoreAssets.stones(forest), terrain);
 
+        int horizon = mesh.count();
+        mesh.extendBasin(terrain, forest);
         int island = mesh.count();
         new AlpineShore(mesh, null).groundSurface();
         mesh.survey(terrain, island, true);
@@ -28,9 +32,21 @@ class BasinSurfaceTest {
         int triangles = 0;
         double area = 0;
         int stride = SceneryMesh.FLOATS;
+        int wet = 0;
+        int size = LakeFootprint.SIZE;
+        var chart = java.nio.ByteBuffer.allocate(size * size * 4);
+        var lake = new LakeFootprint(terrain, chart);
         for (int i = 0; i < vertices.length; i += 3 * stride) {
             int material = (int) vertices[i + 8];
-            if (material != MountainBasin.MATERIAL && material != SceneryMesh.FOREST_SOIL && material != SceneryMesh.EARTH) continue;
+            // Each batch uses a dedicated fragment entry. Validate all
+            // corners so a mixed triangle cannot interpolate another code.
+            if (i < island * stride) {
+                assertTrue(material == MountainBasin.MATERIAL || material == SceneryMesh.FOREST_SOIL);
+            } else {
+                assertEquals(SceneryMesh.EARTH, material);
+            }
+            assertEquals(material, vertices[i + stride + 8]);
+            assertEquals(material, vertices[i + 2 * stride + 8]);
             triangles++;
             Vertex a = Vertex.at(vertices, i);
             Vertex b = Vertex.at(vertices, i + stride);
@@ -39,9 +55,18 @@ class BasinSurfaceTest {
             double z = (a.z + (double) b.z + c.z) / 3;
             double twice = (b.z - (double) a.z) * (c.x - (double) a.x) - (b.x - (double) a.x) * (c.z - (double) a.z);
             assertTrue(twice > 0, () -> "Folded ground " + a + " " + b + " " + c);
-            area += twice * .5;
-            assertEquals((a.y + (double) b.y + c.y) / 3, terrain.floorHeight(x, z), .01,
-                    () -> "Soil height at " + x + ", " + z);
+            if (i >= horizon * stride && i < island * stride) {
+                if (Math.min(a.y, Math.min(b.y, c.y)) <= LakeWaves.SURFACE_BOUND) {
+                    checkOuterBank(lake, chart, a);
+                    checkOuterBank(lake, chart, b);
+                    checkOuterBank(lake, chart, c);
+                    wet++;
+                }
+            } else {
+                area += twice * .5;
+                assertEquals((a.y + (double) b.y + c.y) / 3, terrain.floorHeight(x, z), .01,
+                        () -> "Soil height at " + x + ", " + z);
+            }
             match(open, a, b);
             match(open, b, c);
             match(open, c, a);
@@ -54,7 +79,38 @@ class BasinSurfaceTest {
         // With a consistent winding there is exactly one sheet over the survey.
         assertEquals(Math.pow(MountainBasin.SPACING * (MountainBasin.SAMPLES - 1), 2), area, 10.);
         assertTrue(triangles >= 2 * (MountainBasin.SAMPLES - 1) * (MountainBasin.SAMPLES - 1));
-        assertTrue(open.isEmpty(), () -> open.size() + " unmatched interior edges, including " + open.iterator().next());
+        assertTrue(wet > 0);
+        // The only unmatched edges form a single dry loop well beyond all measured
+        // corners. This includes joins where the fine survey has extra edge vertices.
+        var perimeter = new HashMap<SceneryMesh.Point, SceneryMesh.Point>();
+        for (var edge : open) {
+            assertTrue(Math.hypot(edge.from.x(), edge.from.z()) > 14000, () -> "Unmatched edge " + edge);
+            assertTrue(edge.from.y() > LakeWaves.SURFACE_BOUND);
+            assertNull(perimeter.put(edge.from, edge.to));
+        }
+        assertFalse(perimeter.isEmpty());
+        var start = open.iterator().next().from;
+        var point = start;
+        do {
+            point = perimeter.remove(point);
+            assertNotNull(point);
+        } while (!point.equals(start));
+        assertTrue(perimeter.isEmpty());
+    }
+
+    private static void checkOuterBank(LakeFootprint lake, java.nio.ByteBuffer chart, Vertex v) {
+        double col = (v.x * MountainBasin.COS - v.z * MountainBasin.SIN) / MountainBasin.SPACING;
+        double row = (v.x * MountainBasin.SIN + v.z * MountainBasin.COS) / MountainBasin.SPACING;
+        int x = (int) Math.round(col), z = (int) Math.round(row);
+        assertEquals(x, col, .001);
+        assertEquals(z, row, .001);
+        int centre = LakeFootprint.ORIGIN;
+        assertTrue(Math.max(Math.abs(x), Math.abs(z)) <= centre);
+        int offset = 4 * ((z + centre) * LakeFootprint.SIZE + x + centre);
+        double level = Short.toUnsignedInt(chart.getShort(offset)) / 32. - 128;
+        assertEquals(Math.max(-128, v.y), level, .016);
+        if (v.y <= LakeWaves.SURFACE_BOUND)
+            assertEquals(LakeFootprint.BANK, lake.coverage((int) Math.floor(v.x), (int) Math.floor(v.z), 0));
     }
 
     @Test
@@ -114,6 +170,8 @@ class BasinSurfaceTest {
         boolean wet = false, dry = false;
         for (double t = 0; t < 10; t += .1) {
             double level = LakeWaves.height(x, z, t, lake);
+            assertEquals(.38, LakeWaves.clearance(x, level + .38, z, t, lake, null), 1e-6);
+            assertEquals(-.08, LakeWaves.clearance(x, level - .08, z, t, lake, null), 1e-6);
             assertEquals(1, LakeWaves.immersion(x, level - .18, z, t, lake, null));
             assertEquals(.5, LakeWaves.immersion(x, level, z, t, lake, null), 1e-5);
             assertEquals(0, LakeWaves.immersion(x, level + .18, z, t, lake, null));
@@ -146,7 +204,6 @@ class BasinSurfaceTest {
     }
 
     private static void match(Set<Edge> open, Vertex a, Vertex b) {
-        if (a.u == b.u && (a.u == 0 || a.u == 1) || a.v == b.v && (a.v == 0 || a.v == 1)) return;
         // The two sides can use different textures. Match exact positions across material boundaries.
         var p = SceneryMesh.p(a.x, a.y, a.z);
         var q = SceneryMesh.p(b.x, b.y, b.z);
@@ -201,6 +258,36 @@ class BasinSurfaceTest {
     }
 
     @Test
+    void mediumRockLightingCarriesTheReducedNormalAtSharedPoints() throws IOException {
+        var stones = ShoreAssets.stones(new ForestStands(new LakeTerrain()));
+        for (int shape = 0; shape < stones.count(); shape++) {
+            var mesh = new SceneryMesh();
+            stones.distantPrototype(mesh, shape);
+            var low = mesh.copyVertices();
+            var shared = new HashMap<SceneryMesh.Point, SceneryMesh.Point>();
+            for (int i = 0; i < low.length; i += SceneryMesh.FLOATS) {
+                for (int c = 9; c < 12; c++) assertEquals(1f, low[i + c]);
+                shared.put(SceneryMesh.p(low[i], low[i + 1], low[i + 2]),
+                        SceneryMesh.p(low[i + 3], low[i + 4], low[i + 5]));
+            }
+            mesh = new SceneryMesh();
+            stones.prototype(mesh, shape, false);
+            var v = mesh.copyVertices();
+            int matched = 0;
+            for (int i = 0; i < v.length; i += SceneryMesh.FLOATS) {
+                var target = SceneryMesh.p(2 * v[i + 9] - 1, 2 * v[i + 10] - 1, 2 * v[i + 11] - 1);
+                assertEquals(1f, target.length(), .007f);
+                var n = shared.get(SceneryMesh.p(v[i], v[i + 1], v[i + 2]));
+                if (n != null) {
+                    assertTrue(n.minus(target).length() < .008f, "Shape " + shape + " at corner " + i);
+                    matched++;
+                }
+            }
+            assertTrue(matched > 0);
+        }
+    }
+
+    @Test
     void everyRockMeshEndsAtTheSameContactPlaneAndFitsItsBakedRadius() throws IOException {
         var stones = ShoreAssets.stones(new ForestStands(new LakeTerrain()));
         for (int shape = 0; shape < stones.count(); shape++) for (int level = 0; level < 3; level++) {
@@ -229,6 +316,84 @@ class BasinSurfaceTest {
     }
 
     @Test
+    void forestFloorWrapsAcrossEveryMaterialChannel() throws IOException {
+        var colour = ImageIO.read(getClass().getResource("/terrain/shore-geology.jpg"));
+        var surface = ImageIO.read(getClass().getResource("/terrain/shore-materials.jpg"));
+        var relief = ImageIO.read(getClass().getResource("/terrain/surface-heights.png"));
+        checkForestWrap(colour, 0, 2048, 2048, 0xffffff, 0);
+        checkForestWrap(surface, 2048, 1024, 1024, 0xffffff, 0);
+        // The half-size AO apron does not align to an eight-pixel JPEG block.
+        checkForestWrap(surface, 3072, 2048, 512, 255, 4);
+        checkForestWrap(relief, 1024, 0, 512, 0xff0000, 0);
+    }
+
+    private static void checkForestWrap(BufferedImage atlas, int left, int top, int size, int mask, int tolerance) {
+        int inset = size / 256;
+        int span = size - 2 * inset;
+        long error = 0;
+        int samples = 0;
+        for (int y = 0; y < size; ++y) for (int x = 0; x < size; ++x) {
+            int u = inset + Math.floorMod(x - inset, span), v = inset + Math.floorMod(y - inset, span);
+            if (x == u && y == v) continue;
+            int apron = atlas.getRGB(left + x, top + y) & mask;
+            int body = atlas.getRGB(left + u, top + v) & mask;
+            error += Math.abs(apron - body);
+            ++samples;
+        }
+        assertTrue(error <= (long) tolerance * samples, "Discontinuous chart at " + left + ", " + top);
+    }
+
+    @Test
+    void forestFloorReliefAndNormalsShareTheSameTexelCentres() throws IOException {
+        var surface = ImageIO.read(getClass().getResource("/terrain/shore-materials.jpg"));
+        var heights = ImageIO.read(getClass().getResource("/terrain/surface-heights.png")).getRaster();
+        // The two normal texels either side of the centre in each direction
+        // should agree equally well with the height gradient. Using only the
+        // two samples after the centre of a footprint biases this comparison.
+        for (int axis = 0; axis < 2; ++axis) {
+            int dx = 1 - axis, dy = axis;
+            long leading = 0, trailing = 0;
+            for (int y = 2; y < 510; ++y) for (int x = 2; x < 510; ++x) {
+                int delta = heights.getSample(1024 + x + dx, y + dy, 0) - heights.getSample(1024 + x - dx, y - dy, 0);
+                // In an OpenGL normal map, Y points up the image.
+                int slope = axis == 0 ? -delta : delta;
+                for (int k = 0; k < 2; ++k) {
+                    int u = 2048 + 2 * x + k * dy, v = 1024 + 2 * y + k * dx;
+                    int bit = 16 - 8 * axis;
+                    leading += slope * ((surface.getRGB(u, v) >>> bit & 255) - 128);
+                    trailing += slope * ((surface.getRGB(u + dx, v + dy) >>> bit & 255) - 128);
+                }
+            }
+            assertTrue(Math.min(leading, trailing) > .96 * Math.max(leading, trailing),
+                    "Offset forest normals on axis " + axis + " (" + leading + ", " + trailing + ")");
+        }
+    }
+
+    @Test
+    void rockOcclusionFollowsTheScannedUvCharts() throws IOException {
+        var atlas = ImageIO.read(getClass().getResource("/terrain/shore-materials.jpg"));
+        var stones = ShoreAssets.stones(new ForestStands(new LakeTerrain()));
+        int tile = atlas.getWidth() / 4;
+        for (int shape = 0; shape < stones.count(); ++shape) {
+            var mesh = new SceneryMesh();
+            stones.prototype(mesh, shape, true);
+            float[] v = mesh.copyVertices();
+            int stride = SceneryMesh.FLOATS;
+            int outside = 0, faces = v.length / (3 * stride);
+            for (int i = 0; i < v.length; i += 3 * stride) {
+                int j = i + stride, k = j + stride;
+                double u = (v[i+6] + v[j+6] + v[k+6]) / 3.;
+                double w = (v[i+7] + v[j+7] + v[k+7]) / 3.;
+                int x = tile * 2 + (int) (u * tile * .5);
+                int y = tile * 2 + (int) (w * tile * .5);
+                // Almost black occlusion at a triangle centre would normally be empty padding.
+                if ((atlas.getRGB(x, y) >>> 16 & 255) < 38) ++outside;
+            }
+            assertTrue(outside < faces * .02, "Uncovered triangles in stone " + shape + " = " + outside + "/" + faces);
+        }
+    }
+
+    @Test
     void fixedRockContactIncludesTerrainEdgesCrossingBetweenScanVertices() {
         var mesh = new SceneryMesh();
         var up = SceneryMesh.p(0, 1, 0);
@@ -238,9 +403,16 @@ class BasinSurfaceTest {
         var lake = new LakeTerrain();
         mesh.survey(lake, 0, true);
         // The highest point of contact is (0.5, 2.5, 0), interior to an edge of each triangle.
-        double height = lake.contactHeight(SceneryMesh.p(-1,0,-.5), SceneryMesh.p(1,0,-.5),
-                SceneryMesh.p(0,0,.5), Double.NEGATIVE_INFINITY, new double[18], new double[18]);
-        assertEquals(2.5, height, .000001);
+        var a = SceneryMesh.p(-1, 0, -.5);
+        var b = SceneryMesh.p(1, 0, -.5);
+        var c = SceneryMesh.p(0, 0, .5);
+        var rim = new SoilSurface.Rim();
+        lake.fitIslandRim(a, c, rim);
+        lake.fitIslandRim(c, b, rim);
+        lake.fitIslandRim(b, a, rim);
+        assertEquals(2.5, rim.high, .000001);
+        assertEquals(1.5, rim.low, .000001);
+        assertEquals(1.475, rim.buriedHeight(1), .000001);
     }
 
     @Test
@@ -267,9 +439,9 @@ class BasinSurfaceTest {
         }
     }
 
-    private record Vertex(float x, float y, float z, float u, float v) {
+    private record Vertex(float x, float y, float z) {
         static Vertex at(float[] vertices, int i) {
-            return new Vertex(vertices[i], vertices[i + 1], vertices[i + 2], vertices[i + 6], vertices[i + 7]);
+            return new Vertex(vertices[i], vertices[i + 1], vertices[i + 2]);
         }
 
     }

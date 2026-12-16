@@ -12,7 +12,8 @@ public final class MeadowGrassBaker {
     public static void main(String[] args) throws Exception {
         Path terrain = Path.of(args[0]);
         var lake = new LakeTerrain();
-        var forest = new ForestStands(lake);
+        var layout = new FirLayout(Files.readAllBytes(terrain.getParent().resolve(FirLayout.FILE)));
+        var forest = new ForestStands(lake, layout);
         var mesh = new SceneryMesh();
         var stones = new ShoreStones(Files.readAllBytes(terrain.resolve("shore-stones.glb")),
                 Files.readAllBytes(terrain.resolve("driftwood.glb")), forest);

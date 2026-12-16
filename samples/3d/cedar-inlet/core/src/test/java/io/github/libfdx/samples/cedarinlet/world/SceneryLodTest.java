@@ -5,6 +5,7 @@ import static io.github.libfdx.samples.cedarinlet.world.ModelFixtures.MODELS;
 import static org.junit.jupiter.api.Assertions.*;
 
 import io.github.libfdx.graphics.Buffer;
+import io.github.libfdx.graphics.BufferDescriptor;
 import io.github.libfdx.graphics.GraphicsDevice;
 import io.github.libfdx.graphics.RenderPass;
 import io.github.libfdx.graphics.camera.Camera;
@@ -45,10 +46,13 @@ class SceneryLodTest {
             var plain = new SceneryMesh();
             var boards = new SceneryMesh();
             int wood = tagged == SceneryMesh.CEDAR_PLANK ? SceneryMesh.CEDAR : SceneryMesh.DOCK_WOOD;
-            for (int i = 0; i < 10; i++) {
+            // Flat landing followed by the climb. With the smaller timber bins
+            // every edge at a single elevation can straddle a bin boundary.
+            for (int i = 0; i < 20; i++) {
                 double z = .01 + .20 * i;
-                plain.box(.01, .51, z, 1.64, .05, .19, wood, SceneryMesh.WHITE);
-                boards.box(.01, .51, z, 1.64, .05, .19, tagged, SceneryMesh.WHITE);
+                double y = .51 + Math.max(0, i - 9) * .02;
+                plain.box(.01, y, z, 1.64, .05, .19, wood, SceneryMesh.WHITE);
+                boards.box(.01, y, z, 1.64, .05, .19, tagged, SceneryMesh.WHITE);
             }
             float[] a = plain.copyVertices(), b = boards.copyVertices();
             assertEquals(a.length, b.length);
@@ -59,7 +63,7 @@ class SceneryLodTest {
                 assertEquals(expected, b[i + 8]);
                 b[i + 8] = wood;
             }
-            assertEquals(60, tops);
+            assertEquals(120, tops);
             assertArrayEquals(a, b);
             var device = recordingDevice(new ArrayList<>());
             var original = plain.distanceModel(device, 0, .21f, 1);
@@ -73,6 +77,58 @@ class SceneryLodTest {
                 original.dispose();
             }
         }
+    }
+
+    @Test
+    void indexedSuffixUsesOnlyTheUniqueCornersAndSurvivesBuilderReuse() {
+        var mesh = new SceneryMesh();
+        var a = SceneryMesh.p(1, 2, 3);
+        var b = SceneryMesh.p(1, 2, 5);
+        var c = SceneryMesh.p(3, 2, 5);
+        var d = SceneryMesh.p(3, 2, 3);
+        mesh.quad(a, b, c, d, SceneryMesh.FOREST_SOIL, SceneryMesh.WHITE, 2, 2);
+        int prefix = mesh.count();
+        mesh.reserveCorners(12);
+        for (int i = 0; i < 2; i++)
+            mesh.quad(a, b, c, d, SceneryMesh.EARTH, SceneryMesh.WHITE, 1, 1);
+        var packed = mesh.pack(prefix, null, 0);
+        assertEquals(prefix, mesh.count());
+        assertEquals(4 * SceneryMesh.VERTEX_BYTES, packed.vertices().capacity());
+        var ids = new short[12];
+        packed.triangles().asShortBuffer().get(ids);
+        assertArrayEquals(new short[]{0, 1, 2, 0, 2, 3, 0, 1, 2, 0, 2, 3}, ids);
+        var vertices = ByteBuffer.allocate(packed.vertices().remaining());
+        vertices.put(packed.vertices().duplicate()).flip();
+        mesh.pack(0, null, 0);
+        mesh.box(-3, 7, 4, 1, 2, 3, SceneryMesh.CEDAR, SceneryMesh.WHITE);
+        assertEquals(vertices, packed.vertices());
+    }
+
+    @Test
+    void distantPierGangwayAndRoofKeepTheExposedFaces() {
+        checkTopFaces("dock", SceneryMesh.DOCK_PLANK);
+        checkTopFaces("cabin", SceneryMesh.SHAKE_TOP);
+    }
+
+    private static void checkTopFaces(String name, int base) {
+        var mesh = new SceneryMesh();
+        MODELS.append(mesh, name);
+        float[] v = mesh.copyVertices();
+        var lod = new SceneryLod(.21f, new int[]{mesh.count()}, new float[1]);
+        var packed = mesh.pack(0, lod, 0);
+        var full = packed.triangles().asShortBuffer();
+        var distant = packed.distant().asShortBuffer();
+        int tops = 0;
+        for (int i = 0; i < full.remaining(); i += 3) {
+            int material = (int) v[i * SceneryMesh.FLOATS + 8];
+            if (material < base || material >= base + 4) continue;
+            int offset = lod.offsets[i / 3];
+            assertEquals(3, lod.offsets[i / 3 + 1] - offset);
+            for (int j = 0; j < 3; j++) assertEquals(full.get(i + j), distant.get(offset + j));
+            tops++;
+        }
+        assertTrue(tops > 0);
+        assertTrue(distant.remaining() < full.remaining() / 2);
     }
 
     @Test
@@ -306,17 +362,46 @@ class SceneryLodTest {
             forest.prepare(device, mesh, MODELS, stones, lake);
             var camera = new Camera().projection(CameraProjection.PERSPECTIVE).viewport(1000, 800)
                     .nearFar(.1f, 2000).position(0, 1, 0).lookAt(0, 0, -20).update();
-            forest.prepareView(device, camera, false, 650, 1, false, 0, null);
+            forest.prepareView(device, camera, false, 650, 1, false, 0, null, false);
             var close = submittedTriangles(forest, false);
-            forest.prepareView(device, camera, true, 50, 1, false, 0, null);
+            forest.prepareView(device, camera, true, 50, 1, false, 0, null, false);
             var reflected = submittedTriangles(forest, true);
             assertEquals(2, close.size());
             assertEquals(2, reflected.size());
             for (int i = 0; i < 2; i++) assertTrue(reflected.get(i) > 0 && reflected.get(i) < close.get(i));
             assertEquals(close, submittedTriangles(forest, false));
             camera.position(0, 1, 250).lookAt(0, 0, -20).update();
-            forest.prepareView(device, camera, false, 650, 1, false, 0, null);
+            forest.prepareView(device, camera, false, 650, 1, false, 0, null, false);
             assertEquals(reflected, submittedTriangles(forest, false));
+        } finally {
+            forest.dispose();
+        }
+    }
+
+    @Test
+    void crossingTheWaterlineKeepsWetRocksAndRebuildsDryBatchesEvenWithoutMoving() throws IOException {
+        var lake = new LakeTerrain();
+        var forest = new ForestStands(lake);
+        var device = recordingDevice(new ArrayList<>());
+        try {
+            var stones = ShoreAssets.stones(forest);
+            forest.placeFittedStone(2, SceneryMesh.p(1, -.25, -17), 1, .1, new double[2]);
+            forest.placeFittedStone(4, SceneryMesh.p(-1, 9, -21), .7f, .33, new double[2]);
+            forest.prepare(device, new SceneryMesh(), MODELS, stones, lake);
+            var camera = new Camera().projection(CameraProjection.PERSPECTIVE).viewport(1000, 800)
+                    .nearFar(.1f, 2000).position(0, 0, 0).lookAt(0, 0, -20).update();
+            assertTrue(forest.prepareView(device, camera, false, 650, 1, false, 0, null, false));
+            var shore = submittedTriangles(forest, false);
+            forest.prepareView(device, camera, true, 650, 1, false, 0, null, false);
+            var reflection = submittedTriangles(forest, true);
+            assertTrue(forest.prepareView(device, camera, false, 650, 1, false, 0, null, true));
+            var submerged = submittedTriangles(forest, false);
+            assertFalse(submerged.isEmpty());
+            assertTrue(shore.size() > submerged.size() && shore.containsAll(submerged));
+            assertFalse(forest.prepareView(device, camera, false, 650, 1, false, 0, null, true));
+            assertEquals(reflection, submittedTriangles(forest, true));
+            assertTrue(forest.prepareView(device, camera, false, 650, 1, false, 0, null, false));
+            assertEquals(shore, submittedTriangles(forest, false));
         } finally {
             forest.dispose();
         }
@@ -329,16 +414,20 @@ class SceneryLodTest {
                     if (method.getName().equals("drawIndexed")) draws.add((int) args[0] * (int) args[1] / 3);
                     return null;
                 });
-        forest.drawVisible(pass, reflected, 0, false);
+        forest.drawSolids(pass, reflected, 0, false);
+        forest.drawUnderstory(pass, reflected, 0);
         Collections.sort(draws);
         return draws;
     }
 
     private static GraphicsDevice recordingDevice(List<ByteBuffer> writes) {
         ClassLoader loader = SceneryLodTest.class.getClassLoader();
-        Buffer buffer = (Buffer) Proxy.newProxyInstance(loader, new Class<?>[] {Buffer.class}, (p, m, a) -> null);
         return (GraphicsDevice) Proxy.newProxyInstance(loader, new Class<?>[] {GraphicsDevice.class}, (p, method, args) -> {
-            if (method.getName().equals("createBuffer")) return buffer;
+            if (method.getName().equals("createBuffer")) {
+                int size = ((BufferDescriptor) args[0]).size();
+                return Proxy.newProxyInstance(loader, new Class<?>[] {Buffer.class},
+                        (buffer, m, a) -> m.getName().equals("size") ? size : null);
+            }
             if (method.getName().equals("writeBuffer")) {
                 var data = ((ByteBuffer) args[1]).duplicate();
                 writes.add(ByteBuffer.allocate(data.remaining()).order(ByteOrder.nativeOrder()).put(data).flip());

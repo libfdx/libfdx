@@ -118,7 +118,9 @@ class BasinVisibilityTest {
         assertTrue(projection.intersects(44, 8, -44, 9, 8.5f, true));
         assertFalse(projection.intersects(45, 8, 0, 9, 8.5f, true));
         assertTrue(projection.intersects(-32, 8, 40, 9, 8.5f, false));
-        assertFalse(projection.intersects(-32, 8, 75, 9, 8.5f, false));
+        assertTrue(projection.intersects(-32, 8, 75, 9, 8.5f, false));
+        assertFalse(projection.intersects(-32, 8, 110, 9, 8.5f, false));
+        assertFalse(projection.intersects(-32, 8, -45, 9, 8.5f, false));
         assertFalse(projection.intersects(38, 8, 8, 9, 8.5f, false));
         assertTrue(projection.intersects(38, 16, 8, 18, 17, false));
         assertTrue(projection.update(1, 0, 0, 0));
@@ -134,9 +136,11 @@ class BasinVisibilityTest {
     void surveyUsesTheLightVolumeAndResolutionInsteadOfViewerDistance() {
         var volume = new ForestStands.LocalProjection();
         volume.update(0, 0, 1, 0);
-        assertTrue(volume.intersects(box(124, 2, -40), 100, 0));
+        assertTrue(volume.intersects(box(124, 2, -32), 100, 0));
+        assertFalse(volume.intersects(box(124, 2, -40), 100, 0));
         assertFalse(volume.intersects(box(129, 2, 0), 100, 0));
-        assertFalse(volume.intersects(box(100, 2, 50), 100, 0));
+        assertTrue(volume.intersects(box(100, 2, 98), 100, 0));
+        assertFalse(volume.intersects(box(100, 2, 104), 100, 0));
         assertFalse(volume.intersects(box(100, 31, 0), 100, 0));
         assertTrue(volume.withinHalfTexel(.01f));
         assertFalse(volume.withinHalfTexel(.02f));

@@ -64,22 +64,31 @@ fn cloudDepth(spacing:vec2f,index:f32)->f32 {
     return spacing.x*(exp2(index*spacing.y)-1.);
 }
 fn clearAtmosphere(ray:vec3f,sun:vec3f,morning:bool,direct:f32,eyeY:f32)->vec3f {
-    let alt=pow(max(0.,ray.y),.48);
-    let mu=max(0.,dot(ray,sun));
-    // Above the inversion, the warm valley haze only remains towards the sun.
     let high=smoothstep(530.,2160.,eyeY);
-    let low=select(vec3f(1.72,1.30,.99),vec3f(1.09,1.40,1.77),morning);
-    let horizon=mix(low,vec3f(.63,.91,1.32),high*(1.-.82*pow(mu,5.)));
-    let zenith=select(vec3f(.14,.22,.40),vec3f(.079,.28,.67),morning)*(1.-.35*high);
-    let day=mix(horizon,zenith,alt)+direct*vec3f(.80,.54,.31)*pow(mu,16.)*exp(-max(0.,ray.y)*1.6);
-    let dusk=1.-smoothstep(.081,.32,sun.y);
-    let band=exp(-max(0.,ray.y)*9.8);
-    let upper=mix(vec3f(.148,.236,.459),vec3f(.014,.093,.283),smoothstep(.036,.53,ray.y));
-    let belt=mix(vec3f(1.48,.295,.26),vec3f(3.42,1.07,.107),pow(mu,7.));
-    let glow=direct*(vec3f(.46,.141,.055)*pow(mu,10.)+vec3f(1.77,.721,.078)*pow(mu,193.));
-    return mix(day,mix(upper,belt,band)+glow,dusk);
+    let mu=max(0.,dot(ray,sun));
+    let height=max(.03,length(sun.xz));
+    let bearing=.5+.5*dot(ray.xz,sun.xz)/height;
+    let toward=direct*pow(max(0.,bearing),4.)*min(1.,2.*height);
+    let angle=ray.y+.00056*sqrt(max(eyeY,0.));
+    let alt=pow(clamp(angle,0.,1.),.51);
+    // The atmosphere is warmest looking into the light over the valley.
+    let opposite=select(vec3f(1.015,1.17,1.39),vec3f(1.04,1.40,1.77),morning);
+    let lit=select(vec3f(2.44,1.81,1.36),vec3f(1.77,1.72,1.60),morning);
+    let horizon=mix(mix(opposite,lit,toward),vec3f(.63,.91,1.32),high*(1.-.68*toward));
+    let zenith=select(vec3f(.121,.227,.441),vec3f(.079,.28,.67),morning)*(1.-.35*high);
+    // A narrow forward lobe sits inside the much broader glow of the lower sky.
+    let forward=mu/(1.023-mu);
+    let day=mix(horizon,zenith,alt)+direct*vec3f(.041,.028,.016)
+            *(forward+5.7*pow(mu,4.))*exp(-max(0.,angle)*.95);
+    let dusk=1.-smoothstep(.078,.324,sun.y);
+    let upper=mix(vec3f(.172,.254,.494),vec3f(.014,.080,.247),smoothstep(.014,.54,angle));
+    let band=exp(-max(0.,angle)*8.7);
+    let exposed=smoothstep(-.018,.120,angle+.098*pow(mu,6.));
+    let glow=direct*(vec3f(.52,.218,.089)*pow(mu,9.)+vec3f(.052,.019,.003)*forward+vec3f(3.18,1.31,.29)*pow(mu,1910.));
+    let belt=mix(vec3f(1.173,.488,.451),vec3f(3.28,1.29,.210),pow(mu,7.));
+    let horizonLight=mix(vec3f(.593,.657,.939),belt,exposed);
+    return mix(day,mix(upper,horizonLight,band)+glow,dusk);
 }
-// RGB is in-scattered radiance, A is the remaining transmittance to the endpoint.
 // Feather a clear cone around the solar disc. The same angular falloff
 // controls the cloud shadow that reaches the ground.
 fn cloudMask(mu:f32,radius:f32)->f32 {
@@ -87,6 +96,39 @@ fn cloudMask(mu:f32,radius:f32)->f32 {
     return 1.-smoothstep(cos(radius*1.48+.038),cos(radius),mu);
 }
 
+// Look through a thin, wind-sheared ice layer above the cumulus. The path
+// length includes curvature near the horizon. Drop detail before it aliases.
+fn iceSlice(uv:vec2f,row:f32)->f32 {
+    let st=vec2f(1.5+66.*row,1549.5)+64.*fract(uv);
+    return textureSampleLevel(needles,leafSampler,st/vec2f(2064.,1746.),0.).r;
+}
+fn upperSky(air:vec3f,ray:vec3f,sun:vec3f,eye:vec3f,time:f32,cover:vec2f,direct:f32)->vec3f {
+    let h=7400.-eye.y;
+    if(cover.x<=0. || ray.y<=.014 || h<=0.){return air;}
+    let path=2.*h/(sqrt(ray.y*ray.y+2.*h/6371000.)+ray.y);
+    let p=eye.xz+ray.xz*path-vec2f(21.,8.4)*time;
+    let q=vec2f(dot(p,vec2f(.9285,.3714)),dot(p,vec2f(-.3714,.9285)));
+    let front=iceSlice(q*vec2f(.000019,.000013),18.)-.5;
+    let drift=q.y+2430.*front;
+    let coarse=iceSlice(vec2f(q.x,drift)*vec2f(.000022,.000034),7.)-.5;
+    let swirls=iceSlice(vec2f(q.x,drift)*vec2f(.000047,.000068),23.)-.5;
+    let shear=drift+1040.*coarse+540.*swirls;
+    let cirrus=iceSlice(vec2f(q.x,shear)*vec2f(.000054,.000132),26.)-.5;
+    let filaments=iceSlice(vec2f(q.x,shear)*vec2f(.000114,.000299),4.)-.5;
+    let fine=1.-smoothstep(17000.,56000.,path);
+    let density=.26*front+.35*coarse+.21*swirls+.26*cirrus+.18*fine*filaments;
+    let mu=max(0.,dot(ray,sun));
+    let opening=mix(.55,1.,cloudMask(mu,cover.y))*(1.-smoothstep(.989,.99998,mu));
+    let amount=cover.x*opening*smoothstep(.014,.134,ray.y)*smoothstep(-.06,.295,density)*.51;
+    let dusk=1.-smoothstep(.094,.324,sun.y);
+    let skyLight=mix(vec3f(.65,.80,1.12),vec3f(.24,.23,.38),dusk);
+    let sunlight=mix(vec3f(1.80,1.43,1.03),vec3f(2.62,.68,.31),dusk);
+    let phase=.54+.83*pow(mu,8.);
+    let light=skyLight+direct*phase*sunlight*(.84+.37*front+.71*pow(mu,15.));
+    return mix(air,light,amount*smoothstep(0.,650.,h));
+}
+
+// RGB is in-scattered radiance, A is the remaining transmittance to the endpoint.
 // Negative segment integrates the complete ray for the indirect environment.
 fn traceCloud(eye:vec3f,ray:vec3f,segment:f32,time:f32,sun:vec3f,morning:bool,direct:f32,
               controls:vec3f,economical:bool)->vec4f {
@@ -129,23 +171,41 @@ fn traceCloud(eye:vec3f,ray:vec3f,segment:f32,time:f32,sun:vec3f,morning:bool,di
         var dt=stride;
         if(segment<0.){dt=max(stride,t*.031);}
         let p=eyeLocal+volumeRay*t;
-        let empty=cloudClearance(p,morning)*inverseSpeed;
+        // The near filter reaches a further 32 metres into the neighbouring
+        // altitude slices, including when its centre lies in an empty brick.
+        let clearance=cloudClearance(p,morning)-select(0.,32.,t<286.);
+        let empty=clearance*inverseSpeed;
         if(empty>=dt){t+=floor(empty/dt)*dt;continue;}
         let step=min(dt,hi-t);
         let dist=t+.5*step;
         let q=p+volumeRay*(step*.5);
         t+=step;
         let field=cloudField(q);
-        if(field.r<=threshold){continue;}
+        var edges=vec2f(0.);
+        if(dist<286.){
+            let h=vec3f(0.,32.,0.);
+            edges=vec2f(cloudField(q-h).r,cloudField(q+h).r);
+        }
+        if(max(field.r,max(edges.x,edges.y))<=threshold){continue;}
         // The G and B channels of the small turbulence volume encode relief
         // towards the two suns. Both scales advect independently of the bank.
         let small=q+turbulence;
         var eddy=vec3f(.48,.5,.5);
         if(fine>0.){eddy=cloudEddy(small);}
         let billow=cloudEddy(.425*q+.21*turbulence+vec3f(11.,43.,127.));
-        let shape=mix(.48,eddy.r,.65*fine)+.35*(billow.r-.48);
+        // The observer moves through the nearest eddies. Integrate across the
+        // distribution of those droplets as well as through the resolved cloud.
+        let near=(1.-smoothstep(49.,286.,dist))*smoothstep(0.,32.,min(q.y,1150.-q.y));
+        let visible=1.-.78*near;
+        let shape=.48+visible*(.65*fine*(eddy.r-.48)+.35*(billow.r-.48));
         let water=field.r-.68*(1.-shape);
-        let density=smoothstep(threshold,threshold+.48,water);
+        let spread=near*.12;
+        var density=smoothstep(threshold-spread,threshold+.48+spread,water);
+        if(near>0.){
+            let edge=edges-.68*(1.-shape);
+            let sides=smoothstep(vec2f(threshold-spread),vec2f(threshold+.48+spread),edge);
+            density+=.26*near*(sides.x+sides.y-2.*density);
+        }
         if(density<=0.){continue;}
         let optical=density*step*.012*cover*(1.-smoothstep(9600.,CLOUD_RANGE,dist));
         let alpha=1.-exp(-optical);
@@ -158,14 +218,19 @@ fn traceCloud(eye:vec3f,ray:vec3f,segment:f32,time:f32,sun:vec3f,morning:bool,di
             relief=.5+eddy.r-cloudEddy(small+solarRay*12.).r;
         }
         path=mix(1.,path,cover);
-        let rim=clamp((relief-.5)*fine,-.5,.5);
-        let shade=exp(-1.4*max(0.,front.r-field.r));
+        // Within a dense bank the dominant light comes from neighbouring droplets.
+        // Soften the direct-beam contrast over roughly one local scattering depth.
+        let diffuse=near*.89*(1.-exp(-2.87*cover*field.r));
+        let skyOpen=1.-cover*mix(.61,.35,smoothstep(.12,.82,q.y/1150.));
+        path=mix(path,skyOpen,diffuse);
+        let rim=clamp((relief-.5)*fine*visible,-.5,.5);
+        let shade=exp(-1.4*max(0.,front.r-field.r)*(1.-diffuse));
         let single=pow(path,5.20)*shade*max(0.,1.+1.54*rim);
         let multiple=.19*pow(path,1.65)+.06*path;
         let height=clamp(q.y/1150.,0.,1.);
         let ambient=mix(vec3f(.105,.155,.215),vec3f(.31,.445,.655),smoothstep(.05,.87,height));
         let fill=mix(ambient,vec3f(.036,.044,.092)+height*vec3f(.10,.079,.185),dusk);
-        let source=fill*(.39+.61*path)+beam*(single+multiple)*(.74+.49*billow.r);
+        let source=fill*(.39+.61*path)+beam*(single+multiple)*(1.+.49*visible*(billow.r-.53));
         // Extinction towards the horizon depends on the scattering point, not
         // the height of the entering ray. Keep an opaque cloud opaque.
         let haze=1.-exp(-.000068*dist);

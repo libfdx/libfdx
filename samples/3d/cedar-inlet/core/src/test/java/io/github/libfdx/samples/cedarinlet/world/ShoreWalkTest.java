@@ -43,6 +43,7 @@ final class ShoreWalkTest {
             assertTrue(walk.nearDoor());
             assertEquals(Landing.PORCH_Y + 1.65, camera.position().y(), .02);
             assertTrue(localZ() > -4);
+            assertEquals(-7, AlpineShore.cabinX(camera.position().x(), camera.position().z()), .001);
             walk.toggleDoor();
             for (int i = 0; i < rate; i++) walk.swing(1f / rate, true);
             assertEquals(Math.PI * .5, walk.doorAngle(), 1e-6);
@@ -53,6 +54,7 @@ final class ShoreWalkTest {
             assertEquals(0, walk.doorAngle(), 1e-6);
             for (int i = 0; i < rate; i++) walk.update(camera, 1f / rate, -1, 0, false);
             assertTrue(localZ() < -4);
+            assertEquals(-7, AlpineShore.cabinX(camera.position().x(), camera.position().z()), .001);
             walk.toggleDoor();
             for (int i = 0; i < rate; i++) walk.update(camera, 1f / rate, 1, 0, false);
             walk.swing(1, true);
@@ -63,6 +65,38 @@ final class ShoreWalkTest {
 
     private double localZ() {
         return AlpineShore.cabinZ(camera.position().x(), camera.position().z());
+    }
+
+    @Test
+    void theLeafAndItsHardwareClearTheOpeningThroughoutTheSwing() throws IOException {
+        // Use the same pin as the renderer. The exported cabin is measured
+        // in millimetres with the closed leaf centred at Y = -20 m.
+        double pinX = AlpineShore.cabinX(ShoreWalk.HINGE.x(), ShoreWalk.HINGE.z()) + 7;
+        double pinY = -4 - AlpineShore.cabinZ(ShoreWalk.HINGE.x(), ShoreWalk.HINGE.z());
+        double clearance = Double.POSITIVE_INFINITY;
+        try (var file = getClass().getResourceAsStream("/structures/warehouse.glb")) {
+            assertNotNull(file);
+            var mesh = new WarehouseCharts(file.readAllBytes());
+            for (int i = 0; i < mesh.count(); i++) {
+                mesh.next();
+                int material = 50 + (mesh.paint() >>> 24 & 127);
+                if (material < 90 || material > 92) continue;
+                for (int corner : new int[]{0, 1, 2, 4}) {
+                    if (corner == 4 && mesh.paint() >= 0) continue;
+                    double dx = mesh.coordinate(corner, 0) * .001 - pinX;
+                    double dy = mesh.coordinate(corner, 1) * .001 + 20 - pinY;
+                    double z = mesh.coordinate(corner, 2) * .001;
+                    clearance = Math.min(clearance, Math.min(z, 2.114 - z));
+                    for (int degree = 0; degree <= 90; degree++) {
+                        double a = Math.toRadians(degree);
+                        double x = pinX + Math.cos(a) * dx - Math.sin(a) * dy;
+                        double y = pinY + Math.sin(a) * dx + Math.cos(a) * dy;
+                        if (Math.abs(y) <= .143) clearance = Math.min(clearance, Math.min(x + .45, .50 - x));
+                    }
+                }
+            }
+        }
+        assertTrue(Double.isFinite(clearance) && clearance > .001, "Door clearance in metres " + clearance);
     }
 
     @Test
@@ -130,20 +164,35 @@ final class ShoreWalkTest {
             walk.start(camera, true);
             for (int i = 0; i < rate * 8; i++) walk.update(camera, 1f / rate, 1, 0, false);
             assertEquals(-35.46, camera.position().x(), .10, "The baffle must stop a straight approach");
-            assertFalse(Warehouse.behindBaffle(camera.position().x(), camera.position().z()));
+            assertFalse(Warehouse.behindBaffle(camera.position().x(), camera.position().y(), camera.position().z()));
             for (int i = 0; i < rate * 5 / 4; i++) walk.update(camera, 1f / rate, 0, 1, false);
             assertTrue(camera.position().z() < 17.4);
-            assertFalse(Warehouse.behindBaffle(-36.4f, 17.1f));
-            assertTrue(Warehouse.behindBaffle(-37, 18.4f));
+            assertFalse(Warehouse.behindBaffle(-36.4f, 3.55f, 17.1f));
+            assertTrue(Warehouse.behindBaffle(-37, 3.55f, 18.4f));
             for (int i = 0; i < rate * 2; i++) walk.update(camera, 1f / rate, 1, 0, false);
             assertEquals(-39.726, camera.position().x(), .10, "Stop at the switchboard");
-            assertTrue(Warehouse.behindBaffle(camera.position().x(), camera.position().z()));
+            assertTrue(Warehouse.behindBaffle(camera.position().x(), camera.position().y(), camera.position().z()));
             assertEquals(Warehouse.FLOOR + 1.65, camera.position().y(), .002);
         }
     }
 
     @Test
+    void cameraAboveTheVaultStillSeesTheLandscape() {
+        assertTrue(Warehouse.behindBaffle(-37.1f, 3.55f, 19.4f));
+        assertFalse(Warehouse.behindBaffle(-37.1f, 6.33f, 19.4f));
+        assertFalse(Warehouse.behindBaffle(-37.1f, 11.62f, 19.4f));
+        assertFalse(Warehouse.behindBaffle(-37.1f, Warehouse.FLOOR, 19.4f));
+    }
+
+    @Test
     void indoorExposureFadesAcrossThresholdsAndAboveTheRoof() {
+        assertEquals(.94f, Warehouse.exposure(-37.1f, 6.33f, 19.4f), .001f);
+        assertEquals(2.60f, Warehouse.exposure(-37.1f, 3.55f, 19.4f), .001f);
+        for (float x : new float[]{-33.7f, -21.75f}) {
+            for (float y = 3.5f; y < 10; y += .25f) {
+                assertEquals(Warehouse.exposure(x - .001f, y, 19.4f), Warehouse.exposure(x + .001f, y, 19.4f), .006f);
+            }
+        }
         assertEquals(.94f, Warehouse.exposure(-13, 4, 10), .001f);
         assertEquals(.94f, Warehouse.exposure(-13, 19, 23), .001f);
         assertTrue(Warehouse.exposure(-13, 4, Warehouse.FRONT) > .94f);

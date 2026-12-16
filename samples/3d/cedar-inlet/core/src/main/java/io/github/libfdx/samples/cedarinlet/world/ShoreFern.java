@@ -132,13 +132,6 @@ final class ShoreFern {
         return true;
     }
 
-    private double windwardGround(double x, double z, double flex) {
-        double travel = .028 * flex;
-        double dx = VegetationWind.EAST * travel, dz = VegetationWind.NORTH * travel;
-        return Math.max(terrain.islandHeight(x, z), Math.max(terrain.islandHeight(x - dx, z - dz),
-                terrain.islandHeight(x + dx, z + dz)));
-    }
-
     private record Sample(Point position, Point normal, double u, double v, int tint) {}
 
     private void frond(double x, double z, Frond f, double length, int material) {
@@ -146,7 +139,7 @@ final class ShoreFern {
         double[] roots = new double[columns + 1];
         for (int j = 0; j <= columns; j++) {
             double side = 2. * j / columns - 1, across = length * f.width * spread(0) * side;
-            double soil = windwardGround(
+            double soil = terrain.windwardGround(
                     origin.x() - Math.sin(f.angle) * across, origin.z() + Math.cos(f.angle) * across, 1 - stemV);
             roots[j] = soil - across * (f.roll + .34 * Math.sin(f.angle) - .185 * side);
         }
@@ -168,7 +161,7 @@ final class ShoreFern {
                 // Lift the whole arch toward open air on an uphill bank. Each point keeps the
                 // curvature of its midrib, even where the terrain changes inclination abruptly.
                 if (i > 0) {
-                    double support = windwardGround(px, pz, 1 - v) + length * .035 * t;
+                    double support = terrain.windwardGround(px, pz, 1 - v) + length * .035 * t;
                     rise = Math.max(rise, (support - y) / t);
                 }
                 Point n = p(-lift * Math.cos(angle) - reach * fold * sx, reach,

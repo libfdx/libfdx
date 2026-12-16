@@ -410,11 +410,16 @@ public final class SceneryCells implements Disposable {
         boolean distant = false;
         int first = 0, last = 0;
         int boundPageAndLod = -1;
-        for (int j = 0; j < strips.size(); j++) {
+        // The basin is stored in increasing world Z. Visit the nearer rows first so
+        // the depth test can reject terrain behind them. Merge the same index spans
+        // in either direction, keeping the triangle order inside each span intact.
+        boolean backward = basin != null && !shadow && camera.direction().z() < 0;
+        int step = backward ? -1 : 1;
+        for (int j = backward ? strips.size() - 1 : 0; j >= 0 && j < strips.size(); j += step) {
             Cell strip = strips.get(j);
             if (layer < 0 && Backdrop.distant(strip.bounds, x, z, liveRadius)) continue;
             if (!visible(strip, reflection, shadow, x, z, range) || volume != null && !volume.intersects(strip.bounds, x, z)) continue;
-            for (int i = strip.start; i < strip.end; i++) {
+            for (int i = backward ? strip.end - 1 : strip.start; i >= strip.start && i < strip.end; i += step) {
                 Cell cell = cells.get(i);
                 if (layer != 0 && (liveRadius == 0 || Backdrop.distant(cell.bounds, x, z, liveRadius)) != (layer > 0)) continue;
                 if (!visible(cell, reflection, shadow, x, z, range) || volume != null && !volume.intersects(cell.bounds, x, z)) continue;
@@ -425,12 +430,13 @@ public final class SceneryCells implements Disposable {
                     low = distant(cell.bounds, camera, reflection, Math.max(nearRange, errors[i] * focal / pixels));
                     levels[i] = low;
                 }
-                if (cell.start != last || low != distant) {
+                if ((backward ? cell.end != first : cell.start != last) || low != distant) {
                     if (last > first) boundPageAndLod = drawRange(pass, first, last, distant, boundPageAndLod);
                     first = cell.start;
-                }
+                    last = cell.end;
+                } else if (backward) first = cell.start;
+                else last = cell.end;
                 distant = low;
-                last = cell.end;
             }
         }
         if (last > first) drawRange(pass, first, last, distant, boundPageAndLod);

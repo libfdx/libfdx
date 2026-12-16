@@ -3,6 +3,7 @@ package io.github.libfdx.samples.cedarinlet.boating;
 import io.github.libfdx.samples.cedarinlet.world.LakeTerrain;
 import io.github.libfdx.samples.cedarinlet.world.Landing;
 import io.github.libfdx.samples.cedarinlet.world.SceneryMesh;
+import io.github.libfdx.samples.cedarinlet.world.VegetationWind;
 
 import static io.github.libfdx.samples.cedarinlet.world.SceneryMesh.*;
 
@@ -21,6 +22,7 @@ import java.util.Random;
 public final class WaterContacts implements Disposable {
     public static final int RIPPLES = 8;
     public final float[] ripples = new float[RIPPLES * 4];
+    private static final int BREAKERS_PER_SECOND = 495;
     private static final int CAPACITY = 1664, STRIDE = 9;
     // x, y, z, vx, vy, vz, radius, age, lifetime
     private final float[] drops = new float[CAPACITY * STRIDE];
@@ -109,14 +111,14 @@ public final class WaterContacts implements Disposable {
                     double z0 = bz - offset * dx + .06 * dz;
                     int firstDrop = dropCount;
                     int count = (int) Math.round((6 + 4 * rise) * detail);
-                    burst(x0, level + .045, z0, dx, dz, strength * 1.45, count, 0, 0);
+                    burst(x0, level + .045, z0, dx, dz, strength * 1.45, count, 0, 0, .1);
                     if (dropCount > firstDrop && strength > 1.08) {
                         int k0 = firstDrop * STRIDE;
                         drops[k0 + 6] = (float) (.12 + .085 * detail);
                         drops[k0 + 4] = (float) (strength * 1.72);
                     }
                 } else {
-                    burst(bx, level, bz, dx, dz, strength, 3 + 2 * rise, 0, 0);
+                    burst(bx, level, bz, dx, dz, strength, 3 + 2 * rise, 0, 0, .1);
                 }
             }
         }
@@ -128,28 +130,44 @@ public final class WaterContacts implements Disposable {
     private void spilling(double time, float dt, float eyeX, float eyeY, float eyeZ, LakeTerrain lake) {
         // A fixed emission budget in seconds keeps the density independent of
         // frame rate. Reserve headroom for paddle strokes and impacts on rocks.
-        breakerBudget += 495 * dt;
+        breakerBudget += BREAKERS_PER_SECOND * (double) dt;
         int events = (int) breakerBudget;
         breakerBudget -= events;
         for (int i = 0; i < events && dropCount < CAPACITY - 192; i++) {
             double x = 10 + 71 * random.nextDouble();
             if (Math.abs(x - eyeX) > 47) continue;
-            double d = BeachSurf.breaker(x, time);
+            // Integrate each launch from its own crossing of the emission clock.
+            float lag = (float) ((events - 1 - i + breakerBudget) / BREAKERS_PER_SECOND);
+            double launch = time - lag;
+            double d = BeachSurf.breaker(x, launch);
             double z = BeachSurf.tideLine(x) + d;
             double range = (x - eyeX) * (x - eyeX) + eyeY * eyeY + (z - eyeZ) * (z - eyeZ);
-            double power = BeachSurf.strength(x, time) * BeachSurf.ramp(3, 6, d) * (1 - BeachSurf.ramp(14, 18, d))
+            double power = BeachSurf.strength(x, launch) * BeachSurf.ramp(3, 6, d) * (1 - BeachSurf.ramp(14, 18, d))
                     * (1 - BeachSurf.ramp(30 * 30, 47 * 47, range));
             if (random.nextDouble() >= power) continue;
-            double y = BeachSurf.height(x, z, time);
+            double y = BeachSurf.height(x, z, launch);
             if (lake.height(x, z) > y) continue;
-            double slope = BeachSurf.tideLine(x + .5) - BeachSurf.tideLine(x - .5);
+            double slope = BeachSurf.frontSlope(x, d, launch);
             double scale = 1 / Math.sqrt(1 + slope * slope);
-            double speed = 2.5 * scale;
+            double carry = .78 * BeachSurf.frontSpeed(x, d, launch, slope) * scale;
             int start = dropCount;
-            burst(x, y, z, slope * scale, -scale, .74 + 1.09 * power, 7, speed * slope, -speed);
+            burst(x, y, z, slope * scale, -scale, .74 + 1.09 * power, 7, carry * slope, -carry, .53 + .61 * power);
             for (int j = start; j < dropCount; j++) {
                 int k = j * STRIDE;
-                drops[k + 6] = j == start ? .089f + .095f * (float) power : Math.min(.042f, drops[k + 6] * 1.92f);
+                // Each drop leaves the local lip, including its short wind chop.
+                drops[k + 1] = (float) (BeachSurf.height(drops[k], drops[k + 2], launch) + .012);
+                if (j == start || j == start + 1 && power > .56) {
+                    // A small wind-driven fringe peels away from the densest part of the lip.
+                    boolean fringe = j != start;
+                    drops[k + 6] = fringe ? .048f + .046f * (float) power : .093f + .082f * (float) power;
+                    double breeze = .42 + .69 * VegetationWind.pressure(x, z, launch);
+                    drops[k + 3] += (float) (breeze * VegetationWind.EAST);
+                    drops[k + 5] += (float) (breeze * VegetationWind.NORTH);
+                    if (fringe) drops[k + 4] *= 1.12f;
+                } else {
+                    drops[k + 6] = Math.min(.024f, drops[k + 6] * 1.35f);
+                }
+                advance(k, lag);
             }
         }
     }
@@ -180,7 +198,7 @@ public final class WaterContacts implements Disposable {
                     cs * side + .24 * sn * sign,
                     -sn * side + .24 * cs * sign,
                     .45 + .24 * speed,
-                    5, .58 * boat.speed * sn, .58 * boat.speed * cs);
+                    5, .58 * boat.speed * sn, .58 * boat.speed * cs, .1);
         }
     }
 
@@ -213,7 +231,7 @@ public final class WaterContacts implements Disposable {
                         side * vx / norm,
                         side * vz / norm,
                         strength,
-                        edge ? 22 : 6, .18 * vx, .18 * vz);
+                        edge ? 22 : 6, .18 * vx, .18 * vz, .1);
                 paddleClock = 0;
             }
         }
@@ -260,15 +278,16 @@ public final class WaterContacts implements Disposable {
     }
 
     private void burst(
-            double x, double y, double z, double dx, double dz, double energy, int number, double carryX, double carryZ) {
+            double x, double y, double z, double dx, double dz, double energy, int number,
+            double carryX, double carryZ, double width) {
         double fan = .72 + .44 * random.nextDouble();
         for (int i = 0; i < number && dropCount < CAPACITY; i++) {
             int k = dropCount++ * STRIDE;
             double across = random.nextDouble() - .5,
                     push = (.30 + .65 * random.nextDouble()) * fan * energy;
-            drops[k] = (float) (x + across * .1 * dz);
+            drops[k] = (float) (x + across * width * dz);
             drops[k + 1] = (float) (y + .018);
-            drops[k + 2] = (float) (z - across * .1 * dx);
+            drops[k + 2] = (float) (z - across * width * dx);
             drops[k + 3] = (float) (carryX + dx * push + dz * across * energy * .62);
             drops[k + 4] = (float) ((.56 + random.nextDouble() * 1.08) * energy * fan);
             drops[k + 5] = (float) (carryZ + dz * push - dx * across * energy * .62);
@@ -278,14 +297,18 @@ public final class WaterContacts implements Disposable {
         }
     }
 
+    private void advance(int k, float dt) {
+        drops[k] += drops[k + 3] * dt;
+        drops[k + 1] += (drops[k + 4] - 4.905f * dt) * dt;
+        drops[k + 2] += drops[k + 5] * dt;
+        drops[k + 4] -= 9.81f * dt;
+        drops[k + 7] += dt;
+    }
+
     private void age(float dt, double time, CanoeWake wake, LakeTerrain lake) {
         for (int i = dropCount - 1; i >= 0; i--) {
             int k = i * STRIDE;
-            drops[k] += drops[k + 3] * dt;
-            drops[k + 1] += (drops[k + 4] - 4.905f * dt) * dt;
-            drops[k + 2] += drops[k + 5] * dt;
-            drops[k + 4] -= 9.81f * dt;
-            drops[k + 7] += dt;
+            advance(k, dt);
             boolean landed = drops[k + 4] < 0 && drops[k + 1] <
                     LakeWaves.height(drops[k], drops[k + 2], time, lake) + wake.height(drops[k], drops[k + 2]);
             if (landed || drops[k + 7] >= drops[k + 8]) {

@@ -20,7 +20,7 @@ import static io.github.libfdx.samples.cedarinlet.world.SceneryMesh.p;
 public final class OpeningScene {
     public static final List<String> BUILDING_FILES = List.of("structures/warehouse.glb", Warehouse.FITTING_LIGHT, CedarModels.FILE);
     public static final List<String> TERRAIN_FILES = List.of("terrain/shore-stones.glb", "terrain/driftwood.glb",
-            "terrain/elevation.bin", "terrain/basin-ridges.bin",
+            "terrain/elevation.bin", "terrain/basin-ridges.bin", ShoreChart.FILE, FirLayout.FILE,
             "terrain/basin-cover.bin", "terrain/basin-talus.bin", "terrain/meadow-grass.bin");
 
     public enum Layer { DOCK, FITTINGS, BUILDINGS, MOUNTAINS, NEEDLES, TRUNKS, SEDGES, COVER, GROUND }
@@ -41,6 +41,9 @@ public final class OpeningScene {
     public CedarModels models;
     public ForestStands forest;
     private ShoreStones stones;
+    // Only the scene worker touches this builder. Each packed group consumes
+    // all its vertices, leaving its storage available to the next group.
+    private SceneryMesh assembly;
     public Warehouse freight;
     public PebbleRidge ridge;
     public LakeFootprint footprint;
@@ -91,21 +94,22 @@ public final class OpeningScene {
         try {
             budget.checkpoint();
             if (next == Stage.BUILDINGS) {
-                buildings();
+                assembly = new SceneryMesh(inspection, budget);
+                buildings(assembly);
                 stage = Stage.TERRAIN;
                 return;
             }
-            forest = new ForestStands(lake);
+            forest = new ForestStands(lake, new FirLayout(data.remove(FirLayout.FILE)));
             stones = new ShoreStones(data.remove("terrain/shore-stones.glb"), data.remove("terrain/driftwood.glb"), forest);
-            terrain();
+            terrain(assembly);
             mist = MistHabitat.columns(lake);
             survey = ByteBuffer.allocateDirect(LakeFootprint.SIZE * LakeFootprint.SIZE * 4);
             footprint = new LakeFootprint(lake, survey, budget);
-            var prototypes = new SceneryMesh(inspection, budget);
-            forest.pack(prototypes, models, stones, lake);
+            forest.pack(assembly, models, stones, lake);
         } catch (Throwable error) {
             failure = error;
         }
+        assembly = null;
         stage = Stage.DONE;
     }
 
@@ -123,8 +127,7 @@ public final class OpeningScene {
         published++;
     }
 
-    private void buildings() {
-        var mesh = new SceneryMesh(inspection, budget);
+    private void buildings(SceneryMesh mesh) {
         models = new CedarModels(data.remove(CedarModels.FILE));
         models.append(mesh, "cabin");
         models.append(mesh, "dock");
@@ -138,33 +141,38 @@ public final class OpeningScene {
         pack(Layer.BUILDINGS, mesh, 0, 7, .10f, 80);
     }
 
-    private void terrain() {
-        var mesh = new SceneryMesh(inspection, budget);
+    private void terrain(SceneryMesh mesh) {
+        var chart = new ShoreChart(data.remove(ShoreChart.FILE));
+        mesh.shingle = chart;
         MountainBasin.build(mesh, data.remove("terrain/elevation.bin"), data.remove("terrain/basin-ridges.bin"),
                 data.remove("terrain/basin-cover.bin"), forest, stones, lake);
+        // Keep the scenic extension out of the navigation survey and the registered habitat bakes.
+        mesh.extendBasin(lake, forest);
         forest.prepareTalus(data.remove("terrain/basin-talus.bin"));
         forest.prepareMeadows(data.remove("terrain/meadow-grass.bin"));
         pack(Layer.MOUNTAINS, mesh, 0, 352, 132, 160);
         var shore = new AlpineShore(mesh, stones);
         shore.groundSurface();
+        chart.finish();
+        mesh.shingle = null;
         mesh.survey(lake, 0, true);
         int firstProps = mesh.count();
-        var trees = new SceneryMesh(inspection, budget);
-        new AlpineShore(trees, stones).forest(forest);
-        pack(Layer.NEEDLES, trees, trees.partitionNeedles(0), 5, .28f, 18);
-        pack(Layer.TRUNKS, trees, 0, 5, .32f, 18);
-        plantOuterBank();
-        var sedges = new SceneryMesh(inspection, budget);
-        shore.plantGround(sedges);
-        pack(Layer.SEDGES, sedges, 0, 4, .12f, 18);
+        var plants = new SceneryMesh(inspection, budget);
+        new AlpineShore(plants, stones).forest(forest);
+        pack(Layer.NEEDLES, plants, plants.partitionNeedles(0), 5, .28f, 18);
+        pack(Layer.TRUNKS, plants, 0, 5, .32f, 18);
+        plantOuterBank(lake, forest, budget);
+        shore.plantGround(plants);
+        pack(Layer.SEDGES, plants, 0, 4, .12f, 18);
         mesh.survey(lake, firstProps, true);
+        NorthShore.fallenBranches(mesh, lake);
         pack(Layer.COVER, mesh, firstProps, 4, .15f, 18);
         shore.shadeGround(0);
         ridge = mesh.pebbleRidge(0);
         pack(Layer.GROUND, mesh, 0, 12, 1.18f, 66);
     }
 
-    private void plantOuterBank() {
+    static void plantOuterBank(LakeTerrain lake, ForestStands forest, OpeningBudget budget) {
         // Continue vegetation and rocks around the outer rim of the cabin peninsula.
         Random planting = new Random(4713);
         for (int i = 0; i < 11500; i++) {

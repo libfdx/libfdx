@@ -55,6 +55,44 @@ final class WaterContactsTest {
     }
 
     @Test
+    void stowedPaddleRestsOnTheSternSeatAndCentreThwart() {
+        SceneryMesh mesh = new SceneryMesh();
+        MODELS.canoe(mesh);
+        float[] vertices = mesh.copyVertices();
+        PaddlePose pose = new PaddlePose();
+        pose.update(new Canoe(), new LakeWaves.Hull(), 0, false);
+        Vector3 p = new Vector3();
+        for (int i = 0; i < vertices.length; i += SceneryMesh.FLOATS) {
+            if (vertices[i + 8] != SceneryMesh.PADDLE) continue;
+            paddleVertex(pose, vertices, i, p);
+            vertices[i] = p.x();
+            vertices[i + 1] = p.y();
+            vertices[i + 2] = p.z();
+        }
+        assertSupported(vertices, .12, -1.369);
+        assertSupported(vertices, .10, -.043);
+    }
+
+    // Vertical line through each bearing. Interpolate both surfaces, including the sloping yoke.
+    private static void assertSupported(float[] v, double x, double z) {
+        double top = Double.NEGATIVE_INFINITY, underside = Double.POSITIVE_INFINITY;
+        for (int i = 0; i < v.length; i += 3 * SceneryMesh.FLOATS) {
+            int j = i + SceneryMesh.FLOATS, k = j + SceneryMesh.FLOATS;
+            double bx = v[j] - v[i], bz = v[j + 2] - v[i + 2];
+            double cx = v[k] - v[i], cz = v[k + 2] - v[i + 2];
+            double area = bx * cz - bz * cx;
+            if (Math.abs(area) < 1e-12) continue;
+            double b = ((x - v[i]) * cz - (z - v[i + 2]) * cx) / area;
+            double c = ((z - v[i + 2]) * bx - (x - v[i]) * bz) / area;
+            if (b < 0 || c < 0 || b + c > 1) continue;
+            double y = (1 - b - c) * v[i + 1] + b * v[j + 1] + c * v[k + 1];
+            if (v[i + 8] == SceneryMesh.CANOE_WOOD) top = Math.max(top, y);
+            if (v[i + 8] == SceneryMesh.PADDLE) underside = Math.min(underside, y);
+        }
+        assertTrue(underside >= top && underside - top < .0005, "Gap in metres at z=" + z + " was " + (underside - top));
+    }
+
+    @Test
     void wholePaddleClearsTheGunwaleDuringCatchPullAndRecovery() {
         SceneryMesh mesh = new SceneryMesh();
         MODELS.canoe(mesh);

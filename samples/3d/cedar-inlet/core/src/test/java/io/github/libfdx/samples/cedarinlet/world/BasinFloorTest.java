@@ -6,10 +6,67 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.nio.ByteBuffer;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Arrays;
 import org.junit.jupiter.api.Test;
 
 class BasinFloorTest {
+    @Test
+    void aTileReportsBothFootprintsOnlyAfterAllRowsAreReady() {
+        var lake = new LakeTerrain();
+        var reported = new ArrayList<Integer>();
+        var floor = new BasinFloor(tile -> reported.add(tile.x));
+        for (int i = 0; i < 9; i++) assertFalse(floor.stream(lake, 1, 1, 0));
+        assertTrue(reported.isEmpty());
+        floor.update(lake, 1, 1);
+        assertEquals(2 * floor.tiles.length, reported.size());
+        assertEquals(Integer.MIN_VALUE, reported.get(0));
+        assertEquals(0, reported.get(1));
+        reported.clear();
+        floor.update(lake, 1, 1);
+        assertTrue(reported.isEmpty());
+        // One column wraps. The previous contents must still be available to light selection.
+        floor.update(lake, BasinFloor.METRES + 1, 1);
+        assertEquals(2 * BasinFloor.SIDE, reported.size());
+        for (int i = 0; i < reported.size(); i += 2) {
+            assertEquals(-BasinFloor.SIDE / 2, reported.get(i));
+            assertEquals(BasinFloor.SIDE / 2 + 1, reported.get(i + 1));
+        }
+    }
+
+    @Test
+    void floorLightingFollowsTheRetainedSunAndSkyIndependently() {
+        var lighting = new ForestStands.FloorSurveys();
+        var sun = new ForestStands.LocalProjection();
+        sun.update(.8f, .6f, 0, 0);
+        lighting.captured(ForestStands.LOCAL_SHADOW_RANGE, 0, 0);
+        lighting.captured(ForestStands.OVERHEAD_RANGE, 180, 0);
+        lighting.captured(48, -21, 16); // The freight light has its own origin.
+        var tile = new BasinFloor.Tile(1);
+        tile.count = 1;
+        tile.instances[3] = 1;
+        lighting.include(tile, true, sun);
+        assertEquals(ForestStands.FloorUpdate.NONE, lighting.publish(false, false));
+        assertEquals(ForestStands.FloorUpdate.SUN, lighting.publish(false, true));
+
+        lighting.include(tile, true, sun);
+        lighting.captured(ForestStands.LOCAL_SHADOW_RANGE, 0, 0);
+        assertEquals(ForestStands.FloorUpdate.NONE, lighting.publish(false, true));
+
+        tile.instances[0] = 180;
+        lighting.include(tile, true, sun);
+        assertEquals(ForestStands.FloorUpdate.SKY, lighting.publish(false, true));
+        lighting.include(tile, false, sun);
+        assertEquals(ForestStands.FloorUpdate.NONE, lighting.publish(false, true));
+        tile.island[0] = true;
+        lighting.include(tile, false, sun);
+        tile.instances[0] = 0;
+        lighting.include(tile, true, sun);
+        assertEquals(ForestStands.FloorUpdate.BOTH, lighting.publish(false, true));
+        assertEquals(ForestStands.FloorUpdate.NONE, lighting.publish(false, true));
+        assertEquals(ForestStands.FloorUpdate.BOTH, lighting.publish(true, false));
+    }
+
     @Test
     void streamedTilesMatchACompleteSurveyAfterTravelInterruptsAJob() {
         var lake = new LakeTerrain();
@@ -53,6 +110,32 @@ class BasinFloorTest {
     }
 
     @Test
+    void grassTileBoundsIncludeDryCornersAndKeepTheFallbackDuringSurvey() {
+        var lake = new LakeTerrain();
+        assertTrue(lake.canGrowGrass(8, 8, 8));
+        var bed = new SceneryMesh();
+        bed.quad(SceneryMesh.p(0, -3, 0), SceneryMesh.p(0, -3, 60),
+                SceneryMesh.p(60, -3, 60), SceneryMesh.p(60, -3, 0),
+                MountainBasin.MATERIAL, SceneryMesh.WHITE, 1, 1);
+        bed.survey(lake, 0, false);
+        assertTrue(lake.canGrowGrass(8, 8, 8));
+        bed.quad(SceneryMesh.p(48, 1, 0), SceneryMesh.p(48, 1, 16),
+                SceneryMesh.p(60, 1, 16), SceneryMesh.p(60, 1, 0),
+                SceneryMesh.FOREST_SOIL, SceneryMesh.WHITE, 1, 1);
+        bed.survey(lake, 0, false);
+        assertFalse(lake.canGrowGrass(8, 8, 8));
+        assertTrue(lake.canGrowGrass(56, 8, 8));
+
+        var island = new SceneryMesh();
+        island.quad(SceneryMesh.p(15, .2, 15), SceneryMesh.p(15, .2, 19),
+                SceneryMesh.p(19, .2, 19), SceneryMesh.p(19, .2, 15),
+                SceneryMesh.EARTH, SceneryMesh.WHITE, 1, 1);
+        island.survey(lake, 0, true);
+        assertTrue(lake.canGrowGrass(8, 8, 8));
+        assertFalse(lake.canGrowGrass(8, 40, 8));
+    }
+
+    @Test
     void rollingMeadowsReachTheRearIslandAndRootOnTheVisibleSoil() {
         var lake = new LakeTerrain();
         var shore = new SceneryMesh();
@@ -76,6 +159,70 @@ class BasinFloorTest {
                 crowns++;
             }
             assertTrue(crowns >= 45, "Suitable rear ground needs rooted crowns at " + Arrays.toString(site));
+        }
+    }
+
+    @Test
+    void lowGrassFitsTheSameSoilBeforeAndAfterTheFloorWindowMoves() {
+        var lake = new LakeTerrain();
+        var terrain = new SceneryMesh();
+        new AlpineShore(terrain, null).groundSurface();
+        terrain.survey(lake, 0, true);
+        lake.trunk(SceneryMesh.p(-24, 2, 12), 18);
+        var floor = new BasinFloor();
+        floor.plantTussocks(lake, OpeningBudget.UNLIMITED);
+        var before = lake.tussocks.toArray(BasinFloor.Tussocks[]::new);
+        assertTrue(before.length > 1);
+        floor.update(lake, -1300, 2600);
+        floor.plantTussocks(lake, OpeningBudget.UNLIMITED);
+        assertEquals(before.length, lake.tussocks.size());
+        for (int i = 0; i < before.length; i++) {
+            var tile = lake.tussocks.get(i);
+            assertTrue(tile.island());
+            float[] roots = tile.roots();
+            assertArrayEquals(before[i].roots(), roots);
+            for (int at = 0; at < roots.length; at += 6) {
+                float x = roots[at], y = roots[at + 1], z = roots[at + 2], scale = roots[at + 3];
+                assertTrue(tile.near(x, z, 0));
+                assertEquals(lake.plantingHeight(x, z), y, .00001);
+                assertTrue(roots[at + 4] < 0);
+                double radius = .236 * scale + .04;
+                assertFalse(lake.nearTrunk(x, z, radius));
+                assertFalse(Landing.reserved(x, z, radius));
+                int plane = (int) roots[at + 5];
+                double gx = (plane % 2048 - 1024) / 512., gz = (plane / 2048 - 1024) / 512.;
+                assertTrue(lake.buriedOnIsland(x, z, y - .0125 * scale, gx, gz, .079 * scale));
+            }
+        }
+    }
+
+    @Test
+    void lowGrassModelRespectsThePlantedFootAndCrownAtFullGust() {
+        for (String name : new String[]{"bunchgrass", "panicle"}) {
+            var mesh = new SceneryMesh();
+            MODELS.append(mesh, name);
+            float[] v = mesh.copyVertices();
+            boolean flower = name.equals("panicle");
+            for (int i = 0; i < v.length; i += SceneryMesh.FLOATS) {
+                assertEquals(GrassBlades.MATERIAL, v[i + 8]);
+                assertEquals(flower, v[i + 6] > .5);
+                if (flower) {
+                    // The coverage filter needs a horizontal unit cross section.
+                    assertEquals(0, v[i + 4], .0001);
+                    assertEquals(1, Math.hypot(v[i + 3], v[i + 5]), .0001);
+                }
+                double h = v[i + 1], radius = Math.hypot(v[i], v[i + 2]);
+                assertTrue(radius * (flower ? 1.12 : 1.) <= .236);
+                double wind = .24 * h * h;
+                if (h < 0) {
+                    assertTrue(h <= -.011 && radius + wind * 1.18 <= .079);
+                } else {
+                    // Flowers shorten about their roots. Leaves keep their span
+                    // even on the shortest blade and the most exposed slope.
+                    double stem = flower ? 1 : .875 * .85;
+                    assertTrue(h * stem >= .105 * (radius + wind * stem));
+                }
+            }
         }
     }
 

@@ -15,6 +15,12 @@ public final class Landing {
 
     private Landing() {}
 
+    static double stairTop(double u, double v) {
+        double run = v - PORCH_Z;
+        if (run < 0 || run >= TREADS * STAIR_RUN || u < -7.9 || u > -6.32) return Double.NEGATIVE_INFINITY;
+        return PORCH_Y - ((int) (run / STAIR_RUN) + 1) * STAIR_RISE;
+    }
+
     static double gangwayY(double x) {
         double t = Math.clamp((x - SILL_X) / (PIER_X - SILL_X), 0., 1.);
         return SILL_Y + (DECK - SILL_Y) * t;
@@ -25,16 +31,29 @@ public final class Landing {
         if (x >= PIER_X - radius && x <= PIER_X + PIER_WIDTH + radius
                 && z >= PIER_Z - radius && z <= PIER_Z + PIER_LENGTH + radius) {
             top = DECK;
-            double postX = Math.min(Math.abs(x - PIER_X - .15), Math.abs(x - PIER_X - PIER_WIDTH + .15));
-            double spacing = (PIER_LENGTH - .36) / 3;
-            int post = Math.clamp((int)Math.round((z - PIER_Z - .18) / spacing), 0, 3);
-            if (Math.hypot(postX, z - PIER_Z - .18 - post * spacing) <= radius + .113)
-                top += post % 3 == 0 ? .36 : .18;
+            int post = postAt(x, z, radius);
+            if (post >= 0) top += post % 3 == 0 ? .36 : .18;
         }
         if (x >= BANK_X - radius && x <= PIER_X + radius
                 && Math.abs(z - WALK_Z) <= WALK_WIDTH * .5 + radius + .12)
             top = Math.max(top, gangwayY(x - radius));
         return top;
+    }
+
+    /** The open water under the deck is navigable except for the two rows of submerged piles. */
+    public static boolean hitsPile(double x, double z, double radius) {
+        return postAt(x, z, radius) >= 0;
+    }
+
+    private static int postAt(double x, double z, double radius) {
+        double r = radius + .113;
+        if (x < PIER_X - r || x > PIER_X + PIER_WIDTH + r || z < PIER_Z - r || z > PIER_Z + PIER_LENGTH + r)
+            return -1;
+        double dx = Math.min(Math.abs(x - PIER_X - .15), Math.abs(x - PIER_X - PIER_WIDTH + .15));
+        double spacing = (PIER_LENGTH - .36) / 3;
+        int post = Math.clamp((int) Math.round((z - PIER_Z - .18) / spacing), 0, 3);
+        double dz = z - PIER_Z - .18 - post * spacing;
+        return dx * dx + dz * dz <= r * r ? post : -1;
     }
 
     // Separating axes of a boat-local rectangle and each world-aligned timber footprint.
@@ -90,6 +109,46 @@ public final class Landing {
                         * Math.clamp((x - BANK_X) / .60, 0., 1.)
                         * fade(Math.max(0, x - PIER_X), .9, 1.6);
         return y + ramp * (Math.min(y, gangwayY(x) - .39) - y);
+    }
+
+    // Check the actual footprint of small stones and plants inside the wider
+    // foundation setback. Account for the maximum cross slope of the curved path.
+    static boolean onVerge(double x, double z, double radius) {
+        if (Math.abs(x - trailX(z)) < .57 + 1.05 * radius || Warehouse.approach(x, z) > .08
+                || x > BANK_X - radius && Math.abs(z - WALK_Z) < .98 + radius) return false;
+        double cx = AlpineShore.cabinX(x, z), cz = AlpineShore.cabinZ(x, z);
+        if (cz < PORCH_Z + radius + .09) return false;
+        double dx = Math.max(0, Math.abs(cx + 7.11) - .85);
+        double dz = Math.max(0, cz - PORCH_Z - TREADS * STAIR_RUN - .13);
+        return Math.hypot(dx, dz) > radius;
+    }
+
+    // Sky obscured by the low ledgers, stair run and its two foundation pads.
+    // This lives on the soil so that even diffuse light meets the supports.
+    static double visibility(double x, double z) {
+        double light = 1;
+        if (x > -15 && x < -1.5 && z > -14 && z < 0) {
+            double cx = AlpineShore.cabinX(x, z), cz = AlpineShore.cabinZ(x, z);
+            double dx = Math.abs(cx + 7.11), run = cz - PORCH_Z;
+            // The granite is centered on the cabin, the steps on the door.
+            // The narrow joint and the broader wall occlusion have different extents.
+            double wall = Math.max(Math.abs(cx + 7) - 3.127, Math.abs(cz + 7.2) - 3.31);
+            double deck = Math.max(Math.abs(cx + 7) - 2.97, Math.abs(cz + 3.24) - .81);
+            double halfRun = TREADS * STAIR_RUN * .5;
+            double steps = Math.max(dx - .80, Math.abs(run - halfRun) - halfRun);
+            double tip = Math.abs(cz + 1.22) - .18;
+            double footing = Math.max(tip, Math.min(Math.abs(cx + 7.82), Math.abs(cx + 6.53)) - .11);
+            light *= 1 - .49 * fade(wall, .04, .88);
+            light *= 1 - .77 * fade(wall, -.068, .13);
+            light *= 1 - .88 * fade(deck, -.24, .51);
+            light *= 1 - .72 * fade(steps, -.21, .43);
+            light *= 1 - .94 * fade(footing, 0, .22);
+        }
+        if (x > BANK_X - 1 && x < PIER_X + .6) {
+            double bank = Math.max(BANK_X - x, Math.abs(z - WALK_Z) - WALK_WIDTH * .5);
+            light *= 1 - .67 * fade(bank, -.16, .34) * fade(x, SILL_X, SILL_X + 1.74);
+        }
+        return light;
     }
 
     public static boolean reserved(double x, double z, double radius) {

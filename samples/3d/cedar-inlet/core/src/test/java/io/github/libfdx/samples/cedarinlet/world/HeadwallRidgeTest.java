@@ -22,6 +22,33 @@ class HeadwallRidgeTest {
     }
 
     @Test
+    void refinedTrianglesCarryTheCrestAndGulliesToWithinTheSurveyPrecision() throws IOException {
+        var ridge = new HeadwallRidge();
+        byte[] data = asset("basin-ridges.bin");
+        var measured = new BasinRidges(data, 0);
+        var shaped = new BasinRidges(data, 0, asset("basin-cover.bin"));
+        int cells = MountainBasin.SAMPLES - 1;
+        int samples = 0;
+        for (int r = 0; r < cells; r++) {
+            for (int c = 0; c < cells; c++) {
+                if (!ridge.affectsCell(c, r)) continue;
+                int cell = r * cells + c;
+                for (int z = r * 8; z < (r + 1) * 8; z++) {
+                    for (int x = c * 8; x < (c + 1) * 8; x++) {
+                        double rise = ridge.height(x, z);
+                        if (Math.abs(rise) < 1) continue;
+                        double original = measured.height(cell, x, z, Double.NaN);
+                        double surface = shaped.height(cell, x, z, Double.NaN);
+                        assertEquals(rise, surface - original, .5, "Survey point " + x + ", " + z);
+                        samples++;
+                    }
+                }
+            }
+        }
+        assertTrue(samples > 0);
+    }
+
+    @Test
     void distantGrassUsesThePlantingSoilIndependentlyOfRockShading() throws IOException {
         byte[] habitat = asset("basin-cover.bin");
         var ridges = new BasinRidges(asset("basin-ridges.bin"), 0, habitat);

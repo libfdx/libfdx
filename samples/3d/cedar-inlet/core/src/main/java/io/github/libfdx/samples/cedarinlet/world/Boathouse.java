@@ -5,6 +5,8 @@ import static io.github.libfdx.samples.cedarinlet.world.SceneryMesh.*;
 /** Placement, glazing and motion constraints shared with the authored landing and canoe. */
 public final class Boathouse {
     static final double X = -9.0, Z = -7.30, YAW = 1.32;
+    public static final String PORCH_DEPTH = "structures/porch-depth.png";
+    public static final Point LANTERN = world(-7.821, 3.168, -3.716);
     public static final Point FLUE_MOUTH = world(-8.65, 7.48, -6.225);
 
     private Boathouse() {}

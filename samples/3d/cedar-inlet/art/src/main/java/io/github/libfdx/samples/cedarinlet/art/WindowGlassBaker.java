@@ -11,7 +11,7 @@ import java.nio.file.Path;
 import java.util.Random;
 import javax.imageio.ImageIO;
 
-/** Linear coverage of retained glass, glinting facets and dark fracture faces, respectively. */
+/** RGB are linear coverage of glass, glinting facets and dark fracture faces. Alpha is a separate rain film. */
 public final class WindowGlassBaker {
     private static final int TILE = 256, SAMPLES = 4;
     private final Random random = new Random(47115);
@@ -28,7 +28,8 @@ public final class WindowGlassBaker {
     }
 
     private BufferedImage bake() {
-        var atlas = new BufferedImage(4 * TILE, 4 * TILE, BufferedImage.TYPE_INT_RGB);
+        var atlas = new BufferedImage(4 * TILE, 4 * TILE, BufferedImage.TYPE_INT_ARGB);
+        var film = new RainFilm();
         pen.scale(SAMPLES, SAMPLES);
         for (int tile = 0; tile < 16; tile++) {
             pen.setColor(Color.RED);
@@ -48,12 +49,80 @@ public final class WindowGlassBaker {
                         }
                     }
                     int area = SAMPLES * SAMPLES;
-                    atlas.setRGB(tile % 4 * TILE + x, tile / 4 * TILE + y,
-                            red / area << 16 | green / area << 8 | blue / area);
+                    int u = tile % 4 * TILE + x, v = tile / 4 * TILE + y;
+                    atlas.setRGB(u, v, film.sample(u, v) << 24 | red / area << 16 | green / area << 8 | blue / area);
                 }
             }
         }
         return atlas;
+    }
+
+    // A separate random stream keeps every break and hairline intact.
+    // The rain texture wraps over the full sheet, including across tile edges.
+    private static final class RainFilm {
+        private static final int SIZE = 4 * TILE;
+        private final Random random = new Random(912641);
+        private final float[] deposit = new float[SIZE * SIZE];
+
+        RainFilm() {
+            for (int i = 0; i < 276; i++) {
+                double x = random.nextDouble(SIZE), y = random.nextDouble(SIZE);
+                double radius = random.nextDouble(1.15, 3.89);
+                double life = random.nextDouble(43, 482);
+                double salt = random.nextDouble(.18, .85);
+                double dx = 0;
+                for (int j = 0; j < life; j++) {
+                    // Contact line of a descending bead. A wider wet patch
+                    // leaves two faint tracks with a rinsed channel between.
+                    double w = radius * (.45 + .55 * j / life);
+                    double wet = salt * Math.min(1., j / 25.) * random.nextDouble(.7, 1.);
+                    for (int k = (int) (x - w - 2); k <= x + w + 2; k++) {
+                        double d = Math.abs(k - x) - w;
+                        double ridge = Math.max(0., 1. - .74 * Math.abs(d));
+                        leave(k, (int) y, wet * (.44 * ridge + (d < 0 ? -.081 : 0.)));
+                    }
+                    dx = dx * .85 + random.nextGaussian() * .042;
+                    x += dx;
+                    y++;
+                }
+                bead(x, y, 1.08 * radius, salt);
+            }
+            // Beads gather in damp patches, leaving crescents as the glass dries.
+            for (int i = 0; i < 226; i++) {
+                double x = random.nextDouble(SIZE), y = random.nextDouble(SIZE);
+                double density = random.nextDouble(.17, .83);
+                int specks = random.nextInt(12, 142);
+                for (int j = 0; j < specks; j++) {
+                    double radius = .31 + 2.7 * Math.pow(random.nextDouble(), 6.);
+                    bead(x + 37 * random.nextGaussian(), y + 71 * random.nextGaussian(),
+                            radius, density * random.nextDouble(.21, 1.));
+                }
+            }
+        }
+
+        private void bead(double x, double y, double radius, double salt) {
+            double ry = radius * random.nextDouble(.83, 1.36);
+            double skew = random.nextDouble(-.22, .22);
+            for (int j = (int) (y - ry - 1); j <= y + ry + 1; j++) {
+                for (int i = (int) (x - radius - 1); i <= x + radius + 1; i++) {
+                    double v = (j - y) / ry;
+                    double d = radius * (Math.hypot((i - x) / radius + skew * v, v) - 1. - .14 * v);
+                    double ring = Math.max(0., 1. - Math.abs(d));
+                    double crescent = ring * Math.max(0., .46 + .49 * v);
+                    leave(i, j, salt * (crescent + (d < 0 ? .26 : 0.)) * random.nextDouble(.72, 1.));
+                }
+            }
+        }
+
+        private void leave(int x, int y, double amount) {
+            deposit[Math.floorMod(y, SIZE) * SIZE + Math.floorMod(x, SIZE)] += (float) amount;
+        }
+
+        int sample(int x, int y) {
+            // Keep RGB defined even in a browser decoder using premultiplied storage.
+            return 128 + 4 * Math.round(31 * Math.clamp(.19355f + deposit[y * SIZE + x], 0f, 1f));
+        }
+
     }
 
     private record Point(double x, double y) {

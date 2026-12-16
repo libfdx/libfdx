@@ -157,60 +157,58 @@ final class SoilSurface {
         return rise;
     }
 
-    // For fixed shoreline landmarks, measure the actual scan against every overlapping soil face.
-    // In terrain barycentric coordinates the vertical clearance is linear, even on a near-vertical rock edge.
-    double contactHeight(SceneryMesh.Point a, SceneryMesh.Point b, SceneryMesh.Point c, double best,
-            double[] poly, double[] scratch) {
-        int left = Math.max(0, col(Math.min(a.x(), Math.min(b.x(), c.x()))));
-        int right = Math.min(columns - 1, col(Math.max(a.x(), Math.max(b.x(), c.x()))));
-        int near = Math.max(0, row(Math.min(a.z(), Math.min(b.z(), c.z()))));
-        int far = Math.min(rows - 1, row(Math.max(a.z(), Math.max(b.z(), c.z()))));
-        if (left > right || near > far) return best;
-        if (++visit == 0) { Arrays.fill(visited, 0); visit++; }
-        double bottom = Math.min(a.y(), Math.min(b.y(), c.y()));
-        for (int iz = near; iz <= far; iz++) for (int ix = left; ix <= right; ix++) {
-            int cell = iz * columns + ix;
-            if (highest[cell] - bottom <= best) continue;
-            for (int j = starts[cell]; j < starts[cell + 1]; j++) {
-                int i = members[j];
-                if (visited[i/9] == visit) continue;
-                visited[i/9] = visit;
-                double x = faces[i], y = faces[i+1], z = faces[i+2];
-                double ux = faces[i+3]-x, uy = faces[i+4]-y, uz = faces[i+5]-z;
-                double vx = faces[i+6]-x, vy = faces[i+7]-y, vz = faces[i+8]-z;
-                double det = ux*vz - uz*vx;
-                if (Math.abs(det) < 1e-12 || Math.max(y, Math.max(faces[i+4], faces[i+7])) - bottom <= best) continue;
-                for (int k = 0; k < 3; k++) {
-                    var point = k == 0 ? a : k == 1 ? b : c;
-                    double dx = point.x()-x, dz = point.z()-z;
-                    double u = (dx*vz - dz*vx)/det, v = (ux*dz - uz*dx)/det;
-                    poly[3*k] = u; poly[3*k+1] = v; poly[3*k+2] = y + u*uy + v*vy - point.y();
-                }
-                int n = clipFace(poly, 3, scratch, 0);
-                n = clipFace(scratch, n, poly, 1);
-                n = clipFace(poly, n, scratch, 2);
-                for (int k = 0; k < n; k++) best = Math.max(best, scratch[3*k+2]);
-            }
+    static final class Rim {
+        double low = Double.POSITIVE_INFINITY;
+        double high = Double.NEGATIVE_INFINITY;
+
+        // Keep a lip of soil over the deepest dip. On a flat shelf sink enough
+        // of the base that the straight cut cannot read as a sawn edge.
+        double buriedHeight(double scale) {
+            return Math.min(low - .025 * scale, high - .087 * scale);
         }
-        return best;
+
     }
 
-    private static int clipFace(double[] src, int count, double[] dest, int side) {
-        int out = 0;
-        for (int i = 0; i < count; i++) {
-            int a = 3 * (i == 0 ? count - 1 : i - 1), b = 3*i;
-            double da = side < 2 ? src[a+side] : 1 - src[a] - src[a+1];
-            double db = side < 2 ? src[b+side] : 1 - src[b] - src[b+1];
-            if ((da < 0 && db > 0) || (db < 0 && da > 0)) {
-                double t = da / (da - db);
-                for (int k = 0; k < 3; k++) dest[out++] = src[a+k] + t*(src[b+k]-src[a+k]);
-            }
-            if (db >= 0) {
-                System.arraycopy(src, b, dest, out, 3);
-                out += 3;
+    // Clip an edge of a cut rock to each island triangle. In barycentric coordinates
+    // the height above that edge is linear, so a dip between its ends cannot be missed.
+    void fitRim(SceneryMesh.Point a, SceneryMesh.Point b, Rim rim) {
+        int left = Math.max(0, col(Math.min(a.x(), b.x())));
+        int right = Math.min(columns - 1, col(Math.max(a.x(), b.x())));
+        int near = Math.max(0, row(Math.min(a.z(), b.z())));
+        int far = Math.min(rows - 1, row(Math.max(a.z(), b.z())));
+        if (++visit == 0) { Arrays.fill(visited, 0); visit++; }
+        for (int iz = near; iz <= far; iz++) for (int ix = left; ix <= right; ix++) {
+            int cell = iz * columns + ix;
+            facesInCell:
+            for (int j = starts[cell]; j < starts[cell + 1]; j++) {
+                int i = members[j];
+                if (visited[i / 9] == visit) continue;
+                visited[i / 9] = visit;
+                double x = faces[i], y = faces[i + 1], z = faces[i + 2];
+                double ux = faces[i + 3] - x, uy = faces[i + 4] - y, uz = faces[i + 5] - z;
+                double vx = faces[i + 6] - x, vy = faces[i + 7] - y, vz = faces[i + 8] - z;
+                double det = ux * vz - uz * vx;
+                if (Math.abs(det) < 1e-12) continue;
+                double ua = ((a.x() - x) * vz - (a.z() - z) * vx) / det;
+                double va = (ux * (a.z() - z) - uz * (a.x() - x)) / det;
+                double ub = ((b.x() - x) * vz - (b.z() - z) * vx) / det;
+                double vb = (ux * (b.z() - z) - uz * (b.x() - x)) / det;
+                double start = 0, end = 1;
+                for (int k = 0; k < 3; k++) {
+                    double from = k == 0 ? ua : k == 1 ? va : 1 - ua - va;
+                    double to = k == 0 ? ub : k == 1 ? vb : 1 - ub - vb;
+                    if (from < 0 && to < 0) continue facesInCell;
+                    if (from < 0) start = Math.max(start, from / (from - to));
+                    if (to < 0) end = Math.min(end, from / (from - to));
+                }
+                if (end < start) continue;
+                double h = y + ua * uy + va * vy - a.y();
+                double slope = y + ub * uy + vb * vy - b.y() - h;
+                double first = h + start * slope, last = h + end * slope;
+                rim.low = Math.min(rim.low, Math.min(first, last));
+                rim.high = Math.max(rim.high, Math.max(first, last));
             }
         }
-        return out / 3;
     }
 
     // The gathered blades, including their wind travel, stand above a shallow four-sided

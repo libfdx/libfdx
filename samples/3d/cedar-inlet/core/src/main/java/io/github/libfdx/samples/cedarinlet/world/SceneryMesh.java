@@ -14,6 +14,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.Arrays;
 import java.util.function.IntPredicate;
+import java.util.function.ToIntFunction;
 
 /** Builds the static shoreline once. Surface coordinates are in repeats of the material. */
 public final class SceneryMesh {
@@ -55,11 +56,12 @@ public final class SceneryMesh {
             MOSS_STONE = 16,
             FOREST_SOIL = 17,
             WEATHERED_SHAKE = 18,
+            MOORING_LINE = 19,
             METAL = 22,
             PADDLE = 23;
-    // Four material-byte values per walking surface carry the existing quad's two corner bits.
+    // Four material-byte values per board or shake carry the existing quad's two corner bits.
     // Both vertex shaders recover the wood material before any interpolation or lighting.
-    static final int CEDAR_PLANK = 64, DOCK_PLANK = 68, PILE_END = 72;
+    static final int CEDAR_PLANK = 64, DOCK_PLANK = 68, PILE_END = 72, SHAKE_TOP = 96;
     public static final int FLOATS = 12;
     public static final int VERTEX_BYTES = 28;
     public static final VertexLayout VERTICES = VertexLayout.of(VERTEX_BYTES,
@@ -77,6 +79,7 @@ public final class SceneryMesh {
     static int timberMaterial(int code) {
         if (code >= CEDAR_PLANK && code < DOCK_PLANK) return CEDAR;
         if (code >= DOCK_PLANK && code <= PILE_END) return DOCK_WOOD;
+        if (code >= SHAKE_TOP && code < SHAKE_TOP + 4) return WEATHERED_SHAKE;
         return code;
     }
 
@@ -114,6 +117,10 @@ public final class SceneryMesh {
         terrain.bake(data, first, count(), local, budget);
     }
 
+    void extendBasin(LakeTerrain terrain, ForestStands forest) {
+        BasinHorizon.build(this, data, terrain, forest);
+    }
+
     public void surveyObstacle(LakeTerrain terrain, ForestStands.Cover cover, int first) {
         terrain.prototype(cover, data, first, count());
     }
@@ -129,16 +136,16 @@ public final class SceneryMesh {
     // Smooth the narrow facets of turned parts, lapped planks and draped
     // fabric. Group by position before considering material and hard edges,
     // so lightmap seams don't become creases. Only runs during import.
-    void smoothNormals(int first, int low, int high, float cosine) {
+    void smoothNormals(int first, IntPredicate materials, float cosine) {
         int count = 0;
         for (int i = first * FLOATS; i < used; i += FLOATS)
-            if (data[i + 8] >= low && data[i + 8] <= high) count++;
+            if (materials.test((int) data[i + 8])) count++;
         if (count == 0) return;
         int[] heads = new int[Integer.highestOneBit(count) * 2], next = new int[count], vertex = new int[count];
         float[] normals = new float[count * 3];
         int size = 0;
         for (int i = first * FLOATS; i < used; i += FLOATS) {
-            if (data[i + 8] < low || data[i + 8] > high) continue;
+            if (!materials.test((int) data[i + 8])) continue;
             int hash = Math.round(data[i] * 1000) * 73856093 ^ Math.round(data[i + 1] * 1000) * 19349663
                     ^ Math.round(data[i + 2] * 1000) * 83492791;
             int key = hash & (heads.length - 1);
@@ -207,6 +214,22 @@ public final class SceneryMesh {
 
     void tagInstancedFir(int start) {
         for (int p = start * FLOATS + 8; p < used; p += FLOATS) data[p] = data[p] == PINE ? 31 : 32;
+    }
+
+    // The root point is on the soil, but its downhill rim can be above it.
+    // Extend only the lowest ring using the authored 2.4 m bark repeat.
+    // A wider lower ring maintains the flare at the original ground level.
+    void extendFirBase(int first, Point root, double height) {
+        double depth = .046 * height;
+        for (int i = first * FLOATS; i < used; i += FLOATS) {
+            if (data[i + 8] != BARK || data[i + 1] != root.y) continue;
+            double dx = data[i] - root.x, dz = data[i + 2] - root.z;
+            if (dx * dx + dz * dz > .0004 * height * height) continue;
+            data[i] += (float) (.16 * dx);
+            data[i + 1] -= (float) depth;
+            data[i + 2] += (float) (.16 * dz);
+            data[i + 6] -= (float) (depth / 2.4);
+        }
     }
 
     // Preserve bark repeats and branchlet UVs while storing the bend distance in metres.
@@ -425,9 +448,6 @@ public final class SceneryMesh {
         int length = count() - first;
         if (length == 0) return null;
         int[] table = new int[Integer.highestOneBit(length) * 4], ids = new int[length];
-        var unique =
-                ByteBuffer.allocateDirect(length * VERTEX_BYTES).order(ByteOrder.nativeOrder());
-        var indices = ByteBuffer.allocateDirect(length * 2).order(ByteOrder.nativeOrder());
         int next = 0;
         for (int i = 0; i < length; i++) {
             if ((i & 8191) == 0) budget.checkpoint();
@@ -449,9 +469,20 @@ public final class SceneryMesh {
                     throw new IllegalStateException("Prototype exceeds 16-bit indices");
                 table[slot] = i + 1;
                 ids[i] = next++;
-                packVertex(unique, at);
             }
             ids[i] = ids[table[slot] - 1];
+        }
+        // First occurrences have strictly increasing IDs. Allocate exactly
+        // the staging bytes that survive indexing, preserving the draw order.
+        var unique = ByteBuffer.allocateDirect(next * VERTEX_BYTES).order(ByteOrder.nativeOrder());
+        var indices = ByteBuffer.allocateDirect(length * 2).order(ByteOrder.nativeOrder());
+        int written = 0;
+        for (int i = 0; i < length; i++) {
+            if ((i & 8191) == 0) budget.checkpoint();
+            if (ids[i] == written) {
+                packVertex(unique, (first + i) * FLOATS);
+                written++;
+            }
             indices.putShort((short) ids[i]);
         }
         budget.checkpoint();
@@ -532,6 +563,11 @@ public final class SceneryMesh {
         }
     }
 
+    void reserveCorners(int count) {
+        int end = Math.addExact(used, Math.multiplyExact(count, FLOATS));
+        if (end > data.length) data = used == 0 ? new float[end] : Arrays.copyOf(data, end);
+    }
+
     void appendIndexed(GlbGeometry.Primitive model) {
         var position = model.attribute("POSITION", 3);
         var normal = model.attribute(model.has("_SHADING") ? "_SHADING" : "NORMAL", 3);
@@ -562,6 +598,13 @@ public final class SceneryMesh {
         used = end;
     }
 
+    // Share a complete vertex between patches before spatial sorting and indexing.
+    void repeatVertex(int index) {
+        if (used + FLOATS > data.length) data = Arrays.copyOf(data, data.length * 2);
+        System.arraycopy(data, index * FLOATS, data, used, FLOATS);
+        used += FLOATS;
+    }
+
     public void vertex(Point point, Point normal, double u, double v, int material, int tint) {
         if (used + FLOATS > data.length) data = Arrays.copyOf(data, data.length * 2);
         data[used++] = point.x;
@@ -578,21 +621,35 @@ public final class SceneryMesh {
         data[used++] = (tint & 255) / 255f;
     }
 
-    record GroundVertex(Point position, Point normal, int tint) {}
+    record GroundVertex(Point position, Point normal, int tint, int offset) {
+        GroundVertex(Point position, Point normal, int tint) {
+            this(position, normal, tint, 0);
+        }
 
-    // The island and headland use world-space charts and share all attributes along each edge.
+    }
+
+    // Read one pair per surveyed point, before emitting the adjoining triangles.
+    ToIntFunction<Point> shingle;
+
+    GroundVertex bankPoint(Point point, Point normal, int tint) {
+        return new GroundVertex(point, normal, tint, shingle == null ? 0 : shingle.applyAsInt(point));
+    }
+
+    // The island and headland share both endpoints and their chart offsets along each edge.
     void groundQuad(GroundVertex a, GroundVertex b, GroundVertex c, GroundVertex d, int material) {
+        groundTriangle(a, b, c, material);
+        groundTriangle(a, c, d, material);
+    }
+
+    void groundTriangle(GroundVertex a, GroundVertex b, GroundVertex c, int material) {
         groundVertex(a, material);
         groundVertex(b, material);
         groundVertex(c, material);
-        groundVertex(a, material);
-        groundVertex(c, material);
-        groundVertex(d, material);
     }
 
     private void groundVertex(GroundVertex v, int material) {
         Point p = v.position;
-        vertex(p, v.normal, p.x * .62, p.z * .62, material, v.tint);
+        vertex(p, v.normal, (v.offset >> 16) / ShoreChart.UNITS, (short) v.offset / ShoreChart.UNITS, material, v.tint);
     }
 
     public void quad(Point a, Point b, Point c, Point d, int mat, int color, double u, double v) {
@@ -648,55 +705,68 @@ public final class SceneryMesh {
     }
 
     // Continuous bark coordinates and normals across bends. Only the exposed tip needs an end cap.
-    void limb(Point[] centres, double[] radii, int sides, int tint, boolean trunk) {
-        curvedTimber(centres, radii, sides, BARK, tint, trunk);
+    void limb(Point[] centres, double[] radii, int sides, int tint) {
+        limb(centres, radii, sides, tint, false);
     }
 
-    private void curvedTimber(Point[] centres, double[] radii, int sides, int material, int tint, boolean trunk) {
+    void limb(Point[] centres, double[] radii, int sides, int tint, boolean broken) {
         Point root = centres[0], tip = centres[centres.length - 1], axis = tip.minus(root).unit();
         Point side = axis.cross(Math.abs(axis.y) < .85 ? p(0, 1, 0) : p(1, 0, 0)).unit();
         double[] us = new double[centres.length];
         us[0] = .38 * Math.sin(1.73 * root.y + 1.1 * root.z);
         double v = .5 * Math.cos(root.x * .7 + root.y * 2.1);
         int last = centres.length - 1;
+        // Scale the bark along the branch to its circumference, and leave
+        // space in U for the wind band encoded by rigTree.
+        double pitch = Math.max(.27, Math.max(8.1 * radii[0], tip.minus(root).length() * .11));
         Point[][] ring = new Point[centres.length][sides], normals = new Point[centres.length][sides];
         for (int j = 0; j <= last; j++) {
-            if (j > 0) us[j] = us[j - 1] + centres[j].minus(centres[j - 1]).length() / 2.4;
+            if (j > 0) us[j] = us[j - 1] + centres[j].minus(centres[j - 1]).length() / pitch;
             Point tangent = centres[Math.min(last, j + 1)].minus(centres[Math.max(0, j - 1)]).unit();
-            if (trunk && j == 0) tangent = p(0, 1, 0);
             Point up = tangent.cross(side).unit(), right = up.cross(tangent);
-            double flare = trunk ? Math.exp(-2.3 * (centres[j].y - root.y)) : 0.;
+            double taper = (radii[Math.max(0, j - 1)] - radii[Math.min(last, j + 1)])
+                    / Math.max(.001, centres[Math.min(last, j + 1)].minus(centres[Math.max(0, j - 1)]).length());
             for (int i = 0; i < sides; i++) {
                 double angle = 2 * Math.PI * i / sides;
-                double lobes = 4 * angle + .53 * Math.sin(angle + v) + 3 * v;
                 Point radial = right.times(Math.cos(angle)).add(up.times(Math.sin(angle)));
-                Point around = up.times(Math.cos(angle)).minus(right.times(Math.sin(angle)));
-                normals[j][i] = radial.add(around.times(flare * .41 * Math.sin(lobes))).unit();
-                ring[j][i] = centres[j].add(radial.times(radii[j] * (1 - .13 * flare * (1 - Math.cos(lobes)))));
+                normals[j][i] = radial.add(tangent.times(taper)).unit();
+                Point rim = centres[j].add(radial.times(radii[j]));
+                if (broken && (j == 0 || j == last)) {
+                    double split = .37 * Math.sin(2.3 * i + root.x) + .24 * Math.cos(1.37 * i + root.z);
+                    rim = rim.add(tangent.times(split * radii[j]));
+                }
+                ring[j][i] = rim;
             }
         }
         for (int i = 0; i < sides; i++) {
             int next = (i + 1) % sides;
-            double va = v + .986 * i / sides, vb = v + .986 * (i + 1) / sides;
+            double va = v + (double) i / sides, vb = v + (double) (i + 1) / sides;
             for (int j = 0; j < last; j++) {
-                vertex(ring[j][i], normals[j][i], us[j], va, material, tint);
-                vertex(ring[j][next], normals[j][next], us[j], vb, material, tint);
-                vertex(ring[j+1][next], normals[j+1][next], us[j+1], vb, material, tint);
-                vertex(ring[j][i], normals[j][i], us[j], va, material, tint);
-                vertex(ring[j+1][next], normals[j+1][next], us[j+1], vb, material, tint);
-                vertex(ring[j+1][i], normals[j+1][i], us[j+1], va, material, tint);
+                vertex(ring[j][i], normals[j][i], us[j], va, BARK, tint);
+                vertex(ring[j][next], normals[j][next], us[j], vb, BARK, tint);
+                vertex(ring[j + 1][next], normals[j + 1][next], us[j + 1], vb, BARK, tint);
+                vertex(ring[j][i], normals[j][i], us[j], va, BARK, tint);
+                vertex(ring[j + 1][next], normals[j + 1][next], us[j + 1], vb, BARK, tint);
+                vertex(ring[j + 1][i], normals[j + 1][i], us[j + 1], va, BARK, tint);
+            }
+            if (broken) {
+                splitEnd(root, ring[0], next, i, tint);
+                splitEnd(tip, ring[last], i, next, tint);
+                continue;
             }
             Point end = tip.minus(centres[last - 1]).unit();
-            if (material == CANOE_WOOD) {
-                Point start = root.minus(centres[1]).unit();
-                vertex(root, start, us[0], v, material, tint);
-                vertex(ring[0][next], start, us[0], vb, material, tint);
-                vertex(ring[0][i], start, us[0], va, material, tint);
-            }
-            vertex(tip, end, us[last], v, material, tint);
-            vertex(ring[last][i], end, us[last], va, material, tint);
-            vertex(ring[last][next], end, us[last], vb, material, tint);
+            vertex(tip, end, us[last], v, BARK, tint);
+            vertex(ring[last][i], end, us[last], va, BARK, tint);
+            vertex(ring[last][next], end, us[last], vb, BARK, tint);
         }
+    }
+
+    private void splitEnd(Point p, Point[] rim, int i, int j, int tint) {
+        Point face = rim[i].minus(p).cross(rim[j].minus(p)).unit();
+        double a = 2 * Math.PI * i / rim.length, b = 2 * Math.PI * j / rim.length;
+        vertex(p, face, .5, .5, END_GRAIN, tint);
+        vertex(rim[i], face, .5 + .23 * Math.cos(a), .5 + .23 * Math.sin(a), END_GRAIN, tint);
+        vertex(rim[j], face, .5 + .23 * Math.cos(b), .5 + .23 * Math.sin(b), END_GRAIN, tint);
     }
 
     public void taperedTimber(Point a, Point b, double r, double endRadius, int sides, int mat, int tint) {

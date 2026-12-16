@@ -7,12 +7,12 @@ import io.github.libfdx.graphics.g3d.GlbGeometry;
 public final class WarehouseCharts {
     private final Group[] groups;
     private final float[] bounds;
-    private int count;
+    private int count, corners;
     private int group, first;
     private Group current;
 
     private record Group(GlbGeometry.Primitive triangles, GlbGeometry.Attribute positions,
-                         GlbGeometry.Attribute uv, int paint, int step) {}
+                         GlbGeometry.Attribute uv, GlbGeometry.Attribute print, int paint, int step) {}
 
     public WarehouseCharts(byte[] bytes) {
         var scene = new GlbGeometry(bytes);
@@ -37,7 +37,9 @@ public final class WarehouseCharts {
             for (int k = 0; k < 3; k++)
                 paint = (paint << 8) | (int) Math.round(255 * Math.pow(color.require(k).floatValue(), 1 / 2.2));
             groups[i] = new Group(triangles, triangles.attribute("POSITION", 3),
-                    triangles.attribute("TEXCOORD_0", 2), paint, step);
+                    triangles.attribute("TEXCOORD_0", 2),
+                    Warehouse.hasPrint(50 + surface) ? triangles.attribute("TEXCOORD_1", 2) : null, paint, step);
+            corners = Math.addExact(corners, triangles.cornerCount());
             count += triangles.cornerCount() / step;
         }
         if (count == 0) throw new IllegalArgumentException("Empty warehouse");
@@ -45,6 +47,10 @@ public final class WarehouseCharts {
 
     float[] bounds() {
         return bounds;
+    }
+
+    int corners() {
+        return corners;
     }
 
     public int count() {
@@ -72,6 +78,11 @@ public final class WarehouseCharts {
             case 2 -> (int) current.positions.get(vertex, 1);
             default -> throw new IndexOutOfBoundsException();
         };
+    }
+
+    /** UV on the shared print atlas, separate from the lighting chart. */
+    float printCoordinate(int corner, int axis) {
+        return current.print.get(current.triangles.index(first + corner), axis);
     }
 
     /** Recover the original 1/16 texel chart grid from normalized UVs. */

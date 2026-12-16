@@ -63,7 +63,7 @@ fn panorama(ray:vec3f)->vec3f {
             // Mean colour of each scan until its texture arrives.
             var wood=select(vec3f(.726,.417,.060),vec3f(.425,.393,.350),roughTimberScan(mat));
             if(landing.scans.x>0.){
-                let chart=timberChart(s.uv,mat,s.color);
+                let chart=timberChart(s.uv,mat);
                 wood=textureSampleGrad(timber,timberSampler,chart,dx*TIMBER_UV_SCALE,dy*TIMBER_UV_SCALE).rgb;
             }
             base=timberColor(wood,mat,s.color);

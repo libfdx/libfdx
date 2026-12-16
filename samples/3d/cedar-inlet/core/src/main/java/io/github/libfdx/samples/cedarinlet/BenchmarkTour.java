@@ -184,6 +184,7 @@ final class BenchmarkTour {
     final Section overall = new Section("All", DURATION);
     private long previous;
     private long time = -WARMUP * SECOND;
+    private long frameStep;
     private BenchmarkHerd animals;
     private int section;
     private boolean started;
@@ -300,6 +301,7 @@ final class BenchmarkTour {
 
     /** Attribute the interval to the pose that was just presented. Keep stalls in the timing data. */
     void advance(long now) {
+        frameStep = 0;
         if (paused || finished()) return;
         if (started) {
             long interval = now - previous;
@@ -310,7 +312,8 @@ final class BenchmarkTour {
             }
             // Limit travel after a stall so a slow machine still traverses every segment.
             long step = Math.min(SECOND / 10, interval);
-            time = Math.min(time < 0 ? 0 : DURATION * SECOND, time + step);
+            frameStep = Math.min(time < 0 ? -time : DURATION * SECOND - time, step);
+            time += frameStep;
             if (time >= sections[section].end * SECOND) section++;
             if (reviewing && finished()) paused = true;
         }
@@ -399,13 +402,20 @@ final class BenchmarkTour {
         return WARMUP + time / 1e9;
     }
 
+    // Integration must stop with the wave clock, even on a repeated frame
+    // or a clipped interval at the end of warm-up. Keep timing statistics
+    // on the original wall-clock interval above.
+    float sceneStep() {
+        return started ? (float) (frameStep / 1e9) : 0;
+    }
+
     void position(Camera camera) {
         sample(camera, Math.max(0, time) / 1e9);
     }
 
     ShoreMammals herd(Canoe boat, LakeTerrain lake) {
         if (animals == null) animals = new BenchmarkHerd();
-        return animals.at((int) (Math.max(0, time) * BenchmarkHerd.RATE / SECOND), boat, lake);
+        return animals.at(Math.max(0, time) * BenchmarkHerd.RATE / (double) SECOND, boat, lake);
     }
 
     boolean seekingHerd() {

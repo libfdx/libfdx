@@ -1,10 +1,7 @@
 package io.github.libfdx.samples.cedarinlet.art;
 
 import io.github.libfdx.samples.cedarinlet.world.MountainBasin;
-import io.github.libfdx.samples.cedarinlet.world.ForestStands;
-import io.github.libfdx.samples.cedarinlet.world.LakeTerrain;
-import io.github.libfdx.samples.cedarinlet.world.SceneryMesh;
-import io.github.libfdx.samples.cedarinlet.world.ShoreStones;
+import io.github.libfdx.samples.cedarinlet.world.FirSiteBaker;
 
 import java.awt.image.BufferedImage;
 import java.nio.file.Files;
@@ -34,20 +31,15 @@ public final class BasinCoverBaker {
                 cover[z * side + x] = (byte) Math.round(255 * sum / total);
             }
         Files.write(directory.resolve("terrain/basin-cover.bin"), cover);
-        bakeCanopy(directory.resolve("terrain"), cover);
+        bakeCanopy(directory);
     }
 
-    private static void bakeCanopy(Path terrain, byte[] habitat) throws Exception {
-        var lake = new LakeTerrain();
-        var stands = new ForestStands(lake);
-        var stones = new ShoreStones(Files.readAllBytes(terrain.resolve("shore-stones.glb")),
-                Files.readAllBytes(terrain.resolve("driftwood.glb")), stands);
-        MountainBasin.build(new SceneryMesh(), Files.readAllBytes(terrain.resolve("elevation.bin")),
-                Files.readAllBytes(terrain.resolve("basin-ridges.bin")), habitat, stands, stones, lake);
+    private static void bakeCanopy(Path directory) throws Exception {
+        var terrain = directory.resolve("terrain");
         int side = ImageIO.read(terrain.resolve("basin-relief.jpg").toFile()).getWidth();
         double metres = (MountainBasin.SAMPLES - 1) * MountainBasin.SPACING / side;
         float[] depth = new float[side * side];
-        stands.visitPlantedFirs((root, height) -> {
+        FirSiteBaker.bake(directory, (root, height) -> {
             double cx = (root.x() * MountainBasin.COS - root.z() * MountainBasin.SIN) / metres + (side - 1) * .5;
             double cy = (root.x() * MountainBasin.SIN + root.z() * MountainBasin.COS) / metres + (side - 1) * .5;
             // Low sky is obstructed beyond the drip line. Include the texel footprint for small trees.

@@ -21,6 +21,19 @@ public final class Canoe {
         wake.reset();
     }
 
+    /** Conservative clearance in metres from the moving hull and its fittings for near-plane selection. */
+    public float cameraClearance(float eyeX, float eyeY, float eyeZ, LakeWaves.Hull hull) {
+        float dx = eyeX - x, dz = eyeZ - z;
+        if (dx * dx + dz * dz >= 16) return Float.POSITIVE_INFINITY;
+        float sn = (float) Math.sin(yaw), cs = (float) Math.cos(yaw);
+        float across = dx * cs - dz * sn, along = dx * sn + dz * cs;
+        float up = eyeY - hull.heave - across * hull.heel - along * hull.trim;
+        // Enclose the tilted rails, high stems and painter eyes without testing each triangle.
+        float side = Math.abs(across) - .64f - Math.abs(hull.heel);
+        float end = Math.abs(along) - 2.55f - Math.abs(hull.trim);
+        return Math.max(Math.max(side, end), Math.max(up - .82f, -.18f - up));
+    }
+
     public void update(float dt, float drive, float rudder, boolean sprint, LakeTerrain lake) {
         float oldX = x, oldZ = z, oldYaw = yaw;
         int steps = Math.max(1, (int) Math.ceil(dt * 60));

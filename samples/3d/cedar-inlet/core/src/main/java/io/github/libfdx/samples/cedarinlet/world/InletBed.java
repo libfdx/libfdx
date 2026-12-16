@@ -28,7 +28,7 @@ final class InletBed {
         var channel = new ArrayList<GroundVertex>();
         var west = new ArrayList<GroundVertex>();
         var east = new ArrayList<GroundVertex>();
-        for (int x = NorthShore.WEST; x <= NorthShore.EAST; x += NorthShore.STEP) {
+        for (int x = NorthShore.WEST; x <= NorthShore.EAST; x += NorthShore.columnWidth(x)) {
             north.add(bottom(x, NorthShore.NORTH));
             channel.add(bottom(x, NorthShore.SOUTH));
         }

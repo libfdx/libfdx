@@ -3,7 +3,8 @@ package io.github.libfdx.samples.cedarinlet.boating;
 /** Metres from the gently curved strand, positive out to sea. Also evaluated by wind-waves.wgsl. */
 public final class BeachSurf {
     static final double FREQUENCY = 1.38;
-    static final double SHEET_RANGE = 48.;
+    /** Maximum viewing distance for the thin transparent film over the rendered ground. */
+    public static final double SHEET_RANGE = 48.;
     /** Seconds to drain a fully saturated patch of exposed sand. */
     public static final double DRY_SECONDS = 6.5;
 
@@ -34,7 +35,9 @@ public final class BeachSurf {
     }
 
     static double arrival(double x, double t) {
-        return FREQUENCY * t + 1.24 * LakeWaves.packet(.161 * t + .009 * x, 0)
+        // The incident wave crosses the strand obliquely. Wave groups trail
+        // the faster crests, so even the quiet intervals move along the beach.
+        return FREQUENCY * t - .117 * (x - 38) + 1.24 * LakeWaves.packet(.161 * t - .041 * x + 1.90, 0)
                 + .49 * Math.sin(.178 * x - .31 * t) + .26 * Math.sin(.39 * x + .43 * t)
                 + .11 * Math.sin(.81 * x - .54 * t) + .065 * Math.sin(1.69 * x + 1.22 * t);
     }
@@ -44,6 +47,22 @@ public final class BeachSurf {
         return .417 * d + 1.04 * Math.atan(.28 * d);
     }
 
+    private static double travelSlope(double d) {
+        return .417 + .2912 / (1 + .0784 * d * d);
+    }
+
+    // Differentiate the continuous phase at the lip. Sampling breaker() across
+    // the wrap between successive waves would turn the spray along the beach.
+    static double frontSlope(double x, double d, double time) {
+        double along = (arrival(x + .2, time) - arrival(x - .2, time)) / .4;
+        return (tideLine(x + .2) - tideLine(x - .2)) / .4 - along / travelSlope(d);
+    }
+
+    static double frontSpeed(double x, double d, double time, double slope) {
+        double rate = (arrival(x, time + .04) - arrival(x, time - .04)) / .08;
+        return rate / (travelSlope(d) * Math.sqrt(1 + slope * slope));
+    }
+
     /** Distance to the rising lip. Invert the monotone travel time, one front per alongshore sample. */
     static double breaker(double x, double t) {
         double low = travel(3.0);
@@ -51,13 +70,13 @@ public final class BeachSurf {
         double target = 2 * Math.PI * Math.ceil((low + a) / (2 * Math.PI)) - a;
         double d = (target - 1.13) / .417;
         for (int i = 0; i < 2; ++i) {
-            d -= (travel(d) - target) / (.417 + .2912 / (1 + .0784 * d * d));
+            d -= (travel(d) - target) / travelSlope(d);
         }
         return d;
     }
 
     static double strength(double x, double t) {
-        return .80 + .19 * LakeWaves.packet(.161 * t + .009 * x, 16)
+        return .80 + .19 * LakeWaves.packet(.161 * t - .041 * x + 1.90, 16)
                 + .16 * Math.sin(.23 * x - .46 * t) + .09 * Math.cos(.56 * x + .37 * t);
     }
 

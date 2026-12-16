@@ -27,12 +27,12 @@ final class SedgeTuft {
         return dx * dx + dz * dz < .20 * .20;
     }
 
-    private record Root(double x, double z) {}
+    private record Root(double x, double z, boolean verge) {}
 
     boolean fill() {
         if (terrain.blocksPlant(X, Z, .07, AlpineShore.surfaceHeight(X, Z))) return false;
         int start = mesh.count();
-        var bed = new Root(X, Z);
+        var bed = new Root(X, Z, false);
         Random variation = new Random(41261);
         for (int i = 0; i < 62; i++) {
             double angle = i * 2.39996 + .6 * variation.nextDouble();
@@ -70,11 +70,20 @@ final class SedgeTuft {
                     || terrain.blocksPlant(px, pz, .15 * scale + GroundCoverSite.WIND, AlpineShore.surfaceHeight(px, pz))
                     || attempt > 0 && terrain.nearGrassRoot(px, pz, .20)) continue;
             int first = mesh.count();
-            int shoots = compact(new Root(px, pz), scale, yaw, dry);
+            int shoots = compact(new Root(px, pz, false), scale, yaw, dry);
             if (shoots >= 4) return new Site(px, pz, scale);
             mesh.truncate(first);
         }
         return null;
+    }
+
+    boolean verge(double x, double z, double size, Random seed) {
+        int first = mesh.count();
+        readVariation(seed);
+        if (compact(new Root(x, z, true), size, seed.nextDouble() * Math.PI * 2, seed.nextDouble() < .53) >= 4)
+            return true;
+        mesh.truncate(first);
+        return false;
     }
 
     private void readVariation(Random seed) {
@@ -144,8 +153,10 @@ final class SedgeTuft {
                 z0 = Math.min(z0, p.z()); z1 = Math.max(z1, p.z());
                 low = Math.min(low, p.y());
             }
-            if (terrain.blocksPlant((x0 + x1) * .5, (z0 + z1) * .5,
-                    .5 * Math.hypot(x1 - x0, z1 - z0) + GroundCoverSite.WIND, low)) return false;
+            double cx = (x0 + x1) * .5, cz = (z0 + z1) * .5;
+            double span = .5 * Math.hypot(x1 - x0, z1 - z0) + GroundCoverSite.WIND;
+            if (bed.verge && !Landing.onVerge(cx, cz, span)) return false;
+            if (terrain.blocksPlant(cx, cz, span, low)) return false;
         }
         for (int row = 0; row < rows; row++) {
             for (int col = 0; col < columns; col++) {

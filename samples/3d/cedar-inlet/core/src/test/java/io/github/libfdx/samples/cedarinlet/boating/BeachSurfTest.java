@@ -45,6 +45,34 @@ final class BeachSurfTest {
     }
 
     @Test
+    void launchDirectionAgreesWithLocalCrestMotionAcrossTheStrand() {
+        double step = .01;
+        int changes = 0;
+        for (int x = 10; x <= 80; x += 2) {
+            for (int n = 0; n < 360; n++) {
+                double t = n / 12.;
+                double d = BeachSurf.breaker(x, t);
+                double slope = BeachSurf.frontSlope(x, d, t);
+                double speed = BeachSurf.frontSpeed(x, d, t, slope);
+                assertTrue(speed > 0 && speed < 6);
+                assertTrue(Math.abs(slope) < 3);
+                double left = BeachSurf.breaker(x - step, t), right = BeachSurf.breaker(x + step, t);
+                double before = BeachSurf.breaker(x, t - step), after = BeachSurf.breaker(x, t + step);
+                if (Math.abs(right - left) > 1 || Math.abs(before - after) > 1) {
+                    // When the old front expires a different wave is selected.
+                    changes++;
+                    continue;
+                }
+                double gradient = (BeachSurf.tideLine(x + step) + right
+                        - BeachSurf.tideLine(x - step) - left) / (2 * step);
+                assertEquals(gradient, slope, .01);
+                assertEquals((before - after) / (2 * step * Math.hypot(1, gradient)), speed, .015);
+            }
+        }
+        assertTrue(changes > 0);
+    }
+
+    @Test
     void setsChangeTheSpacingAndHeightOfWavesWithoutReversingTheFront() {
         double last = BeachSurf.arrival(38, 0);
         double fastest = 0, slowest = 10, weakest = 10, strongest = 0;

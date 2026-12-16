@@ -42,17 +42,29 @@ For a smaller change, use the task for the affected output.
 
 | Change | Task from the repository root |
 | --- | --- |
-| Fixed meshes, the cabin shell, paddler or animal animations | `./gradlew :samples:3d:cedar-inlet:art:exportModels` |
+| Fixed meshes, paddler or animal animations | `./gradlew :samples:3d:cedar-inlet:art:exportModels` |
+| Cabin shell, front wall, porch rails, stairs or lantern position | `./gradlew :samples:3d:cedar-inlet:art:bakePorchLight` |
 | Building interiors, fixtures, collision or warehouse | `./gradlew :samples:3d:cedar-inlet:art:bakeWarehouse` |
+| Printed labels, book covers, clock dial and woven rug | `./gradlew :samples:3d:cedar-inlet:art:bakePrintedFittings` |
 | Fallen cedar | `./gradlew :samples:3d:cedar-inlet:art:exportDriftwood` |
-| Conifer geometry or foliage atlas | `./gradlew :samples:3d:cedar-inlet:art:bakeFirImpostors` |
+| Conifer geometry and the forest below it | `./gradlew :samples:3d:cedar-inlet:art:bakeForest` |
+| Foliage atlas only | `./gradlew :samples:3d:cedar-inlet:art:bakeFirImpostors` |
+| [Window reflections](../README.md) of surrounding trees and mountain skyline | `./gradlew :samples:3d:cedar-inlet:art:bakeWindowViews` |
 | Rock geometry and dependent planting data | `./gradlew :samples:3d:cedar-inlet:art:bakeMeadowGrass` |
+| Landing or north shore terrain shape and topology | `./gradlew :samples:3d:cedar-inlet:art:bakeShoreChart` |
+| Geology colours or terrain, bark and rock material maps | `./gradlew :samples:3d:cedar-inlet:art:bakeShoreMaterials` |
+| Forest floor, including its displacement | `./gradlew :samples:3d:cedar-inlet:art:bakeForestFloor` |
 
 The [warehouse](models/warehouse/warehouse.blend) links the furnished
 [cabin](models/cabin/cabin.blend) collections. Edit them in the cabin file.
 The warehouse's embedded `Bake freight house` script exports both interiors
 to `assets/structures/warehouse.glb` for lighting and collision. The cabin shell
-is part of `assets/prototypes.glb`. Run `bakeModels` when changing both. See the
+is part of `assets/prototypes.glb`. The porch light task combines the shell
+with the cladding and jambs from `warehouse.glb`. It traces the distance to the
+first static surface around the lantern and packs four directions per pixel of
+`assets/structures/porch-depth.png`. The shader handles the soft shadow of the
+mounting shelf separately because it sits so close to the glass.
+Run `bakeModels` when changing both shell and interiors. See the
 [sample guide](../README.md) for placement, surface codes and material bakes.
 The [driftwood](models/driftwood/driftwood.blend) file contains its own
 `Export windfall` script.
@@ -75,6 +87,14 @@ Level zero is the close view.
   `assets/wildlife/shore-mammals.glb` and `assets/wildlife/mammal-gaits.png`.
 - The `bakeShoreStones` task trims the rock meshes in Blender and exports
   all three levels of detail directly to `assets/terrain/shore-stones.glb`.
+- Keep the rock UVs aligned with the colour and normal scans. The source
+  occlusion and roughness atlas starts with the second rock. The material
+  baker corrects that order before packing `terrain/shore-materials.jpg`.
+- The forest floor covers 2.38 metres per repeat. `bakeForestFloor` uses
+  one seeded layout of fallen shoots, loose needles and twigs for the
+  colour, normal, roughness, occlusion and height charts. The wrapped
+  borders scale with each chart. Run `bakeForest` if the fir shoot changes
+  so the crowns and the ground use the same photograph.
 
 The sample still builds terrain, fits vegetation to the ground, places
 instances and simulates movement, water and clouds at runtime.

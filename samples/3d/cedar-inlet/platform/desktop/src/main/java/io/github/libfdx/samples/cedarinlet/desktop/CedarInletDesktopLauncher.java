@@ -30,6 +30,11 @@ public final class CedarInletDesktopLauncher {
                 });
         boolean benchmark = Boolean.parseBoolean(System.getProperty(
                 "libfdx.sample.benchmark", properties.getProperty("benchmark", "false")));
+        if (benchmark) {
+            boolean hidden = Boolean.parseBoolean(System.getProperty(
+                    "libfdx.sample.hidden", properties.getProperty("hidden", "false")));
+            config.borderlessFullscreen(true).visible(!hidden);
+        }
         long frames = Long.getLong("libfdx.sample.exitAfterFrames", 0L);
         int workers = Math.clamp(Runtime.getRuntime().availableProcessors() - 1, 2, 4);
         var assets = new DesktopAssetExecutor(workers, 24);

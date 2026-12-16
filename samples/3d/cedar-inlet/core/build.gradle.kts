@@ -27,8 +27,10 @@ tasks.processResources {
     if (project.findProject(art) != null) {
         mustRunAfter("$art:exportModels", "$art:exportDriftwood", "$art:exportWarehouse",
             "$art:bakeShoreStones", "$art:bakeBasinCover", "$art:bakeMeadowGrass", "$art:bakeFirImpostors",
-            "$art:bakeSurfaceWear", "$art:bakeWindowGlass", "$art:bakeWarehouse", "$art:bakeHeadwall",
-            "$art:bakeSurfaceHeights", "$art:bakeShoreDeposits", "$art:bakeWindRipples", "$art:bakeCloudVolume")
+            "$art:bakeSurfaceWear", "$art:bakePrintedFittings", "$art:bakeWindowGlass", "$art:bakeWindowViews",
+            "$art:bakeWarehouse", "$art:bakePorchLight", "$art:bakeHeadwall",
+            "$art:bakeSurfaceHeights", "$art:bakeShoreDeposits", "$art:bakeWindRipples", "$art:bakeCloudVolume",
+            "$art:bakeShoreShaders")
     }
 }
 

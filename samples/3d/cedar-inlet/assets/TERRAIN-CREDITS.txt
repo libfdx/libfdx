@@ -10,7 +10,7 @@ https://polyhaven.com/a/cracked_concrete
 The separate warehouse-plaster.jpg is the 1K diffuse scan from
 https://polyhaven.com/a/painted_plaster_wall (Poly Haven, CC0).
 
-The mountain mesh covers an 18 km square around Swiftcurrent Lake, Montana,
+The measured terrain covers an 18 km square around Swiftcurrent Lake, Montana,
 centered at 48.794 N, 113.664 W. USGS 3DEP elevation courtesy of the
 U.S. Geological Survey, via Mapzen / Tilezen Terrain Tiles on AWS.
 https://registry.opendata.aws/terrain-tiles/
@@ -21,8 +21,12 @@ whole metres. terrain/basin-ridges.bin refines steep dry cells with stitched tri
 from a 7.03 m resampling of the zoom-14 terrain tiles. terrain/basin-relief.jpg stores
 the two horizontal components of the measured surface normal in red and green
 and local curvature in blue, at 8.79 m per texel.
+On the western headwall, extra vertices follow the same 7.03 m grid. Their
+elevations are interpolated from the existing survey points and relief gradients.
 The scene rotates the basin in metre coordinates, sets the lake surface
 as the zero elevation, and blends its central bed into the modeled shore.
+Outside those bounds the sample resamples the same elevation and imagery
+to create a fictional continuation of the basin and close the outer banks.
 
 terrain/basin.jpg is registered orthoimagery from USDA and the U.S. Geological
 Survey, The National Map. The image is a 3072 by 3072 pixel export of the
@@ -45,8 +49,8 @@ with OpenAI image generation.
 The alpine headwall material uses cliff artwork generated with OpenAI image
 generation. terrain/alpine-headwall.png packs the gradients and lightness of
 that artwork. The DEM supplies the mountain shape. One ridge above the western
-lake has artist-shaped rock fins, a saddle and inclined ledges on the existing
-survey vertices. terrain/basin-canopy.png
+lake has artist-shaped rock fins, a saddle and inclined ledges on this grid.
+terrain/basin-canopy.png
 records canopy closure from the sample's planted fir positions and heights,
 on the same survey grid as terrain/basin-relief.jpg.
 
@@ -78,7 +82,8 @@ https://polyhaven.com/a/rough_wood
 
 Rock Face 03, Dry River Pebbles, Forest Floor and River Small Rocks supply
 the geology atlas. Aerial Grass Rock covers meadow clearings. Sandy Gravel 02 supplies the footpath. Colour and
-material data share the same wrapped charts.
+material data share the same wrapped charts. The forest floor combines its
+scan with fallen Fir Tree 01 shoots, curved twigs and scattered needles.
 terrain/surface-heights.png packs the linear displacement maps from these six
 terrain scans, Pine Bark, Japanese Cedar Planks and Rough Wood. The bark
 rotation and timber strips match their colour maps.

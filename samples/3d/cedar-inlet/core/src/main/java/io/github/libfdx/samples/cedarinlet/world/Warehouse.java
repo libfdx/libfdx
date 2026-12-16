@@ -12,11 +12,11 @@ public final class Warehouse {
     private static final double VAULT = X - 28.66, VAULT_END = FRONT + 10.286;
     public static final String LIGHT = "structures/warehouse-light.png";
     public static final String MORNING = "structures/warehouse-morning.png";
-    public static final String NIGHT = "structures/warehouse-night.png";
     public static final String FINISH = "structures/finish.png";
     public static final String SURFACES = "structures/warehouse-surfaces.jpg";
     public static final String NORMALS = "structures/warehouse-normals.jpg";
     public static final String FITTING_LIGHT = "structures/fitting-light.bin";
+    public static final String PRINT = "structures/print.png";
     public static final String CONTACT = "structures/warehouse-contact.png";
     public static final String PROBES = "structures/warehouse-probes.png";
     public static final String VOLUME = "structures/warehouse-volume.png";
@@ -25,9 +25,11 @@ public final class Warehouse {
     public static final DiffuseProbeGrid CABIN_GRID = new DiffuseProbeGrid(16, 16, 8);
     public static final int PATHS = 48;
     public static final String GLASS = "structures/window-glass.png";
+    public static final String WINDOW_VIEWS = "structures/window-views.png";
     public static final String PLASTER = "structures/warehouse-plaster.jpg";
     private static final int DRUM_PAINT = 73, DRUM_HOOP = 74, RECEIVER_STEEL = 89;
     private static final int FIRST_FITTING = 78, LAST_FITTING = 88;
+    private static final int TOOLING = 108, LABEL = 109;
     private final float[] bounds;
     private final int fittings;
 
@@ -43,6 +45,7 @@ public final class Warehouse {
         int patches = data.count();
         if (lights != null && (lights.length < 4 || ByteBuffer.wrap(lights).getInt() != patches))
             throw new IllegalArgumentException("Fitting lights do not match the building mesh");
+        mesh.reserveCorners(data.corners());
         int lightIndex = 4;
         bounds = data.bounds();
         // Millimetres, with lightmap corners in 1/16 texels on a 2048-square page.
@@ -59,7 +62,7 @@ public final class Warehouse {
             int material = 50 + ((paint >>> 24) & 127);
             if (isFitting(material)) {
                 // Share ambient and lamp visibility at smooth corners in the
-                // existing UV pair. Read all corners before skipping any slivers.
+                // UV or tint pair. Read all corners before skipping slivers.
                 int next = lightIndex + (paint < 0 ? 8 : 6);
                 if (lights != null && next > lights.length)
                     throw new IllegalArgumentException("Incomplete fitting lights");
@@ -80,6 +83,17 @@ public final class Warehouse {
             float area = n.length();
             if (area < .0000005f) continue;
             n = n.times(1. / area);
+            if (hasPrint(material)) {
+                printVertex(mesh, data, 0, a, n, au, av, material);
+                printVertex(mesh, data, 1, b, n, bu, bv, material);
+                printVertex(mesh, data, 2, c, n, cu, cv, material);
+                if (paint < 0) {
+                    printVertex(mesh, data, 1, b, n, bu, bv, material);
+                    printVertex(mesh, data, 4, readPoint(data, 4), n, du, dv, material);
+                    printVertex(mesh, data, 2, c, n, cu, cv, material);
+                }
+                continue;
+            }
             if (material == DRUM_PAINT || material == DRUM_HOOP || material == RECEIVER_STEEL) {
                 // The lathed body and rims share one axis, even where a seam
                 // changes material. Retain the hard profile at each ring.
@@ -109,9 +123,8 @@ public final class Warehouse {
         }
         if (lights != null && lightIndex != lights.length)
             throw new IllegalArgumentException("Unexpected trailing fitting lights");
-        mesh.smoothNormals(start, 75, LAST_FITTING, .80f);
-        // Keep the receivers with their dials in the fine cells. Only the
-        // smaller parts consume baked corner visibility in the UV pair.
+        mesh.smoothNormals(start, m -> m >= 75 && m < FIRST_FITTING || isFitting(m), .80f);
+        // Keep the receivers with their dials in the fine cells.
         fittings = mesh.partition(start, m -> isFitting(m) || m == RECEIVER_STEEL);
     }
 
@@ -121,7 +134,19 @@ public final class Warehouse {
 
     /** Materials whose smooth corners share ambient and local lamp visibility. */
     public static boolean isFitting(int material) {
-        return material >= FIRST_FITTING && material <= LAST_FITTING;
+        return material >= FIRST_FITTING && material <= LAST_FITTING || hasPrint(material);
+    }
+
+    static boolean hasPrint(int material) {
+        return material == TOOLING || material == LABEL;
+    }
+
+    private static void printVertex(SceneryMesh mesh, WarehouseCharts data, int corner, Point p,
+            Point normal, float sky, float key, int material) {
+        // The atlas supplies the colour. Reuse its two spare tint bytes for the
+        // original 8-bit sky and lamp visibility and keep full precision for UVs.
+        int visibility = Math.round(sky * 255) << 16 | Math.round(key * 255) << 8;
+        mesh.vertex(p, normal, data.printCoordinate(corner, 0), data.printCoordinate(corner, 1), material, visibility);
     }
 
     /** First vertex of the furnishings and machinery in the construction mesh, before extraction. */
@@ -254,10 +279,23 @@ public final class Warehouse {
 
     /** The nearest doorway jamb is the limiting sight line past the return wall.
      * Keep a margin at the corner so the exterior is ready before it comes into view. */
-    public static boolean behindBaffle(float x, float z) {
+    public static boolean behindBaffle(float x, float y, float z) {
+        // Only the space below the 5.885 m vault soffit is sealed.
+        if (y <= FLOOR + .08f || y >= 5.8f) return false;
         if (x >= -36.07f || x <= -41.32f || z <= 14.26f || z >= 24.02f) return false;
         float fraction = (-35.89f - x) / (-33.34f - x);
         return z + fraction * (19.59f - z) > 18.12f;
+    }
+
+    // Slide the exposure volume across the steps between the lantern, hall,
+    // workshop and vault. The projecting metal roof sheets stay outdoors.
+    private static double ceiling(float x) {
+        double span = Math.abs(x - X);
+        double pitch = 13.32 - .425 * span;
+        double lantern = Math.min(14.32 - .31 * span, 12.64 + (1.4 - span) * 2);
+        double hall = Math.min(Math.max(lantern, pitch), 7.55 + (x - (X - 9.12)) * 2.5);
+        double wing = Math.min(7.55, 6.1 + (x - WEST) * 1.55);
+        return Math.max(hall, Math.max(wing, 6.1));
     }
 
     /** Spatial exposure compensation in the shade. Fade across each threshold
@@ -269,10 +307,13 @@ public final class Warehouse {
             double blend = Math.clamp(Math.min(wall + 1, Math.min(4.79 - y, y - 1.34)) / 1.42, 0., 1.);
             return (float) (.94 + 2.04 * blend * blend * (3 - 2 * blend));
         }
-        double ceiling = FLOOR + (x < X - 8.75 ? 5.65 : 12.28 - .55 * Math.abs(x - X));
+        double ceiling = ceiling(x);
         double edge = Math.min(Math.min(x - WEST, EAST - x), Math.min(z - FRONT, BACK - z));
         edge = Math.max(edge, Math.min(Math.min(x - VAULT, WEST + 4 - x), Math.min(z - FRONT, VAULT_END - z)));
-        double t = Math.clamp(Math.min(edge + 1.1, Math.min(ceiling - y, y - FLOOR + 2)) / 3.3, 0., 1.);
+        // In the low vault shorten only the fade above standing eye level.
+        double roof = (ceiling - y) / Math.min(3.3, ceiling - (FLOOR + 1.65));
+        double wall = Math.min(edge + 1.1, y - FLOOR + 2) / 3.3;
+        double t = Math.clamp(Math.min(wall, roof), 0., 1.);
         return (float) (.94 + 1.66 * t * t * (3 - 2 * t));
     }
 
@@ -309,11 +350,14 @@ public final class Warehouse {
 
     static double approach(double x, double z) {
         if (z < 3.5 || z > FRONT || x < X - 2 || x > 0) return 0;
+        double t = Math.clamp((1.32 - approachDistance(x, z)) / .84, 0., 1.);
+        return t * t * (3 - 2 * t);
+    }
+
+    static double approachDistance(double x, double z) {
         double dx = X + 1.55, dz = FRONT - 1.5 - Landing.WALK_Z;
         double u = Math.clamp(((x + 1.55) * dx + (z - Landing.WALK_Z) * dz) / (dx * dx + dz * dz), 0., 1.);
-        double distance = Math.hypot(x + 1.55 - u * dx, z - Landing.WALK_Z - u * dz);
-        double t = Math.clamp((1.32 - distance) / .84, 0., 1.);
-        return t * t * (3 - 2 * t);
+        return Math.hypot(x + 1.55 - u * dx, z - Landing.WALK_Z - u * dz);
     }
 
 }

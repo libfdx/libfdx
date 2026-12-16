@@ -40,8 +40,9 @@ struct Screen { @builtin(position) clip:vec4f, @location(0) coord:vec2f };
     let a=(uv.x-.546-weather.source.x)*6.283185;
     let lat=(1.-uv.y)*1.5707963;let ray=vec3f(sin(a)*cos(lat),sin(lat),-cos(a)*cos(lat));
     let sun=normalize(weather.sun.xyz);let morning=weather.source.x>.25;
-    let sky=clearAtmosphere(ray,sun,morning,weather.source.w,weather.eyeTime.y);
+    var sky=clearAtmosphere(ray,sun,morning,weather.source.w,weather.eyeTime.y);
     if(weather.source.z<.5){return vec4f(log2(1.+sky)*.25,1.);}
+    sky=upperSky(sky,ray,sun,weather.eyeTime.xyz,weather.eyeTime.w,weather.controls.xy,weather.source.w);
     let base=textureSampleLevel(needles,leafSampler,(1.5+uv*256.)/vec2f(2064.,1746.),0.).rgb;
     let cloud=traceCloud(weather.eyeTime.xyz,ray,-1.,weather.eyeTime.w,sun,morning,weather.source.w,weather.controls.xyz,true);
     var transmission=pow(select(base.g,base.b,morning),3.86);

@@ -41,13 +41,17 @@ libfdx {
             systemProperty("libfdx.sample.graphics", "vulkan")
             launchProperty("graphics", "vulkan")
         }
-        target("benchmark") {
-            displayName.set("Benchmark (Vulkan)")
-            runtimeClasspath(vulkanRuntime)
-            systemProperty("libfdx.sample.graphics", "vulkan")
-            systemProperty("libfdx.sample.benchmark", "true")
-            launchProperty("graphics", "vulkan")
-            launchProperty("benchmark", "true")
+        for (hidden in listOf(false, true)) {
+            target(if (hidden) "benchmark_hidden" else "benchmark") {
+                displayName.set(if (hidden) "Hidden benchmark (Vulkan)" else "Benchmark (Vulkan)")
+                runtimeClasspath(vulkanRuntime)
+                systemProperty("libfdx.sample.graphics", "vulkan")
+                systemProperty("libfdx.sample.benchmark", "true")
+                systemProperty("libfdx.sample.hidden", hidden.toString())
+                launchProperty("graphics", "vulkan")
+                launchProperty("benchmark", "true")
+                launchProperty("hidden", hidden.toString())
+            }
         }
         target("wgpu") {
             displayName.set("WebGPU")

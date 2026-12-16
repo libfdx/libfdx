@@ -4,6 +4,7 @@ import io.github.libfdx.graphics.camera.Camera;
 import io.github.libfdx.graphics.camera.CameraProjection;
 import io.github.libfdx.samples.cedarinlet.boating.BeachSurf;
 import io.github.libfdx.samples.cedarinlet.boating.Canoe;
+import io.github.libfdx.samples.cedarinlet.wildlife.ShoreMammals;
 import io.github.libfdx.samples.cedarinlet.world.Boathouse;
 import io.github.libfdx.samples.cedarinlet.world.LakeTerrain;
 import io.github.libfdx.samples.cedarinlet.world.MountainBasin;
@@ -71,6 +72,38 @@ class BenchmarkTourTest {
         assertEquals(10, tour.sections[1].averageFps());
         tour.advance(now + 9_000_000_000L);
         assertEquals(.5, tour.overall.minFps());
+    }
+
+    @Test
+    void sprayHullAndWildlifeAdvanceOnlyWithTheSceneClock() {
+        var tour = new BenchmarkTour();
+        long now = 0;
+        tour.advance(now);
+        assertEquals(0, tour.sceneStep());
+        for (int i = 0; i < 29; i++) tour.advance(now += 100_000_000);
+        tour.advance(now += 83_000_000);
+        tour.advance(now += 50_000_000);
+        assertEquals(3, tour.sceneTime());
+        assertEquals(.017, tour.sceneStep(), 1e-7);
+        tour.advance(now += 500_000_000);
+        assertEquals(.1, tour.sceneStep(), 1e-7);
+        assertEquals(2, tour.overall.averageFps());
+        tour.advance(now);
+        assertEquals(0, tour.sceneStep());
+        tour.advance(now += 24_000_000);
+        assertEquals(.024, tour.sceneStep(), 1e-7);
+        tour.pause();
+        assertEquals(0, tour.sceneStep());
+        tour.advance(now += 5_000_000_000L);
+        assertEquals(0, tour.sceneStep());
+        tour.seek(299_990);
+        tour.togglePlayback();
+        tour.advance(now += 10_000_000);
+        assertEquals(0, tour.sceneStep());
+        tour.advance(now += 30_000_000);
+        assertEquals(.01, tour.sceneStep(), 1e-7);
+        tour.advance(now += 10_000_000);
+        assertEquals(0, tour.sceneStep());
     }
 
     @Test
@@ -173,11 +206,62 @@ class BenchmarkTourTest {
         assertTrue(tour.paused());
     }
 
+    private static LakeTerrain levelHabitat() {
+        var lake = new LakeTerrain();
+        for (int i = 0; i < MountainBasin.SAMPLES * MountainBasin.SAMPLES; i++) lake.surveyPoint(i, 1);
+        return lake;
+    }
+
+    @Test
+    void fractionalPlaybackUsesTheSameMidpointOnFirstVisitAndRewind() {
+        var tour = new BenchmarkTour();
+        var lake = levelHabitat();
+        var canoe = new Canoe();
+        canoe.reset();
+        var direct = new ShoreMammals();
+        direct.update(1. / BenchmarkHerd.RATE, canoe, lake);
+        direct.update(1. / BenchmarkHerd.RATE, canoe, lake);
+        var wolf = direct.animals[5];
+        double x = (float) wolf.x, z = (float) wolf.z, heading = (float) wolf.heading;
+        direct.update(1. / BenchmarkHerd.RATE, canoe, lake);
+        tour.seek(25); // Halfway between ticks 1 and 2.
+        var first = tour.herd(canoe, lake).animals[5];
+        assertTrue(first.placed);
+        assertEquals((x + (float) wolf.x) * .5, first.x);
+        assertEquals((z + (float) wolf.z) * .5, first.z);
+        assertEquals((heading + (float) wolf.heading) * .5, first.heading);
+        double phase = first.phase;
+        tour.seek(500);
+        tour.herd(canoe, lake);
+        tour.seek(25);
+        var again = tour.herd(canoe, lake).animals[5];
+        assertEquals((x + (float) wolf.x) * .5, again.x);
+        assertEquals((z + (float) wolf.z) * .5, again.z);
+        assertEquals(phase, again.phase);
+    }
+
+    @Test
+    void anInterpolatedStrideRunsForwardThroughTheEndOfItsClip() {
+        var lake = levelHabitat();
+        var canoe = new Canoe();
+        canoe.reset();
+        var recording = new BenchmarkHerd();
+        double previous = recording.at(0, canoe, lake).animals[5].phase;
+        int wraps = 0;
+        for (int i = 1; i <= 240; i++) {
+            double current = recording.at(i * .5, canoe, lake).animals[5].phase;
+            if (current < previous) wraps++;
+            assertTrue(current >= 0 && current < 1);
+            assertTrue((current - previous + 1) % 1 < .032);
+            previous = current;
+        }
+        assertTrue(wraps > 0);
+    }
+
     @Test
     void aFirstJumpHasBoundedWorkAndSubsequentScrubsRestoreTheRecordedHerdImmediately() {
         var tour = new BenchmarkTour();
-        var lake = new LakeTerrain();
-        for (int i = 0; i < MountainBasin.SAMPLES * MountainBasin.SAMPLES; i++) lake.surveyPoint(i, 1);
+        var lake = levelHabitat();
         var canoe = new Canoe();
         canoe.reset();
         tour.seek(2500);
@@ -190,6 +274,7 @@ class BenchmarkTourTest {
         var wolf = herd.animals[5];
         assertTrue(wolf.placed);
         float x = (float) wolf.x, z = (float) wolf.z, heading = (float) wolf.heading, phase = (float) wolf.phase;
+        float gait = (float) wolf.gait, rest = (float) wolf.rest, pivot = (float) wolf.pivot;
         tour.step(500);
         tour.herd(canoe, lake);
         tour.seek(0);
@@ -202,6 +287,9 @@ class BenchmarkTourTest {
         assertEquals(z, restored.z);
         assertEquals(heading, restored.heading);
         assertEquals(phase, restored.phase);
+        assertEquals(gait, restored.gait);
+        assertEquals(rest, restored.rest);
+        assertEquals(pivot, restored.pivot);
     }
 
     @Test
@@ -297,7 +385,7 @@ class BenchmarkTourTest {
             if (i == 191 * 60) assertNear(camera, Boathouse.world(-5.31, 2.56, -7.5));
             if (i == 197 * 60) assertNear(camera, Boathouse.world(-6, 2.57, -9.45));
             if (i == 230 * 60) assertTrue(Math.hypot(x + 27, z - 17.5) < 1.2);
-            if (i == 251 * 60) assertTrue(Warehouse.behindBaffle(x, z));
+            if (i == 251 * 60) assertTrue(Warehouse.behindBaffle(x, p.y(), z));
             if (i == 275 * 60) assertTrue(Warehouse.inPumpRoom(x, p.y(), z));
             if (i == 278 * 60) assertTrue(z > 37 && x < -26 && camera.direction().z() > .95);
             if (i == 282 * 60) assertTrue(z > 41 && x < -30 && camera.direction().z() > .9);

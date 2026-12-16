@@ -17,6 +17,8 @@ import io.github.libfdx.runtime.core.shader.RuntimeShaderCompiler;
 import io.github.libfdx.runtime.core.shader.internal.NativeRuntimeShaderResultEnvelope;
 import io.github.libfdx.samples.cedarinlet.boating.LakeWaves;
 import io.github.libfdx.samples.cedarinlet.world.FirCrown;
+import io.github.libfdx.samples.cedarinlet.world.LakeFootprint;
+import io.github.libfdx.samples.cedarinlet.world.LakeTerrain;
 import io.github.libfdx.samples.cedarinlet.world.PebbleRidge;
 import io.github.libfdx.samples.cedarinlet.world.VegetationWind;
 import java.io.ByteArrayInputStream;
@@ -36,7 +38,8 @@ public final class ShoreShaders {
 
     public static String source(String clouds, String waves, String timber, String scenery, String relief, String warehouse) {
         return (PbrLighting.WGSL + DiffuseProbeGrid.WGSL + clouds + LakeWaves.shaderConstants() + waves + timber + FirCrown.shaderConstants()
-                + VegetationWind.shaderSource() + PebbleRidge.SHADER_BOUNDS + WaterOptics.WGSL + scenery + relief + warehouse).replace("\r\n", "\n");
+                + VegetationWind.shaderSource() + LakeTerrain.ROOT_CHART + LakeFootprint.SHADER_GRID + PebbleRidge.SHADER_BOUNDS
+                + WaterOptics.WGSL + scenery + relief + warehouse).replace("\r\n", "\n");
     }
 
     public static String fingerprint(String source) {

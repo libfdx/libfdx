@@ -90,7 +90,7 @@ final class SceneryLod {
             int pa = source[a], pb = source[b];
             int material = (int) v[pa + 8];
             int other = (int) v[pb + 8];
-            // A plank's corner bits describe its shading. Its top is one material at every LOD.
+            // Corner bits describe the shading. The face is one material at every LOD.
             if (material != other && SceneryMesh.timberMaterial(material) != SceneryMesh.timberMaterial(other)) return;
             if (material >= 24 && material <= 26) {
                 for (int weight = 9; weight < 12; weight++)
@@ -184,10 +184,18 @@ final class SceneryLod {
                     parent[id] = id;
                     source[id] = p;
                     double step = mat == SceneryMesh.FOREST_SOIL ? Math.min(spacing, 3.) : spacing;
+                    int wood = SceneryMesh.timberMaterial(mat);
+                    // Below half a tread width and the smallest pile radius. Coarser
+                    // bins can join opposite faces and open gaps along the gangway.
+                    if (wood == SceneryMesh.DOCK_WOOD) step = Math.min(step, .086);
                     binX[id] = (int) Math.floor(v[p] / step);
                     binZ[id] = (int) Math.floor(v[p + 2] / step);
                     binY[id] = soil(mat) ? 0 : (int) Math.floor(v[p + 1] / step);
-                    locked[id] = mat == SceneryMesh.GRASS && v[p + 6] < -.5 && (v[p + 7] >= .955 || v[p + 7] <= .021);
+                    // A single bin can swallow the entire exposed face of a board or split shake.
+                    boolean deck = v[p + 4] > .95 && (wood == SceneryMesh.CEDAR || wood == SceneryMesh.DOCK_WOOD);
+                    boolean shake = wood == SceneryMesh.WEATHERED_SHAKE && mat != wood;
+                    locked[id] = deck || shake || mat == SceneryMesh.GRASS && v[p + 6] < -.5
+                            && (v[p + 7] >= .955 || v[p + 7] <= .021);
                 }
                 if (soil(mat)) edges[n++] = edge(id, ids[i % 3 == 2 ? i - 2 : i + 1]);
             }

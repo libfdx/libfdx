@@ -58,7 +58,7 @@ final class NorthShoreTest {
         int changed = 0;
         for (int row = 0; row < n - 1; row++) {
             for (int col = 0; col < n - 1; col++) {
-                int offset = 4 * (row * size + col);
+                int offset = 4 * ((row + BasinHorizon.BANK) * size + col + BasinHorizon.BANK);
                 boolean alternate = charts.get(offset + 2) != 0;
                 assertEquals(lake.alternateBankDiagonal(row * n + col), alternate);
                 if (!alternate) continue;
@@ -169,6 +169,129 @@ final class NorthShoreTest {
         }
         assertEquals(0., lake.meadowSoil(247, -227, lake.plantingHeight(247, -227)));
         assertEquals(1., lake.meadowSoil(74, -235, lake.plantingHeight(74, -235)));
+    }
+
+    @Test
+    void rockBarsReachBothShallowsAndLeaveTheCurvedPaddleRouteClear() {
+        for (int side = -1; side <= 1; side += 2) {
+            int breaks = 0;
+            for (double z = -375; z <= -182; z += .25) {
+                double center = NorthShore.channel(z);
+                assertTrue(lake.paddleSurface(center + side, z, .7) < -.12, "shoal in channel at " + z);
+                for (double dx = 3; dx <= 14; dx += .5) {
+                    double x = center + side * dx;
+                    if (lake.plantingHeight(x, z) > -.15) break;
+                    if (lake.paddleSurface(x, z, .04) > .07 && lake.blocksPlant(x, z, .04)) {
+                        ++breaks;
+                        break;
+                    }
+                }
+            }
+            assertTrue(breaks > 35, "too few emergent stones on side " + side);
+        }
+    }
+
+    @Test
+    void packedGroundCoverPlaneLeavesBothSetsOfRootsBelowUnevenBanks() {
+        float[] pose = new float[6];
+        for (int kind : new int[]{BasinFloor.SEDGE, BasinFloor.BRUSH}) {
+            for (int side = -1; side <= 1; side += 2) {
+                int sites = 0;
+                for (float z = -336.2f; z < -197; z += 1.2f) {
+                    for (float d = 5.5f; d < 19; d += .85f) {
+                        float x = (float) (NorthShore.channel(z) + side * d);
+                        float scale = .41f;
+                        if (!NorthShore.riverBank(x, z) || !GroundCoverSite.suitable(lake, kind, x, z, scale)) continue;
+                        pose[0] = x;
+                        pose[2] = z;
+                        pose[3] = scale;
+                        pose[4] = 1;
+                        pose[5] = 0;
+                        GroundCoverSite.fit(lake, kind, pose, 0, false);
+                        int plane = (int) pose[5];
+                        double dx = ((plane & 2047) - 1024) / 512., dz = ((plane >> 11) - 1024) / 512.;
+                        assertTrue(lake.buriedOnPoint(x, z, pose[1], dx, dz, GroundCoverSite.roots(kind, scale)));
+                        assertTrue(lake.plantingHeight(x, z) - pose[1] < scale * .08);
+                        sites++;
+                    }
+                }
+                assertTrue(sites > 40, "no supported cover sites on side " + side);
+            }
+        }
+    }
+
+    @Test
+    void unevenWoodedBeachSupportsBrushAndSedgeWithoutPlantingThroughTrunks() {
+        float[] pose = new float[6];
+        for (int kind : new int[]{BasinFloor.SEDGE, BasinFloor.BRUSH}) {
+            int sites = 0;
+            for (float x = 9; x < 98; x += .91f) {
+                for (int inland = 8; inland < 29; inland++) {
+                    float z = (float) (NorthShore.tideLine(x) - inland);
+                    float scale = kind == BasinFloor.SEDGE ? .42f : .63f;
+                    if (lake.plantingHeight(x, z) < .94 || !GroundCoverSite.suitable(lake, kind, x, z, scale)) continue;
+                    pose[0] = x;
+                    pose[2] = z;
+                    pose[3] = scale;
+                    pose[4] = 1;
+                    pose[5] = 0;
+                    GroundCoverSite.fit(lake, kind, pose, 0, (sites & 1) != 0);
+                    int plane = (int) pose[5];
+                    double gx = ((plane & 2047) - 1024) / 512., gz = ((plane >> 11) - 1024) / 512.;
+                    if (Math.hypot(gx, gz) < .12) continue;
+                    double depth = lake.plantingHeight(x, z) - pose[1];
+                    assertTrue(depth > 0 && depth < .08 * scale);
+                    assertTrue(lake.buriedOnPoint(x, z, pose[1], gx, gz, GroundCoverSite.roots(kind, scale)));
+                    assertFalse(lake.nearTrunk(x, z, GroundCoverSite.reach(kind, scale)));
+                    sites++;
+                }
+            }
+            assertTrue(sites > 30, "Too few roots fitted to sloping beach soil for cover " + kind);
+        }
+    }
+
+    @Test
+    void upperBeachGrassGrowsInPocketsAboveTheWashAndClearOfTheTrail() {
+        var floor = new BasinFloor();
+        floor.update(lake, 46, -195);
+        int patches = 0;
+        for (var tile : floor.tiles) {
+            for (int i = 0; i < tile.count; i++) {
+                if (tile.kind[i] != BasinFloor.MEADOW) continue;
+                int at = 6 * i;
+                float x = tile.instances[at], y = tile.instances[at + 1], z = tile.instances[at + 2];
+                if (x < 12 || x > 74 || NorthShore.tideLine(x) - z > 20) continue;
+                assertEquals(lake.plantingHeight(x, z), y, .001);
+                assertTrue(y >= .65 && Math.hypot(x - 31, z + 200) > 3);
+                if (y < 1.05) {
+                    assertTrue(NorthShore.tideLine(x) - z > 3.5);
+                    patches |= 1 << (int) (x / 8);
+                }
+            }
+        }
+        assertTrue(Integer.bitCount(patches) >= 3, "Short grass should reach the sheltered strip below the forest");
+        assertEquals(0, NorthShore.bankGrass(31, -200, .98, 1));
+        assertEquals(0, NorthShore.forestGrass(31, -200, .98, 1));
+    }
+
+    @Test
+    void streamedGrassFollowsBothRiverBenchesAndAvoidsTheWalkingStart() {
+        var floor = new BasinFloor();
+        floor.update(lake, 246, -248);
+        int west = 0, east = 0;
+        for (var tile : floor.tiles) {
+            for (int i = 0; i < tile.count; i++) {
+                if (tile.kind[i] != BasinFloor.MEADOW) continue;
+                int at = 6 * i;
+                float x = tile.instances[at], y = tile.instances[at + 1], z = tile.instances[at + 2];
+                if (!NorthShore.riverBank(x, z)) continue;
+                assertEquals(lake.plantingHeight(x, z), y, .001);
+                assertTrue(y > .33 && Math.hypot(x - 246, z + 228) > 3);
+                if (x < NorthShore.channel(z)) west++;
+                else east++;
+            }
+        }
+        assertTrue(west > 100 && east > 100);
     }
 
     @Test

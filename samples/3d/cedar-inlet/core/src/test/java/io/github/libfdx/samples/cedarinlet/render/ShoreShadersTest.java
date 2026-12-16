@@ -8,11 +8,17 @@ import io.github.libfdx.graphics.shader.ShaderStage;
 import io.github.libfdx.samples.cedarinlet.world.SceneryMesh;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.Objects;
+import java.util.regex.Pattern;
+import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ShoreShadersTest {
+    // Tint emits this for both integer select and its signed division guard.
+    private static final Pattern INTEGER_MIX = Pattern.compile("\\bmix\\(\\s*\\w+\\s*,\\s*-?\\d+u?\\s*,");
+
     @Test
     void shippedStagesMatchTheCurrentSourceAndPrepareBothWebTargets() throws IOException {
         String code = ShoreShaders.source(shader("cloud-volume"), shader("wind-waves"), shader("timber"),
@@ -21,18 +27,23 @@ class ShoreShadersTest {
         for (boolean webGpu : new boolean[]{false, true}) {
             var stages = ShoreShaders.read(data, code, webGpu);
             assertNotNull(stages, "Run bakeShoreShaders after changing the source");
-            for (String fragment : new String[]{"movingFragment", "fragmentMain", "trunkFragment", "terrainFragment", "propParallaxFragment",
-                    "parallaxFragment", "reliefField", "ridgeFragment", "ridgeMapFragment", "waterFragment", "warehouseFragment", "glassFragment", "wireFragment",
-                    "floorFragment", "contactFragment", "relightFragment", "filterProbesFragment", "swashFragment", "airFragment"}) {
+            for (String fragment : new String[]{"movingFragment", "propFragment", "fragmentMain", "trunkFragment", "terrainFragment",
+                    "basinFragment", "propParallaxFragment", "parallaxFragment", "reliefField", "ridgeFragment",
+                    "ridgeMapFragment", "waterFragment", "waterDepthFragment",
+                    "buildingDepthFragment", "crownDepthFragment", "crownFragment", "warehouseFragment", "glassFragment",
+                    "wireFragment", "floorFragment",
+                    "contactFragment", "relightFragment", "filterProbesFragment", "beamBounceFragment", "swashFragment", "airFragment", "skyFragment"}) {
                 String vertex = switch (fragment) {
                     case "movingFragment" -> "vertexMain";
-                    case "propParallaxFragment", "trunkFragment" -> "groundVertex";
-                    case "terrainFragment", "fragmentMain", "parallaxFragment" -> "worldGroundVertex";
+                    case "propFragment", "propParallaxFragment", "trunkFragment" -> "groundVertex";
+                    case "terrainFragment", "basinFragment", "fragmentMain", "parallaxFragment" -> "worldGroundVertex";
                     case "reliefField" -> "worldReliefVertex";
                     case "wireFragment" -> "wireVertex";
-                    case "warehouseFragment", "floorFragment", "glassFragment" -> "freightVertex";
-                    case "contactFragment", "relightFragment", "filterProbesFragment", "swashFragment" -> "reliefResolveVertex";
+                    case "buildingDepthFragment", "warehouseFragment", "floorFragment", "glassFragment" -> "freightVertex";
+                    case "contactFragment", "relightFragment", "filterProbesFragment", "beamBounceFragment", "swashFragment" -> "reliefResolveVertex";
                     case "airFragment" -> "airVertex";
+                    case "skyFragment" -> "skyVertex";
+                    case "waterDepthFragment" -> "waterDepthVertex";
                     case "waterFragment" -> "waterVertex";
                     case "ridgeFragment" -> "ridgeVertex";
                     case "ridgeMapFragment" -> "ridgeMapVertex";
@@ -43,7 +54,41 @@ class ShoreShadersTest {
                 assertTrue(result.reflection().complete());
                 assertEquals(fragment, result.fragmentEntryPoint());
                 assertNotNull(result.targetArtifact());
-                if (vertex.equals("vertexMain") || vertex.equals("groundVertex") || vertex.equals("waterVertex")) {
+                if (fragment.equals("airFragment")) {
+                    var air = result.reflection().requireEntryPoint(ShaderStage.FRAGMENT, fragment);
+                    assertTrue(Arrays.stream(air.resources()).anyMatch(use -> use.group() == 1 && use.binding() == 8),
+                            "The air pass copies the static porch shadow into its unused chart space");
+                }
+                if (fragment.equals("skyFragment")) {
+                    var sky = result.reflection().requireEntryPoint(ShaderStage.FRAGMENT, fragment);
+                    assertTrue(Arrays.stream(sky.resources()).anyMatch(use -> use.group() == 1 && use.binding() == 8),
+                            "The visible sky needs the same water content atlas as the reflected environment");
+                    assertTrue(Arrays.stream(sky.resources()).anyMatch(use -> use.group() == 1 && use.binding() == 30),
+                            "The sky must still read the integrated cloud and air columns");
+                }
+                if (fragment.equals("beamBounceFragment") || fragment.equals("warehouseFragment")) {
+                    var entry = result.reflection().requireEntryPoint(ShaderStage.FRAGMENT, fragment);
+                    assertTrue(Arrays.stream(entry.resources()).anyMatch(use -> use.group() == 1 && use.binding() == 24),
+                            "The projected depth and diffuse surface data share a texture");
+                    assertEquals(fragment.equals("warehouseFragment"),
+                            Arrays.stream(entry.resources()).anyMatch(use -> use.group() == 1 && use.binding() == 2),
+                            "The receiver reads both sources of diffuse light from the probe atlas");
+                }
+                if (fragment.equals("crownFragment")) {
+                    var crown = result.reflection().requireEntryPoint(ShaderStage.FRAGMENT, fragment);
+                    for (int binding : new int[]{0, 8, 16}) {
+                        assertTrue(Arrays.stream(crown.resources()).anyMatch(use -> use.group() == 1 && use.binding() == binding),
+                                "The needle and card passes share the color program and foliage bindings");
+                    }
+                }
+                if (fragment.equals("crownDepthFragment")) {
+                    var cutout = result.reflection().requireEntryPoint(ShaderStage.FRAGMENT, fragment);
+                    assertTrue(Arrays.stream(cutout.resources()).anyMatch(use -> use.group() == 1 && use.binding() == 8));
+                    assertFalse(Arrays.stream(cutout.resources()).anyMatch(use ->
+                            use.group() == 1 && (use.binding() == 0 || use.binding() == 16)));
+                }
+                if (vertex.equals("vertexMain") || vertex.equals("groundVertex") || vertex.equals("sceneryVertex")
+                        || vertex.equals("waterVertex") || vertex.equals("waterDepthVertex")) {
                     new RenderPipelineDescriptor().label(fragment).vertexEntryPoint(vertex)
                             .shaderReflection(result.reflection())
                             .vertexLayouts(SceneryMesh.VERTICES, SceneryMesh.INSTANCES)
@@ -52,18 +97,33 @@ class ShoreShadersTest {
                 if (!webGpu) {
                     String glsl = result.glslFragmentSource();
                     assertTrue(glsl.contains(fragment));
-                    if (fragment.equals("movingFragment") || fragment.equals("trunkFragment") || fragment.equals("propParallaxFragment")) {
+                    assertFalse(INTEGER_MIX.matcher(glsl).find(), fragment + " needs a GLSL ES 3.00 compatible mix");
+                    if (fragment.equals("movingFragment") || fragment.equals("propFragment") || fragment.equals("trunkFragment")
+                            || fragment.equals("propParallaxFragment")) {
                         assertFalse(glsl.contains("pebbleGround("));
                         assertFalse(glsl.contains("f_floorMap_"));
                     }
+                    if (fragment.equals("waterDepthFragment")) {
+                        assertFalse(glsl.contains("lake("));
+                        assertFalse(glsl.contains("lakeAir("));
+                    }
+                    if (fragment.equals("crownDepthFragment")) {
+                        assertFalse(glsl.contains("sampleCrown("));
+                        assertFalse(glsl.contains("foliageLight("));
+                    }
+                    if (fragment.equals("buildingDepthFragment")) {
+                        assertFalse(glsl.contains("freightLight("));
+                        assertFalse(glsl.contains("sampler2D"));
+                    }
                     if (fragment.equals("trunkFragment")) assertTrue(glsl.contains("gl_FrontFacing"));
-                    if (fragment.equals("terrainFragment")) {
+                    boolean terrain = fragment.equals("terrainFragment") || fragment.equals("basinFragment");
+                    if (terrain) {
                         assertTrue(glsl.contains("pebbleGround("));
                         assertFalse(glsl.contains("sampleCrown("));
                     }
-                    if (fragment.equals("terrainFragment") || fragment.equals("trunkFragment")
+                    if (terrain || fragment.equals("trunkFragment")
                             || fragment.equals("fragmentMain") || fragment.equals("parallaxFragment")
-                            || fragment.equals("warehouseFragment")) {
+                            || fragment.equals("warehouseFragment") || fragment.equals("waterFragment")) {
                         long textures = glsl.lines().filter(line -> line.startsWith("uniform ") && line.contains("sampler2D")).count();
                         assertTrue(textures > 0 && textures <= 15, fragment + " uses " + textures + " fragment samplers");
                     }
@@ -73,6 +133,7 @@ class ShoreShadersTest {
             // including shadow, reflection and optional surface detail passes.
             checkWorldVertex(stages, code, webGpu, "worldGroundVertex", "fragmentMain");
             checkWorldVertex(stages, code, webGpu, "worldGroundVertex", "terrainFragment");
+            checkWorldVertex(stages, code, webGpu, "worldGroundVertex", "basinFragment");
             checkWorldVertex(stages, code, webGpu, "worldGroundVertex", "trunkFragment");
             checkWorldVertex(stages, code, webGpu, "worldGroundVertex", "parallaxFragment");
             checkWorldVertex(stages, code, webGpu, "worldCrownVertex", "crownFragment");
@@ -80,6 +141,7 @@ class ShoreShadersTest {
             checkWorldVertex(stages, code, webGpu, "worldSedgeVertex", "sedgeEdgeFragment");
             checkWorldVertex(stages, code, webGpu, "worldSurveyVertex", "surveyFragment");
             checkWorldVertex(stages, code, webGpu, "worldReliefVertex", "reliefField");
+            checkWorldVertex(stages, code, webGpu, "freightVertex", "buildingDepthFragment");
             checkWorldVertex(stages, code, webGpu, "freightVertex", "warehouseFragment");
             checkWorldVertex(stages, code, webGpu, "skyVertex", "skyFragment");
         }
@@ -106,6 +168,45 @@ class ShoreShadersTest {
             var probe = ImageBasedLightingData.decode(asset("sky/" + sky + ".fdxibl"));
             assertEquals(32, probe.diffuseWidth());
             assertEquals(16, probe.diffuseHeight());
+        }
+    }
+
+    @Test
+    void rippleAtlasPreservesEnergyAndWindDirectionInFilteredSlopes() throws IOException {
+        var atlas = ImageIO.read(Objects.requireNonNull(getClass().getResource("/water/wind-ripples.png")));
+        int size = atlas.getWidth();
+        assertEquals(size, atlas.getHeight());
+        assertEquals(0, size % 64);
+        // Reconstruct the covariance skipped by a box filter. The shader gets the
+        // trace from blue and estimates the shape from the wind spectrum.
+        for (int box : new int[]{2, 16, 64}) {
+            double xx = 0, xz = 0, zz = 0, trace = 0;
+            for (int y = 0; y < size; y += box) {
+                for (int x = 0; x < size; x += box) {
+                    double sumX = 0, sumZ = 0;
+                    for (int j = 0; j < box; j++) {
+                        for (int i = 0; i < box; i++) {
+                            int pixel = atlas.getRGB(x + i, y + j);
+                            double u = ((pixel >> 16 & 255) - 128) / 360.;
+                            double v = ((pixel >> 8 & 255) - 128) / 360.;
+                            xx += u * u;
+                            xz += u * v;
+                            zz += v * v;
+                            sumX += u;
+                            sumZ += v;
+                            trace += (pixel & 255) / 2500.;
+                        }
+                    }
+                    int count = box * box;
+                    xx -= sumX * sumX / count;
+                    xz -= sumX * sumZ / count;
+                    zz -= sumZ * sumZ / count;
+                    trace -= (sumX * sumX + sumZ * sumZ) / count;
+                }
+            }
+            assertEquals(xx + zz, trace, .02 * trace);
+            assertEquals(.70, xx / (xx + zz), .055);
+            assertEquals(.14, xz / (xx + zz), .025);
         }
     }
 

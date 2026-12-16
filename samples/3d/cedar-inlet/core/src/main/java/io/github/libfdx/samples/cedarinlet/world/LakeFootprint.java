@@ -9,6 +9,9 @@ public final class LakeFootprint {
     public static final int SIZE = 1024;
     public static final int ROOT = 15;
     public static final int OPEN = 1, DRY = 2, BANK = OPEN | DRY;
+    static final int ORIGIN = MountainBasin.SAMPLES / 2 + BasinHorizon.BANK;
+    public static final String SHADER_GRID = "const BASIN_ORIGIN=" + ORIGIN + ".;\n"
+            + "const BASIN_STEP=" + MountainBasin.SPACING + ";\n";
     private static final int WIDE = 5;
     private static final int HALF = 1 << (ROOT - 1);
     private final byte[][] basin = levels(ROOT - WIDE);
@@ -24,9 +27,10 @@ public final class LakeFootprint {
     }
 
     /**
-     * Writes the two height charts for the bank shader to a caller-owned RGBA buffer.
-     * RG follows the rotated survey, B holds its diagonal flag. The disjoint
+     * Writes the height charts for the bank shader to a caller-owned RGBA buffer.
+     * RG follows the rotated survey and the outer bank, B holds the diagonal flag. The disjoint
      * island chart starts at column 352 and uses BA for one-metre heights.
+     * Near the landing, RG from column 512 refines bank cells to a quarter metre.
      * Rows from 656 hold shoreline distance and direction, also cached on the lake for buoyancy.
      */
     public LakeFootprint(LakeTerrain lake, ByteBuffer heights) {
@@ -34,26 +38,34 @@ public final class LakeFootprint {
     }
 
     LakeFootprint(LakeTerrain lake, ByteBuffer heights, OpeningBudget budget) {
-        int n = MountainBasin.SAMPLES;
-        for (int row = 0; row < n; ++row) {
+        int n = MountainBasin.SAMPLES, pad = BasinHorizon.BANK;
+        // Keep one previous row to compute a bank height only once, including the
+        // irregular shallows beyond the survey. The farthest row is entirely dry.
+        float[] previous = new float[SIZE];
+        for (int row = -pad; row < n + pad; row++) {
             budget.checkpoint();
-            for (int col = 0; col < n; ++col) {
-                float a = lake.basinSample(col, row);
-                pack(heights, 4 * (row * SIZE + col), a * 32 + 4096);
-                if (col + 1 == n || row + 1 == n) continue;
-                heights.put(4 * (row * SIZE + col) + 2, (byte) (lake.alternateBankDiagonal(row * n + col) ? 255 : 0));
-                float b = lake.basinSample(col + 1, row), c = lake.basinSample(col, row + 1);
-                float d = lake.basinSample(col + 1, row + 1);
-                if (Math.min(Math.min(a, b), Math.min(c, d)) > LakeWaves.SURFACE_BOUND) continue;
+            float left = 0, diagonal = 0;
+            for (int col = -pad; col < n + pad; col++) {
+                int i = col + pad;
+                int at = (row + pad) * SIZE + i;
+                float h = BasinHorizon.bankHeight(lake, col, row);
+                pack(heights, 4 * at, h * 32 + 4096);
+                boolean alternate = col >= 0 && row >= 0 && col < n - 1 && row < n - 1
+                        && lake.alternateBankDiagonal(row * n + col);
+                heights.put(4 * at + 2, (byte) (alternate ? 255 : 0));
+                float low = Math.min(Math.min(diagonal, previous[i]), Math.min(left, h));
+                diagonal = previous[i];
+                previous[i] = left = h;
+                if (row == -pad || col == -pad || low > LakeWaves.SURFACE_BOUND) continue;
                 // Project the full rotated cell, including narrow channels and the outside rim.
-                double east = (col + .5 - n / 2) * MountainBasin.SPACING;
-                double south = (row + .5 - n / 2) * MountainBasin.SPACING;
+                double east = (col - .5 - n / 2) * MountainBasin.SPACING;
+                double south = (row - .5 - n / 2) * MountainBasin.SPACING;
                 double x = east * MountainBasin.COS + south * MountainBasin.SIN;
                 double z = south * MountainBasin.COS - east * MountainBasin.SIN;
                 double radius = .5 * MountainBasin.SPACING * (Math.abs(MountainBasin.COS) + Math.abs(MountainBasin.SIN));
                 for (int j = cell(z - radius); j <= cell(z + radius); j++) {
-                    for (int i = cell(x - radius); i <= cell(x + radius); i++) {
-                        basin[0][j * SIZE + i] = BANK;
+                    for (int k = cell(x - radius); k <= cell(x + radius); k++) {
+                        basin[0][j * SIZE + k] = BANK;
                     }
                 }
             }
@@ -61,7 +73,6 @@ public final class LakeFootprint {
 
         // The shore charts sit within the deep, level centre of the basin. Include
         // the northern and eastern endpoints for bilinear samples on shared edges.
-        float[] previous = new float[SIZE];
         for (int z = -448; z <= 128; z++) {
             budget.checkpoint();
             float left = 0, diagonal = 0;
@@ -80,6 +91,7 @@ public final class LakeFootprint {
                 previous[i] = left = h;
             }
         }
+        landingHeights(lake, heights, budget);
         lake.banks(new ShoreDistance(heights));
         reduce(islands);
         for (int z = -448; z < 128; z += 32) {
@@ -88,6 +100,25 @@ public final class LakeFootprint {
             }
         }
         reduce(basin);
+    }
+
+    // The landing has curved rows and a very steep outer rim. Reuse spare RG
+    // texels beside the basin chart. The one-metre survey selects exactly the
+    // cells that can need refinement in shoreline(), including their borders.
+    private void landingHeights(LakeTerrain lake, ByteBuffer heights, OpeningBudget budget) {
+        for (int z = -68; z < 72; z++) {
+            budget.checkpoint();
+            for (int x = -72; x < 24; x++) {
+                if (islands[0][islandIndex(x, z, 0)] != BANK) continue;
+                int cell = (z + 68) * 4 * SIZE + (x + 72) * 4 + 512;
+                for (int j = 0; j <= 4; j++) {
+                    for (int i = 0; i <= 4; i++) {
+                        float level = (float) lake.plantingHeight(x + .25 * i, z + .25 * j);
+                        pack(heights, 4 * (cell + j * SIZE + i), level * 1024 + 32768);
+                    }
+                }
+            }
+        }
     }
 
     private static void pack(ByteBuffer dst, int offset, float scaled) {

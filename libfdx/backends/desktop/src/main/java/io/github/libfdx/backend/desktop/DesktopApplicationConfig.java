@@ -12,6 +12,7 @@ import io.github.libfdx.graphics.GraphicsAttachmentProvider;
 public final class DesktopApplicationConfig extends ApplicationConfig {
     private DisplayConfig displayConfig = new DisplayConfig();
     private GraphicsAttachmentProvider graphics;
+    private boolean borderlessFullscreen;
     private io.github.libfdx.audio.AudioProvider audio;
 
     /** Returns explicit optional audio setup, or null to disable audio. */
@@ -85,6 +86,24 @@ public final class DesktopApplicationConfig extends ApplicationConfig {
      */
     public DesktopApplicationConfig size(int width, int height) {
         displayConfig.size(width, height);
+        return this;
+    }
+
+    /** Whether the main window starts borderless at the primary monitor's current mode. */
+    public boolean borderlessFullscreen() {
+        return borderlessFullscreen;
+    }
+
+    /**
+     * Opens the main window over the whole primary monitor without changing the video mode.
+     * When enabled, the window starts undecorated and non-resizable, ignoring the configured
+     * window size and maximized state. Visibility and secondary windows are unaffected.
+     * Startup fails if the current mode is unavailable. Disabled by default.
+     *
+     * @return this configuration
+     */
+    public DesktopApplicationConfig borderlessFullscreen(boolean enabled) {
+        borderlessFullscreen = enabled;
         return this;
     }
 

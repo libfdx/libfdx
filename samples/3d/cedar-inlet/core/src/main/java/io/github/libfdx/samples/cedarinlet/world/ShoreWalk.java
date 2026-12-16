@@ -9,8 +9,9 @@ public final class ShoreWalk {
     private final Warehouse warehouse;
     private double x, z, feet, eye, yaw, pitch;
     private double stride, motion;
-    private static final double JAMB = -7.44;
-    public static final SceneryMesh.Point HINGE = Boathouse.world(JAMB, Landing.PORCH_Y, -4);
+    // The pin clears the inside face of the 124 mm stiles and their brass studs.
+    private static final double JAMB = -7.44, PIN_OFFSET = .074;
+    public static final SceneryMesh.Point HINGE = Boathouse.world(JAMB, Landing.PORCH_Y, -4 - PIN_OFFSET);
     private boolean opening;
     private double angle;
 
@@ -90,24 +91,30 @@ public final class ShoreWalk {
     }
 
     private static boolean hitsDoor(double x, double z, double angle) {
-        double u = x - JAMB, v = -4 - z;
+        double u = x - JAMB, v = -4 - PIN_OFFSET - z;
         double c = Math.cos(angle), s = Math.sin(angle);
         double t = Math.clamp(u * c + v * s, 0., .936);
-        return Math.hypot(u - c * t, v - s * t) < RADIUS + .067;
+        // Rotate the panel's centre line about the offset pin.
+        return Math.hypot(u - c * t - s * PIN_OFFSET, v - s * t + c * PIN_OFFSET) < RADIUS + .067;
     }
 
     public void update(Camera camera, float dt, float forward, float right, boolean hurry) {
         double startX = x, startZ = z;
         double speed = (hurry ? 5.6 : 2.9) / Math.max(1, Math.sqrt(forward * forward + right * right));
-        double sn = Math.sin(yaw), cs = Math.cos(yaw);
+        // Resolve sliding in the doorway's own axes. Splitting motion
+        // along world X and Z pushes a walker sideways into the open
+        // leaf after pressing straight against the closed door.
+        double basis = nearDoor() ? Boathouse.YAW : 0;
+        double sn = Math.sin(yaw - basis), cs = Math.cos(yaw - basis);
         double dx = (forward * sn - right * cs) * speed * dt;
         double dz = (forward * cs + right * sn) * speed * dt;
         if (dx != 0 || dz != 0) {
             // Limit each swept step independently of the display rate and slide along walls.
             int steps = Math.max(1, (int) Math.ceil(Math.max(Math.abs(dx), Math.abs(dz)) / .09));
+            double s = Math.sin(basis) / steps, c = Math.cos(basis) / steps;
             for (int i = 0; i < steps; i++) {
-                move(x + dx / steps, z);
-                move(x, z + dz / steps);
+                if (dx != 0) move(x + c * dx, z - s * dx);
+                if (dz != 0) move(x + s * dz, z + c * dz);
             }
         }
         // Keep head motion tied to actual travel. Walking against a wall and
@@ -152,9 +159,8 @@ public final class ShoreWalk {
                 if (hitsDoor(u, v, angle) || warehouse.cabinFurniture(u, v, RADIUS)) return Double.NaN;
                 return Landing.PORCH_Y;
             }
-            double run = v - Landing.PORCH_Z;
-            if (run >= 0 && run < Landing.TREADS * Landing.STAIR_RUN && u >= -7.9 && u <= -6.32)
-                return Landing.PORCH_Y - ((int) (run / Landing.STAIR_RUN) + 1) * Landing.STAIR_RISE;
+            double stair = Landing.stairTop(u, v);
+            if (Double.isFinite(stair)) return stair;
         }
         if (x >= Landing.PIER_X && x <= Landing.PIER_X + Landing.PIER_WIDTH
                 && z >= Landing.PIER_Z && z <= Landing.PIER_Z + Landing.PIER_LENGTH) {

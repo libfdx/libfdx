@@ -13,13 +13,19 @@ import java.nio.ByteOrder;
 public final class PebbleRidge implements Disposable {
     private static final float X = 3.5f, Z = 13.5f, RX = 3.5f, RZ = 4.5f;
     public static final int MAP_WIDTH = 1280, MAP_HEIGHT = 1600;
+    static final float MAP_MARGIN = .24f;
     public static final String SHADER_BOUNDS = "const RIDGE_CENTER=vec2f(" + X + "," + Z
-            + "); const RIDGE_RADII=vec2f(" + RX + "," + RZ + ");\n";
+            + "); const RIDGE_RADII=vec2f(" + RX + "," + RZ + "); const RIDGE_MARGIN=" + MAP_MARGIN + ";\n";
     public static final VertexLayout CORNERS = VertexLayout.of(4, VertexAttribute.of(0, VertexFormat.FLOAT32, 0));
-    public static final VertexLayout FACES = VertexLayout.instance(84,
+    // Three corners with position, packed tint, surface normal and the chart offset.
+    private static final int STRIDE = 108;
+    public static final VertexLayout FACES = VertexLayout.instance(STRIDE,
             VertexAttribute.of(1, VertexFormat.FLOAT32X4, 0), VertexAttribute.of(2, VertexFormat.FLOAT32X3, 16),
-            VertexAttribute.of(3, VertexFormat.FLOAT32X4, 28), VertexAttribute.of(4, VertexFormat.FLOAT32X3, 44),
-            VertexAttribute.of(5, VertexFormat.FLOAT32X4, 56), VertexAttribute.of(6, VertexFormat.FLOAT32X3, 72));
+            VertexAttribute.of(7, VertexFormat.FLOAT32X2, 28),
+            VertexAttribute.of(3, VertexFormat.FLOAT32X4, 36), VertexAttribute.of(4, VertexFormat.FLOAT32X3, 52),
+            VertexAttribute.of(8, VertexFormat.FLOAT32X2, 64),
+            VertexAttribute.of(5, VertexFormat.FLOAT32X4, 72), VertexAttribute.of(6, VertexFormat.FLOAT32X3, 88),
+            VertexAttribute.of(9, VertexFormat.FLOAT32X2, 100));
     // Bottom, top, then the sides opposite the C, A and B barycentric coordinates.
     private static final int[][] SHELL = {{0,2,1}, {3,4,5}, {0,1,4,0,4,3}, {1,2,5,1,5,4}, {2,0,3,2,3,5}};
     private final FrustumCuller3D frustum = new FrustumCuller3D();
@@ -39,7 +45,7 @@ public final class PebbleRidge implements Disposable {
         }
         if (selected == 0) throw new IllegalStateException("Pebble ridge has no shore triangles");
         count = selected;
-        var data = ByteBuffer.allocateDirect(count * 84).order(ByteOrder.nativeOrder());
+        var data = ByteBuffer.allocateDirect(count * STRIDE).order(ByteOrder.nativeOrder());
         float low = Float.POSITIVE_INFINITY, high = Float.NEGATIVE_INFINITY;
         for (int i = first; i <= last; i += 3 * stride) {
             if (!touches(vertices, i)) continue;
@@ -51,6 +57,7 @@ public final class PebbleRidge implements Disposable {
                         | Math.round(vertices[p + 10] * 255) << 8 | Math.round(vertices[p + 11] * 255);
                 data.putFloat(vertices[p]).putFloat(vertices[p + 1]).putFloat(vertices[p + 2]).putFloat(tint);
                 data.putFloat(vertices[p + 3]).putFloat(vertices[p + 4]).putFloat(vertices[p + 5]);
+                data.putFloat(vertices[p + 6]).putFloat(vertices[p + 7]);
             }
         }
         bounds = BoundingBox.of(Vector3.of(X - RX, low - .07f, Z - RZ), Vector3.of(X + RX, high + .07f, Z + RZ));
@@ -84,7 +91,7 @@ public final class PebbleRidge implements Disposable {
         }
     }
 
-    private static boolean touches(float[] v, int a) {
+    static boolean touches(float[] v, int a) {
         if (v[a + 8] != SceneryMesh.EARTH) return false;
         int b = a + SceneryMesh.FLOATS, c = b + SceneryMesh.FLOATS;
         float z0 = Math.min(v[a + 2], Math.min(v[b + 2], v[c + 2]));

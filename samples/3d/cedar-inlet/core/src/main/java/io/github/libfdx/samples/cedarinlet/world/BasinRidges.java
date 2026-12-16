@@ -6,7 +6,8 @@ import static io.github.libfdx.samples.cedarinlet.world.SceneryMesh.*;
  * Error-refined triangles from the 3DEP elevation survey. Only dry mountain cells carry details.
  */
 public final class BasinRidges {
-    private static final int CELLS = MountainBasin.SAMPLES - 1, GRID = CELLS * 8;
+    private static final int CELLS = MountainBasin.SAMPLES - 1;
+    static final int GRID = CELLS * 8;
     private final byte[] bytes;
     private final int[] offsets = new int[CELLS * CELLS + 1];
     private final double datum;

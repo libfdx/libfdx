@@ -16,9 +16,18 @@ import org.junit.jupiter.api.Test;
 final class CanoeTest {
     @Test
     void hullShellIsWatertightAtTheStemsKeelAndRails() {
+        assertClosed("hull");
+    }
+
+    @Test
+    void paddleHasNoSplitsAcrossTheLaminationsOrNeck() {
+        assertClosed("paddle");
+    }
+
+    private static void assertClosed(String model) {
         record Edge(SceneryMesh.Point from, SceneryMesh.Point to) {}
         SceneryMesh shell = new SceneryMesh();
-        MODELS.append(shell, "hull");
+        MODELS.append(shell, model);
         float[] vertices = shell.copyVertices();
         var edges = new HashSet<Edge>();
         var face = new SceneryMesh.Point[3];
@@ -27,13 +36,35 @@ final class CanoeTest {
                 int k = (i + j) * SceneryMesh.FLOATS;
                 face[j] = SceneryMesh.p(vertices[k], vertices[k + 1], vertices[k + 2]);
             }
-            if (face[0].equals(face[1]) || face[1].equals(face[2]) || face[2].equals(face[0])) continue;
-            for (int j = 0; j < 3; j++)
+            for (int j = 0; j < 3; j++) {
+                assertNotEquals(face[j], face[(j + 1) % 3], "Collapsed edge");
                 assertTrue(edges.add(new Edge(face[j], face[(j + 1) % 3])), "Overlapping faces");
+            }
         }
         assertFalse(edges.isEmpty());
         for (Edge edge : edges)
-            assertTrue(edges.contains(new Edge(edge.to(), edge.from())), () -> "Open hull edge " + edge);
+            assertTrue(edges.contains(new Edge(edge.to(), edge.from())), () -> "Open " + model + " edge " + edge);
+    }
+
+    @Test
+    void cameraClearanceFollowsTheTiltedCanoeAtBothStems() {
+        Canoe boat = new Canoe();
+        boat.reset();
+        LakeWaves.Hull hull = new LakeWaves.Hull();
+        hull.heave = .12f;
+        hull.trim = .103f;
+        hull.heel = -.095f;
+        for (int i = 0; i < 8; i++) {
+            boat.yaw = (float) (i * Math.PI / 4);
+            float sn = (float) Math.sin(boat.yaw), cs = (float) Math.cos(boat.yaw);
+            for (float z : new float[] {-2.5f, 0, 2.5f}) {
+                float x = z == 0 ? -.56f : 0;
+                float eyeX = boat.x + cs * x + sn * z, eyeZ = boat.z - sn * x + cs * z;
+                float eyeY = hull.heave + .80f + x * hull.heel + z * hull.trim;
+                assertTrue(boat.cameraClearance(eyeX, eyeY, eyeZ, hull) <= 0);
+                assertTrue(boat.cameraClearance(eyeX, eyeY + 1, eyeZ, hull) > .5);
+            }
+        }
     }
 
     private LakeTerrain deepLake() {

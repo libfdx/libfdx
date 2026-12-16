@@ -6,7 +6,7 @@ import java.util.Arrays;
 /**
  * Signed distance to the still water contour, positive offshore. The lower rows
  * of the existing height texture hold distance in RG and its gradient in BA.
- * Keep only the distance on the CPU for the boat and water contacts.
+ * Keep the metre-grid bed level too so hull and spray follow the same shoaling waves.
  */
 final class ShoreDistance {
     private static final int ROW = 656;
@@ -20,12 +20,18 @@ final class ShoreDistance {
     }
 
     double metres(double x, double z) {
-        return (z < -120 ? north : landing).sample(x, z);
+        var chart = z < -120 ? north : landing;
+        return chart.sample(chart.field, x, z, LIMIT);
+    }
+
+    double depth(double x, double z) {
+        var chart = z < -120 ? north : landing;
+        return -chart.sample(chart.bed, x, z, -LIMIT);
     }
 
     private static final class Chart {
         final int left, top, width, height;
-        final short[] field;
+        final short[] field, bed;
 
         Chart(ByteBuffer atlas, int left, int top, int width, int height, int column) {
             this.left = left;
@@ -33,14 +39,15 @@ final class ShoreDistance {
             this.width = width;
             this.height = height;
             field = new short[width * height];
+            bed = new short[field.length];
             float[] d = new float[field.length];
             Arrays.fill(d, LIMIT);
             for (int z = 0; z < height; ++z) {
                 for (int x = 0; x < width; ++x) {
                     int i = x + z * width;
                     int address = ((z + top + 512) * LakeFootprint.SIZE + x + left + 512) * 4;
-                    // Temporarily retain elevation in millimetres to seed fractional crossings.
-                    field[i] = (short) (((atlas.get(address + 2) & 255) << 8 | (atlas.get(address + 3) & 255)) - 32768);
+                    // Elevation in units of 1/1024 m from the same texels used in bankSurface.
+                    bed[i] = (short) (((atlas.get(address + 2) & 255) << 8 | (atlas.get(address + 3) & 255)) - 32768);
                     if (x > 0) seed(d, i, i - 1);
                     if (z > 0) seed(d, i, i - width);
                 }
@@ -59,7 +66,7 @@ final class ShoreDistance {
                 }
             }
             for (int i = 0; i < d.length; ++i) {
-                if (field[i] > 0) d[i] = -d[i];
+                if (bed[i] > 0) d[i] = -d[i];
             }
             for (int z = 0; z < height; ++z) {
                 for (int x = 0; x < width; ++x) {
@@ -86,8 +93,8 @@ final class ShoreDistance {
         }
 
         private void seed(float[] d, int i, int j) {
-            if ((field[i] > 0) == (field[j] > 0)) return;
-            float fraction = (float) field[i] / (field[i] - field[j]);
+            if ((bed[i] > 0) == (bed[j] > 0)) return;
+            float fraction = (float) bed[i] / (bed[i] - bed[j]);
             d[i] = Math.min(d[i], fraction);
             d[j] = Math.min(d[j], 1 - fraction);
         }
@@ -96,14 +103,14 @@ final class ShoreDistance {
             return (byte) Math.clamp(128 + Math.round(delta * (120f / 2048)), 0, 255);
         }
 
-        double sample(double x, double z) {
+        double sample(short[] levels, double x, double z, double outside) {
             x -= left;
             z -= top;
-            if (x < 0 || z < 0 || x >= width - 1 || z >= height - 1) return LIMIT;
+            if (x < 0 || z < 0 || x >= width - 1 || z >= height - 1) return outside;
             int i = (int) x + (int) z * width, j = i + width;
             double u = x - (int) x, v = z - (int) z;
-            return ((field[i] + (field[i + 1] - field[i]) * u) * (1 - v)
-                    + (field[j] + (field[j + 1] - field[j]) * u) * v) / 1024;
+            return ((levels[i] + (levels[i + 1] - levels[i]) * u) * (1 - v)
+                    + (levels[j] + (levels[j + 1] - levels[j]) * u) * v) / 1024;
         }
 
     }

@@ -300,6 +300,11 @@ public final class CloudSky implements Disposable {
         block.setFloat4(handle, sunX, sunY, sunZ, environmentRotation(morning));
     }
 
+    /** Whether the lighting panorama is available since the last invalidation. */
+    public boolean hasEnvironment() {
+        return sky >= 0;
+    }
+
     public Texture texture() {
         return map.color();
     }

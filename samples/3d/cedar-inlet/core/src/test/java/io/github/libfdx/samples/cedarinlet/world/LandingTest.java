@@ -16,7 +16,56 @@ import org.junit.jupiter.api.Test;
 
 final class LandingTest {
     @Test
-    void photographedSedgesAndFernsGrowOnClearSoilAcrossTheLanding() throws IOException {
+    void lowerBoughsClearTheBankAndTheWarehousePathInWind() {
+        var lake = new LakeTerrain();
+        var trees = new SceneryMesh();
+        new AlpineShore(trees, null).forest(new ForestStands(lake));
+        assertFalse(lake.nearTrunk(-4.1, -12.7, .4), "A live tree was planted in the surf");
+        float[] v = trees.copyVertices();
+        int overPath = 0, onBank = 0;
+        double[] gusts = {-.36, 1};
+        for (int i = 0; i < v.length; i += SceneryMesh.FLOATS) {
+            double y = v[i + 1];
+            if (y > 6) continue;
+            boolean needles = v[i + 8] == SceneryMesh.PINE;
+            double bend = (Math.floor((v[i + 6] + 2) / 16) - 1) / 128;
+            for (double load : gusts) {
+                double x = v[i] + VegetationWind.EAST * load * bend;
+                double z = v[i + 2] + VegetationWind.NORTH * load * bend;
+                if (needles && y < 3) {
+                    assertTrue(y > AlpineShore.surfaceHeight(x, z), "A live shoot entered the sloping shore");
+                    onBank++;
+                }
+                if (Warehouse.approachDistance(x, z) < 1.32) {
+                    assertTrue(y > AlpineShore.surfaceHeight(x, z) + 2.65, "Low branch over the freight path");
+                    overPath++;
+                }
+            }
+        }
+        assertTrue(overPath > 0 && onBank > 0);
+    }
+
+    @Test
+    void rootFlaresReachThroughTheSoilWithoutBreakingTheBarkCoordinates() {
+        var stem = new SceneryMesh();
+        var root = SceneryMesh.p(-7.2, AlpineShore.surfaceHeight(-7.2, 3.2), 3.2);
+        FirStem.build(stem, root, 15.6, FirCrown.at(root), new LakeTerrain());
+        float[] v = stem.copyVertices();
+        double exposed = 0, buried = 0;
+        for (int i = 0; i < v.length; i += SceneryMesh.FLOATS) {
+            double x = v[i], y = v[i + 1], z = v[i + 2];
+            double depth = AlpineShore.surfaceHeight(x, z) - y;
+            double r = Math.hypot(x - root.x(), z - root.z());
+            if (depth > .1) buried = Math.max(buried, r);
+            if (depth < 0 && depth > -.1) exposed = Math.max(exposed, r);
+            assertTrue(v[i + 6] >= -2 && v[i + 6] < 14, "Bark U overlaps a wind band");
+            assertEquals(1., SceneryMesh.p(v[i + 3], v[i + 4], v[i + 5]).length(), .001);
+        }
+        assertTrue(buried > .4 && exposed > .4);
+    }
+
+    @Test
+    void landingPlantsStayOnClearSoilAcrossTheBank() throws IOException {
         var rest = new SceneryMesh();
         var edges = new SceneryMesh();
         var lake = new LakeTerrain();
@@ -64,10 +113,61 @@ final class LandingTest {
             }
         }
         float[] vertices = rest.copyVertices();
+        int roots = 0, petioles = 0;
         for (int i = 0; i < vertices.length; i += SceneryMesh.FLOATS) {
-            if (vertices[i + 8] != SceneryMesh.GRASS) continue;
+            // This layer follows the soil displacement pass. Keep the rocks
+            // with the other opaque scenery that occludes the shore.
+            if (vertices[i + 8] == SceneryMesh.BARK) continue;
+            assertEquals(SceneryMesh.GRASS, vertices[i + 8]);
             assertTrue(vertices[i + 6] >= 0, "All photographed ferns belong to the leaf-edge pass");
+            double x = vertices[i], y = vertices[i + 1], z = vertices[i + 2];
+            double u = vertices[i + 6], v = vertices[i + 7];
+            if (u < 2 && v == 1) {
+                double groundHeight = lake.plantingHeight(x, z);
+                assertTrue(y <= groundHeight && y >= groundHeight - .026, "Root should enter the soil");
+                if (z >= -5.68 && z < Landing.WALK_Z) assertTrue(Math.abs(x - Landing.trailX(z)) > .51);
+                assertFalse(Warehouse.onSlab(x, z));
+                roots++;
+                continue;
+            }
+            if (u == 2) petioles++;
+            double flex = 1 - v;
+            double limit = u >= 2 ? .014 * (u - 2) * (u - 2) : .028 * flex * (.28 + .72 * flex);
+            for (int side = -1; side <= 1; side += 2) {
+                double px = x + side * VegetationWind.EAST * limit, pz = z + side * VegetationWind.NORTH * limit;
+                double py = y + (u >= 2 ? .58 * side * limit : 0);
+                assertTrue(py >= lake.plantingHeight(px, pz), "Blade passes below soil in a gust");
+                assertFalse(lake.blocksPlant(px, pz, .001, py), "Blade catches a rock or tree");
+            }
         }
+        assertTrue(roots > 0 && petioles > 0);
+    }
+
+    @Test
+    void localClearanceFollowsTheBankFloorAndStairTreads() {
+        var lake = new LakeTerrain();
+        var ground = new SceneryMesh();
+        new AlpineShore(ground, null).groundSurface();
+        ground.survey(lake, 0, true);
+        double x = -1.629, z = -7.49;
+        assertEquals(.1025, lake.cameraClearance(x, .978, z), .0001);
+        assertEquals(.063, lake.cameraClearance(-9.14, 1.703, -6.149), .0001);
+        assertEquals(.10, lake.cameraClearance(Warehouse.X, Warehouse.FLOOR + .10, Warehouse.FRONT + 2), .0001);
+        assertEquals(.10, lake.cameraClearance(Landing.PIER_X + .9, Landing.DECK + .10, 0), .0001);
+        for (int i = 0; i < Landing.TREADS; i++) {
+            double tread = Landing.PORCH_Y - (i + 1) * Landing.STAIR_RISE;
+            var p = Boathouse.world(-7.11, tread + .085, Landing.PORCH_Z + (i + .5) * Landing.STAIR_RUN);
+            assertEquals(.085, lake.cameraClearance(p.x(), p.y(), p.z()), .0001);
+            assertFalse(Landing.onVerge(p.x(), p.z(), .05));
+        }
+        for (double a : new double[]{-7.82, -6.53}) {
+            var p = Boathouse.world(a, .72, -1.22);
+            assertTrue(Landing.visibility(p.x(), p.z()) < .2, "The support shades its footing");
+            assertTrue(lake.plantingHeight(p.x(), p.z()) > p.y());
+        }
+        assertTrue(Landing.onVerge(-1.23, 0, .21));
+        assertFalse(Landing.onVerge(Landing.trailX(0) + .63, 0, .21));
+        assertEquals(1, Landing.visibility(Landing.trailX(0), 0));
     }
 
     @Test
@@ -83,12 +183,14 @@ final class LandingTest {
                 assertTrue(vertices[i + 6] >= -6 && vertices[i + 6] <= -5);
                 assertEquals(model == close ? SceneryMesh.GRASS : 37, vertices[i + 8]);
                 assertTrue(Math.hypot(vertices[i], vertices[i + 2]) + GroundCoverSite.WIND <= GroundCoverSite.reach(BasinFloor.SEDGE, 1));
+                if (vertices[i + 1] <= .02)
+                    assertTrue(Math.hypot(vertices[i], vertices[i + 2]) <= GroundCoverSite.roots(BasinFloor.SEDGE, 1));
             }
         }
     }
 
     @Test
-    void nearAndDistantBasinFernsShareRootedSpinesInsideThePlacementFootprint() throws IOException {
+    void allBrushLevelsRetainRootedFrondsAndShootAttachmentsInsideThePlacementFootprint() throws IOException {
         BufferedImage atlas;
         try (var file = getClass().getResourceAsStream("/forest/fir-needles.png")) {
             assertNotNull(file);
@@ -96,20 +198,36 @@ final class LandingTest {
         }
         var close = new SceneryMesh();
         int firstFern = MODELS.brush(close);
+        var middle = new SceneryMesh();
+        MODELS.append(middle, "brush", 1);
         var far = new SceneryMesh();
-        MODELS.append(far, "brush", 1);
+        MODELS.append(far, "brush", 2);
         var closeTips = new HashSet<SceneryMesh.Point>();
-        for (var model : new SceneryMesh[]{close, far}) {
+        var leafRoots = new HashSet<SceneryMesh.Point>();
+        var leafTips = new HashSet<SceneryMesh.Point>();
+        for (var model : new SceneryMesh[]{close, middle, far}) {
             float[] v = model.copyVertices();
             boolean left = false, right = false;
             int tips = 0;
+            var roots = new HashSet<SceneryMesh.Point>();
+            var ends = new HashSet<SceneryMesh.Point>();
             for (int i = 0; i < v.length; i += SceneryMesh.FLOATS) {
                 if (model == close) assertEquals(i / SceneryMesh.FLOATS >= firstFern, v[i + 6] < 0);
+                else assertEquals(model == middle ? 47 : 37, v[i + 8]);
+                if (v[i + 1] <= .02)
+                    assertTrue(Math.hypot(v[i], v[i + 2]) <= GroundCoverSite.roots(BasinFloor.BRUSH, 1));
+                assertTrue(Math.hypot(v[i], v[i + 2]) + GroundCoverSite.WIND <= GroundCoverSite.reach(BasinFloor.BRUSH, 1));
+                if (v[i + 6] >= 2) {
+                    assertTrue(v[i + 6] <= 3);
+                    if (model == close) assertEquals(SceneryMesh.GRASS, v[i + 8]);
+                    var position = SceneryMesh.p(v[i], v[i + 1], v[i + 2]);
+                    if (v[i + 6] == 2) roots.add(position);
+                    if (v[i + 6] == 3) ends.add(position);
+                }
                 if (v[i + 6] >= 0) continue;
                 assertTrue(v[i + 6] >= -2 && v[i + 6] <= -1.5);
-                assertEquals(model == close ? SceneryMesh.GRASS : 37, v[i + 8]);
+                if (model == close) assertEquals(SceneryMesh.GRASS, v[i + 8]);
                 assertTrue(v[i + 1] >= -.00001);
-                assertTrue(Math.hypot(v[i], v[i + 2]) + GroundCoverSite.WIND <= GroundCoverSite.reach(BasinFloor.BRUSH, 1));
                 if (v[i + 7] > .955) {
                     int texelX = (int) ((-1 - v[i + 6]) * atlas.getWidth());
                     int texelY = 768 + (int) (768 * v[i + 7]);
@@ -129,6 +247,18 @@ final class LandingTest {
                 }
             }
             assertTrue(left && right && tips > 0);
+            assertFalse(roots.isEmpty());
+            assertFalse(ends.isEmpty());
+            if (model == close) {
+                leafRoots.addAll(roots);
+                leafTips.addAll(ends);
+            } else if (model == middle) {
+                assertEquals(leafRoots, roots);
+                assertEquals(leafTips, ends);
+            } else {
+                assertTrue(leafRoots.containsAll(roots));
+                assertTrue(leafTips.containsAll(ends));
+            }
         }
     }
 
@@ -230,6 +360,25 @@ final class LandingTest {
     }
 
     @Test
+    void foundationShadeFollowsBothStoneFacesAndReleasesOutsideTheWall() {
+        double last = 0;
+        for (double gap : new double[] {0, .06, .15, .36, .65, .93}) {
+            var left = Boathouse.world(-7 - 3.127 - gap, 0, -7.2);
+            var right = Boathouse.world(-7 + 3.127 + gap, 0, -7.2);
+            var back = Boathouse.world(-7, 0, -7.2 - 3.31 - gap);
+            double light = Landing.visibility(left.x(), left.z());
+            assertEquals(light, Landing.visibility(right.x(), right.z()), 5e-6);
+            assertEquals(light, Landing.visibility(back.x(), back.z()), 5e-6);
+            assertTrue(light > last);
+            if (gap == 0) assertTrue(light < .25);
+            last = light;
+        }
+        assertEquals(1, last, 1e-9);
+        var pad = Boathouse.world(-7.82, 0, -1.22);
+        assertTrue(Landing.visibility(pad.x(), pad.z()) < .1);
+    }
+
+    @Test
     void stairTreadsClearTheGradedApproach() {
         for (int i = 0; i < Landing.TREADS; i++) {
             double top = Landing.PORCH_Y - (i + 1) * Landing.STAIR_RISE;
@@ -242,6 +391,36 @@ final class LandingTest {
         }
         var foot = Boathouse.world(-7.11, 0, Landing.PORCH_Z + Landing.TREADS * Landing.STAIR_RUN);
         assertEquals(Landing.FOOT, AlpineShore.height(foot.x(), foot.z()), .01);
+    }
+
+    @Test
+    void porchDepthKeepsOpenSkySeparateFromTheRoofAndLanding() throws IOException {
+        BufferedImage depth;
+        try (var file = getClass().getResourceAsStream("/" + Boathouse.PORCH_DEPTH)) {
+            assertNotNull(file);
+            depth = ImageIO.read(file);
+        }
+        assertEquals(480, depth.getWidth());
+        assertEquals(64, depth.getHeight());
+        double drop = Boathouse.LANTERN.y() - Landing.PORCH_Y;
+        // The middle of the chart faces outward. Swing down around the
+        // cabin's right axis until these rays meet the level porch boards.
+        for (int x : new int[]{145, 162}) {
+            double pitch = Math.TAU * ((x + .5) / depth.getWidth() - .5);
+            for (int row = 108; row < 148; row++) {
+                double side = Math.PI * ((row + .5) / (4 * depth.getHeight()) - .5);
+                double fall = -Math.sin(pitch) * Math.cos(side);
+                assertEquals(drop, porchRange(depth, x, row) * fall, .021, "Elevation row " + row);
+            }
+        }
+        assertEquals(.20, porchRange(depth, 0, 128), .026, "Siding behind the lamp");
+        assertEquals(6.4, porchRange(depth, 240, 127), 1e-6);
+        assertTrue(porchRange(depth, 360, 128) < 1.6);
+    }
+
+    private static double porchRange(BufferedImage depth, int x, int row) {
+        int rgba = Integer.rotateLeft(depth.getRGB(x, row / 4), 8);
+        return (rgba >>> (24 - 8 * (row % 4)) & 255) * (6.4 / 255);
     }
 
     @Test
@@ -289,6 +468,39 @@ final class LandingTest {
         }
         assertTrue(Double.isFinite(bottom));
         assertEquals(bottom, support, .001, "Board at " + x + ", " + z);
+    }
+
+    @Test
+    void mooringHardwareStaysOnTheDeckAndShadesItsContactPoints() throws IOException {
+        BufferedImage atlas;
+        try (var file = getClass().getResourceAsStream("/terrain/surface-heights.png")) {
+            assertNotNull(file);
+            atlas = ImageIO.read(file);
+        }
+        var mesh = new SceneryMesh();
+        MODELS.append(mesh, "dock");
+        float[] v = mesh.copyVertices();
+        for (int material : new int[]{SceneryMesh.MOORING_LINE, SceneryMesh.METAL}) {
+            int contacts = 0;
+            long visibility = 0;
+            for (int i = 0; i < v.length; i += SceneryMesh.FLOATS) {
+                if (v[i + 8] != material) continue;
+                double x = v[i], y = v[i + 1], z = v[i + 2];
+                double across = (x - Landing.PIER_X) / Landing.PIER_WIDTH;
+                double along = (z - Landing.PIER_Z) / Landing.PIER_LENGTH;
+                assertTrue(across >= 0 && across <= 1 && along >= 0 && along <= 1);
+                assertTrue(y >= Landing.DECK - .002);
+                // Only the posts and their lashings can exceed the walker's step clearance.
+                if (y > Landing.DECK + .10) assertTrue(y <= Landing.timberTop(x, z, .05));
+                if (y <= Landing.DECK + .002) {
+                    visibility += atlas.getRGB((int) (776 + 1264 * along), (int) (264 + 240 * across)) & 255;
+                    contacts++;
+                }
+            }
+            assertTrue(contacts > 0);
+            assertTrue(visibility < 175L * contacts, "Missing contact shadow for material " + material);
+        }
+        assertTrue((atlas.getRGB(1408, 384) & 255) > 240, "Open deck should receive skylight");
     }
 
     @Test

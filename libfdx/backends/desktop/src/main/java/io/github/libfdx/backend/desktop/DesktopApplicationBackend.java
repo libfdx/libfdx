@@ -170,7 +170,7 @@ public final class DesktopApplicationBackend implements ApplicationBackend, Appl
             }
             glfwInitialized = true;
             RuntimeCore.registerProvider(new DesktopRuntimeCoreProvider());
-            long windowHandle = createWindow(displayConfig, graphicsRequirements);
+            long windowHandle = createWindow(displayConfig, graphicsRequirements, actualConfig.borderlessFullscreen());
             display = new DesktopDisplay(windowHandle, displayConfig.title());
             display.refreshSizes();
             cursor = new DesktopCursor(windowHandle);
@@ -233,12 +233,23 @@ public final class DesktopApplicationBackend implements ApplicationBackend, Appl
         throw new FdxException("DesktopApplicationBackend requires DesktopApplicationConfig");
     }
 
-    private long createWindow(DisplayConfig config, GraphicsAttachmentRequirements graphicsRequirements) {
+    private long createWindow(DisplayConfig config, GraphicsAttachmentRequirements graphicsRequirements,
+            boolean borderless) {
         GLFW.glfwDefaultWindowHints();
         applyGraphicsWindowHints(graphicsRequirements);
         GLFW.glfwWindowHint(GLFW.GLFW_VISIBLE, GLFW.GLFW_FALSE);
-        GLFW.glfwWindowHint(GLFW.GLFW_RESIZABLE, config.resizable() ? GLFW.GLFW_TRUE : GLFW.GLFW_FALSE);
-        GLFW.glfwWindowHint(GLFW.GLFW_MAXIMIZED, config.maximized() ? GLFW.GLFW_TRUE : GLFW.GLFW_FALSE);
+        int width = config.width(), height = config.height();
+        long monitor = 0L;
+        if (borderless) {
+            monitor = GLFW.glfwGetPrimaryMonitor();
+            GLFWVidMode mode = monitor == 0L ? null : GLFW.glfwGetVideoMode(monitor);
+            if (mode == null) throw new FdxException("Primary monitor video mode is unavailable");
+            width = mode.width();
+            height = mode.height();
+            GLFW.glfwWindowHint(GLFW.GLFW_DECORATED, GLFW.GLFW_FALSE);
+        }
+        GLFW.glfwWindowHint(GLFW.GLFW_RESIZABLE, !borderless && config.resizable() ? GLFW.GLFW_TRUE : GLFW.GLFW_FALSE);
+        GLFW.glfwWindowHint(GLFW.GLFW_MAXIMIZED, !borderless && config.maximized() ? GLFW.GLFW_TRUE : GLFW.GLFW_FALSE);
         if (graphicsRequirements.clientApi() == GraphicsClientApi.OPENGL) {
             GLFW.glfwWindowHint(GLFW.GLFW_SAMPLES, config.samples());
         }
@@ -246,12 +257,17 @@ public final class DesktopApplicationBackend implements ApplicationBackend, Appl
         long sharedWindow = graphicsRequirements.clientApi() == GraphicsClientApi.OPENGL && display != null
                 ? display.windowHandle()
                 : 0L;
-        long windowHandle = GLFW.glfwCreateWindow(config.width(), config.height(), config.title(), 0L, sharedWindow);
+        long windowHandle = GLFW.glfwCreateWindow(width, height, config.title(), 0L, sharedWindow);
         if (windowHandle == 0L) {
             throw new FdxException("Could not create GLFW window");
         }
-        if (!config.maximized()) {
-            centerWindow(windowHandle, config.width(), config.height());
+        if (borderless) {
+            // Keep this a normal window. Attaching a monitor would request exclusive fullscreen.
+            int[] x = new int[1], y = new int[1];
+            GLFW.glfwGetMonitorPos(monitor, x, y);
+            GLFW.glfwSetWindowPos(windowHandle, x[0], y[0]);
+        } else if (!config.maximized()) {
+            centerWindow(windowHandle, width, height);
         }
         return windowHandle;
     }
@@ -261,7 +277,7 @@ public final class DesktopApplicationBackend implements ApplicationBackend, Appl
             throw new FdxException("Cannot create a display when the desktop backend is not running");
         }
         DisplayConfig actualConfig = config != null ? config : new DisplayConfig();
-        long windowHandle = createWindow(actualConfig, graphicsRequirements);
+        long windowHandle = createWindow(actualConfig, graphicsRequirements, false);
         DesktopDisplay secondaryDisplay = new DesktopDisplay(windowHandle, actualConfig.title());
         secondaryDisplay.refreshSizes();
         SecondaryWindowCallbacks callbacks = new SecondaryWindowCallbacks(secondaryDisplay);

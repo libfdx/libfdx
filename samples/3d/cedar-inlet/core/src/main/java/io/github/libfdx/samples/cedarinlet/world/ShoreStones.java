@@ -6,7 +6,7 @@ import io.github.libfdx.graphics.g3d.GlbGeometry;
 
 /** Normalized photogrammetry meshes. Every placement retains the UVs of the scanned surface. */
 public final class ShoreStones {
-    private record Vertex(Point offset, Point normal, double u, double v) {}
+    private record Vertex(Point offset, Point normal, double u, double v, int distant) {}
 
     private final Vertex[][] stones;
     private final ForestStands forest;
@@ -21,7 +21,8 @@ public final class ShoreStones {
             throw new IllegalArgumentException("Expected three LODs for each shore stone");
         stones = new Vertex[scene.meshCount()][];
         // Placement IDs refer to medium, distant and then close scans.
-        for (int shape = 0; shape < stones.length; shape++) {
+        // Load the distant scans before their corresponding medium scans.
+        for (int shape = stones.length - 1; shape >= 0; shape--) {
             int level = (shape / count() + 1) % 3;
             int rock = 1 + shape % count();
             var scan = new ModelGeometry(scene, "rock-" + (rock < 10 ? "0" : "") + rock + "-" + level);
@@ -29,8 +30,11 @@ public final class ShoreStones {
             var shared = new Vertex[scan.triangles.vertexCount()];
             for (int i = 0; i < vertices.length; i++) {
                 int id = scan.triangles.index(i);
-                if (shared[id] == null) shared[id] = new Vertex(scan.position(id), scan.normal(id),
-                        scan.uv.get(id, 0), scan.uv.get(id, 1));
+                if (shared[id] == null) {
+                    var p = scan.position(id);
+                    int distant = shape < count() ? distantNormal(p, stones[shape + count()]) : WHITE;
+                    shared[id] = new Vertex(p, scan.normal(id), scan.uv.get(id, 0), scan.uv.get(id, 1), distant);
+                }
                 vertices[i] = shared[id];
             }
         }
@@ -57,16 +61,26 @@ public final class ShoreStones {
         return stones.length / 3;
     }
 
-    /** Embed a glacial erratic in the sloping point. Loose cobbles still use the flat contact fitter. */
+    double radius(int shape) {
+        return forest.stoneRadius(shape);
+    }
+
+    /** Embed a glacial erratic in a sloping bank. Loose cobbles still use the flat contact fitter. */
     void outcrop(int shape, Point root, float size, double yaw) {
         LakeTerrain lake = terrain();
         double x = root.x(), z = root.z();
         double gx = Math.rint((lake.plantingHeight(x + size, z) - lake.plantingHeight(x - size, z)) * 256 / size) / 512.;
         double gz = Math.rint((lake.plantingHeight(x, z + size) - lake.plantingHeight(x, z - size)) * 256 / size) / 512.;
         if (gx * gx + gz * gz > 1.5) return;
-        for (double depth = .11; depth < .40; depth += .12) {
+        // Fine shore triangles often break slope just beyond a small scan. Check
+        // the envelope of all three actual meshes before sinking it any further.
+        boolean island = lake.onStartingIsland(x, z);
+        boolean fine = island || NorthShore.riverBank(x, z);
+        double radius = size * (fine ? radius(shape) : BasinTalus.RADIUS);
+        for (double depth = fine ? .066 : .11; depth < .40; depth += fine ? .070 : .12) {
             double y = root.y() - depth * size;
-            if (lake.buriedOnPoint(x, z, y, gx, gz, BasinTalus.RADIUS * size)) {
+            if (island ? lake.buriedOnIsland(x, z, y, gx, gz, radius)
+                    : lake.buriedOnPoint(x, z, y, gx, gz, radius)) {
                 forest.placeFittedStone(shape, p(x, y, z), size, yaw, new double[]{gx, gz});
                 return;
             }
@@ -77,8 +91,8 @@ public final class ShoreStones {
         forest.placeStone(shape, base, radius, -angle);
     }
 
-    // Keep the authored boulder at its full size on the uneven bank. One translation must clear
-    // the actual triangles of all three meshes. Only the seven fixed landmarks need this search.
+    // Set all three scans on the same bank. Only their trimmed rims must stay
+    // below the surface. Resting on the highest point left the other side open.
     void placeLandmark(int shape, Point base, double radius, double angle) {
         LakeTerrain lake = terrain();
         float scale = (float) radius;
@@ -87,17 +101,19 @@ public final class ShoreStones {
         grade[0] = Math.rint((lake.plantingHeight(x + scale, z) - lake.plantingHeight(x - scale, z)) * 256 / scale) / 512.;
         grade[1] = Math.rint((lake.plantingHeight(x, z + scale) - lake.plantingHeight(x, z - scale)) * 256 / scale) / 512.;
         if (Math.hypot(grade[0], grade[1]) > 1.95) return;
-        double[] poly = new double[18], scratch = new double[18];
-        double cs = Math.cos(yaw), sn = Math.sin(yaw), height = Double.NEGATIVE_INFINITY;
+        var rim = new SoilSurface.Rim();
+        double cs = Math.cos(yaw), sn = Math.sin(yaw);
         for (int level = 0; level < 3; level++) {
             Vertex[] vertices = stones[shape + level * count()];
-            for (int i = 0; i < vertices.length; i += 3) {
-                Point a = onBank(vertices[i].offset, base, scale, cs, sn, grade);
-                Point b = onBank(vertices[i+1].offset, base, scale, cs, sn, grade);
-                Point c = onBank(vertices[i+2].offset, base, scale, cs, sn, grade);
-                height = lake.contactHeight(a, b, c, height, poly, scratch);
+            for (int i = 0; i < vertices.length; i++) {
+                Point a = vertices[i].offset;
+                if (a.y() != 0) continue;
+                Point b = vertices[i % 3 == 2 ? i - 2 : i + 1].offset;
+                if (b.y() != 0) continue;
+                lake.fitIslandRim(onBank(a, base, scale, cs, sn, grade), onBank(b, base, scale, cs, sn, grade), rim);
             }
         }
+        double height = rim.buriedHeight(scale);
         if (Double.isFinite(height)) forest.placeFittedStone(shape, p(x, height, z), scale, yaw, grade);
     }
 
@@ -118,6 +134,43 @@ public final class ShoreStones {
         write(mesh, shape + (radius < .27 ? count() : 0), base, radius, angle, MOSS_STONE);
     }
 
+    // Project the medium scan onto the reduced surface at load time. Its
+    // otherwise unused tint holds the direction used for light and snow
+    // near the smallest LOD, with the original normals at closer range.
+    private static int distantNormal(Point p, Vertex[] distant) {
+        double best = Double.POSITIVE_INFINITY;
+        Point result = null;
+        for (int i = 0; i < distant.length; i += 3) {
+            var a = distant[i];
+            var b = distant[i + 1];
+            var c = distant[i + 2];
+            Point u = b.offset.minus(a.offset), v = c.offset.minus(a.offset), h = p.minus(a.offset);
+            double uu = dot(u, u), uv = dot(u, v), vv = dot(v, v);
+            double uh = dot(u, h), vh = dot(v, h);
+            double det = uu * vv - uv * uv;
+            if (det <= 1e-12) continue;
+            double y = (uh * vv - vh * uv) / det;
+            double z = (vh * uu - uh * uv) / det;
+            double x = Math.max(0, 1 - y - z);
+            y = Math.max(0, y);
+            z = Math.max(0, z);
+            double inverse = 1 / (x + y + z);
+            y *= inverse;
+            z *= inverse;
+            double error = dot(h, h) + y * (y * uu - 2 * uh) + z * (z * vv - 2 * vh + 2 * y * uv);
+            if (error >= best) continue;
+            best = error;
+            result = a.normal.times(1 - y - z).add(b.normal.times(y)).add(c.normal.times(z)).unit();
+        }
+        if (result == null) return WHITE;
+        return Math.round(127.5f * (1 + result.x())) << 16 | Math.round(127.5f * (1 + result.y())) << 8
+                | Math.round(127.5f * (1 + result.z()));
+    }
+
+    private static double dot(Point a, Point b) {
+        return a.x() * b.x() + a.y() * b.y() + a.z() * b.z();
+    }
+
     private void write(
             SceneryMesh mesh,
             int prototype,
@@ -136,7 +189,7 @@ public final class ShoreStones {
                     v.u,
                     v.v,
                     material,
-                    WHITE);
+                    material == 36 ? v.distant : WHITE);
         }
     }
 

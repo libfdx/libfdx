@@ -19,12 +19,18 @@ class LakeSurfaceTest {
     void lakeReusesResidentPatchesUntilViewOrSplitChanges() {
         var loader = getClass().getClassLoader();
         int[] uploads = {0};
+        float[] smallestPitch = {0};
         var device = (GraphicsDevice) Proxy.newProxyInstance(loader, new Class<?>[]{GraphicsDevice.class},
                 (p, m, a) -> switch (m.getName()) {
                     case "createBuffer" -> Proxy.newProxyInstance(loader, new Class<?>[]{Buffer.class}, (b, f, v) -> null);
                     case "createTexture" -> Proxy.newProxyInstance(loader, new Class<?>[]{Texture.class}, (b, f, v) -> null);
                     case "writeBuffer" -> {
                         uploads[0]++;
+                        var instances = (ByteBuffer) a[1];
+                        smallestPitch[0] = Float.POSITIVE_INFINITY;
+                        for (int i = instances.position(); i < instances.limit(); i += 24) {
+                            smallestPitch[0] = Math.min(smallestPitch[0], instances.getFloat(i + 4));
+                        }
                         yield null;
                     }
                     case "writeTexture" -> null;
@@ -49,6 +55,14 @@ class LakeSurfaceTest {
             assertEquals(4, uploads[0]);
             assertTrue(lake.prepare(device, camera.lookAt(44, 0, -12).update(), true));
             assertEquals(5, uploads[0]);
+            camera.nearFar(.18f, 22000).position(22, .06f, 16).lookAt(25, -.02f, 14).update();
+            assertTrue(lake.prepare(device, camera, false));
+            assertEquals(.125f, smallestPitch[0]);
+            assertTrue(lake.prepare(device, camera.nearFar(.076f, 22000).update(), false));
+            assertEquals(.0078125f, smallestPitch[0]);
+            assertTrue(lake.prepare(device, camera.nearFar(.18f, 22000).update(), false));
+            assertEquals(.125f, smallestPitch[0]);
+            assertEquals(8, uploads[0]);
         } finally {
             lake.dispose();
         }

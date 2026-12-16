@@ -1,12 +1,21 @@
 package io.github.libfdx.samples.cedarinlet.art;
 
+import io.github.libfdx.samples.cedarinlet.art.BakeGeometry.Facet;
+import io.github.libfdx.samples.cedarinlet.art.BakeGeometry.Node;
+import io.github.libfdx.samples.cedarinlet.art.BakeGeometry.Ray;
+import io.github.libfdx.samples.cedarinlet.art.BakeGeometry.V;
+import io.github.libfdx.samples.cedarinlet.world.CedarModels;
+import io.github.libfdx.samples.cedarinlet.world.Landing;
+import io.github.libfdx.samples.cedarinlet.world.SceneryMesh;
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.awt.image.Raster;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
+import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.stream.IntStream;
 import java.util.zip.ZipFile;
 
 /** Registered linear heights for the shore, bark and timber material charts. */
@@ -46,7 +55,9 @@ public final class SurfaceHeightBaker {
             if (i < 7) pack(atlas, scan, i);
             else packTimber(atlas, scan, i - 7);
         }
+        new NeedleLitter(scans.getParent()).displacement(atlas, 2);
         packPebbleLighting(atlas);
+        packPier(atlas, Files.readAllBytes(Path.of(args[2])));
         Path cut = verifiedFile(scans.resolve(CUT + ".zip"),
                 "62d1be1d9335ba970e836f0e0d184d4a129ea08cf3e291a8b1a31cb617dbde41");
         packCutEnd(atlas, cut);
@@ -58,6 +69,53 @@ public final class SurfaceHeightBaker {
         String hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
         if (!hash.equals(expected)) throw new IllegalArgumentException("Unexpected scan " + file.getFileName());
         return file;
+    }
+
+    // Five free tiles after the eleven pebble-lighting channels. The gutter
+    // keeps the deck separate from its neighbours through the third mip.
+    private static void packPier(BufferedImage atlas, byte[] prototypes) {
+        SceneryMesh dock = new SceneryMesh();
+        new CedarModels(prototypes).append(dock, "dock");
+        float[] vertices = dock.copyVertices();
+        int stride = SceneryMesh.FLOATS;
+        var casters = new ArrayList<Facet>();
+        float level = (float) Landing.DECK + .002f;
+        for (int i = 0; i < vertices.length; i += 3 * stride) {
+            V a = corner(vertices, i), b = corner(vertices, i + stride), c = corner(vertices, i + 2 * stride);
+            if (Math.max(a.z, Math.max(b.z, c.z)) > level) casters.add(new Facet(a, b, c, false));
+        }
+        Node tree = new Node(casters.toArray(Facet[]::new), 0, casters.size());
+        int width = 5 * LIGHT_TILE, height = LIGHT_TILE, margin = 8, samples = 72;
+        float[] field = new float[width * height];
+        IntStream.range(0, height).parallel().forEach(y -> {
+            Ray ray = new Ray();
+            float across = (y + .5f - margin) / (height - 2 * margin);
+            for (int x = 0; x < width; x++) {
+                float along = (x + .5f - margin) / (width - 2 * margin);
+                ray.origin = new V((float) (Landing.PIER_X + across * Landing.PIER_WIDTH),
+                        (float) (Landing.PIER_Z + along * Landing.PIER_LENGTH), level);
+                int j = y * width + x;
+                double phase = j * 2.399963229728653;
+                float ambient = 0;
+                for (int k = 0; k < samples; k++) {
+                    ray.trace(tree, BakeGeometry.floorRay(phase, k, samples));
+                    ambient += Math.min(1, ray.distance / .21f);
+                }
+                field[j] = ambient / samples;
+            }
+        });
+        var raster = atlas.getRaster();
+        for (int y = 0; y < height; ++y) {
+            for (int x = 0; x < width; ++x) {
+                // Preserve the small contact patch of a single turn of rope.
+                float light = .49f * field[y * width + x] + .51f * BakeGeometry.filterFloor(field, width, height, x, y);
+                raster.setSample(3 * LIGHT_TILE + x, LIGHT_TILE + y, 2, Math.round(255 * light));
+            }
+        }
+    }
+
+    private static V corner(float[] v, int i) {
+        return new V(v[i], v[i + 2], v[i + 1]);
     }
 
     private static void packCutEnd(BufferedImage atlas, Path archive) throws Exception {
@@ -96,9 +154,7 @@ public final class SurfaceHeightBaker {
     }
 
     private static void pack(BufferedImage atlas, Raster scan, int index) {
-        int tile = index;
         int extent = TILE - 2 * GUTTER;
-        int max = (1 << scan.getSampleModel().getSampleSize(0)) - 1;
         for (int y = 0; y < TILE; y++) {
             double v = (Math.floorMod(y - GUTTER, extent) + .5) / extent;
             for (int x = 0; x < TILE; x++) {
@@ -108,14 +164,29 @@ public final class SurfaceHeightBaker {
                     s = v;
                     t = 1 - u;
                 }
-                int sx = (int)(s * scan.getWidth()), sy = (int)(t * scan.getHeight());
-                int sx1 = (sx + 1) % scan.getWidth(), sy1 = (sy + 1) % scan.getHeight();
-                int sum = scan.getSample(sx, sy, 0) + scan.getSample(sx1, sy, 0)
-                        + scan.getSample(sx, sy1, 0) + scan.getSample(sx1, sy1, 0);
-                int value = (int)Math.round(sum * (255. / (4 * max)));
-                atlas.getRaster().setSample(tile % 4 * TILE + x, y, tile / 4, value);
+                atlas.getRaster().setSample(index % 4 * TILE + x, y, index / 4, heightAt(scan, s, t));
             }
         }
+    }
+
+    // Integrate a two-by-two footprint about the exact chart centre.
+    // The inset makes the source centres fractional even for a 2:1 reduction.
+    private static int heightAt(Raster scan, double u, double v) {
+        double x = u * scan.getWidth() - 1, y = v * scan.getHeight() - 1;
+        int sx = (int) Math.floor(x), sy = (int) Math.floor(y);
+        double du = x - sx, dv = y - sy;
+        double sum = 0;
+        for (int j = 0; j < 3; j++) {
+            int row = Math.floorMod(sy + j, scan.getHeight());
+            double wy = j == 1 ? 1 : j == 2 ? dv : 1 - dv;
+            for (int i = 0; i < 3; i++) {
+                int col = Math.floorMod(sx + i, scan.getWidth());
+                double wx = i == 1 ? 1 : i == 2 ? du : 1 - du;
+                sum += wx * wy * scan.getSample(col, row, 0);
+            }
+        }
+        int max = (1 << scan.getSampleModel().getSampleSize(0)) - 1;
+        return (int) Math.round(sum * (255. / (4 * max)));
     }
 
     private static void packTimber(BufferedImage atlas, Raster scan, int wood) {

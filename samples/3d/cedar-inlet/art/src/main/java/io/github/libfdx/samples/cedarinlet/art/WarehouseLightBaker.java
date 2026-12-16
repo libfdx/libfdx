@@ -1,20 +1,24 @@
 package io.github.libfdx.samples.cedarinlet.art;
 
 import io.github.libfdx.graphics.g3d.DiffuseProbeGrid;
+import io.github.libfdx.samples.cedarinlet.art.BakeGeometry.Node;
+import io.github.libfdx.samples.cedarinlet.art.BakeGeometry.V;
 import io.github.libfdx.samples.cedarinlet.world.Boathouse;
 import io.github.libfdx.samples.cedarinlet.world.Warehouse;
+import io.github.libfdx.samples.cedarinlet.world.WarehouseCharts;
 import java.awt.image.BufferedImage;
 import java.io.BufferedOutputStream;
-import io.github.libfdx.samples.cedarinlet.world.WarehouseCharts;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.stream.IntStream;
 import javax.imageio.ImageIO;
+
+import static io.github.libfdx.samples.cedarinlet.art.BakeGeometry.filterFloor;
+import static io.github.libfdx.samples.cedarinlet.art.BakeGeometry.floorRay;
 
 /**
  * Diffuse radiosity on the Blender charts. Trace form factors once, then reuse
@@ -25,7 +29,6 @@ import javax.imageio.ImageIO;
 public final class WarehouseLightBaker {
     private static final int SIZE = 2048, RAYS = 64;
     private static final float[][] SKY = {{.37f, .46f, .60f}, {.48f, .58f, .71f}, {.003f, .006f, .014f}};
-    private static final String[] MAPS = {Warehouse.LIGHT, Warehouse.MORNING, Warehouse.NIGHT};
     // Octahedral captures in Blender coordinates. Keep the columns in
     // the same order as the projection boxes in warehouse.wgsl.
     private static final int TILE = 512;
@@ -55,21 +58,37 @@ public final class WarehouseLightBaker {
         });
         System.out.println("Traced " + faces.length + " charts");
         fittingLight(faces, folder.resolve(Path.of(Warehouse.FITTING_LIGHT).getFileName()));
-        var probes = new BufferedImage(PROBES.length * TILE, MAPS.length * TILE, BufferedImage.TYPE_INT_RGB);
+        var probes = new BufferedImage(PROBES.length * TILE, SKY.length * TILE, BufferedImage.TYPE_INT_RGB);
         var volume = new BufferedImage(Warehouse.HALL_GRID.width(),
-                MAPS.length * (Warehouse.HALL_GRID.rows() + Warehouse.CABIN_GRID.rows()), BufferedImage.TYPE_INT_RGB);
-        for (int time = 0; time < MAPS.length; time++) {
+                SKY.length * (Warehouse.HALL_GRID.rows() + Warehouse.CABIN_GRID.rows()), BufferedImage.TYPE_INT_RGB);
+        // The tour fades from afternoon to night. Both charts must be accessible
+        // from one binding, with each chart retaining its full resolution.
+        var cycle = new BufferedImage(SIZE, 2 * SIZE, BufferedImage.TYPE_INT_ARGB);
+        float[] bulbs = new float[SIZE * SIZE];
+        for (int time = 0; time < SKY.length; time++) {
             BufferedImage map = new BufferedImage(SIZE, SIZE, BufferedImage.TYPE_INT_ARGB);
             int[] outgoing = new int[SIZE * SIZE];
             for (int channel = 0; channel < 3; channel++) {
                 float[] radiance = new float[SIZE * SIZE], incoming = new float[radiance.length];
                 float sky = SKY[time][channel];
                 int component = channel;
+                float power = time == 2 ? 5 : 3.8f;
                 for (int bounce = 0; bounce < 3; bounce++) {
-                    rows.parallelStream().forEach(row -> row.scatter(radiance, incoming, component));
+                    rows.parallelStream().forEach(row -> row.scatter(radiance, incoming, component, power));
                     rows.parallelStream().forEach(row -> row.gather(radiance, incoming, sky));
                 }
-                rows.parallelStream().forEach(row -> row.scatter(radiance, incoming, component));
+                rows.parallelStream().forEach(row -> row.scatter(radiance, incoming, component, power));
+                // The direct fixture contribution is evaluated by workshopLamp.
+                // Keep diffuse bounces and the complete outgoing radiance for
+                // reflections, but do not add a second, sparsely sampled bulb.
+                for (Face f : faces) {
+                    if (!f.emissive) continue;
+                    for (int y = 0; y < f.h; y++) {
+                        int i = f.first + y * SIZE;
+                        System.arraycopy(radiance, i, bulbs, i, f.w);
+                    }
+                }
+                rows.parallelStream().forEach(row -> row.subtractDirect(incoming, bulbs));
                 // Square root encoding keeps dark corners precise without requiring float image decoders.
                 int shift = 16 - 8 * channel;
                 for (Face f : faces) {
@@ -88,9 +107,13 @@ public final class WarehouseLightBaker {
             }
             capture(tree, outgoing, probes, time);
             captureVolume(tree, outgoing, volume, time);
-            String name = MAPS[time];
-            ImageIO.write(map, "png", folder.resolve(Path.of(name).getFileName()).toFile());
+            if (time == 1) {
+                ImageIO.write(map, "png", folder.resolve(Path.of(Warehouse.MORNING).getFileName()).toFile());
+            } else {
+                cycle.getRaster().setRect(0, time == 0 ? 0 : SIZE, map.getRaster());
+            }
         }
+        ImageIO.write(cycle, "png", folder.resolve(Path.of(Warehouse.LIGHT).getFileName()).toFile());
         ImageIO.write(probes, "png", folder.resolve(Path.of(Warehouse.PROBES).getFileName()).toFile());
         ImageIO.write(volume, "png", folder.resolve(Path.of(Warehouse.VOLUME).getFileName()).toFile());
     }
@@ -106,6 +129,15 @@ public final class WarehouseLightBaker {
             new V(-7.26f, 8.35f, 1.82f), new V(18.23f, 29.18f, 1.65f)
     };
 
+    // A small disk around each bulb softens penumbrae. Directions stay
+    // unnormalised so that the target is at ray parameter one.
+    private static boolean seesBulb(Node tree, Ray ray, V delta, int i) {
+        double a = i * 2.399963229728653;
+        float r = .029f * (float) Math.sqrt(i + .5);
+        V d = delta.add(new V(r * (float) Math.cos(a), r * (float) Math.sin(a), 0));
+        return ray.cast(tree, d) < 0 || ray.distance >= .985f || ray.surface.emissive;
+    }
+
     private static float lampVisibility(Node tree, Ray ray) {
         V p = ray.origin;
         float sum = 0, lit = 0;
@@ -115,13 +147,8 @@ public final class WarehouseLightBaker {
             if (d2 > 5.76f || d2 < .0025f) continue;
             float weight = (1 - d2 / 5.76f) / (.09f + d2);
             sum += weight;
-            // A small disk around each bulb softens penumbrae. Directions
-            // stay unnormalised so that the target is at ray parameter one.
             for (int i = 0; i < 8; i++) {
-                double a = i * 2.399963229728653;
-                float r = .029f * (float) Math.sqrt(i + .5);
-                V d = delta.add(new V(r * (float) Math.cos(a), r * (float) Math.sin(a), 0));
-                if (ray.cast(tree, d) < 0 || ray.distance >= .985f || ray.surface.emissive) lit += weight * .125f;
+                if (seesBulb(tree, ray, delta, i)) lit += weight * .125f;
             }
         }
         return sum == 0 ? 1 : lit / sum;
@@ -239,6 +266,16 @@ public final class WarehouseLightBaker {
                 nx, n.z, nz, energy.x, energy.y, energy.z);
     }
 
+    // The same opening should admit the same radiance to a painted wall,
+    // a small fitting and its reflection. The dominant view through a
+    // vertical window is the bright horizon and darker ground below.
+    private static float outsideLight(float elevation) {
+        // The lowest elevation band looks across terrain and tree cover.
+        // Use a smooth horizon to keep the radiance continuous at eye level.
+        float edge = Math.clamp((elevation + .025f) / .135f, 0, 1);
+        return .42f + (2.82f - 1.88f * elevation) * edge * edge * (3 - 2 * edge);
+    }
+
     // The sky and sun atlases share probe locations. Average incident
     // radiance in linear space before repacking it.
     private static void captureVolume(Node tree, int[] outgoing, BufferedImage atlas, int time) {
@@ -249,7 +286,7 @@ public final class WarehouseLightBaker {
             directions[i] = new V((float) (r * Math.cos(angle)), (float) (r * Math.sin(angle)), (float) z);
         }
         int width = atlas.getWidth();
-        int height = atlas.getHeight() / MAPS.length;
+        int height = atlas.getHeight() / SKY.length;
         int[] pixels = new int[height * width];
         IntStream.range(0, height).parallel().forEach(y -> {
             Ray ray = new Ray();
@@ -262,7 +299,7 @@ public final class WarehouseLightBaker {
                 for (V d : directions) {
                     int hit = ray.cast(tree, d);
                     if (hit < 0) {
-                        float light = d.z < 0 ? .23f : 2.8f - 1.55f * d.z;
+                        float light = outsideLight(d.z);
                         red += sky[0] * light;
                         green += sky[1] * light;
                         blue += sky[2] * light;
@@ -303,64 +340,232 @@ public final class WarehouseLightBaker {
                 V d = z >= 0 ? new V(u, v, z)
                         : new V(Math.copySign(1 - Math.abs(v), u), Math.copySign(1 - Math.abs(u), v), z);
                 d = d.unit();
-                float scale = d.z < 0 ? .23f : 2.8f - 1.55f * d.z;
+                float scale = outsideLight(d.z);
                 float[] sky = SKY[time];
                 int outside = encode(sky[0] * scale) << 16 | encode(sky[1] * scale) << 8 | encode(sky[2] * scale);
                 for (int room = 0; room < PROBES.length; room++) {
                     ray.origin = PROBES[room];
                     int hit = ray.cast(tree, d);
-                    pixels[y * width + room * TILE + x] = hit < 0 ? outside : outgoing[hit];
+                    int color = hit < 0 ? outside : outgoing[hit];
+                    // Keep the soot on the door in the reflection. The shader
+                    // intersects the actual aperture for the moving coals. The
+                    // diffuse bounces and probe volume still use the hot face.
+                    if (room == 4 && hit >= 0 && ray.surface.emissive && ray.surface.albedo[2] < .036f)
+                        color = encode(.009f) << 16 | encode(.004f) << 8 | encode(.003f);
+                    pixels[y * width + room * TILE + x] = color;
                 }
             }
         });
         atlas.setRGB(0, time * TILE, width, TILE, pixels, 0, width);
     }
 
-    // The slab has its own 3 cm grid. Directional sky and diffuse lighting
-    // stay on the triangle charts. A second visibility term catches small
-    // objects (chair legs, debris) and the penumbra from each long fixture.
-    private static void floorLighting(Node tree, Path path) throws IOException {
-        int size = 1024, samples = 12;
-        float[] contact = new float[size * size], lamp = new float[size * size];
+    // Downward power of the first four BULBS in the order used by workshopLamp.
+    private static final float[] CABIN_POWER = {1.74f, .393f, .26f, .156f};
+
+    private static final V DOWN = new V(0, 0, -1);
+
+    // The slab and loose paper share the floor atlas. Start above the curled
+    // edges but below the furniture. Keep contact (red) at floor level even
+    // where the lighting receiver (green) needs to move up onto a fragment.
+    private static void freightFloor(Node tree, int size, float[] contact, float[] lamp) {
+        int samples = 12;
         IntStream.range(0, size).parallel().forEach(y -> {
             Ray ray = new Ray();
+            FloorLight light = new FloorLight();
             for (int x = 0; x < size; x++) {
                 int j = y * size + x;
-                V p = new V((x + .5f) * 40 / size - 10, (y + .5f) / 32 - .6f, .003f);
+                V p = new V((x + .5f) * 40 / size - 10, (y + .5f) / 32 - .6f, .007f);
                 ray.origin = p;
-                boolean wing = p.x > 8.75f;
-                V fixture = wing
-                        ? p.y < 10.28 ? new V(14.075f, 3.718f, 3.99f)
-                        : p.y < 20.51 ? new V(15.37f, 17.996f, 3.99f) : new V(13.41f, 27.291f, 3.99f)
-                        : new V(4.01f, p.y < 15.4 ? 6.6f : 24.2f, 5.19f);
                 double rotation = 2.399963229728653 * j;
+                float open = 0;
                 for (int k = 0; k < samples; k++) {
-                    double angle = rotation + k * 2.399963229728653;
-                    double t = (k + .5) / samples;
-                    V dir = new V((float) (Math.cos(angle) * Math.sqrt(t)),
-                            (float) (Math.sin(angle) * Math.sqrt(t)), (float) Math.sqrt(1 - t));
-                    ray.cast(tree, dir);
+                    ray.cast(tree, floorRay(rotation, k, samples));
                     contact[j] += Math.min(1, ray.distance / .62f) / samples;
-                    if (k % 3 == 0) {
-                        V end = fixture.add(new V((wing ? 1.56f : .17f) * ((k + 1.5f) / samples - .5f), 0, 0));
-                        ray.cast(tree, end.minus(p));
-                        if (ray.distance >= 1) lamp[j] += 3f / samples;
+                    open += Math.min(1, ray.distance / 2.5f) / samples;
+                }
+                // Avoid lighting the chips from inside. Tall legs and rails
+                // still cast onto the slab.
+                if (contact[j] < .995f) {
+                    ray.origin = new V(p.x, p.y, .2f);
+                    ray.cast(tree, DOWN);
+                    float height = .2f - ray.distance;
+                    if (height > p.z && ray.surface.max.z < .2f && ray.surface.n.z > .65f) {
+                        ray.origin = new V(p.x, p.y, height + .003f);
+                        open = 0;
+                        for (int k = 0; k < samples; k++) {
+                            ray.cast(tree, floorRay(rotation, k, samples));
+                            open += Math.min(1, ray.distance / 2.5f) / samples;
+                        }
+                    } else {
+                        ray.origin = p;
                     }
                 }
+                lamp[j] = light.visibility(tree, ray, open);
             }
         });
-        var map = new BufferedImage(size, size, BufferedImage.TYPE_INT_RGB);
-        for (int y = 1; y < size - 1; y++) {
-            for (int x = 1; x < size - 1; x++) {
-                float ao = 0, visibility = 0;
-                for (int r = y - 1; r <= y + 1; r++) for (int c = x - 1; c <= x + 1; c++) {
-                    float weight = (2 - Math.abs(x - c)) * (2 - Math.abs(y - r)) / 16f;
-                    ao += weight * contact[r * size + c];
-                    visibility += weight * lamp[r * size + c];
+    }
+
+    // Estimate the fraction of irradiance reaching an upward receiver.
+    // Use the ceiling and task light weights from warehouse.wgsl. Direct
+    // beams see each fixture, reflected light sees the surrounding room.
+    private static final class FloorLight {
+        private static final V OFFICE = new V(14.075f, 3.718f, 4.09f);
+        private static final V PUMP = new V(15.37f, 18, 4.09f);
+        private static final V STORE = new V(13.41f, 27.29f, 4.09f);
+        private static final V FRONT = new V(4.01f, 6.6f, 5.4f);
+        private static final V BACK = new V(4.01f, 24.2f, 5.4f);
+        private float received, total;
+
+        float visibility(Node tree, Ray ray, float open) {
+            V p = ray.origin;
+            received = total = 0;
+            if (p.x > 8.75f) {
+                bay(tree, ray, p.y < 10.285f ? OFFICE : p.y > 20.515f ? STORE : PUMP, 1.56f, open);
+                if (p.x > 14 && p.y < 10.28f) {
+                    V d = BULBS[p.y < 5.5f ? 4 : 5].minus(p);
+                    float cone = smooth(.28f, .91f, (.53f * d.x + .848f * d.z) / d.length());
+                    task(tree, ray, d, .53f * cone * smooth(0, .85f, Math.min(p.x - 14, 10.28f - p.y)));
+                } else if (p.x > 15 && p.y > 24) {
+                    task(tree, ray, BULBS[7].minus(p), .52f * smooth(0, 1, Math.min(p.x - 15, p.y - 24)));
                 }
-                map.setRGB(x, y, Math.round(255 * ao) << 16 | Math.round(255 * visibility) << 8);
+            } else {
+                bay(tree, ray, FRONT, .17f, open);
+                bay(tree, ray, BACK, .17f, open);
+                if (p.x < -4 && p.y < 11) {
+                    task(tree, ray, BULBS[6].minus(p), .64f * smooth(0, 1, Math.min(-4 - p.x, 11 - p.y)));
+                }
+            }
+            return Math.clamp(received / total, 0f, 1f);
+        }
+
+        private static float smooth(float lo, float hi, float x) {
+            float a = Math.clamp((x - lo) / (hi - lo), 0f, 1f);
+            return a * a * (3 - 2 * a);
+        }
+
+        private void bay(Node tree, Ray ray, V center, float span, float open) {
+            V d = center.minus(ray.origin);
+            float r2 = d.dot(d), cosine = d.z / d.length();
+            float beam = 3.5f * cosine * smooth(-.12f, .92f, cosine) / (1 + r2);
+            float wrap = .861f / (9 + r2);
+            total += beam + wrap;
+            float seen = 0;
+            for (int k = 0; k < 8; k++) {
+                V target = d.add(new V(span * ((k + .5f) / 8 - .5f), 0, 0));
+                if (ray.cast(tree, target) < 0 || ray.distance >= .976f || ray.surface.emissive) seen += .125f;
+            }
+            received += beam * seen + wrap * (seen + (1 - seen) * open);
+        }
+
+        private void task(Node tree, Ray ray, V d, float power) {
+            if (power <= 0) return;
+            float r2 = d.dot(d), wrap = .13f / (1 + r2);
+            float weight = power * (d.z / d.length() + wrap) / ((1 + wrap) * (.072f + r2));
+            total += weight;
+            for (int i = 0; i < 8; i++) {
+                if (seesBulb(tree, ray, d, i)) received += weight * .125f;
             }
         }
+
+    }
+
+    // Offsets on the contact texture, then origin and extent in the cabin's
+    // local XZ plane. Height is measured from the floor, above the wood,
+    // cloth or tile so a receiver never casts a shadow on itself.
+    private record Receiver(int x, int y, int width, int height, float left, float front, float across,
+                            float depth, float heightAboveFloor) {}
+
+    private static final Receiver DINING_TABLE = new Receiver(0, 1024, 320, 256, 1.6f, 2.62f, 1.2f, 1.8f, .792f);
+
+    private static void cabinContact(Node tree, BufferedImage map, Receiver patch, boolean redGreen) {
+        int width = patch.width, height = patch.height;
+        float[] contact = new float[width * height], lamp = new float[contact.length];
+        boolean floor = patch.y == 0;
+        int rays = floor ? 20 : 40;
+        IntStream.range(0, height).parallel().forEach(y -> {
+            Ray ray = new Ray();
+            for (int x = 0; x < width; x++) {
+                int j = y * width + x;
+                float across = patch.left + (x + .5f) * patch.across / width;
+                float depth = patch.front + (y + .5f) * patch.depth / height;
+                // Sample 2 mm above the supporting surface. The runner adds
+                // 4 mm only in the centre, beside the book on the bare boards.
+                boolean cloth = patch == DINING_TABLE && across >= 1.96f && across <= 2.418f
+                        && depth >= 2.7075f && depth <= 4.3305f;
+                // The loose yarn at each end is only 2 to 4 mm thick.
+                // Sample the boards below it, and lift the origin only over
+                // the actual 14 mm pile, with room for its rolled edges.
+                boolean pile = floor && across >= -1.0f && across <= .70f
+                        && depth >= 2.547f && depth <= 5.013f;
+                float receiver = patch.heightAboveFloor + (cloth ? .004f : 0);
+                V p = new V(across, depth - 20, pile ? .017f : receiver);
+                ray.origin = p;
+                double phase = j * 2.399963229728653;
+                for (int k = 0; k < rays; k++) {
+                    ray.cast(tree, floorRay(phase, k, rays));
+                    contact[j] += Math.min(1, ray.distance / (floor ? .33f : .11f)) / rays;
+                }
+                // Combine the visible fraction of each shade with its share
+                // of the direct light on this horizontal receiver.
+                float flux = 0;
+                for (int i = 0; i < CABIN_POWER.length; i++) {
+                    V d = BULBS[i].minus(p);
+                    if (d.z <= 0) continue;
+                    float distance2 = d.dot(d), cosine = d.z / (float) Math.sqrt(distance2);
+                    float weight = CABIN_POWER[i] * cosine / (.072f + distance2);
+                    flux += weight;
+                    int samples = floor ? (i == 0 ? 9 : 4) : 24;
+                    for (int k = 0; k < samples; k++) {
+                        double a = phase + k * 2.399963229728653;
+                        float r = (i == 0 ? .135f : .065f) * (float) Math.sqrt((k + .5) / samples);
+                        V dir = d.add(new V(r * (float) Math.cos(a), r * (float) Math.sin(a), 0));
+                        if (ray.cast(tree, dir) < 0 || ray.surface.emissive || ray.distance > .955f) {
+                            lamp[j] += weight / samples;
+                        }
+                    }
+                }
+                lamp[j] = flux > 0 ? lamp[j] / flux : 1;
+            }
+        });
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                int ambient = Math.round(255 * filterFloor(contact, width, height, x, y));
+                // Leave diffuse fill below occluders. Keep alpha nonzero
+                // through image decoders that premultiply on load.
+                int glow = 32 + Math.round(223 * filterFloor(lamp, width, height, x, y));
+                int offsetX = patch.x + x, offsetY = patch.y + y;
+                int combined = redGreen ? 0xff0000ff | ambient << 16 | glow << 8
+                        : (map.getRGB(offsetX, offsetY) & 0xffff00) | ambient | glow << 24;
+                map.setRGB(offsetX, offsetY, combined);
+            }
+        }
+    }
+
+    // One strip below the floors. RG covers the counter. BA covers the
+    // dining and bedside tables, two stoneware shelves and the hearth.
+    private static void furnishings(Node tree, BufferedImage map) {
+        cabinContact(tree, map, new Receiver(0, 1024, 1024, 256, -1.12f, 5.42f, 4, 1, .944f), true);
+        cabinContact(tree, map, DINING_TABLE, false);
+        cabinContact(tree, map, new Receiver(320, 1024, 192, 192, -1.12f, 4.6f, .75f, .75f, .519f), false);
+        cabinContact(tree, map, new Receiver(512, 1024, 512, 64, -1.12f, 5.86f, 4, .5f, 1.780f), false);
+        cabinContact(tree, map, new Receiver(512, 1088, 512, 64, -1.12f, 5.86f, 4, .5f, 2.235f), false);
+        cabinContact(tree, map, new Receiver(512, 1152, 256, 128, -2.25f, 1.72f, 1.2f, 1, .077f), false);
+    }
+
+    private static void floorLighting(Node tree, Path path) throws IOException {
+        int size = 1024;
+        float[] contact = new float[size * size], lamp = new float[size * size];
+        freightFloor(tree, size, contact, lamp);
+        var map = new BufferedImage(size, size + 256, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 1; y < size - 1; y++) {
+            for (int x = 1; x < size - 1; x++) {
+                int ambient = Math.round(255 * filterFloor(contact, size, size, x, y));
+                int glow = Math.round(255 * filterFloor(lamp, size, size, x, y));
+                map.setRGB(x, y, ambient << 16 | glow << 8);
+            }
+        }
+        cabinContact(tree, map, new Receiver(0, 0, size, size, -3, 0, 6, 6.4f, .001f), false);
+        furnishings(tree, map);
         ImageIO.write(map, "png", path.toFile());
     }
 
@@ -368,6 +573,10 @@ public final class WarehouseLightBaker {
         void trace(Node tree) {
             Face f = face;
             Ray ray = new Ray();
+            // Anchor the sample sequence to the physical surface. Repacking a
+            // chart after an edit in another room must not change its lighting.
+            long phase = cornerKey(f.center) * 0x9e3779b97f4a7c15L;
+            double rotation = (phase >>> 11) * 0x1.0p-53 * (2 * Math.PI);
             for (int x = 0; x < f.w; x++) {
                 int j = y * f.w + x;
                 // Stay a few mm inside the chart, even for texels on an edge.
@@ -381,27 +590,53 @@ public final class WarehouseLightBaker {
                 // shelves. Fine props carry the fixture term at their corners.
                 float light = lampVisibility(tree, ray);
                 if (f.lamp != null) f.lamp[j] = light;
-                // A low discrepancy cosine hemisphere, independently rotated at each texel.
-                double offset = (f.first + x + y * SIZE) * 2.399963229728653;
+                // Neighbours must not repeat the same rays one step farther
+                // along the spiral. Interleave one cosine hemisphere across
+                // the footprint of the chart filter. Narrow strips and edges
+                // still need independent, well-distributed sets.
+                boolean tile = f.w >= 8 && f.h >= 8;
+                int cell = tile ? x % 4 + y % 4 * 4 : 0;
+                int stride = tile ? 16 : 1;
+                double offset = rotation + (tile ? cell * 2.399963229728653
+                        : (x * .754877666 + y * .569840296) * (2 * Math.PI));
                 for (int i = 0; i < f.samples; i++) {
-                    float t = (i + .5f) / f.samples;
-                    double angle = offset + i * 2.399963229728653;
+                    float t = (i + (cell + .5f) / stride) / f.samples;
+                    double angle = offset + i * (stride * 2.399963229728653);
                     V d = f.tangent.mul((float) Math.cos(angle)).add(f.bitangent.mul((float) Math.sin(angle)))
                             .mul((float) Math.sqrt(t)).add(f.n.mul((float) Math.sqrt(1 - t)));
                     int hit = ray.cast(tree, d);
                     f.hits[j * f.samples + i] = hit;
                     f.visibility[j] += Math.min(1, .24f + ray.distance * 2.15f) / f.samples;
-                    if (hit < 0) f.sky[j] += .16f + .84f * Math.max(0, d.z);
+                    if (hit < 0) f.sky[j] += outsideLight(d.z);
                 }
                 if (f.lamp == null) f.visibility[j] *= .47f + .53f * light;
             }
         }
 
-        void scatter(float[] radiance, float[] incoming, int component) {
+        void scatter(float[] radiance, float[] incoming, int component, float power) {
             Face f = face;
+            // Dusk raises the lights in the cabin. The porch and the hot
+            // coals behind the oven door maintain their own light levels.
+            // The firebox is tagged by blue < .22 in sRGB in freightLight.
+            boolean lamp = f.center.y > -20 && f.center.y < -10 && f.albedo[2] >= .036f;
+            float emission = lamp ? power : 5;
             for (int x = 0; x < f.w; x++) {
                 int k = f.first + y * SIZE + x;
-                radiance[k] = f.albedo[component] * (f.emissive ? 5 : incoming[k]);
+                radiance[k] = f.albedo[component] * (f.emissive ? emission : incoming[k]);
+            }
+        }
+
+        void subtractDirect(float[] incoming, float[] bulbs) {
+            Face f = face;
+            for (int x = 0; x < f.w; x++) {
+                int start = (y * f.w + x) * f.samples;
+                float sum = 0;
+                for (int i = start; i < start + f.samples; i++) {
+                    int hit = f.hits[i];
+                    if (hit >= 0) sum += bulbs[hit];
+                }
+                int index = f.first + y * SIZE + x;
+                incoming[index] = Math.max(0, incoming[index] - sum / f.samples);
             }
         }
 
@@ -421,39 +656,32 @@ public final class WarehouseLightBaker {
 
     }
 
-    private static final class Face {
-        final V a, ab, ac, n, tangent, bitangent, center, min, max;
+    private static final class Face extends BakeGeometry.Facet {
+        final V n, tangent, bitangent;
         final float skew;
         final int first, w, h, samples;
         final float[] albedo = new float[3], sky, visibility, lamp;
-        final boolean emissive, panel;
+        final boolean emissive;
         final int[] hits;
 
         Face(WarehouseCharts in) {
+            super(read(in, 0), read(in, 1), read(in, 2), in.paint() < 0);
             int paint = in.paint();
-            panel = paint < 0;
             emissive = ((paint >>> 24) & 127) == 4;
             for (int k = 0; k < 3; k++)
                 albedo[k] = (float) Math.pow((paint >> (16 - k * 8) & 255) / 255., 2.2);
-            a = read(in, 0);
             int x = in.texel(0, 0) / 16, y = in.texel(0, 1) / 16;
-            V b = read(in, 1);
             w = in.texel(1, 0) / 16 - x + 1;
-            V c = read(in, 2);
             float u = in.texel(2, 0) / 16f - x - .5f;
             h = in.texel(2, 1) / 16 - y + 1;
             skew = w == 1 ? 0 : u / (w - 1);
             first = y * SIZE + x;
-            ab = b.minus(a);
-            ac = c.minus(a);
-            V opposite = panel ? b.add(ac) : a;
-            center = panel ? b.add(c).mul(.5f) : a.add(b).add(c).mul(1f / 3);
-            min = a.min(b).min(c).min(opposite);
-            max = a.max(b).max(c).max(opposite);
             n = ab.cross(ac).unit();
             tangent = ab.unit();
             bitangent = n.cross(tangent);
-            samples = w * h == 1 ? RAYS / 2 : RAYS;
+            // Large walls and floors reveal even low-frequency error in
+            // skylight and small emitters. Most of the props need one pixel.
+            samples = w * h == 1 ? RAYS / 2 : w * h >= 1024 ? RAYS * 2 : RAYS;
             hits = new int[w * h * samples];
             sky = new float[w * h];
             visibility = new float[w * h];
@@ -477,133 +705,17 @@ public final class WarehouseLightBaker {
             return total / weight;
         }
 
-        void intersect(Ray ray) {
-            V p = ray.dir.cross(ac);
-            float det = ab.dot(p);
-            if (Math.abs(det) < 1e-9f) return;
-            V t = ray.origin.minus(a);
-            float u = t.dot(p) / det;
-            if (u < 0 || u > 1) return;
-            V q = t.cross(ab);
-            float v = ray.dir.dot(q) / det;
-            if (v < 0 || v > (panel ? 1 : 1 - u)) return;
-            float d = ac.dot(q) / det;
-            if (d < .0001f || d >= ray.distance) return;
-            ray.distance = d;
-            ray.surface = this;
-            ray.hit = first + Math.round((u + skew * v) * (w - 1)) + SIZE * Math.round(v * (h - 1));
-        }
-
     }
 
-    private static final class Ray {
-        V origin, dir, inverse;
+    private static final class Ray extends BakeGeometry.Ray {
         Face surface;
-        int hit;
-        float distance;
 
         int cast(Node tree, V direction) {
-            hit = -1;
-            distance = Float.MAX_VALUE;
-            dir = direction;
-            inverse = new V(1 / dir.x, 1 / dir.y, 1 / dir.z);
-            tree.trace(this);
-            return hit;
-        }
-
-    }
-
-    private static final class Node {
-        final V min, max;
-        final Node left, right;
-        final Face[] leaves;
-        final int axis;
-
-        Node(Face[] faces, int first, int end) {
-            V low = faces[first].min, high = faces[first].max;
-            for (int i = first + 1; i < end; i++) {
-                low = low.min(faces[i].min);
-                high = high.max(faces[i].max);
-            }
-            min = low;
-            max = high;
-            V span = max.minus(min);
-            axis = span.x > span.y && span.x > span.z ? 0 : span.y > span.z ? 1 : 2;
-            if (end - first <= 6) {
-                leaves = Arrays.copyOfRange(faces, first, end);
-                left = right = null;
-            } else {
-                leaves = null;
-                Arrays.sort(faces, first, end, Comparator.comparingDouble(f -> f.center.get(axis)));
-                int mid = (first + end) >>> 1;
-                left = new Node(faces, first, mid);
-                right = new Node(faces, mid, end);
-            }
-        }
-
-        void trace(Ray ray) {
-            V a = min.minus(ray.origin).product(ray.inverse);
-            V b = max.minus(ray.origin).product(ray.inverse);
-            V lo = a.min(b), hi = a.max(b);
-            float entry = Math.max(lo.x, Math.max(lo.y, lo.z));
-            float exit = Math.min(hi.x, Math.min(hi.y, hi.z));
-            if (entry > exit || exit < 0 || entry >= ray.distance) return;
-            if (leaves != null) {
-                for (Face f : leaves) f.intersect(ray);
-            } else if (ray.dir.get(axis) > 0) {
-                left.trace(ray);
-                right.trace(ray);
-            } else {
-                right.trace(ray);
-                left.trace(ray);
-            }
-        }
-
-    }
-
-    private record V(float x, float y, float z) {
-        float get(int i) {
-            return i == 0 ? x : i == 1 ? y : z;
-        }
-
-        float dot(V v) {
-            return x * v.x + y * v.y + z * v.z;
-        }
-
-        float length() {
-            return (float) Math.sqrt(dot(this));
-        }
-
-        V unit() {
-            return mul(1 / Math.max(.0000001f, length()));
-        }
-
-        V mul(float k) {
-            return new V(x * k, y * k, z * k);
-        }
-
-        V product(V v) {
-            return new V(x * v.x, y * v.y, z * v.z);
-        }
-
-        V cross(V v) {
-            return new V(y * v.z - z * v.y, z * v.x - x * v.z, x * v.y - y * v.x);
-        }
-
-        V add(V v) {
-            return new V(x + v.x, y + v.y, z + v.z);
-        }
-
-        V minus(V v) {
-            return new V(x - v.x, y - v.y, z - v.z);
-        }
-
-        V min(V v) {
-            return new V(Math.min(x, v.x), Math.min(y, v.y), Math.min(z, v.z));
-        }
-
-        V max(V v) {
-            return new V(Math.max(x, v.x), Math.max(y, v.y), Math.max(z, v.z));
+            trace(tree, direction);
+            surface = (Face) nearest;
+            if (surface == null) return -1;
+            return surface.first + Math.round((u + surface.skew * v) * (surface.w - 1))
+                    + SIZE * Math.round(v * (surface.h - 1));
         }
 
     }

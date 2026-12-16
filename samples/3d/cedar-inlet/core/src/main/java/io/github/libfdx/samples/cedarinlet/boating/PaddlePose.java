@@ -94,7 +94,8 @@ public final class PaddlePose {
         // Bring the hands forward off the lap before planting the blade.
         double entry = 4 * push * (1 - push) * (1 - lift);
         double recovery = Math.max(0, -drive);
-        double pitch = boarded ? .30 * (1 - push) + (.065 - .43 * sweep) * push + .14 * entry : -Math.PI * .5;
+        // Stow the handle on the stern seat and the blade on the higher centre thwart.
+        double pitch = boarded ? .30 * (1 - push) + (.065 - .43 * sweep) * push + .14 * entry : -1.6081;
         double roll = boarded ? 1.58 + push * (-.885 - .035 * Math.max(0, drive) + .39 * recovery) : 0;
         double raised = Math.min(1, 2 * lift), forward = Math.max(0, 2 * lift - 1);
         // Keep the blade above the gunwale while sweeping it over the cockpit.
@@ -110,8 +111,8 @@ public final class PaddlePose {
                 boarded
                         ? (float) (.86 + push * (.32 + .016 * sweep - .055 * Math.max(0, drive) - .09 * recovery)
                                 + .22 * forward)
-                        : .57f;
-        grip[2] = boarded ? (float) (-.83 + push * (.185 - .075 * sweep + .03 * drive) + .10 * entry + .18 * forward) : -1.08f;
+                        : .40374f;
+        grip[2] = boarded ? (float) (-.83 + push * (.185 - .075 * sweep + .03 * drive) + .10 * entry + .18 * forward) : -1.355f;
         angles[0] = (float) Math.sin(pitch);
         angles[1] = (float) Math.cos(pitch);
         angles[2] = (float) Math.sin(roll);
