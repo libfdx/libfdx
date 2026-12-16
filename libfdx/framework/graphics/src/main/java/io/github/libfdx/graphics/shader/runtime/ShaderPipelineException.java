@@ -10,10 +10,12 @@ import io.github.libfdx.graphics.shader.ShaderModuleDescriptor;
  * snapshots diagnostic text only and never regenerates source or holds the pipeline alive.
  */
 public final class ShaderPipelineException extends FdxException {
+    private final String reason;
     private final String label;
     private final String vertex;
     private final String fragment;
-    private final String report;
+    private final String heading;
+    private final String details;
 
     /**
      * Captures the immutable request and optional generated module at the failure site.
@@ -22,16 +24,32 @@ public final class ShaderPipelineException extends FdxException {
      */
     public ShaderPipelineException(ShaderPipelineRequest request, ShaderModuleDescriptor module,
             String reason, String details, Throwable cause) {
-        this(request, describe(request, module, reason), details, cause);
+        this(request, module, reason, preview(details), details, cause);
     }
 
-    private ShaderPipelineException(ShaderPipelineRequest request, String summary, String details, Throwable cause) {
-        super(summary + preview(details), cause);
+    /**
+     * Providers can supply a short explanation and a source-free diagnostic for logs and
+     * clipboard use via {@link #getMessage()}. Only {@link #report()} includes the unabridged
+     * driver output. Pass null for unavailable diagnostic, details or cause.
+     */
+    public ShaderPipelineException(ShaderPipelineRequest request, ShaderModuleDescriptor module,
+            String reason, String diagnostic, String details, Throwable cause) {
+        this(request, reason, describe(request, module, reason), diagnostic, details, cause);
+    }
+
+    private ShaderPipelineException(ShaderPipelineRequest request, String reason, String heading,
+            String diagnostic, String details, Throwable cause) {
+        super(heading + diagnosticText(diagnostic), cause);
+        this.reason = reason;
+        this.heading = heading;
         label = request.label();
         vertex = request.vertexEntryPoint();
         fragment = request.fragmentEntryPoint();
-        report = details == null || details.isEmpty() ? summary : summary + "\n" + details;
+        this.details = details;
     }
+
+    /** Short provider explanation for a status line, without the pipeline metadata or driver dump. */
+    public String reason() { return reason; }
 
     /** Submitted pipeline label, possibly empty. */
     public String label() { return label; }
@@ -43,7 +61,9 @@ public final class ShaderPipelineException extends FdxException {
     public String fragmentEntryPoint() { return fragment; }
 
     /** Full text for a local diagnostic report. Driver output can include generated shader source. */
-    public String report() { return report; }
+    public String report() {
+        return details == null || details.isEmpty() ? getMessage() : heading + "\n" + details;
+    }
 
     private static String describe(ShaderPipelineRequest request, ShaderModuleDescriptor module, String reason) {
         String summary = reason + "\nPipeline: " + request.label() + " (pass " + request.passId().value()
@@ -56,12 +76,18 @@ public final class ShaderPipelineException extends FdxException {
         return summary;
     }
 
+    private static String diagnosticText(String text) {
+        if (text == null || text.isEmpty()) return "";
+        return "\n" + (text.length() > 1024 ? text.substring(0, 1024) + " …" : text);
+    }
+
     private static String preview(String text) {
         if (text == null || text.isEmpty()) return "";
-        int end = Math.min(480, text.length());
-        int newline = text.indexOf('\n');
-        if (newline > 0) end = Math.min(end, newline);
-        return "\n" + text.substring(0, end) + (end < text.length() ? " …" : "");
+        int start = 0;
+        while (start < text.length() && text.charAt(start) <= ' ') start++;
+        int end = start;
+        while (end < text.length() && end - start < 480 && text.charAt(end) != '\n' && text.charAt(end) != '\r') end++;
+        return text.substring(start, end) + (end < text.length() ? " …" : "");
     }
 
 }

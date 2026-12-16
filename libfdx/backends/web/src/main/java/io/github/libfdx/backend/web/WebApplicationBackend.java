@@ -58,6 +58,7 @@ import org.teavm.runtime.Fiber;
  */
 public final class WebApplicationBackend implements ApplicationBackend, Application, AnimationFrameCallback {
     public static final ProviderId ID = ProviderId.of("web");
+
     private static final List<WebApplicationBackend> ACTIVE_BACKENDS = new ArrayList<WebApplicationBackend>();
     private static final long MINIMUM_PRELOAD_DISPLAY_MILLIS = 2000L;
 
@@ -105,6 +106,16 @@ public final class WebApplicationBackend implements ApplicationBackend, Applicat
     private float deltaTime;
     private long frameId;
     private double frameTimestamp;
+
+    /**
+     * Snapshot the UTC time, optional hosted revision link and browser user agent for a local
+     * diagnostic report. Call on the browser event loop at the time of failure.
+     */
+    @JSBody(script = """
+            var link=document.querySelector('body > .libfdx-revision');
+            return 'Time: '+new Date().toISOString()+(link ? '\\nBuild: '+link.href : '')+'\\nBrowser: '+navigator.userAgent;
+            """)
+    public static native String diagnosticContext();
 
     /**
      * Returns the identifier of the provider backing this object.

@@ -92,6 +92,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 public final class CedarInletApplication extends ApplicationAdapter {
     private static final float MIRROR_SCALE = .69f;
@@ -148,7 +149,8 @@ public final class CedarInletApplication extends ApplicationAdapter {
     private final OptionalPipelines ridge = new OptionalPipelines(RIDGE_PIPELINE, GraphicsSettings.Relief.SILHOUETTE);
     private final OptionalPipelines parallax = new OptionalPipelines(PARALLAX_PIPELINE, GraphicsSettings.Relief.PARALLAX);
     private final OptionalPipelines wire = new OptionalPipelines(WIRE_FILL, null);
-    private String shaderNotice, shaderEntries, shaderReport;
+    private String shaderNotice, shaderReason, shaderEntries, shaderReport;
+    private Supplier<String> shaderReportContext;
     private final Wireframe wireframe = new Wireframe();
     private boolean wireActive;
     private float wireLabelTime;
@@ -673,6 +675,11 @@ public final class CedarInletApplication extends ApplicationAdapter {
         uiVisibilityChanged = listener;
     }
 
+    /** Query optional host diagnostics when a pipeline fails, even if the player copies the report later. */
+    public void shaderReportContext(Supplier<String> context) {
+        shaderReportContext = context;
+    }
+
     private void setUiVisible(boolean visible) {
         if (uiVisible == visible) return;
         uiVisible = visible;
@@ -769,7 +776,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
                             return;
                         }
                         float toolbarHeight = wireActive ? 194 : 120;
-                        ui.stack(Ui.modifier().fillWidth().height(toolbarHeight + (shaderNotice == null ? 0 : 110)), toolbar -> {
+                        ui.stack(Ui.modifier().fillWidth().height(toolbarHeight + (shaderNotice == null ? 0 : 134)), toolbar -> {
                             composeToolbar(toolbar, uiWidth, device);
                             if (shaderNotice != null) composeShaderNotice(toolbar, uiWidth);
                         });
@@ -1639,14 +1646,15 @@ public final class CedarInletApplication extends ApplicationAdapter {
 
     private void composeShaderNotice(UiScope ui, float uiWidth) {
         float width = Math.min(414, uiWidth - 24);
-        ui.stack(Ui.modifier().offset(12, wireActive ? 200 : 126).size(width, 104), notice -> {
-            notice.panel(Ui.modifier().size(width, 104).style("settingsPanel"), null);
+        ui.stack(Ui.modifier().offset(12, wireActive ? 200 : 126).size(width, 128), notice -> {
+            notice.panel(Ui.modifier().size(width, 128).style("settingsPanel"), null);
             notice.text(shaderNotice, Ui.modifier().offset(10, 6).size(width - 20, 22).style("canoeText"));
-            notice.text(shaderEntries, Ui.modifier().offset(10, 30).size(width - 20, 22).style("canoeText"));
-            notice.button("Copy shader report", Ui.modifier().offset(10, 58).size(174, 36).style("inletSettings"),
+            notice.text(shaderReason, Ui.modifier().offset(10, 30).size(width - 20, 22).style("canoeText"));
+            notice.text(shaderEntries, Ui.modifier().offset(10, 54).size(width - 20, 22).style("canoeText"));
+            notice.button("Copy shader report", Ui.modifier().offset(10, 82).size(174, 36).style("inletSettings"),
                     () -> fdx.input().clipboard().setText(shaderReport));
-            notice.button("Dismiss", Ui.modifier().offset(width - 104, 58).size(94, 36).style("inletSettings"), () -> {
-                shaderNotice = shaderEntries = shaderReport = null;
+            notice.button("Dismiss", Ui.modifier().offset(width - 104, 82).size(94, 36).style("inletSettings"), () -> {
+                shaderNotice = shaderReason = shaderEntries = shaderReport = null;
                 hud.requestCompose();
             });
         });
@@ -2923,6 +2931,9 @@ public final class CedarInletApplication extends ApplicationAdapter {
                 var request = requests[slot];
                 if (request != null && selected) {
                     var device = fdx.graphics().main().device();
+                    // Submit the two large WebGPU programs in sequence. WebGL can link them in parallel.
+                    if (browser && first == PARALLAX_PIPELINE && slot == 1 && pipelines[first] == null
+                            && device.providerId().value().equals("wgpu")) return;
                     if (device.shaderPreparationCapabilities().equals(ShaderPreparationCapabilities.UNAVAILABLE)) {
                         var module = own(device.createShaderModule(request.sourceDescriptor()));
                         pipelines[index] = own(device.createRenderPipeline(request.pipelineDescriptor(module)));
@@ -2959,10 +2970,13 @@ public final class CedarInletApplication extends ApplicationAdapter {
             graphicsSettings.saveChanges();
             String name = relief == null ? "Wireframe" : relief.label;
             shaderNotice = name + " unavailable (pass " + index + ")";
+            shaderReason = error.reason();
             shaderEntries = error.vertexEntryPoint() + " / " + error.fragmentEntryPoint();
-            shaderReport = shaderNotice + "\n" + error.report()
-                    + (shaderReport == null ? "" : "\n\n" + shaderReport);
-            fdx.logger().warn(shaderNotice + "\n" + error.getMessage());
+            String report = shaderNotice + "\n" + error.getMessage()
+                    + "\nCurrent relief: " + graphicsSettings.relief().label
+                    + (shaderReportContext == null ? "" : "\n" + shaderReportContext.get());
+            shaderReport = report + (shaderReport == null ? "" : "\n\n" + shaderReport);
+            fdx.logger().warn(report);
             hud.requestCompose();
         }
 

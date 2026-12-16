@@ -86,6 +86,7 @@ final class WGPUWebPreparation extends WGPUPreparation {
         private Throwable failure;
         private boolean started, done, cancelled, finished, disposed, released;
         private boolean awaitingSlot, submitted, refreshed, cacheEligible;
+        private long pipelineStart;
         private final ArrayDeque<Runnable> loadingWork = new ArrayDeque<>();
 
         Job(ShaderPipelineRequest request) { this.request = request; }
@@ -178,6 +179,7 @@ final class WGPUWebPreparation extends WGPUPreparation {
                     }
                 };
                 trace.enter(ShaderPreparationPhase.PIPELINE);
+                pipelineStart = System.nanoTime();
                 context.nativeDevice().createRenderPipelineAsync(inputs.descriptor,
                         WGPUCallbackMode.AllowSpontaneous, callback);
             } catch (Throwable error) {
@@ -199,8 +201,9 @@ final class WGPUWebPreparation extends WGPUPreparation {
             try {
                 if (failure == null && !cancelled && !closed && !domain.isClosed()) {
                     if (status != WGPUCreatePipelineAsyncStatus.Success || pipeline == null || !pipeline.isValid()) {
-                        throw new ShaderPipelineException(request, source, "WebGPU async pipeline failed ("
-                                + status + (refreshed ? ", after cache refresh" : "") + ")", message, null);
+                        long elapsedMillis = (System.nanoTime() - pipelineStart) / 1_000_000L;
+                        throw WGPUPipelineFailure.rejected(request, source, String.valueOf(status), message,
+                                refreshed, elapsedMillis);
                     }
                     output = inputs.takePipeline(pipeline);
                     pipeline = null;

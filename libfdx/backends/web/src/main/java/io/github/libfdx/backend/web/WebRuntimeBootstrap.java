@@ -85,7 +85,8 @@ final class WebRuntimeBootstrap {
     }
 
     static void reportPipelineFailure(ShaderPipelineException failure, WebApplicationConfig.PipelineFailureAction recovery) {
-        showFailure(failure.getMessage(), failure.report(), recovery != null ? recovery.label() : null,
+        showFailure(failure.getMessage() + "\n" + WebApplicationBackend.diagnosticContext(), failure.report(),
+                recovery != null ? recovery.label() : null,
                 recovery != null ? recovery.action()::run : null);
     }
 
@@ -103,10 +104,7 @@ final class WebRuntimeBootstrap {
             if(report) {
                 output.style.cssText+='overflow-wrap:anywhere;font-size:15px;line-height:1.6;padding:24px;color:#ffe7dc;';
                 output.style.userSelect='text';
-                var link=document.querySelector('body > .libfdx-revision');
-                var context=(link ? '\\nBuild: '+link.href : '')+'\\nBrowser: '+navigator.userAgent;
-                report+=context;
-                output.textContent+=context+'\\n\\n';
+                output.textContent+='\\n\\n';
                 var button=function(text,action) {
                     var element=document.createElement('button');
                     element.type='button';
@@ -119,17 +117,23 @@ final class WebRuntimeBootstrap {
                 };
                 var details=document.createElement('details');
                 var summary=document.createElement('summary');
-                summary.textContent='Full shader report';
+                summary.textContent='Full driver output (may include shader source)';
                 summary.style.cursor='pointer';
                 details.appendChild(summary);
                 details.appendChild(document.createTextNode(report));
                 var manual=function() {
-                    details.open=true;
-                    copy.textContent='Select and copy the report below';
+                    var selection=window.getSelection();
+                    if(selection) {
+                        var range=document.createRange();
+                        range.selectNodeContents(output.firstChild);
+                        selection.removeAllRanges();
+                        selection.addRange(range);
+                    }
+                    copy.textContent='Copy the selected report manually';
                 };
                 var copy=button('Copy shader report',function() {
                     if(!navigator.clipboard || !navigator.clipboard.writeText) { manual(); return; }
-                    navigator.clipboard.writeText(report).then(function(){copy.textContent='Report copied';},manual);
+                    navigator.clipboard.writeText(message).then(function(){copy.textContent='Report copied';},manual);
                 });
                 if(recover) button(label,function(){recover();});
                 output.appendChild(details);

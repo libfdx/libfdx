@@ -5363,7 +5363,7 @@ fn parallaxShift(v:Surface)->MaterialOffset {
     return sceneColorAt(v,parallaxShift(v),true);
 }
 @fragment fn propParallaxFragment(v:Surface)->@location(0) vec4f {
-    return objectColor(v,parallaxShift(v),INSTANCED_PROPS);
+    return objectColor(v,propParallaxShift(v),INSTANCED_PROPS);
 }
 
 @vertex fn waterDepthVertex(@location(0) position:vec3f, @location(2) uv:vec2f,

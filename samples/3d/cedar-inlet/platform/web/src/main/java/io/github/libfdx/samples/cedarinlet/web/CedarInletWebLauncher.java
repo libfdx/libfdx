@@ -29,6 +29,7 @@ public final class CedarInletWebLauncher {
         var demo = new CedarInletApplication(0, gpu, () -> switchRenderer(gpu ? "webgl" : "webgpu"),
                 store, new WebOpeningScheduler());
         demo.benchmarkOnLoad(benchmarkRequested());
+        demo.shaderReportContext(WebApplicationBackend::diagnosticContext);
         demo.onUiVisibilityChanged(CedarInletWebLauncher::showRevision);
         new WebApplicationBackend().start(config, demo);
     }

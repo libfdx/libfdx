@@ -116,6 +116,12 @@ class ShoreShadersTest {
                         assertFalse(glsl.contains("pebbleGround("));
                         assertFalse(glsl.contains("f_floorMap_"));
                     }
+                    if (fragment.equals("propParallaxFragment")) {
+                        assertTrue(glsl.contains("fdxHeightStep("), "Instanced bark still traces the height map");
+                        assertFalse(glsl.contains("sampleProfile("), "Keep the layered terrain search out of the prop shader");
+                        assertFalse(glsl.contains("pebbleLevels("));
+                    }
+                    if (fragment.equals("parallaxFragment")) assertTrue(glsl.contains("sampleProfile("));
                     if (fragment.equals("waterDepthFragment")) {
                         assertFalse(glsl.contains("lake("));
                         assertFalse(glsl.contains("lakeAir("));

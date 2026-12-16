@@ -274,6 +274,7 @@ struct RidgeHit { @location(0) color:vec4f, @builtin(frag_depth) depth:f32 };
     return RidgeHit(encodeSurface(s,rgb,submerged),depth);
 }
 
+const BARK_DEPTH=.023;
 fn reliefDepth(mat:f32,p:vec3f)->f32 {
     if(mat==2. || mat==17.){
         let bands=shoreBands(p);
@@ -282,7 +283,7 @@ fn reliefDepth(mat:f32,p:vec3f)->f32 {
     }
     if(mat==3.){return .012;}
     if(mat==12.){return .077;}
-    if(mat==13.){return .023;}
+    if(mat==13.){return BARK_DEPTH;}
     if(mat==1. || mat==18. || mat==15.){return .024;}
     if(mat==0. || mat==10.){return .014;}
     return 0.;
@@ -534,11 +535,13 @@ fn pebbleGround(bank:BankChart,n:vec3f,px:vec3f,py:vec3f,strength:f32)->GroundSa
     sum.normal=normalize(sum.normal);return sum;
 }
 
+fn singleHeight(chart:ReliefChart,st:vec2f)->f32 {
+    return clamp(.5+(reliefAt(chart,st+chart.first)-chart.center)*chart.gain,0.,1.);
+}
+
 fn chartHeight(chart:ReliefChart,t:f32)->f32 {
     let st=chart.uv+chart.travel*t;
-    if(chart.weights.x==1.){
-        return clamp(.5+(reliefAt(chart,st+chart.first)-chart.center)*chart.gain,0.,1.);
-    }
+    if(chart.weights.x==1.){return singleHeight(chart,st);}
     if(chart.tile.x==.125 && chart.tile.y==0.){
         let levels=pebbleLevels(chart,st);
         return max(levels.x,max(levels.y,levels.z));
@@ -667,23 +670,49 @@ fn displacementDepth(v:Surface,mat:f32)->f32 {
     return full;
 }
 
-fn materialOffset(v:Surface,mat:f32,n:vec3f,px:vec3f,py:vec3f,dx:vec2f,dy:vec2f)->MaterialOffset {
-    var offset:MaterialOffset;
-    let depth=displacementDepth(v,mat);
-    if(depth<=0.){return offset;}
-    let foot=max(length(px),length(py));
+fn materialRay(v:Surface,depth:f32,n:vec3f,px:vec3f,py:vec3f,dx:vec2f,dy:vec2f)->FdxHeightRay {
+    if(depth<=0.){return FdxHeightRay();}
     let eye=normalize(eyePosition()-v.world);
     let incidence=dot(eye,n);
-    if(incidence<=.01){return offset;}
+    if(incidence<=.01){return FdxHeightRay();}
     let projected=projectedRelief(depth,distance(eyePosition(),v.world));
     let strength=smoothstep(.65,1.65,projected);
-    if(strength<=0.){return offset;}
-    let ray=fdxHeightRay(eye,n,px,py,dx,dy,depth*strength,.20,reliefSpan());
+    if(strength<=0.){return FdxHeightRay();}
+    return fdxHeightRay(eye,n,px,py,dx,dy,depth*strength,.20,reliefSpan());
+}
+
+fn materialSteps(pixels:f32)->f32 {return clamp(ceil(pixels*.42),3.,10.);}
+
+// ForestStands draws rocks, plants and bark. Only bark (including trunks
+// and windfall) has nonzero displacement. Keep terrain's nested chart
+// search out of this pipeline, even on compilers that inline every branch.
+fn propParallaxShift(v:Surface)->MaterialOffset {
+    let px=dpdx(v.world);let py=dpdy(v.world);
+    let dx=dpdx(v.uvMaterial.xy);let dy=dpdy(v.uvMaterial.xy);
+    let mat=sceneryMaterial(round(v.uvMaterial.z));
+    if(mat!=13.){return MaterialOffset();}
+    let ray=materialRay(v,BARK_DEPTH,sceneryNormal(v,mat),px,py,dx,dy);
+    if(dot(ray.screen,ray.screen)<.16){return MaterialOffset();}
+    let foot=max(abs(dx),abs(dy));
+    let chart=reliefChart(6,v.uvMaterial.xy,ray.uv,max(foot.x,foot.y));
+    let pixels=length(ray.screen);
+    var search=fdxHeightSearch(pixels,materialSteps(pixels),0,.35);
+    for(var i=0;i<12;i++){
+        search=fdxHeightStep(search,singleHeight(chart,chart.uv+chart.travel*search.t));
+        if(search.done){break;}
+    }
+    return MaterialOffset(ray.world*search.t,ray.uv*search.t,vec3f(0.));
+}
+
+fn materialOffset(v:Surface,mat:f32,n:vec3f,px:vec3f,py:vec3f,dx:vec2f,dy:vec2f)->MaterialOffset {
+    var offset:MaterialOffset;
+    let ray=materialRay(v,displacementDepth(v,mat),n,px,py,dx,dy);
     let screenTravel=ray.screen;
     if(dot(screenTravel,screenTravel)<.16){return offset;}
+    let foot=max(length(px),length(py));
     let uvTravel=ray.uv;
     let profile=materialProfile(v,mat,n,ray.world,uvTravel,foot,max(abs(dx),abs(dy)));
-    let steps=clamp(ceil(length(screenTravel)*.42),3.,10.);
+    let steps=materialSteps(length(screenTravel));
     let stride=1./steps;
     let refinePebbles=profile.weights.x>.08 && profile.charts[0].tile.x==.125 && profile.charts[0].tile.y==0.
             && length(screenTravel)*stride>.7;
