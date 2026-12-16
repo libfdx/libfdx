@@ -27,6 +27,7 @@ import org.lwjgl.glfw.GLFWErrorCallback;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -92,6 +93,43 @@ final class DesktopStartupTest {
             GLFW.glfwSetErrorCallback(previous);
             sentinel.free();
         }
+    }
+
+    @Test
+    void borderlessStartupUsesWholeMonitorAndPreservesWindowPreferences() {
+        var config = config(() -> attachment(() -> {})).size(512, 384);
+        assertFalse(config.borderlessFullscreen());
+        assertSame(config, config.borderlessFullscreen(true));
+        config.maximized(true);
+        var backend = new DesktopApplicationBackend();
+        backend.start(config, new ApplicationAdapter() {
+            @Override
+            public void create(Fdx fdx) {
+                var display = fdx.displays().main();
+                assertEquals(display.monitorWidth(), display.width());
+                assertEquals(display.monitorHeight(), display.height());
+                assertEquals(display.monitorX(), display.x());
+                assertEquals(display.monitorY(), display.y());
+                assertEquals(display.width(), display.framebufferWidth());
+                assertEquals(display.height(), display.framebufferHeight());
+                fdx.app().requestExit();
+            }
+
+        });
+        assertTrue(config.displayConfig().maximized());
+        assertFalse(config.displayConfig().visible());
+        assertEquals(512, config.displayConfig().width());
+        assertEquals(384, config.displayConfig().height());
+        backend.start(config.borderlessFullscreen(false).maximized(false), new ApplicationAdapter() {
+            @Override
+            public void create(Fdx fdx) {
+                var display = fdx.displays().main();
+                assertEquals(512, display.width());
+                assertEquals(384, display.height());
+                fdx.app().requestExit();
+            }
+
+        });
     }
 
     @Test
