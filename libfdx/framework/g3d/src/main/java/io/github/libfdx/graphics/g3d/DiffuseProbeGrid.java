@@ -31,6 +31,45 @@ public record DiffuseProbeGrid(int columns, int rows, int layers) {
     }
 
     /**
+     * Tight RGB8 storage for the terminal vertices of one or more grids. A row contains
+     * complete probes, each using three texels per path. Leave unused final-row slots and
+     * missed paths black. The returned offsets address pixels. The probe count is limited
+     * to 2^24 so every probe index is exactly representable on WebGL. This layout and
+     * the sampling functions do not depend on which light or shadow projection is used.
+     */
+    public record PathAtlas(int probes, int probesPerRow, int pathsPerProbe) {
+        public PathAtlas {
+            if (probes <= 0 || probes > 1 << 24 || probesPerRow <= 0 || pathsPerProbe <= 0
+                    || (long) probesPerRow * pathsPerProbe > Integer.MAX_VALUE / 3
+                    || (long) probesPerRow * pathsPerProbe * 3 > Integer.MAX_VALUE / (1 + (probes - 1) / probesPerRow)) {
+                throw new IllegalArgumentException("Invalid probe path layout");
+            }
+        }
+
+        public int width() {
+            return probesPerRow * pathsPerProbe * 3;
+        }
+
+        public int height() {
+            return 1 + (probes - 1) / probesPerRow;
+        }
+
+        /** Offset of the first of the three pixels passed to {@link DiffuseProbeGrid#encodePath}. */
+        public int offset(int probe, int path) {
+            if (probe < 0 || probe >= probes || path < 0 || path >= pathsPerProbe) {
+                throw new IndexOutOfBoundsException();
+            }
+            return 3 * (probe * pathsPerProbe + path);
+        }
+
+        /** A constant expression for the dimensions argument of the WGSL diffusePathStart function. */
+        public String wgslDimensions() {
+            return "vec2u(" + probesPerRow + "u," + pathsPerProbe + "u)";
+        }
+
+    }
+
+    /**
      * Write one path endpoint as three consecutive RGB8 pixels in caller storage.
      * Supply normalized scene coordinates in [0,1], a nonzero normal and linear
      * RGB path throughput. Positions use 16 bits per axis. The last pixel stores
@@ -63,7 +102,13 @@ public record DiffuseProbeGrid(int columns, int rows, int layers) {
     }
 
     /** Append once to a WGSL module. Path texels must be read without filtering or
-     * sRGB conversion. Pass probe coordinates in grid units and tile offsets in texels. */
+     * sRGB conversion. Pass probe coordinates in grid units and tile offsets in texels.
+     * For packed paths, call {@code diffusePathStart} once with the probe index and
+     * {@link PathAtlas#wgslDimensions()}. Pass the texture extent, start and path index
+     * to {@code diffusePathLookup}. It returns normalized texel centres. Read the
+     * attributes first, skip black entries, then read high and low and decode all
+     * three samples with {@code diffusePath}. The caller owns the sampler and lighting.
+     */
     public static final String WGSL = """
             struct DiffusePath { position:vec3f, normal:vec3f, energy:vec3f }
             fn diffusePath(high:vec3f,low:vec3f,attr:vec3f)->DiffusePath {
@@ -74,6 +119,17 @@ public record DiffuseProbeGrid(int columns, int rows, int layers) {
                 if(n.z<0.){n=vec3f((1.-abs(xy.yx))*select(vec2f(-1.),vec2f(1.),xy>=vec2f(0.)),n.z);}
                 let rgb=vec3f(f32((code>>8u)&15u),f32((code>>4u)&15u),f32(code&15u))/15.;
                 return DiffusePath((256.*high+low)/257.,normalize(n),rgb*rgb);
+            }
+            // dimensions = (probes per row, paths per probe). Float division avoids an
+            // integer mix in the translated GLSL ES 3.00 division-by-zero guard.
+            fn diffusePathStart(probe:u32,dimensions:vec2u)->vec2f {
+                let row=u32(floor(f32(probe)/f32(dimensions.x)));
+                return vec2f(f32((probe-row*dimensions.x)*dimensions.y*3u),f32(row))+.5;
+            }
+            struct DiffusePathLookup { high:vec2f, low:vec2f, attributes:vec2f }
+            fn diffusePathLookup(pixels:vec2f,start:vec2f,index:u32)->DiffusePathLookup {
+                let uv=start+vec2f(f32(index*3u),0.);
+                return DiffusePathLookup(uv/pixels,(uv+vec2f(1.,0.))/pixels,(uv+vec2f(2.,0.))/pixels);
             }
             struct ProbeLookup { lower:vec2f, upper:vec2f, weight:f32 }
             fn diffuseProbeLookup(dimensions:vec2f,offset:vec2f,size:vec3f,coord:vec3f)->ProbeLookup {

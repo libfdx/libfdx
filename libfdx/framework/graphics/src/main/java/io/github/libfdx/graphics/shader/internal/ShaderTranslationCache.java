@@ -51,7 +51,8 @@ public final class ShaderTranslationCache {
         });
     }
 
-    private static boolean valid(RuntimeShaderCompileRequest request, RuntimeShaderCompileResult result) {
+    /** Validate a cached or offline compiler result before handing it to the normal target compiler. */
+    public static boolean valid(RuntimeShaderCompileRequest request, RuntimeShaderCompileResult result) {
         if (result == null || !result.success() || !result.hasReflection()) return false;
         try {
             ShaderReflection.fromRuntime(result.reflection());

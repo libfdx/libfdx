@@ -4,7 +4,7 @@
 
 A surface resize preserves the graphics resource domain. Applications rebuild
 size-dependent targets while keeping compatible assets, as demonstrated by the
-[kinetic gallery](../../../tests/core/src/test/fixtures/showcase/README.md).
+[kinetic gallery](../../../tests/core/src/main/java/io/github/libfdx/tests/SceneShowcaseTest.java).
 Device/context loss is a separate failure: old textures, buffers, pipelines and
 recorded commands cannot be made valid by calling `resize`.
 
@@ -127,3 +127,18 @@ whose transparent RGB should not bleed. Opaque slots that ignore source alpha
 must disable alpha weighting. The helper does not preserve alpha-test coverage or
 normalize tangent-space normals. It allocates CPU buffers and belongs in loading or
 build tooling, outside frame loops.
+
+When a render frame is available during loading, check
+`TextureMipGenerator.supported(device.capabilities())` and create one generator
+per device. Pass a sampled `RGBA8_UNORM` descriptor with the desired level count
+to `upload(frame, descriptor, pixels, srgb, alphaWeighted)` outside a render
+pass. The generator records rendering commands. It keeps the original packed
+colour encoding, so use the same colour decoding as for a CPU-prepared map.
+Rounding can vary between the two paths.
+
+Keep the returned texture in the application's resource owner. Call
+`releaseStaging()` on the render thread after the recording frame has been
+submitted or abandoned, for example at the beginning of the next frame.
+Dispose the generator before its device. If mipmaps are available but the GPU
+filter is unavailable, upload the CPU chain with `writeTextureMipLevels`.
+Use `writeTexture` for a single level.

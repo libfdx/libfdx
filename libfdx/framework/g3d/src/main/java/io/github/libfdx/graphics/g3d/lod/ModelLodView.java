@@ -19,19 +19,20 @@ public final class ModelLodView {
     public int select(ModelLodConfig config, float projectedPixels) {
         if (config == null) throw new IllegalArgumentException("LOD config cannot be null");
         if (this.config != config) { reset(); this.config = config; }
-        if (!Float.isFinite(projectedPixels) || projectedPixels < 0) {
-            desired = 0;
-        } else {
-            double down = initialized ? 1.0 - config.hysteresis() : 1.0;
-            while (desired + 1 < config.levelCount()
-                    && projectedPixels < config.maxScreenPixels(desired + 1) * down) desired++;
-            while (desired > 0
-                    && projectedPixels > config.maxScreenPixels(desired) * (1.0 + config.hysteresis())) desired--;
-        }
+        desired = choose(config, projectedPixels, initialized ? desired : -1);
         initialized = true;
         rendered = desired;
         fallback = ModelLodFallback.NONE;
         return desired;
+    }
+
+    static int choose(ModelLodConfig config, float pixels, int previous) {
+        if (!Float.isFinite(pixels) || pixels < 0) return 0;
+        int level = Math.max(0, previous);
+        double down = previous >= 0 ? 1.0 - config.hysteresis() : 1.0;
+        while (level + 1 < config.levelCount() && pixels < config.maxScreenPixels(level + 1) * down) level++;
+        while (level > 0 && pixels > config.maxScreenPixels(level) * (1.0 + config.hysteresis())) level--;
+        return level;
     }
 
     /** Resets transitions and releases the configuration reference. */

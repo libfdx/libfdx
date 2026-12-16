@@ -55,6 +55,55 @@ Unknown/invalid bounds or bounds crossing the eye/near plane keep full detail.
 Projection does not cull offscreen objects; frustum/shadow admission stays with
 the renderer. Keep bounds current for node motion and shader deformation.
 
+## Repeated meshes in a custom renderer
+
+For an opaque field of rocks or vehicles, assign a stable integer ID to each
+object. Keep one selector per independent view. A reflection can see different
+objects and use a different viewport. Share each immutable policy across
+frames so its transition history stays valid.
+
+```java
+// Once for a single prototype with three meshes.
+var policy = new ModelLodConfig(180, 56);
+var view = new InstanceLodView(transforms.length, 1);
+for (int level = 0; level < policy.levelCount(); level++) {
+    view.reserve(0, level, transforms.length);
+}
+
+// Each frame after updating the camera.
+view.begin(camera, pixelWidth, pixelHeight);
+for (int id = 0; id < transforms.length; id++) {
+    view.add(id, 0, policy, localBounds, transforms[id]);
+}
+for (int level = 0; level < policy.levelCount(); level++) {
+    int count = view.count(0, level);
+    if (count == 0) continue;
+    int[] ids = view.ids(0, level);
+    // Gather transforms for ids[0..count) and submit this mesh once.
+}
+```
+
+The application owns the meshes, transform data and draw calls. Treat the
+returned array as borrowed. Use `resetHistory(id)` before reassigning an ID.
+For memory-constrained scenes, reserve the expected visible count per group
+and let storage grow if needed. A sorted, transparent pass needs its own order.
+
+### Multi-view impostors
+
+When distant geometry needs a relightable silhouette, share one
+`graphics.g3d.impostor.ImpostorAtlas` layout between asset generation and
+runtime. Use `ImpostorBaker` in the build-time `:libfdx:tools:impostor` project
+to generate paired colour/coverage and normal/depth tiles per model. Place
+the model freely at runtime. A layout or model change requires new tiles.
+Camera movement, instance placement and lighting changes use the same data.
+
+Evaluate `ImpostorTransition` independently for each eye. Its conservative
+tests can admit both representations. Use the matching WGSL weight to fade
+between them. The application supplies the geometry, material, texture
+bindings and fade technique. Provide the actual upper bound on travel and
+zoom between visibility updates. For selection every frame use zero travel
+and a zoom ratio of one.
+
 ## Views, availability and ownership
 
 Keep one `ModelLodView` per object and camera/viewport/pass. Different views

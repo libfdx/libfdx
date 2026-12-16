@@ -140,9 +140,8 @@ shutdown. Cancellation retains inputs and the device until completion, discards 
 results and never joins native compilation. Synchronous module errors fail their job;
 async pipeline failures arrive through their request callback. Android must package
 the Dawn native library matching its loader configuration. Always inspect device
-capabilities. Confirmed native device-loss cleanup failures are tracked in
-[Unresolved issues](UNRESOLVED_ISSUES.md); successful preparation does not establish
-safe cleanup after loss.
+capabilities. Native cleanup has failed after device loss. Test that path
+separately from successful pipeline preparation.
 
 Browser WebGPU uses `createRenderPipelineAsync` for GPU pipeline completion on
 both TeaVM JavaScript and Wasm GC application targets. Java source generation,
@@ -950,6 +949,23 @@ capability-gated profile defines them.
 
 `native` does not make a generated target language part of the public authoring
 contract. Providers still receive WGSL through the common descriptor.
+
+## Packaging handwritten WGSL
+
+Use `io.github.libfdx.tools.shader.ShaderBundleWriter` from `:libfdx:tools:shader`
+in an offline asset task. Supply the runtime compiler and the exact WGSL string.
+`write` packages the reflected module for the requested targets. `writeSelected`
+restricts translated stages to the entry points the application needs. Keep the
+original source available at runtime. A package contains no live device objects.
+
+At load time use `io.github.libfdx.graphics.shader.ShaderBundleArchive.read`
+with the bytes, identical source and active target. A changed source, target
+miss or incompatible package returns `null`. Malformed input can throw
+`IOException`. In either case the application can use its normal WGSL descriptor.
+For a compatible archive, call `prepare(descriptor)` with the desired entry
+points. It returns a new descriptor and leaves the original available for
+fallback. Drivers still create and link their own pipelines. The runtime
+application needs only common graphics for the reader.
 
 ## Runtime Translation
 
