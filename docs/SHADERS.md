@@ -161,10 +161,18 @@ update with capacity. Cancelling a submitted request holds its slot until the
 native callback drains.
 
 A rejected browser pipeline throws `ShaderPipelineException` from `finish()`.
-The short message identifies the pipeline, selected vertex and fragment entries,
-module and WGSL SHA-256 when available. Drivers may reject a pair without
-identifying the individual stage. `report()` includes the full driver diagnostic,
-which can contain generated shader source. Treat it as local debugging data.
+Use `reason()` for a status line and `getMessage()` for logs and clipboard reports.
+The message identifies the pipeline, selected vertex and fragment entries,
+module and WGSL SHA-256 when available. WebGPU includes the async status,
+elapsed time and a bounded diagnostic. For Metal pipeline failures it omits
+Dawn's translated source listings. A compiler service interruption can identify
+the pipeline while leaving the failed stage and reason for exit unknown.
+`report()` preserves the original driver diagnostic for explicit local inspection.
+It can include generated shader source.
+
+The browser failure page copies the short message with the UTC time, hosted
+revision link when present and browser user agent. Applications that recover
+in place can capture the same context with `WebApplicationBackend.diagnosticContext()`.
 A web host can set `WebApplicationConfig.pipelineFailureAction(label, action)`
 to offer an explicit restart after a fatal pipeline failure. The action runs
 on user input after disposal and must use page-owned state. If the provider

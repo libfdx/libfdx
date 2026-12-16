@@ -34,6 +34,23 @@ class ShaderPipelineExceptionTest {
     }
 
     @Test
+    void providerSummaryAndRawDiagnosticStaySeparate() {
+        var state = new RenderPipelineDescriptor().label("shade").colorFormat(TextureFormat.RGBA8_UNORM);
+        var module = ShaderModuleDescriptor.wgsl("surface", "abc");
+        var request = new ShaderPipelineRequest(module, state, ShaderPassId.FORWARD, 0);
+        var error = new ShaderPipelineException(request, null, "Link failure",
+                "Invalid input\nLocation 5", "driver message\ntranslated program", null);
+        assertEquals("Link failure", error.reason());
+        assertTrue(error.getMessage().endsWith("Invalid input\nLocation 5"));
+        assertFalse(error.getMessage().contains("translated program"));
+        assertTrue(error.report().endsWith("driver message\ntranslated program"));
+        assertFalse(error.report().contains("Invalid input"));
+        var longSummary = new ShaderPipelineException(request, module, "Failed", "x".repeat(5000), "full", null);
+        assertTrue(longSummary.getMessage().length() < 1400);
+        assertTrue(longSummary.report().endsWith("full"));
+    }
+
+    @Test
     void neverRunsDeferredCodeToDescribeFailureAndLimitsSingleLinePreviews() {
         var source = ShaderModuleSource.deferred("vertex", "fragment", () -> fail("Unexpected source generation"));
         var state = new RenderPipelineDescriptor().colorFormat(TextureFormat.RGBA8_UNORM)
