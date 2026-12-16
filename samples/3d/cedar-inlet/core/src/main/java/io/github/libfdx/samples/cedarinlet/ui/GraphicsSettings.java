@@ -57,6 +57,7 @@ public final class GraphicsSettings {
     private final UiFloatState clearing = Ui.state(0f);
     private boolean morning;
     private final UiBooleanState wireframe = Ui.state(false);
+    private boolean wireframeUnavailable;
     private static final String DIRECT_ONCE = "directSceneryOnce";
     private final UiBooleanState directNextLaunch = Ui.state(false);
     private boolean savedDirectRequest;
@@ -69,6 +70,7 @@ public final class GraphicsSettings {
     private static final Quality[] QUALITIES = Quality.values();
     private static final Relief[] RELIEF_MODES = Relief.values();
     private final UiIntState relief = Ui.state(Relief.SCREEN.ordinal());
+    private final boolean[] unavailableRelief = new boolean[RELIEF_MODES.length];
     private static final int[] SCALES = {100, 75, 50};
     private final UiIntState resolution = Ui.state(100);
     private final UiIntState detail = Ui.state(0);
@@ -130,7 +132,19 @@ public final class GraphicsSettings {
     }
 
     public void cycleRelief() {
-        relief.set((relief.get() + 1) % RELIEF_MODES.length);
+        int next = relief.get();
+        do {
+            next = (next + 1) % RELIEF_MODES.length;
+        } while (unavailableRelief[next]);
+        relief.set(next);
+    }
+
+    /** Retire just the failed optional mode for this session, preserving a newer selection. */
+    public void disableRelief(Relief mode) {
+        if (mode != Relief.PARALLAX && mode != Relief.SILHOUETTE)
+            throw new IllegalArgumentException("Only optional relief modes can be disabled");
+        unavailableRelief[mode.ordinal()] = true;
+        if (relief() == mode) relief.set(Relief.SCREEN.ordinal());
     }
 
     public Quality quality() {
@@ -222,7 +236,12 @@ public final class GraphicsSettings {
     }
 
     public void toggleWireframe() {
-        wireframe.set(!wireframe.get());
+        if (!wireframeUnavailable) wireframe.set(!wireframe.get());
+    }
+
+    public void disableWireframe() {
+        wireframeUnavailable = true;
+        wireframe.set(false);
     }
 
     public String fpsText() {
@@ -305,7 +324,7 @@ public final class GraphicsSettings {
                                 for (Relief choice : RELIEF_MODES) {
                                     int i = choice.ordinal();
                                     options.radioButton(choice.label, Ui.modifier().offset(0, reliefY + 23 + 32 * i)
-                                            .size(inner, 32), relief, i);
+                                            .size(inner, 32).enabled(!unavailableRelief[i]), relief, i);
                                 }
                                 options.button("Inspect pebble bank", Ui.modifier().offset(0, inspectY).size(inspectionWidth, 36)
                                         .style("inletSettings"), inspectPebbles);
@@ -374,7 +393,7 @@ public final class GraphicsSettings {
                     panel.text(frameTiming.get(), Ui.modifier().offset(stackedHeader ? inset : width - 152, stackedHeader ? 38 : 12).size(140, 24).style("canoeText"));
                     panel.scroll(Ui.modifier().offset(inset, listTop).size(inner, Math.max(1, height - listTop - 58)), scroll ->
                             scroll.stack(Ui.modifier().size(listWidth, listHeight), grid -> {
-                                grid.toggleSwitch("Wireframe (I)", Ui.modifier().size(cell, 32), wireframe);
+                                grid.toggleSwitch("Wireframe (I)", Ui.modifier().size(cell, 32).enabled(!wireframeUnavailable), wireframe);
                                 if (store != null) grid.toggleSwitch("Direct next launch",
                                         Ui.modifier().offset(columns == 2 ? cell : 0, columns == 2 ? 0 : 34).size(cell, 32), directNextLaunch);
                                 for (Feature feature : FEATURES) {

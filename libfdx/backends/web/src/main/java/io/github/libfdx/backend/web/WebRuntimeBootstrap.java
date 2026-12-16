@@ -2,6 +2,7 @@ package io.github.libfdx.backend.web;
 
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.core.FdxFuture;
+import io.github.libfdx.graphics.shader.runtime.ShaderPipelineException;
 import org.teavm.jso.JSBody;
 import org.teavm.jso.JSFunctor;
 import org.teavm.jso.JSObject;
@@ -79,18 +80,63 @@ final class WebRuntimeBootstrap {
 
     // Owned by the application, including custom hosts. Errors before Java starts use the browser console.
     // TeaVM's browser Error stack may omit the Java exception message. Preserve the actionable cause.
-    @JSBody(params = "message", script = """
+    static void reportFailure(String message) {
+        showFailure(message, null, null, null);
+    }
+
+    static void reportPipelineFailure(ShaderPipelineException failure, WebApplicationConfig.PipelineFailureAction recovery) {
+        showFailure(failure.getMessage(), failure.report(), recovery != null ? recovery.label() : null,
+                recovery != null ? recovery.action()::run : null);
+    }
+
+    // A failed GPU and disposed application cannot render a canvas UI. Keep this page-owned
+    // and insert diagnostics as plain text, including any native shader source.
+    @JSBody(params = {"message", "report", "label", "recover"}, script = """
             console.error(message);
             if(document.getElementById('libfdx-error'))return;
-            var output=document.createElement('pre');
+            var output=document.createElement(report ? 'div' : 'pre');
             output.id='libfdx-error';
             output.style.cssText='position:fixed;inset:0;z-index:2147483647;box-sizing:border-box;'
                 +'overflow:auto;margin:0;padding:16px;background:rgba(20,20,20,0.94);color:#ff6b6b;'
                 +'font:13px/1.45 Consolas,Monaco,monospace;white-space:pre-wrap;';
             output.textContent='libfdx startup/runtime failed\\n'+message;
+            if(report) {
+                output.style.cssText+='overflow-wrap:anywhere;font-size:15px;line-height:1.6;padding:24px;color:#ffe7dc;';
+                output.style.userSelect='text';
+                var link=document.querySelector('body > .libfdx-revision');
+                var context=(link ? '\\nBuild: '+link.href : '')+'\\nBrowser: '+navigator.userAgent;
+                report+=context;
+                output.textContent+=context+'\\n\\n';
+                var button=function(text,action) {
+                    var element=document.createElement('button');
+                    element.type='button';
+                    element.textContent=text;
+                    element.style.cssText='font:inherit;padding:8px 14px;margin:0 12px 12px 0;cursor:pointer;'
+                        +'border:1px solid #89aca4;border-radius:5px;background:#25423e;color:white;';
+                    element.onclick=action;
+                    output.appendChild(element);
+                    return element;
+                };
+                var details=document.createElement('details');
+                var summary=document.createElement('summary');
+                summary.textContent='Full shader report';
+                summary.style.cursor='pointer';
+                details.appendChild(summary);
+                details.appendChild(document.createTextNode(report));
+                var manual=function() {
+                    details.open=true;
+                    copy.textContent='Select and copy the report below';
+                };
+                var copy=button('Copy shader report',function() {
+                    if(!navigator.clipboard || !navigator.clipboard.writeText) { manual(); return; }
+                    navigator.clipboard.writeText(report).then(function(){copy.textContent='Report copied';},manual);
+                });
+                if(recover) button(label,function(){recover();});
+                output.appendChild(details);
+            }
             document.body.appendChild(output);
             """)
-    static native void reportFailure(String message);
+    private static native void showFailure(String message, String report, String label, Ready recover);
 
     @JSBody(script = "return new URL('scripts/',document.baseURI).href;")
     private static native String runtimeBaseUrl();

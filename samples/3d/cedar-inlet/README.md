@@ -230,6 +230,10 @@ If scenery disappears during play, try **Settings → Scene debug → Enable all
 
 On the web, **Use WebGPU** and **Use WebGL** appear beside **Benchmark** in the start and pause menus and on the in-game toolbar. Switching reloads the page with the selected renderer and preserves other URL options, including `benchmark`. A direct link can select WebGPU with `?graphics=webgpu`. Browsers without a working WebGPU device fall back to WebGL. Both renderers respect the same saved graphics settings and reuse validated shader artifacts across visits when browser storage is available.
 
+If WebGPU rejects a shader pipeline, choose **Copy shader report** before reloading. The report identifies the pass, vertex and fragment entry points and WGSL fingerprint. For the combined shoreline shader, it also gives each entry point’s original file and line. It can include generated shader source. A required pipeline failure offers **Restart in WebGL** and an expandable report for manual copying. Restarting reloads the scene and preserves the other URL options.
+
+If material parallax, silhouette relief or wireframe fails to compile, the scene keeps running. The in-game notice identifies the affected shader pair. The failed mode stays unavailable until reload. If the selected relief mode failed, the sample saves screen-space displacement instead.
+
 Near the pier, rocks or driftwood, the paddler checks the grip, shaft and blade against the surrounding surfaces, lifts the blade and draws it forward as space closes. The stroke resumes as the canoe clears the obstruction.
 
 The 18 km mountain basin uses metre-scale measured elevation and aerial imagery from the Swiftcurrent Lake basin in Montana. Beyond the measured square, the sample reshapes that terrain into distant foothills. These slopes close the visible lake from high viewpoints. Boating and ground queries stay within the original survey.

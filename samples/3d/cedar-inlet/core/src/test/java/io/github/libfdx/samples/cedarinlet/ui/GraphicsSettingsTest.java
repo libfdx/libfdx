@@ -55,6 +55,44 @@ class GraphicsSettingsTest {
     }
 
     @Test
+    void failedOptionalPipelinesAreSkippedUntilReloadAndPersistOnlyWorkingSettings() {
+        preferences.putString("relief", "PARALLAX").putInt("resolution", 75).flush();
+        var settings = new GraphicsSettings(fdx);
+        settings.disableRelief(GraphicsSettings.Relief.PARALLAX);
+        assertEquals(GraphicsSettings.Relief.SCREEN, settings.relief());
+        settings.saveChanges();
+        assertEquals("SCREEN", preferences.load().getString("relief", ""));
+        settings.cycleRelief();
+        assertEquals(GraphicsSettings.Relief.SILHOUETTE, settings.relief());
+        settings.disableRelief(GraphicsSettings.Relief.SILHOUETTE);
+        settings.cycleRelief();
+        assertEquals(GraphicsSettings.Relief.CURRENT, settings.relief());
+        settings.toggleWireframe();
+        assertTrue(settings.wireframe());
+        settings.disableWireframe();
+        settings.toggleWireframe();
+        assertFalse(settings.wireframe());
+        var reopened = new GraphicsSettings(fdx);
+        assertEquals(750, reopened.scenePixels(1000));
+        reopened.cycleRelief();
+        assertEquals(GraphicsSettings.Relief.PARALLAX, reopened.relief());
+        reopened.toggleWireframe();
+        assertTrue(reopened.wireframe());
+    }
+
+    @Test
+    void lateFailureCannotUndoANewerReliefChoice() {
+        var settings = new GraphicsSettings(fdx);
+        settings.cycleRelief();
+        settings.cycleRelief();
+        settings.disableRelief(GraphicsSettings.Relief.PARALLAX);
+        assertEquals(GraphicsSettings.Relief.SILHOUETTE, settings.relief());
+        settings.saveChanges();
+        assertEquals("SILHOUETTE", preferences.load().getString("relief", ""));
+        assertThrows(IllegalArgumentException.class, () -> settings.disableRelief(GraphicsSettings.Relief.SCREEN));
+    }
+
+    @Test
     void onlyTheNextNormalLaunchUsesTheDirectRequest() {
         preferences.putBoolean("directSceneryOnce", true).flush();
         assertFalse(new GraphicsSettings(fdx, false).forceDirectScenery());

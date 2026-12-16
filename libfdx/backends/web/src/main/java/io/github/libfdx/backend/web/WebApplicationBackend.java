@@ -22,6 +22,7 @@ import io.github.libfdx.graphics.GraphicsEnvironment;
 import io.github.libfdx.graphics.GraphicsProviderSupport;
 import io.github.libfdx.graphics.GraphicsStartupFallback;
 import io.github.libfdx.graphics.NativeWindow;
+import io.github.libfdx.graphics.shader.runtime.ShaderPipelineException;
 import io.github.libfdx.input.DefaultInput;
 import io.github.libfdx.input.DefaultInputCapabilities;
 import io.github.libfdx.input.Key;
@@ -69,6 +70,7 @@ public final class WebApplicationBackend implements ApplicationBackend, Applicat
     };
     private final PlatformRunnable jsFrameRunner = frameRunner::run;
     private GraphicsAttachmentProvider startupProvider;
+    private WebApplicationConfig.PipelineFailureAction pipelineFailureAction;
     private FdxException primaryGraphicsFailure;
     private WebRuntimeCoreProvider runtimeCoreProvider;
     private io.github.libfdx.core.FdxFuture<Void> runtimeReady;
@@ -147,6 +149,7 @@ public final class WebApplicationBackend implements ApplicationBackend, Applicat
                 throw new FdxException("Configured graphics provider ID does not match attached GraphicsAttachmentProvider");
             }
             startupProvider = graphicsProvider;
+            pipelineFailureAction = actualConfig.pipelineFailureAction();
             this.listener = listener;
             DisplayConfig displayConfig = actualConfig.displayConfig();
             setDocumentTitle(displayConfig.title());
@@ -460,10 +463,14 @@ public final class WebApplicationBackend implements ApplicationBackend, Applicat
             }
         } catch (Throwable error) {
             logger.error("Web application frame failed", error);
+            var recovery = pipelineFailureAction;
             try {
                 dispose();
             } catch (Throwable disposeError) {
                 logger.error("Web application dispose after frame failure failed", disposeError);
+            }
+            if (error instanceof ShaderPipelineException failure) {
+                WebRuntimeBootstrap.reportPipelineFailure(failure, recovery);
             }
             throw error instanceof RuntimeException ? (RuntimeException) error : new FdxException("Web frame failed", error);
         }
@@ -539,6 +546,7 @@ public final class WebApplicationBackend implements ApplicationBackend, Applicat
             refreshDisplaySize();
         }
         startupProvider = fallback;
+        pipelineFailureAction = null;
     }
 
     private boolean isRuntimeReady() {
@@ -832,6 +840,7 @@ public final class WebApplicationBackend implements ApplicationBackend, Applicat
             }
             input = null;
             startupProvider = null;
+            pipelineFailureAction = null;
             primaryGraphicsFailure = null;
             fdx = null;
             listener = null;

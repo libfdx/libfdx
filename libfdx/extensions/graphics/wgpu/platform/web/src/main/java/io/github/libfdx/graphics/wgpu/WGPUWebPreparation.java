@@ -6,11 +6,13 @@ import com.github.xpenatan.webgpu.WGPUCreateRenderPipelineAsyncCallback;
 import com.github.xpenatan.webgpu.WGPURenderPipeline;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.core.FdxFuture;
+import io.github.libfdx.graphics.GraphicsContextLostException;
 import io.github.libfdx.graphics.shader.ShaderModuleDescriptor;
 import io.github.libfdx.graphics.shader.ShaderModuleDescriptors;
 import io.github.libfdx.graphics.shader.internal.ShaderCompilationTasks;
 import io.github.libfdx.graphics.shader.runtime.ShaderArtifactCache;
 import io.github.libfdx.graphics.shader.runtime.ResolvedShaderPass;
+import io.github.libfdx.graphics.shader.runtime.ShaderPipelineException;
 import io.github.libfdx.graphics.shader.runtime.ShaderPipelineRequest;
 import io.github.libfdx.graphics.shader.runtime.ShaderPreparationCapabilities;
 import io.github.libfdx.graphics.shader.runtime.ShaderPreparationOperation;
@@ -39,6 +41,7 @@ final class WGPUWebPreparation extends WGPUPreparation {
     private ShaderCompilerRegistry compilers;
     private ShaderCompilerRegistry refreshCompilers;
     private ShaderArtifactCache cache;
+    private int pipelineLimit, inFlight;
     private boolean closed;
 
     @Override
@@ -46,6 +49,7 @@ final class WGPUWebPreparation extends WGPUPreparation {
         this.context = context;
         domain = context.resourceDomain();
         cache = context.configuration().shaderCache();
+        pipelineLimit = context.configuration().webPipelineLimit();
         capabilities = new ShaderPreparationCapabilities(ShaderPreparationCapabilities.Execution.OWNER_THREAD,
                 ShaderPreparationCapabilities.Execution.NATIVE_ASYNC, false, 0,
                 cache != null && cache.enabled(), false);
@@ -74,13 +78,14 @@ final class WGPUWebPreparation extends WGPUPreparation {
     private final class Job implements ShaderPreparationOperation {
         private final ShaderPipelineRequest request;
         private final ShaderPreparationTrace trace = new ShaderPreparationTrace();
+        private ShaderModuleDescriptor source;
         private WGPUShaderModuleHandle module;
         private WGPUGraphicsDevice.RenderPipelineInputs inputs;
         private WGPUCreateRenderPipelineAsyncCallback callback;
         private WGPURenderPipelineHandle output;
         private Throwable failure;
         private boolean started, done, cancelled, finished, disposed, released;
-        private boolean submitted, refreshed, cacheEligible;
+        private boolean awaitingSlot, submitted, refreshed, cacheEligible;
         private final ArrayDeque<Runnable> loadingWork = new ArrayDeque<>();
 
         Job(ShaderPipelineRequest request) { this.request = request; }
@@ -91,6 +96,10 @@ final class WGPUWebPreparation extends WGPUPreparation {
             if (!started) {
                 started = true;
                 prepareSource();
+            }
+            if (awaitingSlot) {
+                submitWhenReady();
+                return;
             }
             // Storage completions queue continuations; ordinary polling never runs this work.
             long startedAt = System.nanoTime();
@@ -111,6 +120,7 @@ final class WGPUWebPreparation extends WGPUPreparation {
                     }), execute, pending -> pending);
             FdxFuture<ShaderModuleDescriptor> sourceReady = ShaderCompilationTasks.then(generated, execute, source -> {
                         checkCancelled();
+                        this.source = source;
                         trace.enter(ShaderPreparationPhase.TRANSLATION);
                         cacheEligible = source.targetArtifact() == null && cache != null && cache.enabled();
                         if (source.targetArtifact() != null) {
@@ -132,20 +142,29 @@ final class WGPUWebPreparation extends WGPUPreparation {
                                 "WebGPU", execute);
                     });
             ShaderCompilationTasks.then(sourceReady, execute, source -> {
-                submitNative(source);
+                // Waiting for the GPU must not tie up a worker or a native descriptor.
+                this.source = source;
+                submitWhenReady();
                 return FdxFuture.completed(null);
             }).onFailure(error -> {
-                if (!done) { failure = error; complete(null, null, null); }
+                if (!done) failPreparation(error);
             });
         }
 
-        private void submitNative(ShaderModuleDescriptor source) {
+        private void submitWhenReady() {
+            if (inFlight >= pipelineLimit) {
+                awaitingSlot = true;
+                trace.enter(ShaderPreparationPhase.QUEUED);
+                return;
+            }
+            awaitingSlot = false;
             try {
                 checkCancelled();
                 context.requireDeviceUsable("prepare a browser pipeline during loading");
                 if (!source.reflection().complete()) throw new FdxException("WebGPU preparation requires complete reflection");
                 checkCancelled();
                 submitted = true;
+                inFlight++;
                 trace.enter(ShaderPreparationPhase.COMPILATION);
                 module = WGPUGraphicsDevice.createNativeShader(context.nativeDevice(), domain, null, source);
                 inputs = WGPUGraphicsDevice.createRenderPipelineInputs(context.nativeDevice(), domain, null,
@@ -162,16 +181,26 @@ final class WGPUWebPreparation extends WGPUPreparation {
                 context.nativeDevice().createRenderPipelineAsync(inputs.descriptor,
                         WGPUCallbackMode.AllowSpontaneous, callback);
             } catch (Throwable error) {
-                failure = error;
-                complete(null, null, null);
+                failPreparation(error);
             }
+        }
+
+        private void failPreparation(Throwable error) {
+            failure = error;
+            if (error instanceof FdxException && !(error instanceof GraphicsContextLostException)
+                    && !(error instanceof ShaderPipelineException)) {
+                failure = new ShaderPipelineException(request, source, "WebGPU preparation failed (" + trace.phase()
+                        + ")", error.getMessage(), error);
+            }
+            complete(null, null, null);
         }
 
         private void complete(WGPUCreatePipelineAsyncStatus status, WGPURenderPipeline pipeline, String message) {
             try {
                 if (failure == null && !cancelled && !closed && !domain.isClosed()) {
                     if (status != WGPUCreatePipelineAsyncStatus.Success || pipeline == null || !pipeline.isValid()) {
-                        throw new FdxException("WebGPU async pipeline failed (" + status + "): " + message);
+                        throw new ShaderPipelineException(request, source, "WebGPU async pipeline failed ("
+                                + status + (refreshed ? ", after cache refresh" : "") + ")", message, null);
                     }
                     output = inputs.takePipeline(pipeline);
                     pipeline = null;
@@ -193,7 +222,10 @@ final class WGPUWebPreparation extends WGPUPreparation {
             catch (Throwable error) { failure = WGPUCleanup.merge(failure, error); }
             boolean retry = submitted && failure instanceof RuntimeException && output == null
                     && cacheEligible && !refreshed && !cancelled && !closed && !domain.isClosed();
+            // Cancellation after submission holds its slot until the callback has drained.
+            if (submitted) inFlight--;
             submitted = false;
+            source = null;
             if (retry) {
                 refreshed = true;
                 started = false;
@@ -254,7 +286,10 @@ final class WGPUWebPreparation extends WGPUPreparation {
         public void cancel() {
             cancelled = true;
             loadingWork.clear();
-            if (!submitted) done = true;
+            if (!submitted) {
+                source = null;
+                done = true;
+            }
             if (done) discard();
         }
 

@@ -70,9 +70,11 @@ import io.github.libfdx.graphics.shader.ShaderModuleDescriptor;
 import io.github.libfdx.graphics.shader.reflection.ShaderParameterHandle;
 import io.github.libfdx.graphics.shader.runtime.ShaderParameterBlock;
 import io.github.libfdx.graphics.shader.runtime.ShaderPassId;
+import io.github.libfdx.graphics.shader.runtime.ShaderPipelineException;
 import io.github.libfdx.graphics.shader.runtime.ShaderPipelineRequest;
 import io.github.libfdx.graphics.shader.runtime.ShaderPreparationCapabilities;
 import io.github.libfdx.graphics.shader.runtime.ShaderPreparationOperation;
+import io.github.libfdx.graphics.shader.runtime.ShaderPreparedResult;
 import io.github.libfdx.input.InputAdapter;
 import io.github.libfdx.input.InputRouter;
 import io.github.libfdx.input.Key;
@@ -140,10 +142,13 @@ public final class CedarInletApplication extends ApplicationAdapter {
     private FreeCameraController3D flight;
     private ShaderParameterLayout sceneLayout, cloudLayout;
     private String shoreSource, cloudSource;
+    private ShoreShaders.Locations shoreLocations;
     private final ShaderPreparationOperation[] compiling =
             new ShaderPreparationOperation[pipelines.length];
-    private final ShaderPipelineRequest[] ridgeRequests = new ShaderPipelineRequest[2];
-    private final ShaderPipelineRequest[] wireRequests = new ShaderPipelineRequest[2];
+    private final OptionalPipelines ridge = new OptionalPipelines(RIDGE_PIPELINE, GraphicsSettings.Relief.SILHOUETTE);
+    private final OptionalPipelines parallax = new OptionalPipelines(PARALLAX_PIPELINE, GraphicsSettings.Relief.PARALLAX);
+    private final OptionalPipelines wire = new OptionalPipelines(WIRE_FILL, null);
+    private String shaderNotice, shaderEntries, shaderReport;
     private final Wireframe wireframe = new Wireframe();
     private boolean wireActive;
     private float wireLabelTime;
@@ -201,7 +206,6 @@ public final class CedarInletApplication extends ApplicationAdapter {
     private int cloudWidth, cloudHeight;
     private int appliedFeatures = -1;
     private GraphicsSettings.Relief activeRelief = GraphicsSettings.Relief.CURRENT;
-    private final ShaderPipelineRequest[] parallaxRequests = new ShaderPipelineRequest[2];
     private static final int[] OPENING_PASSES = {
         MAIN, SCENERY_PIPELINE, TRUNK_PIPELINE, TERRAIN_PIPELINE, BASIN_PIPELINE, FOLIAGE_PIPELINE, WATER_PIPELINE, WATER_DEPTH, CROWN_DEPTH, NEEDLE_COLOR,
         BEAM_BOUNCE, SUN_SHADOW, SMOKE_PIPELINE, AIR_PIPELINE, SKY_PIPELINE, IRRADIANCE_PIPELINE, SEDGE_PIPELINE, SEDGE_EDGE_PIPELINE, GRASS_PIPELINE,
@@ -764,8 +768,11 @@ public final class CedarInletApplication extends ApplicationAdapter {
                             composeMenu(ui, uiWidth, device);
                             return;
                         }
-                        ui.stack(Ui.modifier().fillWidth().height(wireActive ? 194 : 86),
-                                toolbar -> composeToolbar(toolbar, uiWidth, device));
+                        float toolbarHeight = wireActive ? 194 : 120;
+                        ui.stack(Ui.modifier().fillWidth().height(toolbarHeight + (shaderNotice == null ? 0 : 110)), toolbar -> {
+                            composeToolbar(toolbar, uiWidth, device);
+                            if (shaderNotice != null) composeShaderNotice(toolbar, uiWidth);
+                        });
                     });
             orbit.enabled(false);
             orbit.position(3.3f, 2.91f, 16.75f, -.85f, 2.16f, -6.0f);
@@ -1057,7 +1064,10 @@ public final class CedarInletApplication extends ApplicationAdapter {
         }
         if (nextPass < OPENING_PASSES.length) {
             submitPasses(device, deadline);
-            if (nextPass == OPENING_PASSES.length) openingLibrary = null;
+            if (nextPass == OPENING_PASSES.length) {
+                openingLibrary = null;
+                shoreLocations = null;
+            }
         }
         boolean compiled = advanceCompilation(deadline);
         if (crewMesh == null && !crewFailed) streamCrew(device);
@@ -1426,7 +1436,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
         float width = Math.max(1, Math.min(400, available - 32));
         float y = Math.max(0, height - 112);
         float progress = .34f * layerIndex / LAYERS.length + .36f * mapIndex / OPENING_IMAGES.length
-                + .13f * (loadingStep + 1) / 11f + .16f * shadersReady / (OPENING_PASSES.length - ridgeRequests.length - wireRequests.length - parallaxRequests.length);
+                + .13f * (loadingStep + 1) / 11f + .16f * shadersReady / (OPENING_PASSES.length - ridge.requests.length - wire.requests.length - parallax.requests.length);
         String status = layerIndex < 3 ? "Preparing the cabin and dock"
                 : layerIndex < LAYERS.length ? "Building the shoreline"
                 : loadingStep < 10 ? "Planting the forest"
@@ -1625,6 +1635,21 @@ public final class CedarInletApplication extends ApplicationAdapter {
     private static void wireColumn(UiScope bar, float x, float width, String name, String count, String style) {
         bar.text(name, Ui.modifier().offset(x, 30).size(width, 20).style(style));
         bar.text(count, Ui.modifier().offset(x, 50).size(width, 20).style(style));
+    }
+
+    private void composeShaderNotice(UiScope ui, float uiWidth) {
+        float width = Math.min(414, uiWidth - 24);
+        ui.stack(Ui.modifier().offset(12, wireActive ? 200 : 126).size(width, 104), notice -> {
+            notice.panel(Ui.modifier().size(width, 104).style("settingsPanel"), null);
+            notice.text(shaderNotice, Ui.modifier().offset(10, 6).size(width - 20, 22).style("canoeText"));
+            notice.text(shaderEntries, Ui.modifier().offset(10, 30).size(width - 20, 22).style("canoeText"));
+            notice.button("Copy shader report", Ui.modifier().offset(10, 58).size(174, 36).style("inletSettings"),
+                    () -> fdx.input().clipboard().setText(shaderReport));
+            notice.button("Dismiss", Ui.modifier().offset(width - 104, 58).size(94, 36).style("inletSettings"), () -> {
+                shaderNotice = shaderEntries = shaderReport = null;
+                hud.requestCompose();
+            });
+        });
     }
 
     private void composeToolbar(UiScope ui, float uiWidth, GraphicsDevice device) {
@@ -2191,13 +2216,9 @@ public final class CedarInletApplication extends ApplicationAdapter {
         advanceBenchmark(frame);
         graphicsSettings.measureFrame();
         updateWireframe();
+        parallax.advanceIfNeeded();
+        ridge.advanceIfNeeded();
         var requested = graphicsSettings.relief();
-        if ((preparingRelief(requested) && requested == GraphicsSettings.Relief.PARALLAX)
-                || compiling[PARALLAX_PIPELINE] != null || compiling[WORLD_PARALLAX] != null)
-            advanceOptional(parallaxRequests, PARALLAX_PIPELINE, requested == GraphicsSettings.Relief.PARALLAX);
-        if ((requested == GraphicsSettings.Relief.SILHOUETTE && preparingRelief(requested))
-                || compiling[RIDGE_PIPELINE] != null || compiling[RIDGE_MAP] != null)
-            advanceOptional(ridgeRequests, RIDGE_PIPELINE, requested == GraphicsSettings.Relief.SILHOUETTE);
         if (preparingRelief(requested)) requested = activeRelief;
         if (activeRelief != requested) {
             activeRelief = requested;
@@ -2853,10 +2874,8 @@ public final class CedarInletApplication extends ApplicationAdapter {
     }
 
     private void updateWireframe() {
-        boolean requested = graphicsSettings.wireframe();
-        if (requested || compiling[WIRE_FILL] != null || compiling[WIRE_EDGES] != null)
-            advanceOptional(wireRequests, WIRE_FILL, requested);
-        boolean active = requested && pipelines[WIRE_FILL] != null && pipelines[WIRE_EDGES] != null;
+        wire.advanceIfNeeded();
+        boolean active = graphicsSettings.wireframe() && pipelines[WIRE_FILL] != null && pipelines[WIRE_EDGES] != null;
         if (active != wireActive) {
             wireActive = active;
             wireLabelTime = 0;
@@ -2872,29 +2891,81 @@ public final class CedarInletApplication extends ApplicationAdapter {
         if (active) wireframe.prepare(fdx.graphics().main().device());
     }
 
-    private void advanceOptional(ShaderPipelineRequest[] requests, int first, boolean selected) {
-        for (int slot = 0; slot < requests.length; slot++) {
-            int index = first + slot;
-            var request = requests[slot];
-            if (request != null && selected) {
-                var device = fdx.graphics().main().device();
-                if (device.shaderPreparationCapabilities().equals(ShaderPreparationCapabilities.UNAVAILABLE)) {
-                    var module = own(device.createShaderModule(request.sourceDescriptor()));
-                    pipelines[index] = own(device.createRenderPipeline(request.pipelineDescriptor(module)));
-                } else {
-                    compiling[index] = device.prepareRenderPipeline(request);
+    // Each optional mode needs both passes. A rejected pass must never make a half-ready
+    // pair selectable, even when the player changes modes before the callback arrives.
+    private final class OptionalPipelines {
+        private final int first;
+        private final GraphicsSettings.Relief relief;
+        private final ShaderPipelineRequest[] requests = new ShaderPipelineRequest[2];
+        private final ShaderPreparedResult[] prepared = new ShaderPreparedResult[2];
+        private boolean failed;
+
+        OptionalPipelines(int first, GraphicsSettings.Relief relief) {
+            this.first = first;
+            this.relief = relief;
+        }
+
+        void advanceIfNeeded() {
+            boolean selected = relief == null ? graphicsSettings.wireframe() : graphicsSettings.relief() == relief;
+            if ((!selected || failed || pipelines[first] != null && pipelines[first + 1] != null)
+                    && compiling[first] == null && compiling[first + 1] == null) return;
+            for (int slot = 0; slot < requests.length; slot++) {
+                int index = first + slot;
+                if (failed) {
+                    // Cancellation cannot free an in-flight native callback's inputs.
+                    var pending = compiling[index];
+                    if (pending != null && pending.isDone()) {
+                        pending.dispose();
+                        compiling[index] = null;
+                    }
+                    continue;
                 }
-                requests[slot] = null;
-            }
-            var operation = compiling[index];
-            if (operation != null) {
+                var request = requests[slot];
+                if (request != null && selected) {
+                    var device = fdx.graphics().main().device();
+                    if (device.shaderPreparationCapabilities().equals(ShaderPreparationCapabilities.UNAVAILABLE)) {
+                        var module = own(device.createShaderModule(request.sourceDescriptor()));
+                        pipelines[index] = own(device.createRenderPipeline(request.pipelineDescriptor(module)));
+                    } else {
+                        compiling[index] = device.prepareRenderPipeline(request);
+                    }
+                    requests[slot] = null;
+                }
+                var operation = compiling[index];
+                if (operation == null) continue;
                 operation.advanceLoading();
-                if (operation.isDone()) {
-                    finishCompilation(index);
-                    hud.requestCompose();
+                if (!operation.isDone()) continue;
+                try {
+                    prepared[slot] = finishCompilation(index);
+                } catch (ShaderPipelineException error) {
+                    disable(index, error);
+                    return;
                 }
+                hud.requestCompose();
             }
         }
+
+        private void disable(int index, ShaderPipelineException error) {
+            failed = true;
+            for (int slot = 0; slot < requests.length; slot++) {
+                requests[slot] = null;
+                if (compiling[first + slot] != null) compiling[first + slot].cancel();
+                release(prepared[slot]);
+                prepared[slot] = null;
+                pipelines[first + slot] = null;
+            }
+            if (relief == null) graphicsSettings.disableWireframe();
+            else graphicsSettings.disableRelief(relief);
+            graphicsSettings.saveChanges();
+            String name = relief == null ? "Wireframe" : relief.label;
+            shaderNotice = name + " unavailable (pass " + index + ")";
+            shaderEntries = error.vertexEntryPoint() + " / " + error.fragmentEntryPoint();
+            shaderReport = shaderNotice + "\n" + error.report()
+                    + (shaderReport == null ? "" : "\n\n" + shaderReport);
+            fdx.logger().warn(shaderNotice + "\n" + error.getMessage());
+            hud.requestCompose();
+        }
+
     }
 
     private void buildRidgeHeightMap(GraphicsFrame frame, GraphicsDevice device) {
@@ -3135,11 +3206,16 @@ public final class CedarInletApplication extends ApplicationAdapter {
         return fdx.files().internal("shaders/" + name + ".wgsl").readString(StandardCharsets.UTF_8).get();
     }
 
+    private String readShoreStage(String name) {
+        return shoreLocations.index(name + ".wgsl", readShader(name));
+    }
+
     private void beginCompilation(GraphicsDevice device) {
         completePipelineState = device.capabilities().supports(GraphicsFeature.COMPLETE_RENDER_PIPELINE_STATE);
+        shoreLocations = new ShoreShaders.Locations();
         cloudSource = readShader("cloud-volume");
         shoreSource = ShoreShaders.source(cloudSource, readShader("wind-waves"), readShader("timber"),
-                readShader("shore"), readShader("surface-relief"), readShader("warehouse"));
+                readShoreStage("shore"), readShoreStage("surface-relief"), readShoreStage("warehouse"));
         cloudSource = ShoreShaders.cloudSource(cloudSource, readShader("clouds"));
         boolean webGpu = device.providerId().value().equals("wgpu");
         if (browser) {
@@ -3167,15 +3243,17 @@ public final class CedarInletApplication extends ApplicationAdapter {
                     && (!completePipelineState || ClipDepthRange.getDefault().isReversed())) continue;
             if (index == CLOUD_SKY || index == CLOUD_VIEW) {
                 var format = index == CLOUD_SKY ? TextureFormat.RGBA8_UNORM : target.colorFormat(0);
-                var source = ShaderModuleDescriptor.wgsl("Cloud optical depth", cloudSource);
-                var state = new RenderPipelineDescriptor().label("Cloud optical depth")
+                var source = ShaderModuleDescriptor.wgsl("Cedar Inlet clouds.wgsl", cloudSource);
+                var state = new RenderPipelineDescriptor().label("Cedar Inlet pass " + index
+                        + (index == CLOUD_SKY ? " cloud sky" : " cloud view"))
                         .renderTargetLayout(RenderTargetLayout.color(format)).sampledTextureCount(1)
                         .colorTargets(ColorTargetState.opaque(format)).depthTestEnabled(false).depthWriteEnabled(false);
                 submitPass(device, index, source, state);
                 continue;
             }
-            var source = ShaderModuleDescriptor.wgsl("Cedar Inlet " + index, shoreSource)
-                    .entryPoints(vertexEntry(index), fragmentEntry(index));
+            String vertex = vertexEntry(index), fragment = fragmentEntry(index);
+            var source = ShaderModuleDescriptor.wgsl(shoreLocations.label(index, vertex, fragment), shoreSource)
+                    .entryPoints(vertex, fragment);
             if (openingLibrary != null) source = openingLibrary.prepare(source);
             boolean irradiance = index == IRRADIANCE_PIPELINE;
             boolean field = index == BEAM_BOUNCE || index == RELIGHT_PIPELINE || index == FILTER_PROBES || index == SWASH_PIPELINE;
@@ -3200,18 +3278,15 @@ public final class CedarInletApplication extends ApplicationAdapter {
                             .colorTargets(ColorTargetState.opaque(atlasFormat))
                             .depthTestEnabled(false).depthWriteEnabled(false)
                     : pipelineState(index, index == SUN_SHADOW || index == WORLD_SURVEY || index == RELIEF_FIELD || index == WORLD_RELIEF ? survey : target);
-            if (index == PARALLAX_PIPELINE || index == WORLD_PARALLAX) {
-                parallaxRequests[index - PARALLAX_PIPELINE] = new ShaderPipelineRequest(source, state, ShaderPassId.FORWARD, 0);
-                continue;
-            }
-            if (index == RIDGE_PIPELINE || index == RIDGE_MAP || index == WIRE_FILL || index == WIRE_EDGES) {
-                // Link the optional material and diagnostic pipelines only when selected.
-                boolean wire = index >= WIRE_FILL;
-                var requests = wire ? wireRequests : ridgeRequests;
-                requests[index - (wire ? WIRE_FILL : RIDGE_PIPELINE)] = new ShaderPipelineRequest(source, state, ShaderPassId.FORWARD, 0);
-                continue;
-            }
-            submitPass(device, index, source, state);
+            OptionalPipelines optional = switch (index) {
+                case PARALLAX_PIPELINE, WORLD_PARALLAX -> parallax;
+                case RIDGE_PIPELINE, RIDGE_MAP -> ridge;
+                case WIRE_FILL, WIRE_EDGES -> wire;
+                default -> null;
+            };
+            if (optional != null) {
+                optional.requests[index - optional.first] = new ShaderPipelineRequest(source, state, ShaderPassId.FORWARD, 0);
+            } else submitPass(device, index, source, state);
         }
     }
 
@@ -3243,13 +3318,15 @@ public final class CedarInletApplication extends ApplicationAdapter {
         return finished;
     }
 
-    private void finishCompilation(int index) {
+    private ShaderPreparedResult finishCompilation(int index) {
         var operation = compiling[index];
         try {
-            var pass = own(operation.finish()).pass();
+            var result = own(operation.finish());
+            var pass = result.pass();
             pipelines[index] = pass.pipeline();
             if (index == MAIN) sceneLayout = pass.resourceLayout().require(0, 0).bufferLayout();
             if (index == CLOUD_SKY) cloudLayout = pass.resourceLayout().require(0, 0).bufferLayout();
+            return result;
         } finally {
             compiling[index] = null;
             operation.dispose();

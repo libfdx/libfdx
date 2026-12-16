@@ -5,6 +5,18 @@ import static org.junit.jupiter.api.Assertions.*;
 
 final class WGPUConfigurationTest {
     @Test
+    void browserPipelineLimitIsPositiveAndIndependentOfNativeWorkers() {
+        var config = new WGPUConfiguration().preparationWorkerLimit(5);
+        assertEquals(2, config.webPipelineLimit());
+        assertSame(config, config.webPipelineLimit(1));
+        assertEquals(1, config.webPipelineLimit());
+        assertEquals(5, config.preparationWorkerLimit());
+        assertThrows(IllegalArgumentException.class, () -> config.webPipelineLimit(0));
+        assertThrows(IllegalArgumentException.class, () -> config.webPipelineLimit(-1));
+        assertEquals(1, config.webPipelineLimit());
+    }
+
+    @Test
     void platformDefaultsRespectAvailableProcessorsAndExplicitOverrides() {
         WGPUConfiguration configuration = new WGPUConfiguration();
         int available = Runtime.getRuntime().availableProcessors();

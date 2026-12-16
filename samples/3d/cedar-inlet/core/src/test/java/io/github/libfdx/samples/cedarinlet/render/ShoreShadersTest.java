@@ -21,6 +21,18 @@ class ShoreShadersTest {
     private static final Pattern INTEGER_MIX = Pattern.compile("\\bmix\\(\\s*\\w+\\s*,\\s*-?\\d+u?\\s*,");
 
     @Test
+    void pipelineDiagnosticsIdentifyBothOriginalSourceFilesBeforeAssembly() throws IOException {
+        var locations = new ShoreShaders.Locations();
+        String relief = shader("surface-relief");
+        assertSame(relief, locations.index("surface-relief.wgsl", relief));
+        locations.index("warehouse.wgsl", shader("warehouse"));
+        String label = locations.label(24, "reliefResolveVertex", "contactFragment");
+        assertTrue(label.matches("Cedar Inlet pass 24 \\(vertex surface-relief\\.wgsl:\\d+, fragment warehouse\\.wgsl:\\d+\\)"), label);
+        locations.index("custom.wgsl", "// test\r\n@vertex fn v() {}\r\n@fragment fn f() {}");
+        assertEquals("Cedar Inlet pass 5 (vertex custom.wgsl:2, fragment custom.wgsl:3)", locations.label(5, "v", "f"));
+    }
+
+    @Test
     void shippedStagesMatchTheCurrentSourceAndPrepareBothWebTargets() throws IOException {
         String code = ShoreShaders.source(shader("cloud-volume"), shader("wind-waves"), shader("timber"),
                 shader("shore"), shader("surface-relief"), shader("warehouse"));

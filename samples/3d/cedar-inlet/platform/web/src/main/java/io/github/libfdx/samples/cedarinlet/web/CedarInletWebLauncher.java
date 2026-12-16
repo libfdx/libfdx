@@ -25,6 +25,7 @@ public final class CedarInletWebLauncher {
                 .title("Cedar Inlet").size(0, 0).canvasId("libfdx-canvas")
                 .deferAssets(CedarInletApplication.streamedWebAssets())
                 .graphics(provider);
+        if (gpu) config.pipelineFailureAction("Restart in WebGL", () -> switchRenderer("webgl"));
         var demo = new CedarInletApplication(0, gpu, () -> switchRenderer(gpu ? "webgl" : "webgpu"),
                 store, new WebOpeningScheduler());
         demo.benchmarkOnLoad(benchmarkRequested());

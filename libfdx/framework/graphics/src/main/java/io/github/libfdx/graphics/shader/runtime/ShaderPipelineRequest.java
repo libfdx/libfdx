@@ -40,6 +40,16 @@ public final class ShaderPipelineRequest {
     public RenderPipelineDescriptor pipelineDescriptor(ShaderModule preparedModule) {
         return state.snapshotState().shaderModule(Objects.requireNonNull(preparedModule, "preparedModule"));
     }
+
+    /** Pipeline label captured at submission. Reading diagnostics never invokes a source generator. */
+    public String label() { return state.label(); }
+
+    /** Vertex entry selected by the pipeline state. */
+    public String vertexEntryPoint() { return state.vertexEntryPoint(); }
+
+    /** Fragment entry selected by the pipeline state. */
+    public String fragmentEntryPoint() { return state.fragmentEntryPoint(); }
+
     public RenderTargetLayout targetLayout() { return state.renderTargetLayout(); }
     public ShaderPassId passId() { return passId; }
     public long providerRevision() { return revision; }
