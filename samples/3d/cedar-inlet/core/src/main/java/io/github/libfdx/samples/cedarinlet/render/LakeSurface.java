@@ -10,6 +10,7 @@ import io.github.libfdx.graphics.TextureDescriptor;
 import io.github.libfdx.graphics.TextureFilter;
 import io.github.libfdx.graphics.camera.Camera;
 import io.github.libfdx.graphics.g3d.FrustumCuller3D;
+import io.github.libfdx.graphics.water.WaterPatchGrid;
 import io.github.libfdx.math.BoundingBox;
 import io.github.libfdx.math.Vector3;
 import io.github.libfdx.samples.cedarinlet.boating.BeachSurf;
@@ -23,14 +24,14 @@ import java.util.Arrays;
 import static io.github.libfdx.samples.cedarinlet.world.SceneryMesh.*;
 
 /** One instanced draw of world-aligned patches. Only patches that can hold water are submitted. */
-public final class LakeSurface implements Disposable {
+public final class LakeSurface implements Disposable, WaterPatchGrid.Visitor {
     private static final int GRID = 8;
     private static final float ALTITUDE_SCALE = .53f;
     // At a 32 m pitch even the longest swell is filtered out by openWater.
     private static final int FLAT_PATCH = 32 * GRID;
-    // At most (4 * split distance + 4)^2 children at any level, even without frustum rejection.
-    private static final int FILM_LEVELS = 4;
-    private static final int MAX_PATCHES = 16 * 16 * (LakeFootprint.ROOT + 1 + FILM_LEVELS);
+    private static final int START = -(1 << (LakeFootprint.ROOT - 1));
+    static final WaterPatchGrid PATCHES = new WaterPatchGrid(GRID, LakeFootprint.ROOT, 4, 1, START, START);
+    private static final int MAX_PATCHES = PATCHES.capacity(splitFactor(false));
     private final ByteBuffer data = ByteBuffer.allocateDirect(MAX_PATCHES * 24).order(ByteOrder.nativeOrder());
     private final FrustumCuller3D frustum = new FrustumCuller3D();
     private final BoundingBox bounds = BoundingBox.of(Vector3.of(0, 0, 0), Vector3.of(0, 0, 0));
@@ -38,7 +39,7 @@ public final class LakeSurface implements Disposable {
     private final SceneryMesh.Indexed patch;
     private final Buffer instances;
     private final Texture heights;
-    private float eyeX, eyeZ, altitude, split, filmAltitude;
+    private float eyeX, eyeZ, altitude, split;
     private int count;
     private final float[] view = new float[16], preparedView = new float[16];
     private boolean prepared, nearBank;
@@ -49,17 +50,7 @@ public final class LakeSurface implements Disposable {
         this.footprint = footprint;
         int start = builder.count();
         Point up = p(0, 1, 0);
-        for (int z = 0; z < GRID; ++z) {
-            for (int x = 0; x < GRID; ++x) {
-                Point a = p(x, 0, z), b = p(x + 1, 0, z), c = p(x + 1, 0, z + 1), d = p(x, 0, z + 1);
-                builder.vertex(a, up, x % 2, z % 2, WATER, WHITE);
-                builder.vertex(c, up, 1 - x % 2, 1 - z % 2, WATER, WHITE);
-                builder.vertex(b, up, 1 - x % 2, z % 2, WATER, WHITE);
-                builder.vertex(a, up, x % 2, z % 2, WATER, WHITE);
-                builder.vertex(d, up, x % 2, 1 - z % 2, WATER, WHITE);
-                builder.vertex(c, up, 1 - x % 2, 1 - z % 2, WATER, WHITE);
-            }
-        }
+        PATCHES.triangles((x, z, u, v) -> builder.vertex(p(x, 0, z), up, u, v, WATER, WHITE));
         patch = builder.extract(device, start);
         try {
             instances = device.createBuffer(BufferDescriptor.vertex("Lake patches", data.capacity()));
@@ -113,44 +104,36 @@ public final class LakeSurface implements Disposable {
         altitude = height;
         // Extend the same continuous grid merge to the last few centimetres
         // as the near plane contracts. A normal .18 m plane leaves it closed.
-        filmAltitude = Math.max(altitude, 32 * (camera.near() - .09f));
+        float filmAltitude = Math.max(altitude, 32 * (camera.near() - .09f));
         split = splitFactor(economical);
-        int start = -(1 << (LakeFootprint.ROOT - 1));
         count = 0;
         nearBank = false;
         float clearance = Math.max(0, Math.abs(eye.y()) - LakeWaves.SURFACE_BOUND);
         washRadiusSquared = (float) (BeachSurf.SHEET_RANGE * BeachSurf.SHEET_RANGE) - clearance * clearance;
         data.clear();
-        collect(start, start, LakeFootprint.ROOT, 0);
+        PATCHES.select(eyeX, eyeZ, altitude, filmAltitude, split, this);
         if (count != 0) device.writeBuffer(instances, data.flip());
         System.arraycopy(view, 0, preparedView, 0, view.length);
         prepared = true;
         return count != 0;
     }
 
-    private void collect(float x, float z, int level, int parent) {
-        // The footprint stops at one metre. Resolve capillary ripples as
-        // geometry when a wave cuts the near plane, keeping parent coverage.
-        int coverage = level < 0 ? parent : footprint.coverage((int) x, (int) z, level);
-        if (coverage == LakeFootprint.DRY) return;
-        float size = (float) (1 << (level + FILM_LEVELS)) / (1 << FILM_LEVELS);
+    @Override
+    public int coverage(float x, float z, int level) {
+        return footprint.coverage((int) x, (int) z, level);
+    }
+
+    @Override
+    public boolean visible(float x, float z, float size) {
         bounds.min().set(x, -LakeWaves.SURFACE_BOUND, z);
         bounds.max().set(x + size, LakeWaves.SURFACE_BOUND, z + size);
-        if (!frustum.isVisible(bounds, null)) return;
-        float dx = Math.max(0, Math.max(x - eyeX, eyeX - (x + size)));
-        float dz = Math.max(0, Math.max(z - eyeZ, eyeZ - (z + size)));
-        float distance = split * size;
-        float height = level > 0 ? altitude : filmAltitude;
-        if (level > -FILM_LEVELS && dx * dx + dz * dz + height * height < distance * distance) {
-            float half = size * .5f;
-            collect(x, z, level - 1, coverage);
-            collect(x + half, z, level - 1, coverage);
-            collect(x, z + half, level - 1, coverage);
-            collect(x + half, z + half, level - 1, coverage);
-            return;
-        }
-        if (coverage == LakeFootprint.BANK && dx * dx + dz * dz < washRadiusSquared) nearBank = true;
-        data.putFloat(x).putFloat(size / GRID).putFloat(z).putFloat(level < 0 ? filmAltitude : altitude);
+        return frustum.isVisible(bounds, null);
+    }
+
+    @Override
+    public void patch(float x, float z, float spacing, float height, float split, int coverage, float distanceSquared) {
+        if (coverage == LakeFootprint.BANK && distanceSquared < washRadiusSquared) nearBank = true;
+        data.putFloat(x).putFloat(spacing).putFloat(z).putFloat(height);
         data.putFloat(split).putFloat(coverage == LakeFootprint.OPEN ? 0 : 1);
         count++;
     }

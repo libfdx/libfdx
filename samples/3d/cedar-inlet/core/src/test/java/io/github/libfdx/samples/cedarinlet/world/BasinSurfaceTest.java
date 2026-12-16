@@ -410,8 +410,8 @@ class BasinSurfaceTest {
         lake.fitIslandRim(a, c, rim);
         lake.fitIslandRim(c, b, rim);
         lake.fitIslandRim(b, a, rim);
-        assertEquals(2.5, rim.high, .000001);
-        assertEquals(1.5, rim.low, .000001);
+        assertEquals(2.5, rim.range.maximum(), .000001);
+        assertEquals(1.5, rim.range.minimum(), .000001);
         assertEquals(1.475, rim.buriedHeight(1), .000001);
     }
 

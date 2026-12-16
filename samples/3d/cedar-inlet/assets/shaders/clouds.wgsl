@@ -24,7 +24,7 @@ struct Screen { @builtin(position) clip:vec4f, @location(0) coord:vec2f };
             for(var i=0;i<=i32(segment);i++){
                 let at=pixel+vec2i(cloudTile(i)*size);
                 let part=textureLoad(needles,at,0);
-                bank=vec4f(bank.rgb+bank.a*part.rgb,bank.a*part.a);
+                bank=fdxVolumeOver(bank,part);
             }
             return bank;
         }

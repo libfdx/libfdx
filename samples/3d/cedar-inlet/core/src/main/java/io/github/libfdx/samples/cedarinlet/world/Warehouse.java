@@ -23,7 +23,8 @@ public final class Warehouse {
     public static final String TRANSFER = "structures/sun-transfer.png";
     public static final DiffuseProbeGrid HALL_GRID = new DiffuseProbeGrid(40, 32, 12);
     public static final DiffuseProbeGrid CABIN_GRID = new DiffuseProbeGrid(16, 16, 8);
-    public static final int PATHS = 48;
+    public static final DiffuseProbeGrid.PathAtlas SUN_PATHS =
+            new DiffuseProbeGrid.PathAtlas(HALL_GRID.count() + CABIN_GRID.count(), 12, 48);
     public static final String GLASS = "structures/window-glass.png";
     public static final String WINDOW_VIEWS = "structures/window-views.png";
     public static final String PLASTER = "structures/warehouse-plaster.jpg";

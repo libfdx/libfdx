@@ -243,6 +243,21 @@ class BasinFloorTest {
     }
 
     @Test
+    void submergedSurveyStillRequestsTheFullWaterlineFootprintCheck() {
+        var mesh = new SceneryMesh();
+        var up = SceneryMesh.p(0, 1, 0);
+        for (var vertex : new SceneryMesh.Point[]{SceneryMesh.p(0, -2, 0), SceneryMesh.p(1, -2, 0), SceneryMesh.p(0, -2, 1),
+                SceneryMesh.p(4, 1, 4), SceneryMesh.p(5, 1, 4), SceneryMesh.p(4, 1, 5)})
+            mesh.vertex(vertex, up, 0, 0, SceneryMesh.EARTH, SceneryMesh.WHITE);
+        var soil = SoilSurface.from(mesh.copyVertices(), 0, mesh.count(), SceneryMesh.EARTH, .25);
+        assertEquals(-2, soil.height(.25, .25));
+        assertTrue(soil.reaches(.25, .25, .1, 0));
+        assertTrue(soil.reaches(2, 2, .1, -.1));
+        assertFalse(soil.reaches(.25, .25, .1, .1));
+        assertFalse(soil.reaches(7, 7, .1, 0));
+    }
+
+    @Test
     void soilChecksCatchASharpRiseBetweenGroundSampleRays() {
         var mesh = new SceneryMesh();
         var top = SceneryMesh.p(0, 1, 0);

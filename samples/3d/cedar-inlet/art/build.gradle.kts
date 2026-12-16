@@ -19,6 +19,10 @@ dependencies {
         attributes { attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements.CLASSES)) }
     }
     implementation(project(":libfdx:framework:g3d"))
+    implementation(project(":libfdx:extensions:graphics:effects"))
+    implementation(project(":libfdx:extensions:graphics:water"))
+    implementation(project(":libfdx:tools:shader"))
+    implementation(project(":libfdx:tools:impostor"))
     implementation(project(":libfdx:backends:desktop"))
     runtimeOnly(project(":libfdx:extensions:graphics:gl:platform:desktop"))
 }
@@ -68,6 +72,14 @@ tasks.register<JavaExec>("bakeFirImpostors") {
     classpath = tools
     mainClass.set("io.github.libfdx.samples.cedarinlet.art.FirAtlasBaker")
     args(assets.asFile.absolutePath, art.asFile.absolutePath)
+}
+
+tasks.register<JavaExec>("verifyFirImpostors") {
+    group = "verification"
+    description = "Verify fir atlas pixels against the shipped assets without exporting models or changing files."
+    classpath = tools
+    mainClass.set("io.github.libfdx.samples.cedarinlet.art.FirAtlasBaker")
+    args(assets.asFile.absolutePath, art.asFile.absolutePath, "verify")
 }
 
 tasks.register<JavaExec>("bakeShoreChart") {

@@ -3,6 +3,7 @@ package io.github.libfdx.samples.cedarinlet.render;
 import io.github.libfdx.core.Disposable;
 import io.github.libfdx.graphics.*;
 import io.github.libfdx.graphics.camera.Camera;
+import io.github.libfdx.graphics.g3d.CaptureHistory3D;
 import io.github.libfdx.graphics.shader.ShaderModule;
 import io.github.libfdx.graphics.shader.ShaderModuleDescriptor;
 import io.github.libfdx.graphics.shader.reflection.ShaderParameterHandle;
@@ -14,7 +15,9 @@ public final class Backdrop implements Disposable {
     private static final float TRAVEL_PIXEL_METRES = 380;
     public final OffscreenTarget image;
     final GraphicsDevice device;
-    final float[] projection = new float[16];
+    private final CaptureHistory3D history = new CaptureHistory3D();
+    private final Camera captureCamera = new Camera();
+    private final float[] projection = new float[16];
     private final float[] current = new float[16];
     private final ShaderModule shader;
     private final ShaderParameterBlock block;
@@ -24,10 +27,10 @@ public final class Backdrop implements Disposable {
     public float x, z;
     /** Keep the live/cached terrain split fixed until this image is replaced. */
     public float liveGroundRadius;
-    private float y, fx, fy, fz, fov, capturedFocal;
+    private float y, fx, fy, fz, capturedFocal;
     private float lastX = Float.NaN, lastY, lastZ, lastFx, lastFy, lastFz;
     private int guardX, guardY;
-    private double nextUpdate;
+    private double nextUpdate, pendingTime, pendingUpdate;
     private double captured = Double.NEGATIVE_INFINITY;
     public boolean local;
     private boolean morning, disposed, staggerTravel;
@@ -106,9 +109,11 @@ public final class Backdrop implements Disposable {
         boolean moved = dx*dx + dy*dy + dz*dz > limit*limit;
         if (!resized && morning == this.morning && local == this.local && time >= captured
                 && time - strike >= 1 && time < nextUpdate + (cloudUpdated ? .035 : 0)
-                && Math.abs(focal - capturedFocal) < .01f * focal && !moved && fov == camera.fieldOfView()
+                && Math.abs(focal - capturedFocal) < .01f * focal && !moved
+                && history.matchesRays(camera, image.width(), image.height(), image.origin(), image.revision())
                 && (local ? Math.abs(dir.x()-fx) + Math.abs(dir.y()-fy) + Math.abs(dir.z()-fz) < .00001f
-                        : coversViewport(camera))) return false;
+                        : history.coversViewport(camera, 4))) return false;
+        history.invalidate();
         this.morning = morning;
         this.local = local;
         x = eye.x();
@@ -117,13 +122,12 @@ public final class Backdrop implements Disposable {
         fx = dir.x();
         fy = dir.y();
         fz = dir.z();
-        fov = camera.fieldOfView();
         capturedFocal = focal;
-        captured = time;
+        pendingTime = time;
         staggerTravel = false;
         // An early recapture for motion also refreshes the lighting. Avoid paying for
         // a second capture a frame later merely because its original deadline fell there.
-        nextUpdate = Math.max(time + .09, (Math.floor((time - phase) / .18) + 1) * .18 + phase);
+        pendingUpdate = Math.max(time + .09, (Math.floor((time - phase) / .18) + 1) * .18 + phase);
         return true;
     }
 
@@ -133,6 +137,7 @@ public final class Backdrop implements Disposable {
     }
 
     public void invalidate() {
+        history.invalidate();
         nextUpdate = Double.NEGATIVE_INFINITY;
     }
 
@@ -141,30 +146,16 @@ public final class Backdrop implements Disposable {
         if (!local && captured == other.captured) staggerTravel = true;
     }
 
-    private boolean coversViewport(Camera camera) {
-        // Pure rotation reprojects exactly. The projected viewport is a convex
-        // quadrilateral. Its four corners must fit with room for parallax and filtering.
-        camera.inverseViewMatrix().copyValues(current, 0);
-        double sy = Math.tan(Math.toRadians(camera.fieldOfView()) * .5);
-        double sx = sy * camera.viewportWidth() / camera.viewportHeight();
-        double limitX = 1 - 8. / image.width(), limitY = 1 - 8. / image.height();
-        for (int v = -1; v <= 1; v += 2) {
-            for (int u = -1; u <= 1; u += 2) {
-                double x = u * sx * current[0] + v * sy * current[4] - current[8];
-                double y = u * sx * current[1] + v * sy * current[5] - current[9];
-                double z = u * sx * current[2] + v * sy * current[6] - current[10];
-                double w = projection[3] * x + projection[7] * y + projection[11] * z;
-                if (Math.abs(projection[0] * x + projection[4] * y + projection[8] * z) > limitX * w
-                        || Math.abs(projection[1] * x + projection[5] * y + projection[9] * z) > limitY * w) return false;
-            }
-        }
-        return true;
+    public Camera beginCapture(Camera source) {
+        double scale = (image.height() - 2. * guardY) / image.height();
+        return CaptureHistory3D.guarded(source, captureCamera, image.width(), image.height(), scale);
     }
 
-    public void beginCapture(Camera camera) {
-        double half = Math.tan(Math.toRadians(fov) * .5) * image.height() / (image.height() - 2 * guardY);
-        camera.viewport(image.width(), image.height()).fieldOfView((float) Math.toDegrees(2 * Math.atan(half))).update();
-        camera.combined().copyValues(projection, 0);
+    public void finishCapture(Camera source) {
+        history.publish(source, captureCamera, image.width(), image.height(), image.origin(), image.revision());
+        history.copyProjection(projection, 0);
+        captured = pendingTime;
+        nextUpdate = pendingUpdate;
     }
 
     /** Only the fully submerged view and the local orbit need a live dive floor beyond the split. */

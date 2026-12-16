@@ -5,50 +5,11 @@ fn fetchExposure(p:vec2f)->vec3f {
     return vec3f(mix(LEE_SWELL,1.,u*u*(3.-2.*u)),(1.-LEE_SWELL)*12.*u*(1.-u)*uv/COVE_EXTENT);
 }
 
-// Symmetric matrix of the unresolved slopes, ordered xx, xz, zz.
-fn waveMoment(k:vec2f)->vec3f {return k.xxy*k.xyy;}
 struct WindSurface { height:f32, slope:vec2f, velocity:f32, variance:vec3f, surf:vec4f, current:f32 };
 
-// The mesh supplies its pitch; the fragment stage supplies the projected pixel axes.
-// Filter the crest's second harmonic independently so its sharper edge cannot alias at a distance.
 fn openWater(p:vec2f,t:f32,fetch:vec3f,spacing:f32,dx:vec2f,dy:vec2f)->WindSurface {
-    var wave:WindSurface;
-    for(var i=0;i<WAVE_COUNT;i++){
-        let band=WAVE_BANDS[i];
-        let g=WAVE_GROUPS[i];
-        let group=dot(g.xy,p)-g.z*t+g.w;
-        // The group can cross the long axis of a grazing pixel even
-        // when the crest itself still runs along that axis.
-        let groupSpan=length(vec2f(dot(g.xy,dx),dot(g.xy,dy)));
-        let resolve=1.-smoothstep(0.54,2.56,groupSpan);
-        let sg=sin(group)*resolve;let cg=cos(group)*resolve;
-        let amplitude=band.z*(GROUP_MEAN+GROUP_CONTRAST*sg);
-        let bend=CREST_BEND*sg;
-        let k=band.xy-bend*g.xy;
-        let span=max(spacing*length(k),length(vec2f(dot(k,dx),dot(k,dy))));
-        let retained=(1.-smoothstep(.70,3.0,span))*mix(GROUP_COHERENCE,1.,resolve);
-        let harmonic=(1.-smoothstep(.70,3.0,2.*span))*resolve;
-        if(retained>0.){
-            let phase=dot(band.xy,p)-band.w*t+f32(i)*(2.40+.47*f32(i))+CREST_BEND*cg;
-            let s=sin(phase);
-            let shape=retained*s+CREST_SHAPE*harmonic*(s*s-.5);
-            let derivative=amplitude*cos(phase)*(retained+2.*CREST_SHAPE*harmonic*s);
-            let envelopeSlope=band.z*GROUP_CONTRAST*cg*shape;
-            wave.height+=amplitude*shape;
-            wave.slope+=derivative*k+envelopeSlope*g.xy;
-            wave.velocity-=derivative*(band.w-bend*g.z)+envelopeSlope*g.z;
-        }
-        // A subpixel envelope still carries energy, but unresolved
-        // amplitude and crest direction must average out together.
-        let mean=GROUP_POWER*band.z*band.z*waveMoment(band.xy);
-        let power=mix(mean,amplitude*amplitude*waveMoment(k),resolve);
-        wave.variance+=.5*power*((1.-retained*retained)+CREST_SHAPE*CREST_SHAPE*(1.-harmonic*harmonic));
-    }
-    wave.slope=wave.slope*fetch.x+wave.height*fetch.yz;
-    wave.height*=fetch.x;
-    wave.velocity*=fetch.x;
-    wave.variance*=fetch.x*fetch.x;
-    return wave;
+    let wave=sampleWaveField(p,t,fetch,spacing,dx,dy);
+    return WindSurface(wave.height,wave.slope,wave.velocity,wave.variance,vec4f(0.),0.);
 }
 
 // Distances across the channel and down its length. Carry the spatial

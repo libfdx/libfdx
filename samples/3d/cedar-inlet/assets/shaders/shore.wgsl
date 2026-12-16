@@ -48,6 +48,7 @@ struct Scene {
     doorPose : vec4f, // World-space hinge XZ, cosine and sine.
     vegetation : vec4f, // Snow, branch LOD, immersion, squared wave range (-1 disables bed clipping).
     basinBedCenter : vec4f, // Lakebed survey origin in XZ, pier enabled, basin enabled.
+    wind : array<vec4f,5>, // WindField axis, baseline, strength, travelling bands and phase.
 };
 @group(0) @binding(0) var<uniform> scene : Scene;
 @group(1) @binding(0) var cedar : texture_2d<f32>;
@@ -394,9 +395,9 @@ fn vegetationPose(p:vec3f,uv:vec2f,mat:f32,wood:f32,shoot:f32)->PlantBend {
         // Both meshes share the petioles' translation. Keep the combined
         // deflection of shoot and leaf inside the surveyed 3 cm envelope.
         let flex=.014*pressure*shoot;
-        let sway=WIND_AXIS*flex*shoot;
+        let sway=scene.wind[0].xy*flex*shoot;
         pose.delta=vec3f(sway.x,0.,sway.y);
-        pose.tilt=2.*flex*WIND_AXIS;
+        pose.tilt=2.*flex*scene.wind[0].xy;
         if(!leaf){return pose;}
     }
     if(leaf){
@@ -405,25 +406,25 @@ fn vegetationPose(p:vec3f,uv:vec2f,mat:f32,wood:f32,shoot:f32)->PlantBend {
             let tLeaf=clamp(uv.x-2.,0.,1.);
             let flutter=sin(dot(p,vec3f(4.3,1.41,-6.55))+4.33*t+pressure)*visibility;
             let lift=(.006*pressure+.008*flutter)*tLeaf*tLeaf;
-            pose.delta+=vec3f(WIND_AXIS.x*lift,.58*lift,WIND_AXIS.y*lift);
-            pose.tilt+=WIND_AXIS*(.34*pressure+.22*flutter)*tLeaf;
+            pose.delta+=vec3f(scene.wind[0].x*lift,.58*lift,scene.wind[0].y*lift);
+            pose.tilt+=scene.wind[0].xy*(.34*pressure+.22*flutter)*tLeaf;
             return pose;
         }
         var flex=clamp(1.-uv.y,0.,1.);
         if(uv.x < -2.5 && uv.x > -4.5){flex=clamp((.988-fract(2.*uv.y))/.976,0.,1.);}
         let bow=flex*(.28+.72*flex);
-        let breeze=WIND_AXIS*(.028*pressure*bow);
+        let breeze=scene.wind[0].xy*(.028*pressure*bow);
         pose.delta=vec3f(breeze.x,0.,breeze.y);
-        pose.tilt=WIND_AXIS*(.31*pressure*flex);
+        pose.tilt=scene.wind[0].xy*(.31*pressure*flex);
     }else{
-        let bend=WIND_AXIS*(wood*pressure);
+        let bend=scene.wind[0].xy*(wood*pressure);
         // Secondary shoots meet the centre of the parent spray. Both use the
         // same branch bend there. Only the outlying needles flutter separately.
         let edge=smoothstep(.09,.5,abs(uv.y-.5));
         let flutter=select(0.,.043*visibility*edge*(.21+.79*abs(pressure))
                 *sin(3.85*t+dot(p,vec3f(.78,.81,-.40))+.72*pressure),needle);
         pose.delta=vec3f(bend.x-.34*flutter,flutter*.63,bend.y+.94*flutter);
-        pose.tilt=WIND_AXIS*(min(wood,.8)*.13*pressure)+vec2f(-.34,.94)*(flutter*2.);
+        pose.tilt=scene.wind[0].xy*(min(wood,.8)*.13*pressure)+vec2f(-scene.wind[0].y,scene.wind[0].x)*(flutter*2.);
     }
     return pose;
 }
@@ -640,9 +641,6 @@ fn firViewUv(frame:vec2f,rotation:f32)->vec2f {
     let c=cos(rotation);let s=sin(rotation);
     return .5+vec2f(c*frame.x-s*frame.y,s*frame.x+c*frame.y)/FIR_FRAME;
 }
-fn firPoleWeight(pitch:f32)->f32 {
-    return smoothstep(FIR_PITCH.z,1.48,abs(pitch));
-}
 
 fn transformSurface(inputVertex:Input, animated:bool)->Surface {
     var v=inputVertex;
@@ -773,11 +771,10 @@ fn transformSurface(inputVertex:Input, animated:bool)->Surface {
         // In Full quality, looking down through a stand exposes its interior.
         // Demand depends on the eye relative to this tree, never the camera heading.
         let elevation=(treeEye.y-center.y)/range;
-        let overhead=smoothstep(FIR_OVERHEAD.x,FIR_OVERHEAD.y,elevation);
-        let detail=select(1.,1.+FIR_OVERHEAD.z*overhead,scene.vegetation.y>1. && scene.passInfo.x==0.);
-        let pixels=height*scene.vegetation.y*detail;
+        let gain=select(0.,FIR_OVERHEAD_GAIN,scene.vegetation.y>1. && scene.passInfo.x==0.);
+        let pixels=impostorProjectedHeight(height*scene.vegetation.y,elevation,gain);
         let staticCard=scene.passInfo.x==5. || scene.passInfo.x==8.;
-        let fade=select(select(1.-smoothstep(FIR_BLEND.x,FIR_BLEND.y,pixels),0.,scene.passInfo.x>=2.),1.,staticCard);
+        let fade=select(select(impostorWeight(pixels),0.,scene.passInfo.x>=2.),1.,staticCard);
         o.tree=vec4f(fade,0.,c,s);
         let lean=vec2f(.048*c+.018*stand,.040*s-.015*stand);
         if(mat==30){
@@ -808,14 +805,14 @@ fn transformSurface(inputVertex:Input, animated:bool)->Surface {
             p=center+v.placement.w*stretch*(right*frame.x+up*frame.y);
             o.inclination=pitch;
             let theta=atan2(face.x*c+face.y*s,-face.x*s+face.y*c);
-            let azimuth=min(.999999,fract(theta/6.2831853+1.))*FIR_ANGLES;
-            o.tree=vec4f(o.tree.x,form*FIR_ANGLES+azimuth,vec2f(c,s)/crownWidth);
+            let azimuth=min(.999999,fract(theta/6.2831853+1.))*IMPOSTOR_ANGLES;
+            o.tree=vec4f(o.tree.x,form*IMPOSTOR_ANGLES+azimuth,vec2f(c,s)/crownWidth);
             // At lower elevations the trunk holds both compass views upright.
             // Roll them into alignment only as the eye approaches the pole.
             uvMaterial=vec3f(.5+frame/FIR_FRAME,uvMaterial.z);
-            let polar=firPoleWeight(pitch);
+            let polar=impostorPoleWeight(pitch);
             if(polar>0.){
-                let arc=6.2831853/FIR_ANGLES*sign(pitch)*polar;
+                let arc=6.2831853/IMPOSTOR_ANGLES*sign(pitch)*polar;
                 let angle=fract(azimuth)*arc;
                 uvMaterial=vec3f(firViewUv(frame,angle),uvMaterial.z);
                 o.crownUv=vec4f(firViewUv(frame,angle-arc),firViewUv(frame,theta*sign(pitch)));
@@ -1314,10 +1311,8 @@ fn woodlandCell(q:vec3f,page:f32)->vec2f {
 }
 fn woodlandColumn(eye:vec3f,ray:vec3f,range:f32,center:vec3f,page:f32)->vec4f {
     let halfSize=vec3f(35.,15.,35.);
-    let safe=select(vec3f(.000001),ray,abs(ray)>vec3f(.000001));
-    let a=(center-halfSize-eye)/safe;let b=(center+halfSize-eye)/safe;
-    let enter=min(a,b);let leave=max(a,b);
-    let start=max(0.,max(enter.x,max(enter.y,enter.z)));let end=min(range,min(leave.x,min(leave.y,leave.z)));
+    let intervalHit=fdxBoxInterval(eye,ray,center-halfSize,center+halfSize,range);
+    let start=intervalHit.x;let end=intervalHit.y;
     if(end<=start){return vec4f(0.,0.,0.,1.);}
     let sun=sunlight();let right=normalize(cross(vec3f(0.,1.,0.),sun));let up=cross(sun,right);
     let mu=dot(ray,sun);let extent=vec3f(50.,32.,54.);
@@ -1328,19 +1323,19 @@ fn woodlandColumn(eye:vec3f,ray:vec3f,range:f32,center:vec3f,page:f32)->vec4f {
     let phase=.07958*(.55+.45*(1.-.42*.42)/pow(1.+.42*.42-.84*mu,1.5));
     let beam=scene.sunRadiance.rgb*phase*cloudLight(eye+ray*(.5*(start+end)));
     let fill=vec3f(.021,.028,.038)*scene.exterior.rgb;
-    var light=vec3f(0.);var through=1.;var t=start;
+    var volume=vec4f(0.,0.,0.,1.);var t=start;
     // Stable integration planes stay fixed in the forest when the canoe translates.
     let axis=abs(ray);var k=0u;if(axis.y>axis.x){k=1u;}if(axis.z>axis[k]){k=2u;}
     let interval=1.65/abs(ray[k]);let coord=(eye[k]*sign(ray[k])+t*abs(ray[k]))/1.65;
     var next=t+(1.-fract(coord))*interval;
     for(var i=0;i<46;i++){
         let stop=min(next,end);let medium=woodlandCell(origin+direction*((t+stop)*.5),page);
-        let tau=.011*medium.x*(stop-t);let alpha=1.-exp(-tau);
+        let tau=.011*medium.x*(stop-t);
         let visible=clamp(medium.y/max(.001,medium.x),0.,1.);
-        light+=through*alpha*(fill+beam*visible*smoothstep(.02,.52,visible));
-        through*=1.-alpha;t=stop;if(t>=end){break;}next+=interval;
+        volume=fdxVolumeStep(volume,tau,fill+beam*visible*smoothstep(.02,.52,visible));
+        t=stop;if(t>=end){break;}next+=interval;
     }
-    return vec4f(light,through);
+    return volume;
 }
 fn woodlandAir(eye:vec3f,ray:vec3f,range:f32)->vec4f {
     if(scene.debugLight.z<.5){return vec4f(0.,0.,0.,1.);}
@@ -1367,7 +1362,7 @@ fn integrateAir(eye:vec3f,end:vec3f)->vec4f{
     let phase=.026+.058*pow(mu,5.)+(.125+.071*evening)*pow(mu,34.);
     let daylight=scene.sunRadiance.rgb;
     let ambient=mix(vec3f(.219,.312,.471),vec3f(.118,.148,.284),evening)*scene.exterior.rgb;
-    var light=vec3f(0.);var through=1.;var prev=0.;
+    var volume=vec4f(0.,0.,0.,1.);var prev=0.;
     // On long rays concentrate shadow samples near the observer to resolve gaps
     // between the nearby trees.
     // Select float constants before conversion. Our ES 3.00 target lacks integer mix.
@@ -1379,13 +1374,12 @@ fn integrateAir(eye:vec3f,end:vec3f)->vec4f{
         let haze=(.000089+.000059*evening)*exp(-altitude*.0012)+.000067*exp(-altitude*.007);
         let tau=min(12.,travel*haze);
         if(tau>.00001){
-            let alpha=1.-exp(-tau);
             let sun=airSun(p);
             let inscatter=ambient+daylight*phase*sun;
-            light+=through*alpha*inscatter;through*=1.-alpha;
+            volume=fdxVolumeStep(volume,tau,inscatter);
         }
     }
-    return vec4f(woods.rgb+woods.a*light,woods.a*through);
+    return fdxVolumeOver(woods,volume);
 }
 // Keep the first eleven logarithmic slices for each eye. The final interval
 // extends from slice 10 to the cloud range, resolving air behind the basin.
@@ -1606,18 +1600,15 @@ fn cloudToSurface(ray:vec3f,range:f32,hit:vec2f)->vec4f {
     let uv=.5+.5*plane/max(.00001,dot(direction,cp[2].xyz));
     if(range>=exit){return cloudSample(uv,CLOUD_DEPTHS-1);}
     let spacing=cloudSpacing(ray.y,morning);
-    let fraction=log2(1.+(range-hit.x)/spacing.x)/spacing.y;
+    let fraction=fdxVolumeIndex(spacing,range-hit.x);
     let index=min(CLOUD_DEPTHS-1,i32(fraction));
-    let start=hit.x+cloudDepth(spacing,f32(index));
-    let end=min(exit,hit.x+cloudDepth(spacing,f32(index+1)));
+    let start=hit.x+fdxVolumeDepth(spacing,f32(index));
+    let end=min(exit,hit.x+fdxVolumeDepth(spacing,f32(index+1)));
     let f=clamp((range-start)/max(.00001,end-start),0.,1.);
     let a=cloudSample(uv,index-1);let b=cloudSample(uv,index);
     // Only this segment intersects the terrain. Scale both extinction and
     // in-scatter by its visible fraction in optical depth.
-    let ratio=clamp(b.a/max(.00001,a.a),.00001,1.);
-    var weight=f;
-    if(ratio<.995){weight=(1.-pow(ratio,f))/(1.-ratio);}
-    return mix(a,b,weight);
+    return fdxVolumeFraction(a,b,f);
 }
 fn withViewCloud(clear:vec3f,end:vec3f)->vec3f {
     let eye=eyePosition();let morning=scene.sunDirection.w>.25;
@@ -3394,39 +3385,18 @@ fn bankDeposit(p:vec3f,n:vec3f,px:vec3f,py:vec3f,cover:f32,habitat:vec3f,landing
 }
 
 struct Crown { leaf:vec4f, normal:vec3f, world:vec3f };
-fn crownSt(uv:vec2f)->vec2f {
-    return clamp(vec2f(uv.x,1.-uv.y),vec2f(.0015),vec2f(.9985));
-}
 fn sampleCrown(v:Surface,uv:vec2f,dx:vec2f,dy:vec2f)->Crown{
-    let index=floor(v.tree.y);let group=floor(index/FIR_ANGLES)*FIR_ANGLES;
-    let next=group+(index-group+1.)%FIR_ANGLES;
-    let tile=FIR_TILE;
-    // Integrate the fraction covered in each pitch interval. The rows
-    // nearest the horizon are closer together than the high-angle views.
     let pitch=abs(v.inclination);
-    let start=vec3f(0.,FIR_PITCH.xy);
-    let weights=clamp((pitch-start)/(FIR_PITCH-start),vec3f(0.),vec3f(1.));
-    let inclination=.5*(FIR_ROWS-1.)+sign(v.inclination)*dot(weights,vec3f(1.));
-    // Near the trunk axis all compass bearings meet in a single captured
-    // crown. Its texture rotates back by the full card angle in the vertex.
-    let pole=firPoleWeight(v.inclination);
     let footprint=max(length(dx),length(dy));
     let distant=smoothstep(.033,.14,footprint);
     // Keep intermediate angles on the close silhouette. At small sizes
     // avoid fetching four directions when a single view already resolves it.
     let economical=scene.vegetation.y<.9;
     let transition=select(distant,smoothstep(.006,.046,footprint),economical);
-    let azimuthDead=.39*transition;
-    let t=clamp((fract(v.tree.y)-azimuthDead)/(1.-2.*azimuthDead),0.,1.);
-    let blendAzimuth=t>0. && t<1. && pole<1.;
-    let dead=select(.27,.385,economical)*transition;
-    let elevation=clamp((fract(inclination)-dead)/(1.-2.*dead),0.,1.);
-    let row=min(FIR_ROWS-1.,floor(inclination)+select(0.,1.,elevation>=1.));
-    let blend=elevation>0. && elevation<1. && row<FIR_ROWS-1.;
-    let profile=floor(index/FIR_ANGLES);
-    let atlasRow=floor(profile/FIR_COLUMNS)*FIR_ROWS+row;
-    let atlasCol=(profile%FIR_COLUMNS)*FIR_ANGLES;
-    let vertical=(vec2f(FIR_COLUMNS*FIR_ANGLES,2.*profile+select(0.,1.,v.inclination>0.))+crownSt(v.crownUv.zw))*tile;
+    let dead=vec2f(.39,select(.27,.385,economical))*transition;
+    let views=impostorViews(v.tree.y,v.inclination,dead);
+    let elevation=views.weights.y;
+    let pole=views.weights.z;
     // Align lower and upper rows independently before filtering their coverage.
     var baseUv=uv;var nextUv=v.crownUv.xy;var deltaY=1.;
     if(v.crownUv.w< -2.){
@@ -3436,23 +3406,9 @@ fn sampleCrown(v:Surface,uv:vec2f,dx:vec2f,dy:vec2f)->Crown{
         nextUv=baseUv;
         deltaY=1.+heights.x-heights.y;
     }
-    let primary=(vec2f(atlasCol+select(index,next,t>=1.)-group,atlasRow)+crownSt(select(baseUv,nextUv,t>=1.)))*tile;
-    let a=select(primary,vertical,pole>=1.);
-    let b=(vec2f(atlasCol+next-group,atlasRow)+crownSt(nextUv))*tile;
-    let perView=tile*vec2f(1.,-1.)*min(1.,.16/max(.001,footprint));
-    let gx=dx*perView;let gy=dy*perView;
-    var base=textureSampleGrad(cedar,woodSampler,a,gx,gy);
-    if(blendAzimuth){base=mix(base,textureSampleGrad(cedar,woodSampler,b,gx,gy),t);}
-    let up=vec2f(0.,tile.y*deltaY);
-    if(blend){
-        var upper=textureSampleGrad(cedar,woodSampler,a+up,gx,gy);
-        if(blendAzimuth){upper=mix(upper,textureSampleGrad(cedar,woodSampler,b+up,gx,gy),t);}
-        base=mix(base,upper,elevation);
-    }
-    if(pole>0. && pole<1.){
-        let top=textureSampleGrad(cedar,woodSampler,vertical,gx,gy);
-        base=mix(base,top,pole);
-    }
+    let scale=min(1.,.16/max(.001,footprint));
+    let taps=impostorFilter(views,baseUv,nextUv,v.crownUv.zw,deltaY,dx,dy,scale,.0015);
+    let base=sampleImpostorColor(cedar,woodSampler,taps);
     // Preserve the slender trunk and leader without thickening the ends of the boughs.
     let spine=1.-smoothstep(.012,.049,abs(uv.x-.5));
     let leader=(1.-smoothstep(.29,.68,pitch))*spine*smoothstep(.207,.319,abs(uv.y-.5));
@@ -3471,15 +3427,7 @@ fn sampleCrown(v:Surface,uv:vec2f,dx:vec2f,dy:vec2f)->Crown{
     // Discard demotes the invocation. Return explicitly so masked pixels skip
     // the normal atlas and lighting after translation to browser shaders.
     if(base.a<cutoff){return Crown();}
-    var surface=textureSampleGrad(reflection,lakeSampler,a,gx,gy);
-    if(blendAzimuth){surface=mix(surface,textureSampleGrad(reflection,lakeSampler,b,gx,gy),t);}
-    if(blend){
-        var upper=textureSampleGrad(reflection,lakeSampler,a+up,gx,gy);
-        if(blendAzimuth){upper=mix(upper,textureSampleGrad(reflection,lakeSampler,b+up,gx,gy),t);}
-        surface=mix(surface,upper,elevation);
-    }
-    if(pole>0. && pole<1.){surface=mix(surface,textureSampleGrad(reflection,lakeSampler,vertical,gx,gy),pole);}
-    surface/=base.a;
+    let surface=sampleImpostorSurface(reflection,lakeSampler,taps)/base.a;
     let local=surface.rgb*2.-1.;
     let horizontal=vec2f(v.tree.z*local.x-v.tree.w*local.z,v.tree.w*local.x+v.tree.z*local.z);
     let normal=normalize(vec3f(horizontal.x,local.y,horizontal.y));
@@ -3677,14 +3625,14 @@ fn grassSurface(v:Input)->GrassSurface {
     var pressure=0.;
     if(visibility>0.){pressure=windPressure(v.placement.xz+rest,scene.eyeTime.w)*visibility;}
     let fade=select(smoothstep(0.,.5,height),height,tuft);
-    let xz=(rest+WIND_AXIS*(pressure*min(.039,.24*flex*v.placement.w*size)*upright))*fade;
+    let xz=(rest+scene.wind[0].xy*(pressure*min(.039,.24*flex*v.placement.w*size)*upright))*fade;
     let blade=v.position.y*v.placement.w*size*upright-.016*burden;
     let stem=select(blade*height,-.0125*v.placement.w,tuft && v.position.y<0.);
     o.world=v.placement.xyz+vec3f(xz.x,stem+dot(grade,xz),xz.y);
     let renderY=select(o.world.y,-o.world.y,scene.passInfo.x==1.);
     o.clip=scene.viewProjection*vec4f(o.world.x,renderY,o.world.z,1.);
     let n=surfaceNormal(v.packedNormal);
-    let nxz=rot*n.xz-n.y*grade+WIND_AXIS*(.55*v.position.y*n.y*pressure);
+    let nxz=rot*n.xz-n.y*grade+scene.wind[0].xy*(.55*v.position.y*n.y*pressure);
     o.normal=normalize(vec3f(nxz.x,n.y,nxz.y));
     let dry=.5+.5*cs;
     var tint=mix(vec3f(.82,.97,.82),vec3f(1.09,1.02,.91),dry);
@@ -4561,7 +4509,7 @@ fn terrainColor(v:Surface,shift:MaterialOffset,px:vec3f,py:vec3f,mat:f32,dx:vec2
         // Both ledges and the leeward side of a ridge collect snow. Catch it
         // on the rock beds before adding millimetre-scale mineral detail.
         let shelf=ground.normal.y-landscapeNormal.y;
-        let shelter=.18*(.5-relief.b)+.052*dot(landscapeNormal.xz,WIND_AXIS);
+        let shelter=.18*(.5-relief.b)+.052*dot(landscapeNormal.xz,scene.wind[0].xy);
         let seam=clamp(.26*(.337-dot(ground.base,weights)),-.058,.058);
         let grove=max(relief.a,v.tint.b*chlorophyll)*smoothstep(.39,.67,landscapeNormal.y);
         let support=landscapeNormal.y+shelter+exposed*(.62*shelf+seam)+.208*grove;
@@ -4574,7 +4522,7 @@ fn terrainColor(v:Surface,shift:MaterialOffset,px:vec3f,py:vec3f,mat:f32,dx:vec2
         if(snow>.005 && resolved>0.){
             let st=v.world.xz*.49;
             let grains=textureSampleGrad(needles,leafSampler,st,px.xz*.49,py.xz*.49);
-            let gust=mat2x2f(WIND_AXIS,vec2f(-WIND_AXIS.y,WIND_AXIS.x));
+            let gust=mat2x2f(scene.wind[0].xy,vec2f(-scene.wind[0].y,scene.wind[0].x));
             let drift=transpose(gust)*.074;
             let wind=textureSampleGrad(needles,leafSampler,drift*v.world.xz,drift*px.xz,drift*py.xz);
             powder*=1.+resolved*(.21*(grains.b-.50)+.15*(wind.b-.50));
@@ -5118,7 +5066,7 @@ fn shade(raw:f32,v:Surface,shift:MaterialOffset,px:vec3f,py:vec3f,gx:vec4f,gy:ve
     if(fixed && winter>0. && (mat==0. || mat==10. || mat==15. || mat==18.)){
         let face=normalize(v.normal);
         let p=v.world.xz;
-        let gust=mat2x2f(WIND_AXIS,vec2f(-WIND_AXIS.y,WIND_AXIS.x));
+        let gust=mat2x2f(scene.wind[0].xy,vec2f(-scene.wind[0].y,scene.wind[0].x));
         let driftUV=transpose(gust)*.162;
         let grains=textureSampleGrad(bark,barkSampler,p*1.06,px.xz*1.06,py.xz*1.06);
         let ridge=textureSampleGrad(bark,barkSampler,driftUV*p,driftUV*px.xz,driftUV*py.xz);
@@ -5433,16 +5381,9 @@ fn parallaxShift(v:Surface)->MaterialOffset {
 }
 fn waveSurface(position:vec3f,odd:vec2f,patchInfo:vec4f,lod:vec2f)->WaterSurface {
     var o:WaterSurface;
-    let origin=patchInfo.xz;
-    let stepM=patchInfo.y;
-    let pos=origin+stepM*position.xz;
-    // Parent and children use the same diagonal. Snap the odd rows to the
-    // parent lattice by its split distance. No shared coarse vertex may
-    // move within one patch diagonal of a neighbour that is still split.
-    let d=length(vec3f(pos-scene.eyeTime.xz,patchInfo.w))/(8.*stepM);
-    let merge=smoothstep(lod.x+1.415,2.*lod.x,d);
-    let xz=pos-stepM*odd*merge;
-    let spacing=stepM*(1.+merge);
+    let merged=waterPatchVertex(position.xz,odd,patchInfo,lod.x,scene.eyeTime.xz);
+    let xz=merged.xy;
+    let spacing=merged.z;
     let swell=windSurface(xz,scene.eyeTime.w,fetchExposure(xz),spacing,vec2f(0.),vec2f(0.));
     let sampled=bankSurface(xz,scene.eyeTime.w,spacing,swell);
     let waves=sampled.wind;

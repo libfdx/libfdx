@@ -2,23 +2,26 @@ package io.github.libfdx.samples.cedarinlet.boating;
 
 import io.github.libfdx.samples.cedarinlet.world.LakeTerrain;
 import io.github.libfdx.samples.cedarinlet.world.Landing;
+import io.github.libfdx.graphics.water.WaveField;
+import static io.github.libfdx.graphics.water.WaveField.Band.deepWater;
 
 /** Wave vectors, amplitudes and deep-water angular frequencies, shared with the lake shader. */
 public final class LakeWaves {
-    private static final float[][] spectrum = {
+    private static final WaveField.Band[] spectrum = {
         // Keep the total transport along the inlet but spread the three long
         // swells across the fetch. These are the last waves resolved in flight.
-        band(36.5, .133, .69), band(25.6, .145, 1.43), band(19.8, .109, .24),
-        band(12.8, .088, 1.27), band(8.4, .070, 1.10), band(5.15, .052, 1.54),
-        band(14.3, .064, -1.86), band(3.55, .036, -.34), band(2.35, .025, .88)
+        deepWater(36.5, .133, .69), deepWater(25.6, .145, 1.43), deepWater(19.8, .109, .24),
+        deepWater(12.8, .088, 1.27), deepWater(8.4, .070, 1.10), deepWater(5.15, .052, 1.54),
+        deepWater(14.3, .064, -1.86), deepWater(3.55, .036, -.34), deepWater(2.35, .025, .88)
     };
     public static final int COUNT = spectrum.length;
-    private static final float ALONG = .17f, ACROSS = .34f;
-    private static final float[][] groups = waveGroups();
     private static final float LEE_SWELL = .40f, COVE_ACROSS = 85f, COVE_ALONG = 185f;
     static final float GROUP_MEAN = .94f, GROUP_CONTRAST = .47f, CREST_BEND = 1.4f, CREST_SHAPE = .34f;
+    private static final WaveField OPEN = new WaveField(
+            new WaveField.Groups(.17f, .34f, .5f, 1.73f, GROUP_MEAN, GROUP_CONTRAST, CREST_BEND, CREST_SHAPE),
+            2.40, .47, spectrum);
     /** Conservative vertical extent of the wind surface plus the signed, one-metre wake field. */
-    public static final float SURFACE_BOUND = surfaceBound();
+    public static final float SURFACE_BOUND = 1.01f + (float) OPEN.heightBound();
     /** Square bathymetry tiles, with world-space radii in metres. */
     public static final int BED_SIZE = 1024, LOCAL_BED_RADIUS = 54, BASIN_BED_RADIUS = 640;
     /** The second local tile has four times the linear resolution, fading out six metres from the eye. */
@@ -26,35 +29,13 @@ public final class LakeWaves {
     /** Leave room within the basin bed chart for recentring and refracted ray travel. */
     public static final int BED_RANGE = 448;
 
-    private static float surfaceBound() {
-        float bound = 1.01f;
-        for (float[] band : spectrum) bound += band[2] * (GROUP_MEAN + GROUP_CONTRAST) * (1 + CREST_SHAPE * .5f);
-        return bound;
-    }
-
-    // The envelope crosses the crest obliquely and travels downwind at half the phase speed.
-    private static float[][] waveGroups() {
-        float[][] result = new float[COUNT][];
-        for (int i = 0; i < COUNT; i++) {
-            float[] w = spectrum[i];
-            float across = (i & 1) == 0 ? ACROSS : -ACROSS;
-            result[i] = new float[] {ALONG * w[0] - across * w[1], ALONG * w[1] + across * w[0],
-                    .5f * ALONG * w[3], 1.73f * i};
-        }
-        return result;
-    }
-
     public static float[] parameters(int i) {
-        return spectrum[i];
+        var band = OPEN.band(i);
+        return new float[]{band.kx(), band.kz(), band.amplitude(), band.frequency()};
     }
 
-    // Emit the simulation spectrum to six decimal places. Fixed-point literals give
-    // the offline compiler and the browser the same source despite intermediate float rounding.
     public static String shaderConstants() {
-        var source = new StringBuilder("const WAVE_COUNT = ").append(COUNT).append(";\n");
-        appendBands(source, "WAVE_BANDS", spectrum);
-        appendBands(source, "WAVE_GROUPS", groups);
-        appendGroupFilter(source);
+        var source = new StringBuilder(OPEN.wgsl());
         RiverCurrent.shaderConstants(source);
         return source.append("const PIER = vec4f(").append(Landing.PIER_X).append(", ")
                 .append(Landing.PIER_Z).append(", ").append(Landing.PIER_WIDTH).append(", ")
@@ -65,57 +46,13 @@ public final class LakeWaves {
                 .append(";\nconst SHEET_RANGE = ").append(BeachSurf.SHEET_RANGE)
                 .append(";\nconst LEE_SWELL = ").append(LEE_SWELL)
                 .append(";\nconst COVE_EXTENT = vec2f(").append(COVE_ACROSS).append(", ")
-                .append(COVE_ALONG).append(");\nconst GROUP_MEAN = ").append(GROUP_MEAN)
-                .append(";\nconst GROUP_CONTRAST = ").append(GROUP_CONTRAST)
-                .append(";\nconst CREST_BEND = ").append(CREST_BEND)
-                .append(";\nconst CREST_SHAPE = ").append(CREST_SHAPE)
+                .append(COVE_ALONG).append(")")
                 .append(";\nconst LOCAL_BED_RADIUS = ").append(LOCAL_BED_RADIUS).append(".0")
                 .append(";\nconst BED_DETAIL_SCALE = ").append(BED_DETAIL_SCALE).append(".0")
                 .append(";\nconst BED_DETAIL_RANGE = ").append(BED_DETAIL_RANGE).append(".0")
                 .append(";\nconst BASIN_BED_RADIUS = ").append(BASIN_BED_RADIUS).append(".0")
                 .append(";\nconst BED_RANGE = ").append(BED_RANGE).append(".0")
                 .append(";\nconst WATER_HEIGHT_BOUND = ").append((int) Math.ceil(SURFACE_BOUND * 10000.)).append("e-4;\n").toString();
-    }
-
-    // Integrate one period when generating the shader. The crest direction
-    // and amplitude change together. Averaging them separately would give
-    // the wrong roughness when a pixel spans an entire wave group.
-    private static void appendGroupFilter(StringBuilder source) {
-        final int samples = 32;
-        double coherence = 0, power = 0;
-        for (int i = 0; i < samples; i++) {
-            double phase = 2 * Math.PI * i / samples;
-            double amplitude = GROUP_MEAN + GROUP_CONTRAST * Math.sin(phase);
-            double bend = CREST_BEND * Math.sin(phase);
-            double along = 1 - ALONG * bend, across = ACROSS * bend;
-            power += amplitude * amplitude * (along * along + across * across);
-            coherence += Math.cos(CREST_BEND * Math.cos(phase));
-        }
-        source.append("const GROUP_POWER = ").append((int) Math.round(power * 1e6 / samples)).append("e-6;\n")
-                .append("const GROUP_COHERENCE = ").append((int) Math.round(coherence * 1e6 / samples)).append("e-6;\n");
-    }
-
-    static void appendBands(StringBuilder source, String name, float[][] bands) {
-        source.append("const ").append(name).append(" = array<vec4f, ").append(bands.length).append(">(\n");
-        for (float[] band : bands) {
-            source.append("    vec4f(");
-            for (int i = 0; i < band.length; i++) {
-                if (i > 0) source.append(", ");
-                source.append((int) Math.round(band[i] * 1_000_000.)).append("e-6");
-            }
-            source.append("),\n");
-        }
-        source.append(");\n");
-    }
-
-    private static float[] band(double length, double amplitude, double angle) {
-        double k = 2 * Math.PI / length;
-        return new float[] {
-            (float) (k * Math.cos(angle)),
-            (float) (k * Math.sin(angle)),
-            (float) amplitude,
-            (float) Math.sqrt(9.81 * k)
-        };
     }
 
     /** Undisturbed surface in metres at the given world position and time in seconds, excluding the canoe wake. */
@@ -152,16 +89,7 @@ public final class LakeWaves {
         if (current >= 1) return RiverCurrent.height(x, z, time);
         double coast = BeachSurf.weight(x, z);
         if (coast >= 1) return BeachSurf.height(x, z, time);
-        double y = 0;
-        for (int i = 0; i < COUNT; i++) {
-            float[] w = spectrum[i], g = groups[i];
-            double group = g[0] * x + g[1] * z - g[2] * time + g[3];
-            double amplitude = w[2] * (GROUP_MEAN + GROUP_CONTRAST * Math.sin(group));
-            double phase = w[0] * x + w[1] * z - w[3] * time + i * (2.40 + .47 * i) + CREST_BEND * Math.cos(group);
-            double s = Math.sin(phase);
-            y += amplitude * (s + CREST_SHAPE * (s*s - .5));
-        }
-        y *= exposure(x, z);
+        double y = OPEN.height(x, z, time) * exposure(x, z);
         if (current > 0) y += current * (RiverCurrent.height(x, z, time) - y);
         if (coast > 0) y += coast * (BeachSurf.height(x, z, time) - y);
         if (lake == null) return y;

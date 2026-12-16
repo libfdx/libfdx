@@ -14,7 +14,7 @@ import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Arrays;
+import io.github.libfdx.tools.impostor.ImpostorBaker;
 import java.util.Random;
 
 import javax.imageio.ImageIO;
@@ -23,9 +23,7 @@ import javax.imageio.ImageIO;
  * Orthographic, supersampled albedo/coverage and object-normal views of the actual instanced mesh.
  */
 public final class FirAtlasBaker {
-    private static final int WIDTH = 96, HEIGHT = 144, SS = 3, W = WIDTH * SS, H = HEIGHT * SS;
-    private final int[] color = new int[W * H], normal = new int[W * H];
-    private final float[] depth = new float[W * H];
+    private static final int WIDTH = 96, HEIGHT = 144;
     private final BufferedImage needles, bark;
 
     private FirAtlasBaker(Path assets, BufferedImage bough) throws IOException {
@@ -36,6 +34,7 @@ public final class FirAtlasBaker {
     public static void main(String[] args) throws IOException {
         Path assets = Path.of(args[0]);
         Path art = Path.of(args[1]);
+        boolean verify = args.length > 2 && args[2].equals("verify");
         BufferedImage bough = bough(ImageIO.read(art.resolve("materials/fir/fir-shoot.png").toFile()));
         BufferedImage foliage = new BufferedImage(1024, 2304, BufferedImage.TYPE_INT_ARGB);
         Graphics2D atlas = foliage.createGraphics();
@@ -59,32 +58,42 @@ public final class FirAtlasBaker {
         } finally {
             atlas.dispose();
         }
-        ImageIO.write(foliage, "png", assets.resolve("forest/fir-needles.png").toFile());
+        output(foliage, assets.resolve("forest/fir-needles.png"), verify);
         FirAtlasBaker bake = new FirAtlasBaker(assets, bough);
         var models = new CedarModels(Files.readAllBytes(assets.resolve(CedarModels.FILE)));
-        var profiles = FirCrown.values();
-        int width = WIDTH * (FirCrown.POLE_COLUMN + 1);
-        int height = HEIGHT * FirCrown.ELEVATIONS * ((profiles.length + FirCrown.ATLAS_COLUMNS - 1) / FirCrown.ATLAS_COLUMNS);
+        var atlasLayout = FirCrown.ATLAS;
+        int width = WIDTH * atlasLayout.columns(), height = HEIGHT * atlasLayout.rows();
         BufferedImage color = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
         BufferedImage normals = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
-        for (FirCrown profile : profiles) {
+        var renderer = new ImpostorBaker(WIDTH, HEIGHT, 3);
+        var frame = new ImpostorBaker.Frame(0, 8, 0, FirCrown.CAPTURE_WIDTH, FirCrown.CAPTURE_HEIGHT, 20);
+        for (FirCrown profile : FirCrown.values()) {
             SceneryMesh mesh = new SceneryMesh();
             profile.appendTo(mesh, models);
-            float[] vertices = mesh.copyVertices();
-            int column = (profile.ordinal() % FirCrown.ATLAS_COLUMNS) * FirCrown.AZIMUTHS;
-            int row = (profile.ordinal() / FirCrown.ATLAS_COLUMNS) * FirCrown.ELEVATIONS;
-            for (int j = 0; j < FirCrown.ELEVATIONS; j++) {
-                double elevation = FirCrown.elevation(j);
-                for (int i = 0; i < FirCrown.AZIMUTHS; i++) {
-                    bake.view(vertices, column + i, row + j, i * 2 * Math.PI / FirCrown.AZIMUTHS,
-                            elevation, color, normals);
-                }
-            }
-            bake.view(vertices, FirCrown.POLE_COLUMN, 2 * profile.ordinal(), 0, -Math.PI / 2, color, normals);
-            bake.view(vertices, FirCrown.POLE_COLUMN, 2 * profile.ordinal() + 1, 0, Math.PI / 2, color, normals);
+            var geometry = new ImpostorBaker.Mesh(mesh.copyVertices(), null, SceneryMesh.FLOATS, 0, 3);
+            renderer.bake(atlasLayout, profile.ordinal(), frame, geometry, bake::shade, color, normals);
         }
-        ImageIO.write(color, "png", assets.resolve("forest/fir-crowns.png").toFile());
-        ImageIO.write(normals, "png", assets.resolve("forest/fir-crown-normals.png").toFile());
+        output(color, assets.resolve("forest/fir-crowns.png"), verify);
+        output(normals, assets.resolve("forest/fir-crown-normals.png"), verify);
+    }
+
+    private static void output(BufferedImage image, Path path, boolean verify) throws IOException {
+        if (!verify) {
+            ImageIO.write(image, "png", path.toFile());
+            return;
+        }
+        BufferedImage reference = ImageIO.read(path.toFile());
+        if (image.getWidth() != reference.getWidth() || image.getHeight() != reference.getHeight()) {
+            throw new IOException("Atlas dimensions differ for " + path);
+        }
+        int differences = 0;
+        for (int row = 0; row < image.getHeight(); row++) {
+            for (int col = 0; col < image.getWidth(); col++) {
+                if (image.getRGB(col, row) != reference.getRGB(col, row)) differences++;
+            }
+        }
+        if (differences != 0) throw new IOException(differences + " differing texels in " + path);
+        System.out.println("Identical pixels in " + path.getFileName());
     }
 
     // Pack several separately rooted sprays into each fan. The bank mesh bends and
@@ -203,98 +212,17 @@ public final class FirAtlasBaker {
         g.drawImage(shoot, pose, null);
     }
 
-    private void view(float[] data, int tileX, int tileY, double angle, double elevation,
-                      BufferedImage colors, BufferedImage normals) {
-        Arrays.fill(depth, Float.NEGATIVE_INFINITY);
-        Arrays.fill(color, 0);
-        double cs = Math.cos(angle), sn = Math.sin(angle);
-        double up = Math.cos(elevation), tilt = Math.sin(elevation);
-        double[] x = new double[3], y = new double[3], z = new double[3];
-        for (int i = 0; i < data.length; i += 36) {
-            for (int k = 0; k < 3; k++) {
-                int p = i + 12 * k;
-                x[k] = W * (.5 + (cs * data[p] - sn * data[p + 2]) / FirCrown.CAPTURE_WIDTH);
-                double toward = sn * data[p] + cs * data[p + 2];
-                y[k] = H * (.5 - (up * (data[p + 1] - 8) - tilt * toward) / FirCrown.CAPTURE_HEIGHT);
-                z[k] = up * toward + tilt * (data[p + 1] - 8);
-            }
-            double det = (x[1] - x[0]) * (y[2] - y[0]) - (y[1] - y[0]) * (x[2] - x[0]);
-            if (Math.abs(det) < 1e-6) continue;
-            int left = (int) Math.max(0, Math.min(x[0], Math.min(x[1], x[2]))),
-                    top = (int) Math.max(0, Math.min(y[0], Math.min(y[1], y[2])));
-            int right = (int) Math.min(W - 1, Math.max(x[0], Math.max(x[1], x[2]))),
-                    bottom = (int) Math.min(H - 1, Math.max(y[0], Math.max(y[1], y[2])));
-            boolean leaf = data[i + 8] == SceneryMesh.PINE;
-            BufferedImage map = leaf ? needles : bark;
-            for (int row = top; row <= bottom; row++)
-                for (int col = left; col <= right; col++) {
-                    double sx = col + .5 - x[0], sy = row + .5 - y[0];
-                    double b = (sx * (y[2] - y[0]) - sy * (x[2] - x[0])) / det,
-                            c = ((x[1] - x[0]) * sy - (y[1] - y[0]) * sx) / det,
-                            a = 1 - b - c;
-                    if (a < 0 || b < 0 || c < 0) continue;
-                    int pixel = row * W + col;
-                    float distance = (float) (a * z[0] + b * z[1] + c * z[2]);
-                    if (distance <= depth[pixel]) continue;
-                    double u = channel(data, i + 6, a, b, c), v = channel(data, i + 7, a, b, c);
-                    int shade =
-                            map.getRGB(
-                                    (int) ((u - Math.floor(u)) * map.getWidth()),
-                                    (int) ((v - Math.floor(v)) * map.getHeight()));
-                    if ((shade >>> 24) < 51) continue;
-                    depth[pixel] = distance;
-                    double nx = channel(data, i + 3, a, b, c),
-                            ny = channel(data, i + 4, a, b, c),
-                            nz = channel(data, i + 5, a, b, c),
-                            len = Math.sqrt(nx * nx + ny * ny + nz * nz);
-                    normal[pixel] =
-                            rgb(
-                                    127.5 + 127.5 * nx / len,
-                                    127.5 + 127.5 * ny / len,
-                                    127.5 + 127.5 * nz / len);
-                    color[pixel] =
-                            0xff000000
-                                    | rgb(
-                                            ((shade >> 16) & 255)
-                                                    * data[i + 9]
-                                                    * (leaf ? .9 : 1.12),
-                                            ((shade >> 8) & 255)
-                                                    * data[i + 10]
-                                                    * (leaf ? .96 : 1.12),
-                                            (shade & 255) * data[i + 11] * (leaf ? .9 : 1.12));
-                }
-        }
-        for (int row = 0; row < HEIGHT; row++)
-            for (int col = 0; col < WIDTH; col++) {
-                int n = 0, r = 0, g = 0, b = 0, nx = 0, ny = 0, nz = 0;
-                double surfaceDepth = 0;
-                for (int dy = 0; dy < SS; dy++)
-                    for (int dx = 0; dx < SS; dx++) {
-                        int i = (row * SS + dy) * W + col * SS + dx, v = color[i], m = normal[i];
-                        if (v == 0) continue;
-                        n++;
-                        r += (v >> 16) & 255;
-                        g += (v >> 8) & 255;
-                        b += v & 255;
-                        nx += (m >> 16) & 255;
-                        ny += (m >> 8) & 255;
-                        nz += m & 255;
-                        surfaceDepth += .5 + depth[i] / 20.;
-                    }
-                if (n == 0) continue;
-                // Weight both maps by the same coverage before filtering across texels,
-                // mip levels and view directions. The shader divides once after blending.
-                int samples = SS * SS, half = samples / 2;
-                int alpha = ((255 * n + half) / samples) << 24;
-                int x0 = tileX * WIDTH + col, y0 = tileY * HEIGHT + row;
-                colors.setRGB(x0, y0, alpha | rgb((r + half) / samples, (g + half) / samples, (b + half) / samples));
-                int depthByte = (int) Math.round(255 * surfaceDepth / samples);
-                normals.setRGB(x0, y0, (depthByte << 24) | rgb(nx / samples, ny / samples, nz / samples));
-            }
-    }
-
-    private static double channel(float[] d, int i, double a, double b, double c) {
-        return a * d[i] + b * d[i + 12] + c * d[i + 24];
+    private int shade(float[] data, int i, int j, int k, double a, double b, double c) {
+        boolean leaf = data[i + 8] == SceneryMesh.PINE;
+        BufferedImage map = leaf ? needles : bark;
+        double u = a * data[i + 6] + b * data[j + 6] + c * data[k + 6];
+        double v = a * data[i + 7] + b * data[j + 7] + c * data[k + 7];
+        int shade = map.getRGB((int) ((u - Math.floor(u)) * map.getWidth()),
+                (int) ((v - Math.floor(v)) * map.getHeight()));
+        if ((shade >>> 24) < 51) return 0;
+        return 0xff000000 | rgb(((shade >> 16) & 255) * data[i + 9] * (leaf ? .9 : 1.12),
+                ((shade >> 8) & 255) * data[i + 10] * (leaf ? .96 : 1.12),
+                (shade & 255) * data[i + 11] * (leaf ? .9 : 1.12));
     }
 
     private static int rgb(double r, double g, double b) {

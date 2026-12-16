@@ -11,6 +11,7 @@ import io.github.libfdx.graphics.RenderPass;
 import io.github.libfdx.graphics.Texture;
 import io.github.libfdx.graphics.camera.Camera;
 import io.github.libfdx.graphics.g3d.FrustumCuller3D;
+import io.github.libfdx.graphics.g3d.lod.InstanceLodView;
 import io.github.libfdx.math.BoundingBox;
 import io.github.libfdx.math.Vector3;
 
@@ -54,8 +55,8 @@ public final class ForestStands implements Disposable {
         final int count;
         final BoundingBox bounds;
         final float[] transforms;
-        // One LOD bit per view for each placed log or cobble cluster.
-        final byte[] propLevels;
+        // Dense IDs for logs and cobbles persist across all camera selections.
+        int firstProp = -1;
         private Buffer instances;
         private Cell[] stands;
         private float maxTreeHeight;
@@ -67,7 +68,6 @@ public final class ForestStands implements Disposable {
             this.count = count;
             this.bounds = bounds;
             this.transforms = transforms;
-            propLevels = distantProp(cover.ordinal()) < 0 ? null : new byte[count];
         }
 
     }
@@ -378,6 +378,8 @@ public final class ForestStands implements Disposable {
                     : mesh.pack(first, null, level);
         }
         matureTrunks.clear();
+        int propCount = 0;
+        int[] largestGroup = new int[prototypes.length];
         for (var entry : planting.entrySet()) {
             mesh.budget.checkpoint();
             Cover cover = entry.getKey().cover;
@@ -418,11 +420,24 @@ public final class ForestStands implements Disposable {
             }
             BoundingBox bounds = BoundingBox.of(Vector3.of(x0, y0, z0), Vector3.of(x1, y1, z1));
             var cell = new Cell(cover, null, trees.size(), bounds, records);
+            if (distantProp(cover.ordinal()) >= 0) {
+                cell.firstProp = propCount;
+                propCount += cell.count;
+                largestGroup[cover.ordinal()] = Math.max(largestGroup[cover.ordinal()], cell.count);
+            }
             if (crownEnds != null) {
                 for (int form = 1; form < crownEnds.length; form++) crownEnds[form] += crownEnds[form - 1];
                 cell.crownEnds = crownEnds;
             }
             cells.add(cell);
+        }
+        for (Batches view : views) {
+            view.propLods = new InstanceLodView(propCount, prototypes.length);
+            for (int type = 0; type < largestGroup.length; type++) {
+                if (largestGroup[type] == 0) continue;
+                view.propLods.reserve(type, 0, largestGroup[type]);
+                view.propLods.reserve(type, 1, largestGroup[type]);
+            }
         }
         groupCanopy(mesh.budget);
         planting.clear();
@@ -593,6 +608,7 @@ public final class ForestStands implements Disposable {
         float canopyX, canopyZ, liveCanopyRadius;
         final InstanceBatch[] visible = new InstanceBatch[3 * prototypes.length];
         final int[] reliefCount = new int[visible.length];
+        InstanceLodView propLods;
         float nearestTrunk;
         final ArrayList<Cell> orderedCanopy = new ArrayList<>();
         final ArrayList<Cell> nearbyCells = new ArrayList<>();
@@ -840,16 +856,21 @@ public final class ForestStands implements Disposable {
             }
         }
 
-        void addProp(Cell cell, int off, double distanceSquared, boolean reflected) {
+        void selectProp(Cell cell, int off, double distanceSquared) {
             int type = cell.cover.ordinal();
             double projectedScale = cell.transforms[off + 3] * (double) focal;
             if (projectedScale * projectedScale <= .48 * .48 * distanceSquared) return;
-            int index = off / 6, bit = reflected ? 2 : 1;
-            boolean previous = (cell.propLevels[index] & bit) != 0;
-            boolean low = props[type].distant(distanceSquared, projectedScale, previous);
-            if (low) cell.propLevels[index] |= (byte) bit;
-            else cell.propLevels[index] &= (byte) ~bit;
-            add(low ? distantProp(type) : type, cell.transforms, off);
+            propLods.addByError(cell.firstProp + off / 6, type, SceneryMesh.DistanceModel.DETAIL,
+                    distanceSquared, props[type].errorAtUnitDistance(projectedScale));
+        }
+
+        void appendProps(Cell cell, int type) {
+            for (int level = 0; level < 2; level++) {
+                int count = propLods.count(type, level);
+                int[] ids = propLods.ids(type, level);
+                int prototype = level == 0 ? type : distantProp(type);
+                for (int i = 0; i < count; i++) add(prototype, cell.transforms, 6 * (ids[i] - cell.firstProp));
+            }
         }
 
         void addCover(int type, float[] records, int off, double distance, boolean streamed) {
@@ -1145,6 +1166,7 @@ public final class ForestStands implements Disposable {
             int firBatch = splitFir && Backdrop.distant(cell.bounds, view.canopyX, view.canopyZ, view.liveCanopyRadius)
                     ? type + prototypes.length : type;
             float[] records = cell.transforms;
+            if (cell.firstProp >= 0) view.propLods.begin();
             for (int i = 0; i < records.length; i += 6) {
                 double dx = records[i] - ex,
                         dy = records[i + 1] - ey,
@@ -1155,9 +1177,9 @@ public final class ForestStands implements Disposable {
                 double vy = (reflected ? -centre : centre) - ey;
                 double radius = (fir ? 11 : 5) * scale + 2.6;
                 if (view.outside(dx, vy, dz, radius)) continue;
-                if (cell.propLevels != null) {
+                if (cell.firstProp >= 0) {
                     double y = reflected ? -records[i + 1] - ey : dy;
-                    view.addProp(cell, i, dx * dx + y * y + dz * dz, reflected);
+                    view.selectProp(cell, i, dx * dx + y * y + dz * dz);
                     continue;
                 }
                 if (fir) dy = vy;
@@ -1178,6 +1200,7 @@ public final class ForestStands implements Disposable {
                     }
                 } else view.addCover(type, records, i, distance, false);
             }
+            if (cell.firstProp >= 0) view.appendProps(cell, type);
         }
         if (trees && view.liveCanopyRadius > 0) {
             // In a block that straddles the capture boundary, gather the distant

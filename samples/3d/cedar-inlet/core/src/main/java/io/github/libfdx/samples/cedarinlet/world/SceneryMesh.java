@@ -9,6 +9,7 @@ import io.github.libfdx.graphics.VertexFormat;
 import io.github.libfdx.graphics.VertexLayout;
 import io.github.libfdx.graphics.camera.Camera;
 import io.github.libfdx.graphics.g3d.GlbGeometry;
+import io.github.libfdx.graphics.g3d.lod.InstanceLodView;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -402,6 +403,12 @@ public final class SceneryMesh {
     /** Both index buffers refer to the same textured vertices and, for wildlife, the same animation poses. */
     public record DistanceModel(Indexed full, Buffer reduced, int reducedCount, float error)
             implements io.github.libfdx.core.Disposable {
+        static final InstanceLodView.ScreenError DETAIL = new InstanceLodView.ScreenError(1.15, 1.45);
+
+        double errorAtUnitDistance(double projectedScale) {
+            return reducedCount == 0 || reducedCount >= full.count() ? Double.POSITIVE_INFINITY : error * projectedScale;
+        }
+
         public boolean distant(Camera camera, float focal, double x, double y, double z, double scale, boolean previous) {
             var eye = camera.position();
             double dx = x - eye.x(), dy = y - eye.y(), dz = z - eye.z();
@@ -409,9 +416,7 @@ public final class SceneryMesh {
         }
 
         boolean distant(double distanceSquared, double projectedScale, boolean previous) {
-            if (reducedCount == 0 || reducedCount >= full.count()) return false;
-            double range = error * projectedScale / (previous ? 1.45 : 1.15);
-            return distanceSquared > range * range;
+            return DETAIL.reduced(distanceSquared, errorAtUnitDistance(projectedScale), previous);
         }
 
         public void draw(RenderPass pass, Buffer placement, int instances, boolean distant) {

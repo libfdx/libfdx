@@ -206,9 +206,9 @@ public final class WarehouseLightBaker {
     // path. Both quality levels use complete groups. The projection is
     // shared with relightFragment and spans 48 x 24 x 64 world metres.
     private static void traceSunPaths(Node tree, Path output) throws IOException {
-        int count = Warehouse.HALL_GRID.count() + Warehouse.CABIN_GRID.count();
-        int width = 12 * Warehouse.PATHS * 3;
-        int height = (count + 11) / 12;
+        var paths = Warehouse.SUN_PATHS;
+        int count = paths.probes();
+        int width = paths.width(), height = paths.height();
         int[] rgb = new int[width * height];
         IntStream.range(0, count).parallel().forEach(i -> {
             boolean cabin = i >= Warehouse.HALL_GRID.count();
@@ -219,7 +219,7 @@ public final class WarehouseLightBaker {
             var ray = new Ray();
             var random = new java.util.SplittableRandom(8321L + i);
             double rotation = random.nextDouble(2 * Math.PI);
-            for (int j = 0; j < Warehouse.PATHS; j++) {
+            for (int j = 0; j < paths.pathsPerProbe(); j++) {
                 // Interleaved spherical spirals keep the cheaper prefix uniform.
                 double z = 1 - 2 * ((j % 24) + random.nextDouble()) / 24;
                 double r = Math.sqrt(1 - z * z), a = rotation + j * 2.399963229728653;
@@ -234,7 +234,7 @@ public final class WarehouseLightBaker {
                     V n = f.n.dot(d) > 0 ? f.n.mul(-1) : f.n;
                     energy = energy.product(new V(f.albedo[0], f.albedo[1], f.albedo[2]));
                     if (depth == 1) {
-                        writePath(rgb, 3 * (i * Warehouse.PATHS + j), p, n, energy, cabin);
+                        writePath(rgb, paths.offset(i, j), p, n, energy, cabin);
                         break;
                     }
                     ray.origin = p.add(n.mul(.008f));

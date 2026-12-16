@@ -49,6 +49,7 @@ For a smaller change, use the task for the affected output.
 | Fallen cedar | `./gradlew :samples:3d:cedar-inlet:art:exportDriftwood` |
 | Conifer geometry and the forest below it | `./gradlew :samples:3d:cedar-inlet:art:bakeForest` |
 | Foliage atlas only | `./gradlew :samples:3d:cedar-inlet:art:bakeFirImpostors` |
+| Compare the three generated foliage images with the shipped pixels without writing files | `./gradlew :samples:3d:cedar-inlet:art:verifyFirImpostors` |
 | [Window reflections](../README.md) of surrounding trees and mountain skyline | `./gradlew :samples:3d:cedar-inlet:art:bakeWindowViews` |
 | Rock geometry and dependent planting data | `./gradlew :samples:3d:cedar-inlet:art:bakeMeadowGrass` |
 | Landing or north shore terrain shape and topology | `./gradlew :samples:3d:cedar-inlet:art:bakeShoreChart` |

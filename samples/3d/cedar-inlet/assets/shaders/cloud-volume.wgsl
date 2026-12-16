@@ -37,12 +37,7 @@ fn cloudTop(morning:bool)->f32 {return CLOUD_BASE+1150./cloudScale(morning).y;}
 
 // Actual entry and exit distances along the ray, including horizontal rays from inside.
 fn cloudInterval(eyeY:f32,rayY:f32,morning:bool)->vec2f {
-    let top=cloudTop(morning);
-    if(abs(rayY)<.000001){
-        return select(vec2f(0.),vec2f(0.,CLOUD_REACH),eyeY>=CLOUD_BASE && eyeY<=top);
-    }
-    let a=(CLOUD_BASE-eyeY)/rayY;let b=(top-eyeY)/rayY;
-    return clamp(vec2f(min(a,b),max(a,b)),vec2f(0.),vec2f(CLOUD_REACH));
+    return fdxLayerInterval(eyeY,rayY,CLOUD_BASE,cloudTop(morning),CLOUD_REACH);
 }
 // The eight segments share the same angular grid. Keep their boundaries
 // independent of the visible surface and of the exit plane near grazing angles.
@@ -58,10 +53,7 @@ fn cloudSpacing(rayY:f32,morning:bool)->vec2f {
     let thickness=cloudTop(morning)-CLOUD_BASE;
     let span=min(CLOUD_RANGE,thickness/max(abs(rayY),.001));
     let scale=320.+thickness*abs(rayY);
-    return vec2f(scale,log2(1.+span/scale)/f32(CLOUD_DEPTHS));
-}
-fn cloudDepth(spacing:vec2f,index:f32)->f32 {
-    return spacing.x*(exp2(index*spacing.y)-1.);
+    return fdxVolumeSpacing(span,scale,f32(CLOUD_DEPTHS));
 }
 fn clearAtmosphere(ray:vec3f,sun:vec3f,morning:bool,direct:f32,eyeY:f32)->vec3f {
     let high=smoothstep(530.,2160.,eyeY);
@@ -141,8 +133,8 @@ fn traceCloud(eye:vec3f,ray:vec3f,segment:f32,time:f32,sun:vec3f,morning:bool,di
     if(lo>=hi){return clear;}
     if(segment>=0.){
         let spacing=cloudSpacing(ray.y,morning);
-        lo=hit.x+cloudDepth(spacing,segment);
-        hi=min(hi,hit.x+cloudDepth(spacing,segment+1.));
+        lo=hit.x+fdxVolumeDepth(spacing,segment);
+        hi=min(hi,hit.x+fdxVolumeDepth(spacing,segment+1.));
         if(lo>=hi){return clear;}
     }
     let scale=cloudScale(morning);
@@ -157,7 +149,7 @@ fn traceCloud(eye:vec3f,ray:vec3f,segment:f32,time:f32,sun:vec3f,morning:bool,di
     let threshold=select(.30,.01,morning)+.32*(1.-cover);
     let speed=select(1.,1.82,economical);
     let turbulence=vec3f(.44*time,1.3*time,-.73*time);
-    var t=lo;var light=vec3f(0.);var through=1.;
+    var t=lo;var volume=clear;
     // Keep the lattice fixed when crossing an empty-space brick. A skip of an
     // arbitrary length changes the phase of every subsequent density sample.
     let stride=max(8.6*inverseSpeed,.0075*lo)*speed;
@@ -167,7 +159,7 @@ fn traceCloud(eye:vec3f,ray:vec3f,segment:f32,time:f32,sun:vec3f,morning:bool,di
     let farLight=select(vec3f(.80,.91,1.14),vec3f(.77,1.01,1.39),morning)
             *(.25+.75*direct)*(1.-.56*dusk);
     for(var i=0;i<180;i++){
-        if(t>=hi || through<.005){break;}
+        if(t>=hi || volume.a<.005){break;}
         var dt=stride;
         if(segment<0.){dt=max(stride,t*.031);}
         let p=eyeLocal+volumeRay*t;
@@ -208,7 +200,6 @@ fn traceCloud(eye:vec3f,ray:vec3f,segment:f32,time:f32,sun:vec3f,morning:bool,di
         }
         if(density<=0.){continue;}
         let optical=density*step*.012*cover*(1.-smoothstep(9600.,CLOUD_RANGE,dist));
-        let alpha=1.-exp(-optical);
         var path=select(field.g,field.b,morning);
         var relief=select(eddy.g,eddy.b,morning);
         let front=cloudField(q+solarRay*41.);
@@ -235,8 +226,7 @@ fn traceCloud(eye:vec3f,ray:vec3f,segment:f32,time:f32,sun:vec3f,morning:bool,di
         // the height of the entering ray. Keep an opaque cloud opaque.
         let haze=1.-exp(-.000068*dist);
         let radiance=mix(source,farLight,haze);
-        light+=through*alpha*radiance;
-        through*=1.-alpha;
+        volume=fdxVolumeStep(volume,optical,radiance);
     }
-    return vec4f(light,through);
+    return volume;
 }

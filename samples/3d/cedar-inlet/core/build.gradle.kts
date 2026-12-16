@@ -16,6 +16,7 @@ dependencies {
     implementation(project(":libfdx:framework:g3d"))
     implementation(project(":libfdx:framework:ui-kit"))
     implementation(project(":libfdx:extensions:graphics:effects"))
+    implementation(project(":libfdx:extensions:graphics:water"))
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
 }

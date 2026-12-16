@@ -1,11 +1,12 @@
 package io.github.libfdx.samples.cedarinlet.world;
 
+import io.github.libfdx.graphics.g3d.terrain.TileStreamer;
 import java.util.Arrays;
 import java.util.Random;
 import java.util.function.Consumer;
 
 /** World-seeded undergrowth. Fixed tussocks and rolling tiles share the same loose stone survey. */
-final class BasinFloor {
+final class BasinFloor implements TileStreamer.Builder<LakeTerrain> {
     static final int METRES = 16, SIDE = 9;
     private static final int SCATTER = 48, GRASS_SIDE = 22, SITES = SCATTER + GRASS_SIDE * GRASS_SIDE;
     static final int GRASS_CAPACITY = SIDE * SIDE * GRASS_SIDE * GRASS_SIDE, SCATTER_CAPACITY = SIDE * SIDE * SCATTER;
@@ -33,26 +34,11 @@ final class BasinFloor {
     // Include the next tile's rocks before accepting leaves at the edge of a visible tile.
     private static final int BORDER_SIDE = SIDE + 2;
     private final Tile[] candidates = new Tile[BORDER_SIDE * BORDER_SIDE];
-    private static final int[] NEAREST = nearestFirst();
+    private final TileStreamer<LakeTerrain> tilesToBuild = new TileStreamer<>(SIDE, this);
     private final Tile grass = new Tile(GRASS_SIDE);
     private final Tile pending = new Tile(SITES);
     private final Random scatter = new Random(0);
     private final double[] plane = new double[3];
-    private int centreX = Integer.MIN_VALUE, centreZ;
-    private int cursor = SIDE * SIDE, neighbour, row;
-
-    private static int[] nearestFirst() {
-        int[] order = new int[SIDE * SIDE];
-        int at = 0;
-        for (int distance = 0; distance <= 2 * (SIDE / 2) * (SIDE / 2); distance++) {
-            for (int i = 0; i < order.length; i++) {
-                int x = i % SIDE - SIDE / 2, z = i / SIDE - SIDE / 2;
-                if (x * x + z * z == distance) order[at++] = i;
-            }
-        }
-        return order;
-    }
-
     BasinFloor() {
         this(null);
     }
@@ -70,70 +56,49 @@ final class BasinFloor {
     }
 
     boolean settled() {
-        return cursor == NEAREST.length && pending.x == Integer.MIN_VALUE;
+        return tilesToBuild.settled();
     }
 
-    // Publish only complete tiles. A deadline can interrupt between a neighbour's scatter
-    // and any of the individually seeded grass rows, including on the single-threaded web runtime.
     boolean stream(LakeTerrain lake, float eyeX, float eyeZ, long deadline) {
-        int cx = (int) Math.floor(eyeX / METRES), cz = (int) Math.floor(eyeZ / METRES);
-        if (cx != centreX || cz != centreZ) {
-            centreX = cx;
-            centreZ = cz;
-            cursor = 0;
-            if (pending.x != Integer.MIN_VALUE && (Math.abs(cx - pending.x) > SIDE / 2
-                    || Math.abs(cz - pending.z) > SIDE / 2)) pending.x = Integer.MIN_VALUE;
-        }
-        boolean published = false;
-        do {
-            if (pending.x == Integer.MIN_VALUE) {
-                while (cursor < NEAREST.length) {
-                    int offset = NEAREST[cursor++];
-                    int x = cx + offset % SIDE - SIDE / 2, z = cz + offset / SIDE - SIDE / 2;
-                    Tile tile = tiles[slot(x, z)];
-                    if (tile.x == x && tile.z == z) continue;
-                    pending.x = x;
-                    pending.z = z;
-                    pending.count = neighbour = row = 0;
-                    break;
-                }
-                if (pending.x == Integer.MIN_VALUE) break;
-            }
-            if (neighbour < 9) {
-                int x = pending.x + neighbour % 3 - 1, z = pending.z + neighbour / 3 - 1;
-                Tile tile = candidatesAt(x, z);
-                if (tile.x != x || tile.z != z) populate(lake, tile, x, z);
-                if (++neighbour == 9) fitPlants(lake, candidatesAt(pending.x, pending.z), pending);
-            } else {
-                if (row == 0 && !lake.canGrowGrass((pending.x + .5) * METRES, (pending.z + .5) * METRES, METRES * .5)) {
-                    row = GRASS_SIDE;
-                } else {
-                    grass.count = 0;
-                    grass(lake, grass, pending.x, pending.z, row++);
-                    fitPlants(lake, grass, pending);
-                }
-                if (row == GRASS_SIDE) {
-                    Tile tile = tiles[slot(pending.x, pending.z)];
-                    if (changed != null) {
-                        changed.accept(tile);
-                        changed.accept(pending);
-                    }
-                    tile.x = pending.x;
-                    tile.z = pending.z;
-                    tile.count = pending.count;
-                    System.arraycopy(pending.kind, 0, tile.kind, 0, tile.count);
-                    System.arraycopy(pending.island, 0, tile.island, 0, tile.count);
-                    System.arraycopy(pending.instances, 0, tile.instances, 0, tile.count * 6);
-                    pending.x = Integer.MIN_VALUE;
-                    published = true;
-                }
-            }
-        } while (deadline == Long.MAX_VALUE || System.nanoTime() < deadline);
-        return published;
+        return tilesToBuild.update(lake, (int) Math.floor(eyeX / METRES), (int) Math.floor(eyeZ / METRES), deadline);
     }
 
-    private int slot(int x, int z) {
-        return Math.floorMod(z, SIDE) * SIDE + Math.floorMod(x, SIDE);
+    // A deadline can interrupt between a neighbour's scatter and individual grass rows.
+    @Override
+    public boolean step(LakeTerrain lake, int x, int z, int step) {
+        if (step == 0) {
+            pending.x = x;
+            pending.z = z;
+            pending.count = 0;
+        }
+        if (step < 9) {
+            int tx = x + step % 3 - 1, tz = z + step / 3 - 1;
+            Tile tile = candidatesAt(tx, tz);
+            if (tile.x != tx || tile.z != tz) populate(lake, tile, tx, tz);
+            if (step == 8) fitPlants(lake, candidatesAt(x, z), pending);
+            return false;
+        }
+        int row = step - 9;
+        if (row == 0 && !lake.canGrowGrass((x + .5) * METRES, (z + .5) * METRES, METRES * .5)) return true;
+        grass.count = 0;
+        grass(lake, grass, x, z, row);
+        fitPlants(lake, grass, pending);
+        return row + 1 == GRASS_SIDE;
+    }
+
+    @Override
+    public void publish(LakeTerrain lake, int slot, int x, int z) {
+        Tile tile = tiles[slot];
+        if (changed != null) {
+            changed.accept(tile);
+            changed.accept(pending);
+        }
+        tile.x = x;
+        tile.z = z;
+        tile.count = pending.count;
+        System.arraycopy(pending.kind, 0, tile.kind, 0, tile.count);
+        System.arraycopy(pending.island, 0, tile.island, 0, tile.count);
+        System.arraycopy(pending.instances, 0, tile.instances, 0, tile.count * 6);
     }
 
     private Tile candidatesAt(int x, int z) {

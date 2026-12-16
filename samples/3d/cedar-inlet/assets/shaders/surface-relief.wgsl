@@ -678,34 +678,23 @@ fn materialOffset(v:Surface,mat:f32,n:vec3f,px:vec3f,py:vec3f,dx:vec2f,dy:vec2f)
     let projected=projectedRelief(depth,distance(eyePosition(),v.world));
     let strength=smoothstep(.65,1.65,projected);
     if(strength<=0.){return offset;}
-    var travel=(eye-n*incidence)*(depth*strength/max(.20,incidence));
-    let face=cross(px,py);let inverse=face/max(1e-20,dot(face,face));
-    var screenTravel=vec2f(dot(cross(travel,py),inverse),dot(cross(px,travel),inverse));
-    let limit=min(1.,reliefSpan()/max(1.,length(screenTravel)));
-    screenTravel*=limit;travel*=limit;
+    let ray=fdxHeightRay(eye,n,px,py,dx,dy,depth*strength,.20,reliefSpan());
+    let screenTravel=ray.screen;
     if(dot(screenTravel,screenTravel)<.16){return offset;}
-    let uvTravel=dx*screenTravel.x+dy*screenTravel.y;
-    let profile=materialProfile(v,mat,n,travel,uvTravel,foot,max(abs(dx),abs(dy)));
+    let uvTravel=ray.uv;
+    let profile=materialProfile(v,mat,n,ray.world,uvTravel,foot,max(abs(dx),abs(dy)));
     let steps=clamp(ceil(length(screenTravel)*.42),3.,10.);
     let stride=1./steps;
     let refinePebbles=profile.weights.x>.08 && profile.charts[0].tile.x==.125 && profile.charts[0].tile.y==0.
             && length(screenTravel)*stride>.7;
-    // March, bracket and refine with one height lookup site. Several WebGL drivers inline
-    // the entire multilayer terrain sampler at every call site when compiling the material.
-    var t=.5;var upper=t;var lower=t;var upperError=0.;var lowerError=0.;
-    var bracketed=false;var refinements=0;
+    // Keep one sample site for the multilayer terrain shader on WebGL.
+    let refinements=i32(select(0.,3.,refinePebbles));
+    var search=fdxHeightSearch(length(screenTravel),steps,refinements,.35);
     for(var i=0;i<15;i++){
-        let error=t+.5-sampleProfile(profile,t);
-        if(error>0.){upper=t;upperError=error;}
-        else{lower=t;lowerError=error;bracketed=true;}
-        if(bracketed){
-            if(!refinePebbles || refinements==3 || (upper-lower)*length(screenTravel)<.35 || i==0){
-                t=mix(upper,lower,clamp(upperError/max(.00001,upperError-lowerError),0.,1.));break;
-            }
-            t=.5*(upper+lower);refinements++;
-        }else{t=max(-.5,t-stride);}
+        search=fdxHeightStep(search,sampleProfile(profile,search.t));
+        if(search.done){break;}
     }
-    offset.world=travel*t;offset.uv=uvTravel*t;
+    offset.world=ray.world*search.t;offset.uv=uvTravel*search.t;
     if(!isCutTimber(v,mat) && (mat==0. || mat==1. || mat==15. || mat==18.)){
         let edge=min(fract(v.uvMaterial.y),1.-fract(v.uvMaterial.y));
         offset.uv*=smoothstep(0.,max(.02,abs(uvTravel.y)),edge);
@@ -733,39 +722,7 @@ struct ReliefPixel { @builtin(position) clip:vec4f, @location(0) uv:vec2f };
 }
 
 @fragment fn reliefResolve(v:ReliefPixel)->@location(0) vec4f {
-    let original=textureSampleLevel(cedar,woodSampler,v.uv,0.);
-    let field=textureSampleLevel(floorMap,floorSampler,v.uv,0.);
-    if(field.a==0.){return original;}
-    let pixels=(field.rg*255.-128.)*(reliefSpan()/120.);
-    let direction=pixels/vec2f(textureDimensions(cedar,0));
-    let count=clamp(ceil(length(pixels)*.55),2.,9.);
-    let stride=1./count;var t=.5;
-    var previous=0.;var last=t;
-    for(var i=0;i<10;i++){
-        let uv=v.uv-direction*t;
-        if(any(uv<vec2f(0.)) || any(uv>vec2f(1.))){return original;}
-        let candidate=textureSampleLevel(floorMap,floorSampler,uv,0.);
-        // Reject disocclusions and foreground vegetation. Nearby depth is logarithmically encoded.
-        if(candidate.a<=0. || abs(candidate.a-field.a)>.012){return original;}
-        var error=t+.5-candidate.b;
-        if(error<=0. || i==i32(count)){
-            if(i>0 && length(pixels)*stride>.7){
-                for(var j=0;j<3;j++){
-                    let mid=.5*(last+t);
-                    let sample=textureSampleLevel(floorMap,floorSampler,v.uv-direction*mid,0.);
-                    if(sample.a<=0. || abs(sample.a-field.a)>.012){return original;}
-                    let e=mid+.5-sample.b;
-                    if(e>0.){last=mid;previous=e;}else{t=mid;error=e;}
-                }
-            }
-            let hit=mix(last,t,clamp(previous/max(.00001,previous-error),0.,1.));
-            let source=v.uv-direction*hit;
-            let displaced=textureSampleLevel(cedar,woodSampler,source,0.);
-            return vec4f(displaced.rgb,original.a);
-        }
-        previous=error;last=t;t-=stride;
-    }
-    return original;
+    return fdxResolveDisplacement(cedar,woodSampler,floorMap,floorSampler,v.uv,reliefSpan(),.012);
 }
 
 @fragment fn reliefField(v:Surface)->@location(0) vec4f {
@@ -803,7 +760,6 @@ struct ReliefPixel { @builtin(position) clip:vec4f, @location(0) uv:vec2f };
             *vec2f(1.,scene.passInfo.y)*smoothstep(.65,1.65,projected)*screenWeight;
     if(dot(span,span)<.04){discard;}
     let profile=materialProfile(v,mat,n,vec3f(0.),vec2f(0.),max(length(px),length(py)),max(abs(dx),abs(dy)));
-    let encoded=span*(120./max(reliefSpan(),length(span)));
-    return vec4f((encoded+128.)/255.,sampleProfile(profile,0.),
+    return fdxDisplacementField(span,reliefSpan(),sampleProfile(profile,0.),
             (1.+min(254.,log2(1.+distanceToEye)*30.))/255.);
 }

@@ -1,5 +1,6 @@
 package io.github.libfdx.samples.cedarinlet.world;
 
+import io.github.libfdx.graphics.water.WaterPatchGrid;
 import io.github.libfdx.samples.cedarinlet.boating.LakeWaves;
 import java.nio.ByteBuffer;
 import java.util.Arrays;
@@ -8,7 +9,7 @@ import java.util.Arrays;
 public final class LakeFootprint {
     public static final int SIZE = 1024;
     public static final int ROOT = 15;
-    public static final int OPEN = 1, DRY = 2, BANK = OPEN | DRY;
+    public static final int OPEN = WaterPatchGrid.OPEN, DRY = WaterPatchGrid.DRY, BANK = WaterPatchGrid.BANK;
     static final int ORIGIN = MountainBasin.SAMPLES / 2 + BasinHorizon.BANK;
     public static final String SHADER_GRID = "const BASIN_ORIGIN=" + ORIGIN + ".;\n"
             + "const BASIN_STEP=" + MountainBasin.SPACING + ";\n";

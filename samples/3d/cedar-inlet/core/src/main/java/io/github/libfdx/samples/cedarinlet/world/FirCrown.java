@@ -1,5 +1,8 @@
 package io.github.libfdx.samples.cedarinlet.world;
 
+import io.github.libfdx.graphics.g3d.impostor.ImpostorAtlas;
+import io.github.libfdx.graphics.g3d.impostor.ImpostorTransition;
+
 /** Crown shapes shared by the instanced branch mesh and its directional captures. */
 public enum FirCrown {
     SLENDER(.85, .15, .88, -.34, .15, 0xa0b2a9, "fir-slender", .065, .31, .49, .31, .94, 6.3),
@@ -18,10 +21,13 @@ public enum FirCrown {
 
     // The extra row on either side of the horizon keeps leaders and thin
     // boughs aligned when looking up at the crest from the water.
-    private static final int[] PITCHES = {14, 35, 70};
-    public static final int AZIMUTHS = 16, ELEVATIONS = PITCHES.length * 2 + 1, ATLAS_COLUMNS = 2;
-    // A single extra column holds the two views along the trunk of each tree.
-    public static final int POLE_COLUMN = ATLAS_COLUMNS * AZIMUTHS;
+    public static final int AZIMUTHS = 16, ATLAS_COLUMNS = 2;
+    private static final double POLE_END = 1.48;
+    public static final ImpostorAtlas ATLAS = new ImpostorAtlas(values().length, ATLAS_COLUMNS, AZIMUTHS,
+            POLE_END, Math.toRadians(14), Math.toRadians(35), Math.toRadians(70));
+    public static final int ELEVATIONS = ATLAS.elevations(), POLE_COLUMN = ATLAS.columns() - 1;
+    private static final ImpostorTransition TRANSITION = new ImpostorTransition(CARD_HEIGHT, MESH_HEIGHT,
+            OVERHEAD_START, OVERHEAD_END, TRAVEL, ZOOM);
     public static final double CAPTURE_WIDTH = 14, CAPTURE_HEIGHT = 21;
     // Constant UVs on individual needle triangles, outside the projected bough.
     public static final float NEEDLE_U = 1f / 64, NEEDLE_V = 29f / 64;
@@ -95,8 +101,7 @@ public enum FirCrown {
 
     /** Signed pitch in radians for one row of the crown atlas, excluding the polar column. */
     public static double elevation(int row) {
-        int offset = row - PITCHES.length;
-        return offset == 0 ? 0 : Math.copySign(Math.toRadians(PITCHES[Math.abs(offset) - 1]), offset);
+        return ATLAS.elevation(row);
     }
 
     static double overheadGain(boolean reflected, float branchScale) {
@@ -104,24 +109,15 @@ public enum FirCrown {
     }
 
     static double meshRange(double height, double focal, double overhead) {
-        return height * focal * (1 + overhead) * ZOOM / CARD_HEIGHT + TRAVEL;
+        return TRANSITION.meshRange(height, focal, overhead);
     }
 
     static boolean needsMesh(double heightTimesFocal, double distance, double eyeAbove, double overhead) {
-        double size = heightTimesFocal * ZOOM;
-        double required = CARD_HEIGHT * (distance - TRAVEL);
-        if (size >= required) return true;
-        if (size * (1 + overhead) < required) return false;
-        // Bound both the projected height and the steepest view reachable
-        // before the next batch rebuild. Only the transition needs this test.
-        double slope = (eyeAbove + TRAVEL) / (distance - TRAVEL);
-        double t = Math.clamp((slope - OVERHEAD_START) / (OVERHEAD_END - OVERHEAD_START), 0., 1.);
-        return size * (1 + overhead * t * t * (3 - 2 * t)) >= required;
+        return TRANSITION.needsMesh(heightTimesFocal, distance, eyeAbove, overhead);
     }
 
     static boolean needsCard(double heightTimesFocal, double distance) {
-        // Overhead views only extend mesh reach, so the level view is conservative.
-        return heightTimesFocal <= MESH_HEIGHT * ZOOM * (distance + TRAVEL);
+        return TRANSITION.needsImpostor(heightTimesFocal, distance);
     }
 
     public static String shaderConstants() {
@@ -135,18 +131,19 @@ public enum FirCrown {
             if (f.ordinal() < FORMS.length - 1) shape.append('}');
         }
         shape.append("}\nconst FIR_PITCH=vec3f(");
-        for (int i = 1; i <= PITCHES.length; i++) {
+        // Keep the original 1e-7 radian shader table. The offline camera uses exact angles.
+        double[] pitches = new double[ELEVATIONS / 2];
+        for (int i = 1; i <= pitches.length; i++) {
             if (i > 1) shape.append(',');
-            shape.append(Math.round(elevation(PITCHES.length + i) * 1e7)).append("e-7");
+            long angle = Math.round(elevation(ELEVATIONS / 2 + i) * 1e7);
+            pitches[i - 1] = angle * 1e-7;
+            shape.append(angle).append("e-7");
         }
-        return shape.append(");\n").toString() + "const FIR_ANGLES=" + AZIMUTHS + ".;\n"
+        var sampling = new ImpostorAtlas(FORMS.length, ATLAS_COLUMNS, AZIMUTHS, POLE_END, pitches);
+        return sampling.wgsl() + TRANSITION.wgsl() + shape.append(");\n")
                 + "const FIR_FADE_START=" + CARD_FADE_START + ";\n"
-                + "const FIR_BLEND=vec2f(" + CARD_HEIGHT + ".," + MESH_HEIGHT + ".);\n"
-                + "const FIR_OVERHEAD=vec3f(" + OVERHEAD_START + "," + OVERHEAD_END + "," + OVERHEAD_GAIN + ");\n"
-                + "const FIR_FRAME=vec2f(" + CAPTURE_WIDTH + "," + CAPTURE_HEIGHT + ");\n"
-                + "const FIR_TILE=vec2f(1./" + (POLE_COLUMN + 1) + ".,1./"
-                + ((FORMS.length + ATLAS_COLUMNS - 1) / ATLAS_COLUMNS * ELEVATIONS) + ".);\n"
-                + "const FIR_COLUMNS=" + ATLAS_COLUMNS + ".;\nconst FIR_ROWS=" + ELEVATIONS + ".;\n";
+                + "const FIR_OVERHEAD_GAIN=" + OVERHEAD_GAIN + ";\n"
+                + "const FIR_FRAME=vec2f(" + CAPTURE_WIDTH + "," + CAPTURE_HEIGHT + ");\n";
     }
 
     void billboard(SceneryMesh mesh) {

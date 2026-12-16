@@ -36,16 +36,15 @@
         index=15360.+(texel.y-32.)*128.+texel.x;
     }
     let pixels=vec2f(textureDimensions(cedar,0));
-    let row=floor(index/12.);
-    let start=vec2f((index-row*12.)*144.,row)+.5;
-    let count=select(48.,24.,scene.surfaceRelief.y<0.);
+    let start=diffusePathStart(u32(index),ROOM_PATHS);
+    let count=f32(ROOM_PATHS.y)*select(1.,.5,scene.surfaceRelief.y<0.);
     var energy=vec3f(0.);
     for(var i=0u;i<u32(count);i++){
-        let uv=start+vec2f(f32(i*3u),0.);
-        let attr=textureSampleLevel(cedar,woodSampler,(uv+vec2f(2.,0.))/pixels,0.).rgb;
+        let lookup=diffusePathLookup(pixels,start,i);
+        let attr=textureSampleLevel(cedar,woodSampler,lookup.attributes,0.).rgb;
         if(all(attr==vec3f(0.))){continue;}
-        let high=textureSampleLevel(cedar,woodSampler,uv/pixels,0.).rgb;
-        let low=textureSampleLevel(cedar,woodSampler,(uv+vec2f(1.,0.))/pixels,0.).rgb;
+        let high=textureSampleLevel(cedar,woodSampler,lookup.high,0.).rgb;
+        let low=textureSampleLevel(cedar,woodSampler,lookup.low,0.).rgb;
         let path=diffusePath(high,low,attr);
         let cosine=dot(path.normal,sunlight());
         if(cosine<=0.){continue;}
@@ -1346,7 +1345,7 @@ fn freightLight(v:Surface,view:vec3f)->vec3f {
     let apron=(deck || trolley || (mat==51. && p.y<2.01))
             && (deck || apronDepth>=-.001) && apronDepth<1.73 && abs(p.x+13.)<8.93;
     if((roof || cargo || apron || plankRepair) && scene.vegetation.x>0. && face.y> -.0002 && normal.y> -.0002){
-        let gust=mat2x2f(WIND_AXIS,vec2f(-WIND_AXIS.y,WIND_AXIS.x));
+        let gust=mat2x2f(scene.wind[0].xy,vec2f(-scene.wind[0].y,scene.wind[0].x));
         // The wear tile already provides signed slopes and fractal grain.
         // Stretch the broad layer along the wind and keep the fine one isotropic.
         let driftUV=mat2x2f(vec2f(.28,0.),vec2f(0.,.6))*transpose(gust);
@@ -1593,12 +1592,8 @@ fn hallAir(eye:vec3f,end:vec3f,color:vec3f,pixel:vec2f)->vec3f {
     if(scene.passInfo.x>.5){return aerial(color,end);}
     if(scene.debugLight.w<.5 || scene.debugLight.z<.5){return color;}
     let d=end-eye;
-    let safe=select(vec3f(.00001),d,abs(d)>vec3f(.00001));
-    let a=(vec3f(-21.75,1.9,14.)-eye)/safe;
-    let b=(vec3f(-4.25,14.12,44.8)-eye)/safe;
-    let lo=min(a,b);let hi=max(a,b);
-    let start=max(0.,max(lo.x,max(lo.y,lo.z)));
-    let stop=min(1.,min(hi.x,min(hi.y,hi.z)));
+    let intervalHit=fdxBoxInterval(eye,d,vec3f(-21.75,1.9,14.),vec3f(-4.25,14.12,44.8),1.);
+    let start=intervalHit.x;let stop=intervalHit.y;
     let extent=(stop-start)*len;
     let outdoors=smoothstep(25.,82.,len);
     var base=color;
@@ -1626,7 +1621,7 @@ fn hallAir(eye:vec3f,end:vec3f,color:vec3f,pixel:vec2f)->vec3f {
     let phase=.065+.19*pow(mu,6.)+.35*pow(mu,32.);
     let scatter=scene.sunRadiance.rgb*cloudLight(first)*phase*lit/f32(steps);
     let bounce=freightVolume(first+d*(.5*(stop-start)))*scene.atmosphere.y;
-    return mix(base,scatter+bounce*.52,(1.-outdoors)*(1.-exp(-extent*.00255))*dayFraction());
+    return mix(base,scatter+bounce*.52,(1.-outdoors)*fdxVolumeOpacity(extent*.00255)*dayFraction());
 }
 
 // The same freight vertex transform positions the moving doors, snow and fittings
@@ -1669,52 +1664,10 @@ fn hallAir(eye:vec3f,end:vec3f,color:vec3f,pixel:vec2f)->vec3f {
     return vec4f(linear(v.tint)*(ambient+sun+fixtures),1.);
 }
 
-// Opposing taps cancel the slope of a flat wall. Evaluate two axes at
-// the same radius. The water pass stores opacity, opaque receivers store
-// negative distance. Sample at exact texel centres to keep these apart.
-fn contactCross(uv:vec2f,offset:vec2f,pixel:vec2f,limit:vec2f,z:f32,extent:f32)->f32 {
-    let a=select(vec2f(0.),offset,all(offset<=limit))*pixel;
-    let b=select(vec2f(0.),vec2f(-offset.y,offset.x),all(offset.yx<=limit))*pixel;
-    let depth=vec4f(textureSampleLevel(cedar,woodSampler,uv+a,0.).a,
-                    textureSampleLevel(cedar,woodSampler,uv+b,0.).a,
-                    textureSampleLevel(cedar,woodSampler,uv-a,0.).a,
-                    textureSampleLevel(cedar,woodSampler,uv-b,0.).a);
-    let step=depth+z;
-    let weight=1.-smoothstep(vec2f(.15),vec2f(.46),max(abs(step.xy),abs(step.zw)));
-    // Elevation sine distinguishes steep slopes even beyond 45 degrees.
-    let slope=step*inverseSqrt(vec4f(max(.000036,extent*extent))+step*step);
-    // A smooth plane can alternate between two half-float depth codes.
-    let rounding=vec2f(.00105*z);
-    let crease=smoothstep(rounding,2.*rounding+.13*extent,step.xy+step.zw);
-    let valid=max(depth.xy,depth.zw)<vec2f(0.);
-    let occ=weight*crease*max(vec2f(0.),slope.xy+slope.zw-.081);
-    return dot(select(vec2f(0.),occ,valid),vec2f(1.));
-}
-
+// Opaque fragments store negative distance. Sky and the water opacity mask stay unshaded.
 @fragment fn contactFragment(v:ReliefPixel)->@location(0) vec4f {
-    let size=vec2f(textureDimensions(cedar,0));
-    let center=textureSampleLevel(cedar,woodSampler,v.uv,0.);
-    let z=-center.a;
-    if(z<=0. || z>22.){return vec4f(center.rgb,1.);}
-    let pixel=1./size;
-    let limit=min(v.uv,1.-v.uv)*size;
-    let pitch=z/max(1.,scene.hullState.w);
-    let radius=clamp(.086/pitch,2.,24.);
-    var horizon=0.;
-    // Interpolate visibility between neighbouring pixel offsets. Filtering
-    // the depth itself produces a phantom ridge at the edge of the wash.
-    for(var i=0;i<2;i++){
-        let axis=vec2f(1.,f32(i));
-        let stride=select(1.,1.414214,i==1);
-        let span=max(1.,radius*select(.62,1.,i==1)/stride);
-        let lo=floor(span);
-        let near=contactCross(v.uv,axis*lo,pixel,limit,z,pitch*stride*lo);
-        let far=contactCross(v.uv,axis*(lo+1.),pixel,limit,z,pitch*stride*(lo+1.));
-        let adjacent=contactCross(v.uv,axis,pixel,limit,z,pitch*stride);
-        horizon+=.62*mix(near,far,fract(span))+.38*adjacent;
-    }
-    let occlusion=clamp(.154*horizon,0.,.45)*(1.-smoothstep(12.,22.,z));
-    return vec4f(center.rgb*(1.-occlusion),1.);
+    let settings=FdxContactSettings(1.,.086,vec2f(.15,.46),vec2f(12.,22.),.154,.45);
+    return vec4f(fdxContactOcclusion(cedar,woodSampler,v.uv,scene.hullState.w,settings),1.);
 }
 
 // WindowGlassBaker stores retained area, bright facets and dark edges.
@@ -1771,7 +1724,7 @@ fn reflectedBranches(p:vec3f,ray:vec3f,face:vec3f,side:vec3f,row:f32,dirt:f32)->
         let level=clamp(q.y-1.,0.,16.);
         let sampleAt=p.xz+ray.xz*(distanceToTree/outward);
         let sway=.00279*level*level*windPressure(sampleAt,scene.eyeTime.w);
-        let local=vec2f(.5+(q.x+offset-sway*dot(WIND_AXIS,side.xz))/extent,(24.-q.y)/26.);
+        let local=vec2f(.5+(q.x+offset-sway*dot(scene.wind[0].xy,side.xz))/extent,(24.-q.y)/26.);
         let radius=.12+max(17.2,width/extent)*(depth+distanceToTree/outward)*pixel;
         let mip=clamp(log2(radius)+.6+1.87*dirt,0.,5.);
         let guard=exp2(mip)*.0023;

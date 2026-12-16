@@ -613,13 +613,14 @@ class WarehouseTest {
         try (var data = getClass().getResourceAsStream("/" + Warehouse.TRANSFER)) {
             var atlas = ImageIO.read(Objects.requireNonNull(data));
             int width = atlas.getWidth();
-            assertEquals(12 * 3 * Warehouse.PATHS, width);
+            var paths = Warehouse.SUN_PATHS;
+            assertEquals(paths.width(), width);
             int start = 0;
             for (var grid : new io.github.libfdx.graphics.g3d.DiffuseProbeGrid[]{Warehouse.HALL_GRID, Warehouse.CABIN_GRID}) {
                 int first = 0, second = 0;
                 for (int i = start; i < start + grid.count(); i++) {
-                    for (int j = 0; j < Warehouse.PATHS; j++) {
-                        int pixel = 3 * (i * Warehouse.PATHS + j) + 2;
+                    for (int j = 0; j < paths.pathsPerProbe(); j++) {
+                        int pixel = paths.offset(i, j) + 2;
                         int energy = atlas.getRGB(pixel % width, pixel / width) & 4095;
                         if (energy == 0) continue;
                         if (j % 4 == 3) second++;
@@ -629,7 +630,8 @@ class WarehouseTest {
                 assertTrue(first > grid.count() && second > grid.count());
                 start += grid.count();
             }
-            assertEquals((start + 11) / 12, atlas.getHeight());
+            assertEquals(paths.probes(), start);
+            assertEquals(paths.height(), atlas.getHeight());
         }
     }
 

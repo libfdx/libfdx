@@ -3,6 +3,7 @@ package io.github.libfdx.samples.cedarinlet.render;
 import io.github.libfdx.graphics.GraphicsLimits;
 import io.github.libfdx.graphics.RenderPipelineDescriptor;
 import io.github.libfdx.graphics.g3d.ImageBasedLightingData;
+import io.github.libfdx.graphics.shader.ShaderBundleArchive;
 import io.github.libfdx.graphics.shader.ShaderModuleDescriptor;
 import io.github.libfdx.graphics.shader.ShaderStage;
 import io.github.libfdx.samples.cedarinlet.world.SceneryMesh;
@@ -50,7 +51,7 @@ class ShoreShadersTest {
                     default -> "sceneryVertex";
                 };
                 var source = ShaderModuleDescriptor.wgsl("shore", code).entryPoints(vertex, fragment);
-                var result = stages.prepare(source, webGpu);
+                var result = stages.prepare(source);
                 assertTrue(result.reflection().complete());
                 assertEquals(fragment, result.fragmentEntryPoint());
                 assertNotNull(result.targetArtifact());
@@ -146,11 +147,14 @@ class ShoreShadersTest {
             checkWorldVertex(stages, code, webGpu, "skyVertex", "skyFragment");
         }
         assertNull(ShoreShaders.read(data, code + "// edited", false));
+        assertThrows(IOException.class, () -> ShoreShaders.read(Arrays.copyOf(data, data.length - 1), code, false));
+        data[data.length - 1] ^= 1;
+        assertThrows(IOException.class, () -> ShoreShaders.read(data, code, false));
     }
 
-    private static void checkWorldVertex(ShoreShaders stages, String code, boolean webGpu, String vertex, String fragment) {
+    private static void checkWorldVertex(ShaderBundleArchive stages, String code, boolean webGpu, String vertex, String fragment) {
         var source = ShaderModuleDescriptor.wgsl("shore", code).entryPoints(vertex, fragment);
-        var program = stages.prepare(source, webGpu);
+        var program = stages.prepare(source);
         var entry = program.reflection().requireEntryPoint(ShaderStage.VERTEX, vertex);
         new RenderPipelineDescriptor().label(fragment).vertexEntryPoint(vertex)
                 .shaderReflection(program.reflection()).vertexLayout(SceneryMesh.VERTICES)

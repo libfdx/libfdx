@@ -1,25 +1,25 @@
 package io.github.libfdx.samples.cedarinlet.boating;
 
+import io.github.libfdx.graphics.water.WaveField;
 import io.github.libfdx.samples.cedarinlet.world.NorthShore;
 
 /** Advect downstream along the surveyed bends. The lake joins both ends at the same level. */
 final class RiverCurrent {
     // Cross-stream and longitudinal wave numbers, amplitude, angular frequency.
     // Oblique crests slip past one another, all with positive downstream travel.
-    private static final float[][] BANDS = {
-        {.37f, 1.17f, .044f, 1.58f},
-        {-.58f, 1.79f, .026f, 2.12f},
-        {.83f, 2.88f, .015f, 4.44f},
-        {-1.28f, 4.60f, .011f, 6.02f},
-        {2.22f, 6.9f, .006f, 10.71f}
-    };
+    private static final WaveField FLOW = new WaveField(WaveField.Groups.NONE, 2.39, 0,
+            new WaveField.Band(.37f, 1.17f, .044f, 1.58f),
+            new WaveField.Band(-.58f, 1.79f, .026f, 2.12f),
+            new WaveField.Band(.83f, 2.88f, .015f, 4.44f),
+            new WaveField.Band(-1.28f, 4.60f, .011f, 6.02f),
+            new WaveField.Band(2.22f, 6.9f, .006f, 10.71f));
 
     private RiverCurrent() {
     }
 
     static void shaderConstants(StringBuilder source) {
-        source.append("const RIVER_COUNT = ").append(BANDS.length).append(";\n");
-        LakeWaves.appendBands(source, "RIVER_BANDS", BANDS);
+        source.append("const RIVER_COUNT = ").append(FLOW.size()).append(";\n");
+        source.append(FLOW.wgslBands("RIVER_BANDS"));
     }
 
     // Feather the mouths in open water. The side transition lies under the
@@ -38,12 +38,7 @@ final class RiverCurrent {
         double distance = z + .72 * Math.sin(.131 * z) + .36 * Math.sin(.29 * z) + .017 * u * u;
         double s = distance + .21 * Math.sin(.87 * u + .53 * distance - .64 * t)
                 + .14 * Math.cos(1.21 * u - .79 * distance + .89 * t);
-        double y = 0;
-        for (int i = 0; i < BANDS.length; i++) {
-            float[] w = BANDS[i];
-            y += w[2] * Math.sin(w[0] * u + w[1] * s - w[3] * t + 2.39 * i);
-        }
-        return y;
+        return FLOW.height(u, s, t);
     }
 
 }

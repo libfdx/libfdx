@@ -1,11 +1,12 @@
 package io.github.libfdx.samples.cedarinlet.world;
 
+import io.github.libfdx.graphics.water.RippleGrid;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Arrays;
 
 /** Navigable water uses the same terrain triangles, dock and boulders that are rendered. */
-public final class LakeTerrain {
+public final class LakeTerrain implements RippleGrid.Bed {
     public final BirdPerches perches = new BirdPerches();
     private static final int N = MountainBasin.SAMPLES;
     private final float[] elevation = new float[N * N];
@@ -753,6 +754,7 @@ public final class LakeTerrain {
         return (float) height;
     }
 
+    @Override
     public float height(double x, double z) {
         float y = ground(x, z);
         for (Obstacle o = buckets[bucket((int) Math.floor(x / OBSTACLE_CELL), (int) Math.floor(z / OBSTACLE_CELL))];
