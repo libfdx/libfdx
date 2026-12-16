@@ -5,7 +5,6 @@ import com.github.xpenatan.webgpu.WGPUComputePipeline;
 import com.github.xpenatan.webgpu.WGPUComputePipelineDescriptor;
 import com.github.xpenatan.webgpu.WGPUCreateComputePipelineAsyncCallback;
 import com.github.xpenatan.webgpu.WGPUCreatePipelineAsyncStatus;
-import io.github.libfdx.core.FdxException;
 import io.github.libfdx.core.FdxFuture;
 import io.github.libfdx.graphics.GraphicsContext;
 import io.github.libfdx.graphics.GraphicsDevice;
@@ -25,7 +24,9 @@ import io.github.libfdx.graphics.shader.runtime.ShaderPassId;
 import io.github.libfdx.graphics.shader.runtime.ShaderArtifactCache;
 import io.github.libfdx.graphics.shader.runtime.ShaderCacheStore;
 import io.github.libfdx.graphics.shader.runtime.ShaderCacheLayer;
+import io.github.libfdx.graphics.shader.runtime.ShaderPipelineException;
 import io.github.libfdx.graphics.shader.runtime.ShaderPipelineRequest;
+import io.github.libfdx.graphics.shader.runtime.ShaderPreparationPhase;
 import io.github.libfdx.graphics.shader.runtime.ShaderPreparationCapabilities;
 import io.github.libfdx.graphics.shader.runtime.ShaderPreparationOperation;
 import io.github.libfdx.graphics.shader.runtime.ShaderPreparation;
@@ -88,22 +89,34 @@ public final class WGPUWebPreparationChecks implements ShaderProvider {
         check(queued.isDone() && sources == 0, "Queued cancellation ran a Java generator");
         cancelled(queued);
         queued.dispose();
-        for (int i = 0; i < 3; i++) {
-            jobs[i] = graphics.device().prepareRenderPipeline(packet(i == 1));
-            jobs[i].advanceLoading();
-            check(!jobs[i].isDone(), "Native completion was synchronous");
-        }
+        // Fill both slots, then cancel an active job and a job still waiting for admission.
+        jobs[2] = submit(false);
+        jobs[1] = submit(true);
         jobs[2].cancel();
         check(!jobs[2].isDone(), "Cancellation freed an active native request");
-        WGPUWebPreparation closing = new WGPUWebPreparation();
-        closing.initialize(context, 0);
-        jobs[3] = closing.submit(packet(false));
-        jobs[3].advanceLoading();
-        closing.close();
-        check(!jobs[3].isDone(), "Service close did not retain the native request");
+        var waiting = submit(false);
+        check(waiting.phase() == ShaderPreparationPhase.QUEUED, "Active cancellation released its slot early");
+        waiting.cancel();
+        check(waiting.isDone(), "Cancellation held a slot for an unsubmitted job");
+        cancelled(waiting);
+        waiting.dispose();
+        jobs[0] = submit(false);
+        check(jobs[0].phase() == ShaderPreparationPhase.QUEUED, "A third native request bypassed the limit");
         compute(false);
         compute(true);
         captureAndPreload();
+    }
+
+    private ShaderPreparationOperation submit(boolean invalid) {
+        var job = graphics.device().prepareRenderPipeline(packet(invalid));
+        advanceSource(job);
+        return job;
+    }
+
+    private void advanceSource(ShaderPreparationOperation job) {
+        // A soft loading budget can yield between source callbacks even for this tiny fixture.
+        for (int i = 0; i < 16; i++) job.advanceLoading();
+        check(!job.isDone(), "Native completion was synchronous");
     }
 
     @Override
@@ -256,15 +269,32 @@ public final class WGPUWebPreparationChecks implements ShaderProvider {
         updateReplay();
         for (int i = 0; i < jobs.length; i++) {
             var job = jobs[i];
-            if (job == null || !job.isDone()) continue;
+            if (job == null) continue;
+            job.advanceLoading();
+            if (!job.isDone()) continue;
             if (i == 0) ready = job.finish();
             else if (i == 1) {
                 try { job.finish(); throw new AssertionError("Invalid native pipeline succeeded"); }
-                catch (FdxException expected) { check(expected.getMessage().contains("ValidationError"), expected.getMessage()); }
+                catch (ShaderPipelineException expected) {
+                    check(expected.getMessage().contains("ValidationError")
+                            && expected.label().equals("browser callback check")
+                            && expected.vertexEntryPoint().equals("missingVertex")
+                            && expected.fragmentEntryPoint().equals("fragmentMain")
+                            && expected.report().contains("browser callback fixture")
+                            && expected.report().contains("WGSL SHA-256"), expected.getMessage());
+                }
             } else cancelled(job);
             job.dispose();
             jobs[i] = null;
             settled++;
+        }
+        if (settled == 3 && replayVerified && jobs[3] == null) {
+            WGPUWebPreparation closing = new WGPUWebPreparation();
+            closing.initialize(context, 0);
+            jobs[3] = closing.submit(packet(false));
+            advanceSource(jobs[3]);
+            closing.close();
+            check(!jobs[3].isDone(), "Service close did not retain the native request");
         }
         var frame = graphics.currentFrame();
         var pass = frame.commandEncoder().beginRenderPass(new RenderPassDescriptor()
@@ -273,7 +303,7 @@ public final class WGPUWebPreparationChecks implements ShaderProvider {
         pass.end();
         if (!verified && settled == jobs.length && computes == 2 && replayVerified) {
             verified = true;
-            System.out.println("WEBGPU_CALLBACKS_PASS queued_cancel=1 active_cancel=1 service_close=1 render_success=1 render_error=1 compute_success=1 compute_error=1");
+            System.out.println("WEBGPU_CALLBACKS_PASS queued_cancel=1 active_cancel=1 service_close=1 render_success=1 render_error=1 compute_success=1 compute_error=1 slots=2 waiting_cancel=1 diagnostics=1");
         }
     }
 
@@ -285,7 +315,7 @@ public final class WGPUWebPreparationChecks implements ShaderProvider {
         replay.update();
         // Backend destruction follows this application callback; the outstanding native request must retain its device.
         var late = graphics.device().prepareRenderPipeline(packet(false));
-        late.advanceLoading();
+        advanceSource(late);
         check(!late.isDone(), "Teardown fixture must have an active callback");
         long deadline = System.currentTimeMillis() + 5_000;
         Window.setTimeout(() -> verifyTeardown(late, deadline), 0);

@@ -27,6 +27,31 @@ public final class WebApplicationConfig extends ApplicationConfig {
     private ApplicationListener applicationPreloadListener;
     private String canvasId = "libfdx-canvas";
     private String[] deferredAssets = new String[0];
+    private PipelineFailureAction pipelineFailureAction;
+
+    /** Optional browser recovery control shown on a fatal pipeline error. */
+    public record PipelineFailureAction(String label, Runnable action) {
+        public PipelineFailureAction {
+            if (label == null || label.isBlank() || action == null)
+                throw new IllegalArgumentException("Pipeline recovery requires a label and action");
+        }
+
+    }
+
+    /**
+     * Offers an explicit restart action for a failed shader pipeline on the requested provider.
+     * The browser invokes it only on user input after backend disposal. Use page-owned state
+     * such as a navigation URL. A provider already selected via startup fallback omits this action.
+     */
+    public WebApplicationConfig pipelineFailureAction(String label, Runnable action) {
+        pipelineFailureAction = new PipelineFailureAction(label, action);
+        return this;
+    }
+
+    /** Returns the configured action, or null when no restart control was requested. */
+    public PipelineFailureAction pipelineFailureAction() {
+        return pipelineFailureAction;
+    }
 
     /**
      * Excludes exact asset paths, or directory prefixes ending in '/', from startup

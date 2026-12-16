@@ -14,7 +14,21 @@ public final class WGPUConfiguration {
     private boolean processEventsEachFrame = true;
     private boolean offscreenReadback;
     private int preparationWorkerLimit;
+    private int webPipelineLimit = 2;
     private ShaderArtifactCache shaderCache;
+
+    /** Maximum outstanding browser createRenderPipelineAsync calls per device. Defaults to two. */
+    public int webPipelineLimit() { return webPipelineLimit; }
+
+    /**
+     * Bounds browser GPU compiler pressure independently of Java worker count. Set before
+     * attachment. Native desktop and Android providers do not use this setting.
+     */
+    public WGPUConfiguration webPipelineLimit(int value) {
+        if (value < 1) throw new IllegalArgumentException("WebGPU pipeline limit must be positive");
+        webPipelineLimit = value;
+        return this;
+    }
 
     /** Borrowed application cache for validated WGSL/reflection during preparation; null disables it.
      * Configure before attachment. The application owns the store and closes it after preparation drains.

@@ -154,6 +154,22 @@ arbitrary Java generators transferable to a Web Worker. Ordinary `update()` only
 publishes finished work. Gameplay reuses preloaded pipelines; new requirements
 remain unsupported until explicitly preloaded.
 
+WebGPU preparation submits at most two asynchronous render pipelines per device
+by default. Set `WGPUConfiguration.webPipelineLimit(int)` before attachment to
+change that limit. An operation waiting for a slot advances on the next loading
+update with capacity. Cancelling a submitted request holds its slot until the
+native callback drains.
+
+A rejected browser pipeline throws `ShaderPipelineException` from `finish()`.
+The short message identifies the pipeline, selected vertex and fragment entries,
+module and WGSL SHA-256 when available. Drivers may reject a pair without
+identifying the individual stage. `report()` includes the full driver diagnostic,
+which can contain generated shader source. Treat it as local debugging data.
+A web host can set `WebApplicationConfig.pipelineFailureAction(label, action)`
+to offer an explicit restart after a fatal pipeline failure. The action runs
+on user input after disposal and must use page-owned state. If the provider
+already fell back during startup, the backend omits that action.
+
 Each browser request owns its descriptors and retains the native device through
 callback completion. Cancellation and context shutdown discard late results without
 waiting for the GPU compiler. Native callback objects are retired after their native

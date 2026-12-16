@@ -1,12 +1,27 @@
 package io.github.libfdx.backend.web;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.libfdx.application.ApplicationAdapter;
 import org.junit.jupiter.api.Test;
 
 final class WebApplicationConfigTest {
+    @Test
+    void pipelineRecoveryIsOptInAndRequiresAnExplicitAction() {
+        var config = new WebApplicationConfig();
+        assertNull(config.pipelineFailureAction());
+        Runnable restart = () -> { throw new AssertionError("Invoked during configuration"); };
+        assertThrows(IllegalArgumentException.class, () -> config.pipelineFailureAction(" ", restart));
+        assertThrows(IllegalArgumentException.class, () -> config.pipelineFailureAction("Restart", null));
+        assertSame(config, config.pipelineFailureAction("Restart", restart));
+        assertEquals("Restart", config.pipelineFailureAction().label());
+        assertSame(restart, config.pipelineFailureAction().action());
+    }
+
     @Test
     void deferredPathsAreCopiedAndMatchExactFilesOrDirectoryPrefixes() {
         String[] paths={"./assets/music/", "levels/next.tmj"};
