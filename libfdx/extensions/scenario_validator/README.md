@@ -124,9 +124,11 @@ jobs:
 ```
 
 Pin the workflow to a reviewed commit for reproducibility. Choose `standard`
-to use an installed environment, `linux-mesa` for Xvfb with Mesa, or
-`android-emulator` for an API 35 emulator. Each matrix job needs a unique
-artifact name. See the [libFDX matrix](../../../tests/README.md#visual-regression)
+to use an installed environment, `linux-mesa` for Xvfb with Mesa,
+`linux-chrome-software` to select installed Chrome's SwiftShader Vulkan driver
+for a software browser task, or `android-emulator` for an API 35 emulator.
+Each matrix job needs a unique artifact name.
+See the [libFDX matrix](../../../tests/README.md#visual-regression)
 for platform-specific examples and limitations.
 
 ## Configuration

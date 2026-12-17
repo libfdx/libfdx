@@ -16,7 +16,7 @@ on:
         type: string
         required: true
       environment:
-        description: Use standard, linux-mesa or android-emulator. Standard uses the installed graphics environment.
+        description: Use standard, linux-mesa, linux-chrome-software or android-emulator. Standard uses the installed graphics environment.
         type: string
         default: standard
       emsdk:
@@ -52,7 +52,7 @@ jobs:
           [[ "$VISUAL_TASK" =~ ^(:?[[:alnum:]_][[:alnum:]_.-]*)(:[[:alnum:]_][[:alnum:]_.-]*)*$ ]] || exit 1
           case "$VISUAL_ENVIRONMENT" in
             standard) ;;
-            linux-mesa|android-emulator) [[ "$RUNNER_OS" == Linux ]] || exit 1 ;;
+            linux-mesa|linux-chrome-software|android-emulator) [[ "$RUNNER_OS" == Linux ]] || exit 1 ;;
             *) exit 1 ;;
           esac
           if [[ -e build/visual-regression ]]; then
@@ -83,6 +83,15 @@ jobs:
           if [[ "$GRADLE_HEAP_MB" != 0 ]]; then
             [[ "$GRADLE_HEAP_MB" =~ ^[1-9][0-9]*$ ]] || exit 1
             gradle+=("-Dorg.gradle.jvmargs=-Xmx${GRADLE_HEAP_MB}m -Dfile.encoding=UTF-8")
+          fi
+          if [[ "$VISUAL_ENVIRONMENT" == linux-chrome-software ]]; then
+            # ANGLE also uses the system Vulkan loader. Select the same software
+            # driver as Chrome even on hosts without a usable graphics device.
+            chrome="$(readlink -f "$(command -v google-chrome)")"
+            icd="$(dirname "$chrome")/vk_swiftshader_icd.json"
+            [[ -s "$icd" ]] || { echo "::error::Missing Chrome SwiftShader manifest at $icd"; exit 1; }
+            export VK_DRIVER_FILES="$icd" VK_ICD_FILENAMES="$icd" DEBUG=pw:browser
+            echo "Vulkan driver manifest: $icd"
           fi
           if [[ "$VISUAL_ENVIRONMENT" == linux-mesa ]]; then
             export LIBGL_ALWAYS_SOFTWARE=1 ALSOFT_DRIVERS=null

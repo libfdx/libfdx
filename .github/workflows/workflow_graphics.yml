@@ -34,10 +34,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-latest, macos-15]
+        # Use the x64 build pool for software rendering. The macos-gpu job
+        # below exercises the registered Mac's native driver.
+        os: [ubuntu-24.04, windows-latest, macos-26-intel]
     uses: ./.github/workflows/visual-regression.yml
     with:
       runner: ${{ matrix.os }}
+      environment: ${{ matrix.os == 'ubuntu-24.04' && 'linux-chrome-software' || 'standard' }}
       task: ':tests:platform:web:validate_web_visuals_software'
       emsdk: '6.0.3'
       gradle-heap-mb: 4096
