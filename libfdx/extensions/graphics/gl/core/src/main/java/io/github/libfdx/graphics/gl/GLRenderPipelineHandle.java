@@ -272,21 +272,22 @@ final class GLRenderPipelineHandle implements RenderPipeline {
             ShaderBinding sampler = bindings.sampler(slot);
             addTargetNames(module, texture, names);
             addTargetNames(module, sampler, names);
-            addCombinedSamplerNames(texture, sampler, names);
+            addTextureUniformNames(texture, sampler, names);
             result[slot] = names.toArray(new String[0]);
         }
         return result;
     }
 
-    private static void addCombinedSamplerNames(ShaderBinding texture,
+    private static void addTextureUniformNames(ShaderBinding texture,
             ShaderBinding sampler, Array<String> names) {
-        if (texture == null || sampler == null) {
-            return;
-        }
-        String combined = texture.name() + '_' + sampler.name();
-        addName(names, combined);
-        addName(names, "v_" + combined);
-        addName(names, "f_" + combined);
+        if (texture == null) return;
+        // Tint also prefixes samplerless textureLoad uniforms by stage. Without
+        // their locations every texelFetch would read the default texture unit 0.
+        String name = sampler == null ? texture.name() : texture.name() + '_' + sampler.name();
+        if (name == null || name.isEmpty()) return;
+        addName(names, name);
+        addName(names, "v_" + name);
+        addName(names, "f_" + name);
     }
 
     private static void addTargetNames(GLShaderModuleHandle module, ShaderBinding binding,
