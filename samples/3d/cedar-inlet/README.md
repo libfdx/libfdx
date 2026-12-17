@@ -149,6 +149,7 @@ The timeline shows the current location and elapsed time in minutes, seconds and
 | --- | --- |
 | **Space** or **Pause** / **Play** | Hold the current view or resume from it. Play at the end returns to the beginning. |
 | **H** | Hide or restore the overlay. Timing continues and keyboard controls stay active. |
+| **P** | Check the pixels under the pointer and across the frame. Switches the benchmark to paused **Review**. Also available in play. |
 | **Left** / **Right** or the **−0.1s** / **+0.1s** buttons | Step back or forward 100 ms. |
 | **Shift + Left** / **Shift + Right** | Step back or forward 10 ms. |
 | **Ctrl + Left** / **Ctrl + Right** | Step back or forward 1 ms to match an exact timestamp. |
@@ -159,6 +160,17 @@ The timeline shows the current location and elapsed time in minutes, seconds and
 Pausing or seeking switches the run from **Timing** to **Review**. The live FPS counter continues, and the benchmark stops collecting results. **Restart** starts a fresh timed run with warm-up. **Stop** or **Esc** returns to the menu.
 
 For a graphics issue, note the location, timestamp, renderer and quality settings. The camera, time of day, snow, flashlight, clouds and waves follow the tour clock. On a first long jump, **Seeking** means the shore animal poses are being calculated over several frames. Revisiting an earlier time uses their recorded poses. For effects that depend on previous frames, such as spray, wet sand or the motion of fish and birds, rewind a few seconds and play through the issue.
+
+### Investigate dark water or trees
+
+Point at the artifact, press **P**, then choose **Copy pixel report**. In play, the check uses the next rendered frame. During the benchmark, use the timeline to hold the affected view. The report includes the camera, active settings, shader passes and the benchmark timestamp. On the web it also includes the browser and the hosted revision when available. It goes to the local log. Copying puts text on the clipboard.
+
+The check renders offscreen comparisons at the current scene resolution. It reuses the current simulation, shadows, reflection and cached scenery. It can pause rendering briefly and needs a provider with offscreen readback. No extra passes or readbacks run during normal play or timing.
+
+- Check **Repeat unchanged** first. A nonzero count means the redraw itself changed dark pixels. Repeat the check before attributing differences to a particular pass.
+- **Skip water depth** and **Skip needle depth** count dark pixels that brighten substantially when just that depth optimization is bypassed. **Off** means it was inactive. Material parallax already skips needle depth. A large count with a stable repeat is evidence to investigate depth or cutout coverage.
+- **Omit** comparisons narrow down whether mesh needles, distant cards or water cover black or clear-colored pixels. **Local** counts are near the pointer. **Peak** marks the most affected 8 × 8 tile in scene pixels from the upper left. Omitting objects also exposes naturally brighter backgrounds.
+- **Invalid** counts stored nonfinite RGB values. The report checks the raw scene, the relief/contact result when active, and the post-processed image before the UI. **Black** and **clear-like** are color thresholds. Legitimate shadows can meet them. Zero counts cannot rule out a visible artifact.
 
 ### Measure an uninterrupted run
 

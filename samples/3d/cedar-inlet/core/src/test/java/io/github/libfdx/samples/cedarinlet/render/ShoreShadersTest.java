@@ -67,6 +67,12 @@ class ShoreShadersTest {
                 assertTrue(result.reflection().complete());
                 assertEquals(fragment, result.fragmentEntryPoint());
                 assertNotNull(result.targetArtifact());
+                if (webGpu && (fragment.equals("crownDepthFragment") || fragment.equals("crownFragment")
+                        || fragment.equals("waterDepthFragment") || fragment.equals("waterFragment"))) {
+                    String output = vertex.startsWith("water") ? "WaterSurface" : "Surface";
+                    assertTrue(Pattern.compile("struct\\s+" + output + "\\s*\\{\\s*@invariant\\s+@builtin\\(position\\)")
+                            .matcher(result.wgslSource()).find(), vertex + " must preserve the depth pass position");
+                }
                 if (fragment.equals("airFragment")) {
                     var air = result.reflection().requireEntryPoint(ShaderStage.FRAGMENT, fragment);
                     assertTrue(Arrays.stream(air.resources()).anyMatch(use -> use.group() == 1 && use.binding() == 8),

@@ -102,7 +102,7 @@ struct Input {
     @location(5) rotation : vec2f,
 };
 struct Surface {
-    @builtin(position) clip : vec4f,
+    @invariant @builtin(position) clip : vec4f, // Needle color tests equality with separately compiled cutout depth.
     @location(0) world : vec3f,
     @location(1) normal : vec3f,
     @location(2) uvMaterial : vec3f,
@@ -2140,7 +2140,8 @@ fn bankSurface(p:vec2f,t:f32,spacing:f32,wind:WindSurface)->BankSurface {
 }
 
 struct WaterSurface {
-    @builtin(position) clip:vec4f, @location(0) world:vec3f, @location(1) normal:vec3f,
+    @invariant @builtin(position) clip:vec4f, // Keep the displaced wave identical in the depth and color pipelines.
+    @location(0) world:vec3f, @location(1) normal:vec3f,
     @location(2) tint:vec3f, @location(3) motion:vec4f, @location(4) inclination:f32,
     @location(5) @interpolate(flat) bank:f32,
     @location(6) surf:vec4f, @location(7) bankWave:vec4f,
