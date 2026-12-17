@@ -26,8 +26,15 @@ public final class WebMatrixWorker {
             String executable = System.getProperty("libfdx.test.autoWebExecutable", "");
             if (!channel.isBlank()) options.setChannel(channel);
             if (!executable.isBlank()) options.setExecutablePath(Path.of(executable));
-            if (software) options.setArgs(List.of("--use-angle=swiftshader", "--enable-unsafe-swiftshader",
-                    "--enable-unsafe-webgpu"));
+            if (software) {
+                // Headless Linux needs a Vulkan compositor that can share the WebGPU swap texture.
+                // Keep the Vulkan surface enabled or Chromium can return a black canvas without an error.
+                boolean linuxWebGpu = variant.endsWith("webgpu") && System.getProperty("os.name").equals("Linux");
+                options.setArgs(linuxWebGpu
+                        ? List.of("--use-angle=vulkan", "--enable-features=Vulkan", "--use-vulkan=swiftshader",
+                                "--enable-unsafe-swiftshader", "--enable-unsafe-webgpu")
+                        : List.of("--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--enable-unsafe-webgpu"));
+            }
             try (Browser browser = playwright.chromium().launch(options)) {
                 System.out.println("Browser Chromium " + browser.version() + "; variant=" + variant);
                 Page page = browser.newPage(new Browser.NewPageOptions().setViewportSize(1280, 800));
