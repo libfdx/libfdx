@@ -40,6 +40,7 @@ jobs:
       runner: ${{ matrix.os }}
       task: ':tests:platform:web:validate_web_visuals_software'
       emsdk: '6.0.3'
+      gradle-heap-mb: 4096
       artifact: chrome-software-${{ matrix.os }}
 
   desktop:
@@ -75,4 +76,5 @@ jobs:
     with:
       runner: libfdx-${{ inputs.device }}
       task: ':tests:platform:web:validate_web_visuals'
+      gradle-heap-mb: 4096
       artifact: chrome-${{ inputs.device }}
