@@ -14,6 +14,7 @@ import io.github.libfdx.samples.cedarinlet.render.ReflectionBudget;
 import io.github.libfdx.samples.cedarinlet.render.ShoreShaders;
 import io.github.libfdx.samples.cedarinlet.render.SceneBudget;
 import io.github.libfdx.samples.cedarinlet.render.ScenePixelCheck;
+import io.github.libfdx.samples.cedarinlet.render.ScenePixelMonitor;
 import io.github.libfdx.samples.cedarinlet.render.Wireframe;
 import io.github.libfdx.samples.cedarinlet.sky.CloudSky;
 import io.github.libfdx.samples.cedarinlet.sky.MistHabitat;
@@ -153,6 +154,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
     private String shaderNotice, shaderReason, shaderEntries, shaderReport;
     private Supplier<String> shaderReportContext;
     private boolean checkPixels, checkLatePlants, checkWaterDepth, checkNeedleDepth;
+    private final ScenePixelMonitor pixelMonitor = new ScenePixelMonitor();
     private String pixelReport, pixelNotice, treeNotice;
     private final Wireframe wireframe = new Wireframe();
     private boolean wireActive;
@@ -1549,6 +1551,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
         frozen = benchmark.paused() || benchmark.finished();
         boolean jumped = benchmark.consumeSeek();
         if (jumped) {
+            pixelMonitor.reset();
             // These histories describe the old pose and time. Static scenery,
             // terrain and sun projections can still use their normal spatial checks.
             hull.reset();
@@ -2595,25 +2598,38 @@ public final class CedarInletApplication extends ApplicationAdapter {
         }
         if (on(BOAT) && crewMesh == null && !crewFailed) streamCrew(device);
         if (exitAfterFrames > 0 && ++frames >= exitAfterFrames) fdx.app().requestExit();
+        if (frame.supportsAsyncOffscreenReadback()) {
+            boolean eligible = benchmark == null ? !mainMenu && !settingsOpen : benchmark.reviewing() && !benchmark.seekingHerd();
+            if (!eligible || suspended || wireActive) pixelMonitor.reset();
+            else if (pixelMonitor.due(dt, fdx.logger())) {
+                boolean daylight = nightfall == 0 && !enclosed && !underwater && exposure <= 1 && on(SKY) && on(SUN);
+                pixelMonitor.sample(frame, device, radiance.color(), effects.color(), daylight,
+                        pixelContext(frame, device, cacheScenery), fdx.logger());
+            }
+        }
     }
 
-    private void inspectPixels(GraphicsFrame frame, GraphicsDevice device, Texture resolved, boolean cacheScenery) {
-        checkPixels = false;
+    private String pixelContext(GraphicsFrame frame, GraphicsDevice device, boolean cacheScenery) {
         var eye = camera.position();
         var aim = camera.direction();
         String shot = benchmark != null ? benchmark.label() + " " + benchmark.timestamp()
                 : flight != null ? "Fly" : walking ? "Walk" : "Canoe";
-        String context = "Cedar Inlet pixel check / " + shot + " / " + device.providerId().value()
+        return "Cedar Inlet pixel check / " + shot + " / " + device.providerId().value()
                 + " / " + graphicsSettings.quality() + " / " + activeRelief
                 + "\nFrame " + frame.width() + "x" + frame.height() + " scene " + radiance.width() + "x" + radiance.height()
                 + " " + radiance.color().format() + " t=" + (float) elapsed
                 + "\nEye " + eye.x() + "," + eye.y() + "," + eye.z() + " aim " + aim.x() + "," + aim.y() + "," + aim.z()
                 + "\nBank cache=" + cacheScenery + " relief=" + mainRelief.applied + " contacts=" + screenContacts
                 + " shoreBlend=" + blendShore + " disabled=" + graphicsSettings.disabledFeatures()
+                + (shaderReportContext == null ? "" : "\n" + shaderReportContext.get());
+    }
+
+    private void inspectPixels(GraphicsFrame frame, GraphicsDevice device, Texture resolved, boolean cacheScenery) {
+        checkPixels = false;
+        String context = pixelContext(frame, device, cacheScenery)
                 + "\nWater " + pixelPass(WATER_DEPTH) + " -> " + pixelPass(WATER_PIPELINE)
                 + "\nMesh " + pixelPass(CROWN_DEPTH) + " -> " + pixelPass(checkNeedleDepth ? NEEDLE_COLOR : FOLIAGE_PIPELINE)
-                + "\nCards " + pixelPass(CARD_PIPELINE)
-                + (shaderReportContext == null ? "" : "\n" + shaderReportContext.get());
+                + "\nCards " + pixelPass(CARD_PIPELINE);
         var input = fdx.input();
         var display = fdx.displays().main();
         int x = Math.clamp(Math.round(input.pointerX() * (float) radiance.width() / Math.max(1, display.width())),
@@ -2621,6 +2637,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
         int y = Math.clamp(Math.round(input.pointerY() * (float) radiance.height() / Math.max(1, display.height())),
                 0, radiance.height() - 1);
         cacheBank = cacheScenery;
+        boolean diagnosticError;
         try {
             var result = wireActive ? ScenePixelCheck.Result.unavailable("Turn off wireframe and press P again.")
                     : ScenePixelCheck.inspect(device, frame, radiance.color(), resolved, effects.color(),
@@ -2629,7 +2646,9 @@ public final class CedarInletApplication extends ApplicationAdapter {
             pixelReport = context + "\n" + result.report();
             pixelNotice = result.status();
             treeNotice = result.treeStatus();
+            diagnosticError = result.error();
         } catch (RuntimeException error) {
+            diagnosticError = true;
             pixelNotice = "Pixel check failed";
             treeNotice = null;
             String message = error.toString();
@@ -2637,6 +2656,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
         } finally {
             cacheBank = false;
         }
+        if (diagnosticError) fdx.logger().error("Cedar pixel check / " + pixelNotice);
         fdx.logger().info(pixelReport);
         hud.requestCompose();
     }
@@ -4180,6 +4200,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
     @Override
     public void dispose() {
         if (openingScene != null) openingScene.cancel();
+        pixelMonitor.dispose();
         wireframe.dispose();
         mainRelief.dispose();
         reflectedRelief.dispose();

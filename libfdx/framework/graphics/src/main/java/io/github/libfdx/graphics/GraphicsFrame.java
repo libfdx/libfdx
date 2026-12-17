@@ -1,5 +1,6 @@
 package io.github.libfdx.graphics;
 
+import io.github.libfdx.core.FdxFuture;
 import io.github.libfdx.core.ProviderHandle;
 import java.nio.ByteBuffer;
 import java.util.function.Consumer;
@@ -66,6 +67,28 @@ public interface GraphicsFrame extends ProviderHandle {
      */
     default ByteBuffer readOffscreenRgba8(int width, int height, Consumer<TextureView> record) {
         throw new UnsupportedOperationException("Offscreen frame readback is unavailable");
+    }
+
+    /** Whether small offscreen checks can be submitted without waiting for the GPU. */
+    default boolean supportsAsyncOffscreenReadback() {
+        return false;
+    }
+
+    /**
+     * Records and consumes the frame as in {@link #readOffscreenRgba8}, without waiting for
+     * the copy to finish. Call last on the render thread, with all passes ended. The recorder
+     * runs immediately and borrows the target only for the duration of the call. Recording
+     * and submission failures throw here. The provider completes the future on the application
+     * thread, exceptionally if mapping fails or the context closes before delivery.
+     *
+     * @param width positive target width
+     * @param height positive target height
+     * @param record records drawing commands into the borrowed RGBA8_UNORM target
+     * @return future of an owned, tightly packed RGBA8 snapshot at position zero, bottom row first
+     * @throws UnsupportedOperationException if {@link #supportsAsyncOffscreenReadback()} is false
+     */
+    default FdxFuture<ByteBuffer> readOffscreenRgba8Async(int width, int height, Consumer<TextureView> record) {
+        throw new UnsupportedOperationException("Asynchronous offscreen frame readback is unavailable");
     }
 
     /**

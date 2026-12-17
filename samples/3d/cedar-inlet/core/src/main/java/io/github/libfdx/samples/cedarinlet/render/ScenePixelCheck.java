@@ -7,10 +7,10 @@ import java.util.function.BiConsumer;
 
 /** One user-requested check of the live eye. Replays share the camera, simulation, shadows and reflection. */
 public final class ScenePixelCheck {
-    public record Result(String status, String treeStatus, String report) {
+    public record Result(String status, String treeStatus, String report, boolean error) {
 
         public static Result unavailable(String message) {
-            return new Result(message, null, message);
+            return new Result(message, null, message, false);
         }
 
     }
@@ -38,7 +38,7 @@ public final class ScenePixelCheck {
     // A 3x3 grid keeps both readback dimensions below the size of the scene.
     private static final int GRID = 3;
     // Use integer bits to inspect stored half/float values before arithmetic or color conversion.
-    static final String SHADER = """
+    static final String PROBE_INPUTS = """
             @group(0) @binding(0) var imageA:texture_2d<f32>;
             @group(0) @binding(1) var imageB:texture_2d<f32>;
             @vertex fn vertexMain(@builtin(vertex_index) i:u32)->@builtin(position) vec4f {
@@ -48,6 +48,8 @@ public final class ScenePixelCheck {
             fn invalid(rgb:vec3f)->bool {
                 return any((bitcast<vec3u>(rgb)&vec3u(0x7f800000u))==vec3u(0x7f800000u));
             }
+            """;
+    static final String SHADER = PROBE_INPUTS + """
             @fragment fn fragmentMain(@builtin(position) p:vec4f)->@location(0) vec4f {
                 let size=vec2i(textureDimensions(imageA,0));
                 // Avoid signed integer division guards that use integer mix on GLSL ES 3.00.
@@ -164,7 +166,7 @@ public final class ScenePixelCheck {
         var report = new StringBuilder();
         report.append("8x8 tiles from top left. Local = tiles within 32 px of pointer ")
                 .append(pointerX).append(',').append(pointerY).append('\n');
-        int control = 0, invalid = 0;
+        int control = 0, invalid = 0, depthChanges = 0;
         String water = "off", needles = "off", mesh = "off", cards = "off", bank = "off";
         for (View view : View.values()) {
             if (!active[view.ordinal()]) {
@@ -201,6 +203,7 @@ public final class ScenePixelCheck {
                         .append(" black/clear=").append(dark).append('\n');
             }
             if (view == View.CONTROL) control = lifted;
+            if (view == View.WATER_DEPTH || view == View.NEEDLE_DEPTH) depthChanges = Math.max(depthChanges, lifted);
             if (view == View.WATER_DEPTH) water = Integer.toString(lifted);
             if (view == View.NEEDLE_DEPTH) needles = Integer.toString(lifted);
             if (view == View.NEEDLES) mesh = Integer.toString(lifted);
@@ -215,14 +218,16 @@ public final class ScenePixelCheck {
             if (peak > 0) report.append(" peak=").append(peak).append(" at ").append(x).append(',').append(y);
             report.append('\n');
         }
+        boolean depthMismatch = control == 0 && depthChanges > Math.max(16, width * height / 10000);
         String status = control > 0 ? "Unstable repeat (" + control + " pixels). Press P again."
                 : invalid > 0 ? "Invalid RGB detected. Check report for stage."
+                : depthMismatch ? "Suspect depth coverage. Water " + water + "   Needles " + needles
                 : "Lifted pixels   Water " + water + "   Needles " + needles;
         report.append("Lifted = dark pixels that brighten strongly on replay, or invalid RGB becoming finite. ")
                 .append("Omissions cover live draws. Matched = dark RGB or invalid pixels shared with the cached background. ")
                 .append("Compare depth skips with the repeat. Counts alone do not prove errors.");
         String treeStatus = "Mesh " + mesh + "   Cards " + cards + "   Bank " + bank;
-        return new Result(status, treeStatus, report.toString());
+        return new Result(status, treeStatus, report.toString(), invalid > 0 || depthMismatch);
     }
 
 }

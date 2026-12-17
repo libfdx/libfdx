@@ -68,6 +68,7 @@ import com.github.xpenatan.webgpu.WGPUVectorFeatureName;
 import com.github.xpenatan.webgpu.WGPUVectorTextureFormat;
 import io.github.libfdx.core.Disposable;
 import io.github.libfdx.core.FdxException;
+import io.github.libfdx.core.FdxFuture;
 import io.github.libfdx.core.ProviderId;
 import io.github.libfdx.graphics.TextureDescriptor;
 import io.github.libfdx.graphics.TextureView;
@@ -811,18 +812,32 @@ public final class WGPUContext implements GraphicsContext, Disposable {
     }
 
     ByteBuffer readOffscreenRgba8(int width, int height, Consumer<TextureView> record) {
+        return submitOffscreen(width, height, record).read(false);
+    }
+
+    boolean supportsAsyncOffscreenReadback() {
+        // Only the browser attachment can currently retire the map callback on the
+        // application thread after it returns, even if rendering has stopped.
+        return deferCallbackRetirement != null;
+    }
+
+    FdxFuture<ByteBuffer> readOffscreenRgba8Async(int width, int height, Consumer<TextureView> record) {
+        if (!supportsAsyncOffscreenReadback())
+            throw new UnsupportedOperationException("Asynchronous readback requires the browser WGPU attachment");
+        return submitOffscreen(width, height, record).readAsync();
+    }
+
+    private TextureReadback submitOffscreen(int width, int height, Consumer<TextureView> record) {
         if (!frameStarted) throw new FdxException("Offscreen readback requires an active frame");
         commandEncoder.ensurePassesEnded();
         var descriptor = TextureDescriptor.rgba8RenderTarget("libFDX offscreen readback", width, height);
-        int rowBytes = Math.multiplyExact(width, 4);
-        int stride = align(rowBytes, COPY_BYTES_PER_ROW_ALIGNMENT);
+        int stride = align(Math.multiplyExact(width, 4), COPY_BYTES_PER_ROW_ALIGNMENT);
         Math.multiplyExact(stride, height);
         var target = graphicsDevice.createTexture(descriptor, true);
         try {
             record.accept(target.view());
             commandEncoder.ensurePassesEnded();
-            ByteBuffer pixels = submitAndReadTexture(target.nativeTexture(), width, height, stride);
-            return packRows(pixels, rowBytes, stride, height, false);
+            return new TextureReadback(target.nativeTexture(), width, height, stride);
         } finally {
             target.dispose();
         }
@@ -992,24 +1007,85 @@ public final class WGPUContext implements GraphicsContext, Disposable {
 
         int rowBytes = width * 4;
         int bytesPerRow = align(rowBytes, COPY_BYTES_PER_ROW_ALIGNMENT);
-        ByteBuffer paddedPixels = submitAndReadTexture(sourceTexture, width, height, bytesPerRow);
-        return packRows(paddedPixels, rowBytes, bytesPerRow, height, isBgraSurfaceFormat());
+        return new TextureReadback(sourceTexture, width, height, bytesPerRow).read(isBgraSurfaceFormat());
     }
 
-    private ByteBuffer submitAndReadTexture(WGPUTexture source, int width, int height, int bytesPerRow) {
-        int readbackSize = bytesPerRow * height;
-        WGPUBuffer readbackBuffer = createReadbackBuffer(readbackSize);
-        try {
-            copyTextureToBuffer(source, readbackBuffer, bytesPerRow, width, height);
-            submitCurrentFrame();
-            return mapReadbackBuffer(readbackBuffer, readbackSize);
-        } finally {
-            if (readbackBuffer.isValid()) {
-                readbackBuffer.destroy();
-                readbackBuffer.release();
+    /** Owns one staging allocation from submission until the mapped bytes have been copied. */
+    private final class TextureReadback {
+        private final int rowBytes, height, stride, size;
+        private final WGPUBufferAllocation staging;
+
+        TextureReadback(WGPUTexture source, int width, int height, int stride) {
+            this.rowBytes = width * 4;
+            this.height = height;
+            this.stride = stride;
+            size = Math.multiplyExact(stride, height);
+            staging = new WGPUBufferAllocation(resourceDomain, createReadbackBuffer(size));
+            try {
+                copyTextureToBuffer(source, staging.nativeBuffer(), stride, width, height);
+                submitCurrentFrame();
+            } catch (RuntimeException | Error failure) {
+                suppressRollback(failure, staging::retire);
+                throw failure;
             }
-            readbackBuffer.dispose();
         }
+
+        ByteBuffer read(boolean bgra) {
+            try {
+                ByteBuffer pixels = mapReadbackBuffer(staging.nativeBuffer(), 0, size);
+                return packRows(pixels, rowBytes, stride, height, bgra);
+            } finally {
+                staging.retire();
+            }
+        }
+
+        FdxFuture<ByteBuffer> readAsync() {
+            FdxFuture<ByteBuffer> result = FdxFuture.pending();
+            WGPUBufferMapCallback callback = null;
+            boolean retained = false;
+            try {
+                // Keep the device and instance alive across application shutdown until
+                // the browser delivers the final map callback.
+                resourceDomain.retainPreparation();
+                retained = true;
+                callback = new WGPUBufferMapCallback() {
+                    @Override
+                    protected void onCallback(WGPUMapAsyncStatus status, String message) {
+                        deferCallbackRetirement.accept(() -> finish(result, this, status, message));
+                    }
+
+                };
+                staging.nativeBuffer().mapAsync(WGPUMapMode.Read, 0, size, callbackMode(), callback);
+            } catch (RuntimeException | Error failure) {
+                if (callback != null) suppressRollback(failure, callback::dispose);
+                suppressRollback(failure, staging::retire);
+                if (retained) suppressRollback(failure, resourceDomain::releasePreparation);
+                throw failure;
+            }
+            return result;
+        }
+
+        private void finish(FdxFuture<ByteBuffer> result, WGPUBufferMapCallback callback,
+                WGPUMapAsyncStatus status, String message) {
+            ByteBuffer pixels = null;
+            Throwable failure = null;
+            try {
+                if (disposed || resourceDomain.isClosed()) throw new FdxException("WGPU context closed during readback");
+                ByteBuffer mapped = mappedPixels(staging.nativeBuffer(), 0, size, status, message);
+                pixels = packRows(mapped, rowBytes, stride, height, false);
+            } catch (RuntimeException | Error error) {
+                failure = error;
+            }
+            WGPUCleanup cleanup = new WGPUCleanup();
+            cleanup.run(staging::retire);
+            cleanup.run(callback::dispose);
+            cleanup.run(resourceDomain::releasePreparation);
+            try { cleanup.throwIfFailed(); }
+            catch (RuntimeException | Error error) { failure = WGPUCleanup.merge(failure, error); }
+            if (failure == null) result.complete(pixels);
+            else result.completeExceptionally(failure);
+        }
+
     }
 
     private void submitCurrentFrame() {
@@ -1142,10 +1218,6 @@ public final class WGPUContext implements GraphicsContext, Disposable {
         frameEncoder.copyTextureToBuffer(source, destination, copySize);
     }
 
-    private ByteBuffer mapReadbackBuffer(WGPUBuffer readbackBuffer, int readbackSize) {
-        return mapReadbackBuffer(readbackBuffer, 0, readbackSize);
-    }
-
     ByteBuffer mapReadbackBuffer(WGPUBuffer readbackBuffer, int offset, int readbackSize) {
         if (frameTextureAcquired && WGPU.getPlatformType() == WGPUPlatformType.WGPU_Web) {
             throw new FdxException("Browser WGPU buffer readback must occur before using the frame's surface attachment");
@@ -1161,13 +1233,21 @@ public final class WGPUContext implements GraphicsContext, Disposable {
                     }
                 });
         waitForMap(state);
-        if (state.status != WGPUMapAsyncStatus.Success) {
-            String message = state.message != null && state.message.length() > 0 ? ": " + state.message : "";
-            throw new FdxException("Could not map WGPU readback buffer: " + state.status + message);
+        return mappedPixels(readbackBuffer, offset, readbackSize, state.status, state.message);
+    }
+
+    private static ByteBuffer mappedPixels(WGPUBuffer readbackBuffer, int offset, int readbackSize,
+            WGPUMapAsyncStatus status, String detail) {
+        if (status != WGPUMapAsyncStatus.Success) {
+            String message = detail != null && !detail.isEmpty() ? ": " + detail : "";
+            throw new FdxException("Could not map WGPU readback buffer: " + status + message);
         }
         ByteBuffer pixels = ByteBuffer.allocateDirect(readbackSize).order(ByteOrder.nativeOrder());
-        readbackBuffer.getConstMappedRange(offset, readbackSize, pixels);
-        readbackBuffer.unmap();
+        try {
+            readbackBuffer.getConstMappedRange(offset, readbackSize, pixels);
+        } finally {
+            readbackBuffer.unmap();
+        }
         pixels.position(0);
         pixels.limit(readbackSize);
         return pixels;

@@ -87,11 +87,23 @@ class ScenePixelCheckTest {
     }
 
     @Test
+    void treatsDepthCoverageAsAnErrorOnlyWhenTheReplayIsStable() {
+        ByteBuffer pixels = emptyCheck();
+        pixels.put(index(NEEDLE_DEPTH, 1, 0) + 2, (byte) 32);
+        var result = ScenePixelCheck.summarize(pixels, 80, 88, active, TextureOrigin.TOP_LEFT, 0, 0);
+        assertTrue(result.error());
+        assertTrue(result.status().contains("Suspect depth coverage"));
+        pixels.put(index(CONTROL, 0, 0) + 2, (byte) 1);
+        assertFalse(ScenePixelCheck.summarize(pixels, 80, 88, active, TextureOrigin.TOP_LEFT, 0, 0).error());
+    }
+
+    @Test
     void reportsNonfiniteInputAndUnstableControlsWithoutBlamingTheDepthPass() {
         ByteBuffer pixels = emptyCheck();
         pixels.put(index(RESOLVED, 2, 7), (byte) (128 + 11));
         var check = ScenePixelCheck.summarize(pixels, 80, 88, active, TextureOrigin.TOP_LEFT, 0, 0);
         assertTrue(check.status().contains("Invalid RGB"));
+        assertTrue(check.error());
         assertTrue(check.report().contains("After relief/contacts invalid=11"));
         pixels.put(index(CONTROL, 0, 0) + 2, (byte) 64);
         check = ScenePixelCheck.summarize(pixels, 80, 88, active, TextureOrigin.TOP_LEFT, 0, 0);

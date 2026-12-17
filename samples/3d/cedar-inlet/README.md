@@ -163,9 +163,15 @@ For a graphics issue, note the location, timestamp, renderer and quality setting
 
 ### Investigate dark water or trees
 
+In browser WebGPU, look for **Cedar visual check** in the console during play or benchmark **Review**. About every two seconds the GPU samples 40,960 positions in both the raw scene and the image after post-processing, before the UI. It returns 20 KiB of counts asynchronously. **Timing** excludes this pass. A failed readback disables automatic checking and logs an error.
+
+Non-finite RGB triggers an error on the first observation. In daylight outdoors, two consecutive checks with over 0.5% nearly black samples or uncovered scene clear color trigger a suspected rendering error. In dark conditions the black threshold rises to 95% of the frame. The console reports the stage, camera and approximate location in scene pixels from the upper left. The same finding stays quiet until it clears or the view resets. Small, brief or partly lit artifacts can escape sampling. A black region alone cannot identify a broken texture.
+
+For a repeatable cross-platform check, seek to **First snow** at **1:58** for the dense trees and **Wave wash** at **1:47** for the shoreline. Hold each view for at least five seconds. Compare the same quality settings and scene dimensions on both GPUs. Check the image as well as the console.
+
 Point at the artifact, press **P**, then choose **Copy pixel report**. In play, the check uses the next rendered frame. During the benchmark, use the timeline to hold the affected view. The report includes the camera, active settings, shader passes and the benchmark timestamp. On the web it also includes the browser and the hosted revision when available. It goes to the local log. Copying puts text on the clipboard.
 
-The check renders offscreen comparisons at the current scene resolution. It reuses the current simulation, shadows, reflection and cached scenery. It can pause rendering briefly and needs a provider with offscreen readback. No extra passes or readbacks run during normal play or timing.
+The **P** check renders full offscreen comparisons only on request. It reuses the current scene resolution, simulation, shadows, reflection and cached scenery. It can pause rendering briefly and needs a provider with offscreen readback. It logs an error for non-finite RGB or a substantial depth-only discrepancy with a stable repeat.
 
 - Check **Repeat unchanged** first. A nonzero count means the redraw itself changed dark pixels. Repeat the check before attributing differences to a particular pass.
 - **Skip water depth** and **Skip needle depth** count dark pixels that brighten substantially when just that depth optimization is bypassed. **Off** means it was inactive. Material parallax already skips needle depth. A large count with a stable repeat is evidence to investigate depth or cutout coverage.
