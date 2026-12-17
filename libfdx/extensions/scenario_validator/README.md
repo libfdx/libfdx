@@ -64,6 +64,71 @@ that requires a visual baseline fails when no capture or baseline is available,
 regardless of capture policy. A generated capture is evidence only after it is
 inspected or compared under the validation plan.
 
+## Reusable frame comparisons
+
+Use `io.github.libfdx:scenario_validator` at the same version as your other
+libFDX modules. `io.github.libfdx.validation.scenario.VisualRegression` compares
+two decoded frames synchronously without a provider, UI, or image codec dependency.
+Keep both pixel sources alive during the call. For a JVM test, load a reviewed
+PNG as `expected` and a fresh capture as `actual` with `ImageIO.read`.
+
+```java
+var reference = new VisualRegression.Image(expected.getWidth(), expected.getHeight(), expected::getRGB);
+var frame = new VisualRegression.Image(actual.getWidth(), actual.getHeight(), actual::getRGB);
+var diff = new BufferedImage(frame.width(), frame.height(), BufferedImage.TYPE_INT_RGB);
+var check = VisualRegression.compare(reference, frame, VisualRegression.Tolerance.EXACT, diff::setRGB);
+ImageIO.write(diff, "png", new File(output, "scene-difference.png"));
+if (!check.matched()) throw new AssertionError(check.summary());
+```
+
+For tightly packed libFDX framebuffer bytes use
+`VisualRegression.Image.rgba8(width, height, buffer, true)` to convert bottom-first
+rows. Top-first RGBA data uses `false`. The buffer is borrowed. Use a canvas
+capture where synchronous readback is unavailable. Match dimensions, color space
+and alpha convention. Fix the camera, time, seed and loading state before capture.
+Keep references separate from test output and review changes before replacing them.
+
+The default example requires exact equality. A tolerance such as
+`new VisualRegression.Tolerance(2, 10, 0, false)` ignores alpha, allows up to
+ten pixels to exceed two RGB levels, and still fails on any unexpected black.
+Magenta highlights pixels whose brightest RGB channel fell from above 32 to 8
+or less. Red marks other differences. These counts locate symptoms. They cannot
+identify the underlying shader fault by themselves.
+
+For scenario reports, return `capture.baseline(referencePath, check)` from your
+capture driver and call `visualBaselineRequired()` on the scenario. Check
+`report.passed()` in visual or mixed mode to fail the build.
+
+### GitHub Actions for a consuming project
+
+Define a named Gradle verification task that renders your fixture, checks the
+active provider, compares against the reference, and fails on missing input or
+mismatch. Write fresh `*-actual.png` captures under `build/visual-regression/`.
+Keep expected and difference PNGs, logs and an optional `checklist.md` beside
+them. The [reusable workflow](../../../.github/workflows/visual-regression.yml)
+runs your wrapper, requires a capture on success, and retains evidence for five
+days even on failure. The Gradle task owns the comparison and pass criteria.
+
+```yaml
+on: [pull_request]
+permissions:
+  contents: read
+jobs:
+  visuals:
+    uses: libfdx/libfdx/.github/workflows/visual-regression.yml@master
+    with:
+      runner: ubuntu-24.04
+      environment: linux-mesa
+      task: ':game:verify_visuals'
+      artifact: game-linux
+```
+
+Pin the workflow to a reviewed commit for reproducibility. Choose `standard`
+to use an installed environment, `linux-mesa` for Xvfb with Mesa, or
+`android-emulator` for an API 35 emulator. Each matrix job needs a unique
+artifact name. See the [libFDX matrix](../../../tests/README.md#visual-regression)
+for platform-specific examples and limitations.
+
 ## Configuration
 
 | System property | Meaning |

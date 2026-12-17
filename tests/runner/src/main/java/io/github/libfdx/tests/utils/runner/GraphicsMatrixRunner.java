@@ -1,5 +1,6 @@
 package io.github.libfdx.tests.utils.runner;
 
+import io.github.libfdx.tests.utils.graphicsregressiontest.VisualCheck;
 import io.github.libfdx.tests.utils.testselector.TestSelector;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -56,6 +57,12 @@ public final class GraphicsMatrixRunner {
                 command.add("-Dlibfdx.test.frames=-1");
                 command.add("-Dlibfdx.test.autoChild=true");
                 command.add("-Dlibfdx.test.autoCompletionFile=" + marker);
+                boolean visual = test.equals("GraphicsRegressionTest");
+                Path capture = directory.resolve(stem + (platform.equals("web") ? "-actual.png" : ".ppm"));
+                if (visual) {
+                    command.add("-Dlibfdx.test.visualFile=" + capture);
+                    if (platform.equals("desktop")) command.add("-Dlibfdx.test.capture=" + capture);
+                }
                 command.add("-XX:ErrorFile=" + directory.resolve(stem + "-hs_err_pid%p.log"));
                 command.add("-cp");
                 command.add(System.getProperty("java.class.path"));
@@ -69,6 +76,9 @@ public final class GraphicsMatrixRunner {
                     result = runProcess(command, directory.resolve(stem + ".log"), marker, timeout);
                 } finally {
                     cleanup.run();
+                }
+                if (visual && result.status().equals("PASS")) {
+                    result = VisualCheck.verify(directory, stem, provider, capture);
                 }
                 result = new Result(result.status(), result.detail() + " (" + TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - started) + "s)");
                 results.set(index++, result);
@@ -186,7 +196,7 @@ public final class GraphicsMatrixRunner {
                 .append("Updated: ").append(Instant.now()).append("\n\n")
                 .append("Platform: ").append(System.getProperty("os.name")).append(' ')
                 .append(System.getProperty("os.arch")).append("; Java: ").append(System.getProperty("java.version")).append("\n\n")
-                .append("PASS means runtime observation, built-in checks and cleanup completed. It does not certify visuals, input or audible output.\n\n");
+                .append("PASS requires runtime checks and cleanup. GraphicsRegressionTest also requires the selected provider and a matching frame.\n\n");
         int index = 0;
         for (int testIndex = 0; testIndex < tests.size(); testIndex++) {
             String test = tests.get(testIndex);

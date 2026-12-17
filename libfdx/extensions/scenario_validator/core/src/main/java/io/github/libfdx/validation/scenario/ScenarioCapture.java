@@ -138,4 +138,12 @@ public final class ScenarioCapture {
     public ScenarioCapture baseline(String baselinePath, boolean required, Boolean matched, String message) {
         return new ScenarioCapture(name, frame, elapsedMillis, path, baselinePath, required, matched, message);
     }
+
+    /** Attaches a required, already compared reference to this capture's scenario report. */
+    public ScenarioCapture baseline(String baselinePath, VisualRegression.Result result) {
+        if (baselinePath == null || baselinePath.isBlank())
+            throw new IllegalArgumentException("A visual comparison requires a baseline path");
+        return baseline(baselinePath, true, result.matched(), result.summary());
+    }
+
 }

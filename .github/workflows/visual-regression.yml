@@ -1,0 +1,123 @@
+name: Run visual regression
+
+on:
+  workflow_call:
+    inputs:
+      runner:
+        description: GitHub runner label
+        type: string
+        required: true
+      task:
+        description: One verification task in the caller's Gradle build
+        type: string
+        required: true
+      artifact:
+        description: Unique name for this job's build/visual-regression evidence
+        type: string
+        required: true
+      environment:
+        description: Use standard, linux-mesa or android-emulator. Standard uses the installed graphics environment.
+        type: string
+        default: standard
+      emsdk:
+        description: Optional Emscripten version for projects building a web runtime from source
+        type: string
+        default: ''
+      java:
+        type: string
+        default: '25'
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 45
+    env:
+      VISUAL_TASK: ${{ inputs.task }}
+      VISUAL_ENVIRONMENT: ${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check verification inputs
+        shell: bash
+        run: |
+          [[ "$VISUAL_TASK" =~ ^(:?[[:alnum:]_][[:alnum:]_.-]*)(:[[:alnum:]_][[:alnum:]_.-]*)*$ ]] || exit 1
+          case "$VISUAL_ENVIRONMENT" in
+            standard) ;;
+            linux-mesa|android-emulator) [[ "$RUNNER_OS" == Linux ]] || exit 1 ;;
+            *) exit 1 ;;
+          esac
+          if [[ -e build/visual-regression ]]; then
+            echo "::error::Expected a clean checkout without previous visual reports"
+            exit 1
+          fi
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: ${{ inputs.java }}
+      - uses: emscripten-core/setup-emsdk@v16
+        if: inputs.emsdk != ''
+        with:
+          version: ${{ inputs.emsdk }}
+      - name: Install an isolated display and Mesa GL and Vulkan drivers
+        if: inputs.environment == 'linux-mesa'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth mesa-utils libgl1-mesa-dev libvulkan1 mesa-vulkan-drivers vulkan-tools \
+            libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev
+      - name: Run the project's visual check
+        if: inputs.environment != 'android-emulator'
+        shell: bash
+        run: |
+          gradle=(bash ./gradlew --console=plain)
+          if [[ "$GITHUB_REPOSITORY" == libfdx/libfdx ]]; then gradle=(bash .github/scripts/gradle.sh); fi
+          if [[ "$VISUAL_ENVIRONMENT" == linux-mesa ]]; then
+            export LIBGL_ALWAYS_SOFTWARE=1 ALSOFT_DRIVERS=null
+            xvfb-run -a glxinfo -B
+            xvfb-run -a vulkaninfo --summary
+            xvfb-run -a "${gradle[@]}" "$VISUAL_TASK"
+          else
+            "${gradle[@]}" "$VISUAL_TASK"
+          fi
+      - uses: android-actions/setup-android@v4
+        if: inputs.environment == 'android-emulator'
+      - name: Prepare Android toolchain and KVM
+        if: inputs.environment == 'android-emulator'
+        shell: bash
+        run: |
+          sudo chown "$USER" /dev/kvm
+          sudo chmod u+rw /dev/kvm
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
+      - uses: reactivecircus/android-emulator-runner@v2
+        if: inputs.environment == 'android-emulator'
+        with:
+          api-level: 35
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: bash ./gradlew --console=plain "$VISUAL_TASK"
+      - name: Require fresh capture evidence
+        shell: bash
+        run: |
+          if [[ -z "$(find build/visual-regression -type f -name '*-actual.png' -size +0c -print -quit)" ]]; then
+            echo "::error::Verification produced no actual frame under build/visual-regression"
+            exit 1
+          fi
+      - name: Show results and preserve failure evidence
+        if: always()
+        shell: bash
+        run: |
+          if [[ -d build/visual-regression ]]; then
+            find build/visual-regression -name checklist.md -type f -exec cat {} \; >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ${{ inputs.artifact }}
+          path: build/visual-regression/
+          if-no-files-found: error
+          retention-days: 5

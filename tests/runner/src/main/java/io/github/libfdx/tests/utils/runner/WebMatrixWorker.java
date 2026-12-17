@@ -15,6 +15,8 @@ public final class WebMatrixWorker {
     public static void main(String[] args) throws Exception {
         String variant = System.getProperty("libfdx.test.graphics");
         String testName = System.getProperty("libfdx.test.name");
+        String visualFile = System.getProperty("libfdx.test.visualFile");
+        boolean software = Boolean.getBoolean("libfdx.test.autoWebSoftware");
         String serverUrl = System.getProperty(variant.startsWith("wasm-") ? "libfdx.test.autoWebWasmUrl" : "libfdx.test.autoWebJsUrl");
         Path marker = Path.of(System.getProperty("libfdx.test.autoCompletionFile"));
         try (Playwright playwright = Playwright.create()) {
@@ -24,6 +26,8 @@ public final class WebMatrixWorker {
             String executable = System.getProperty("libfdx.test.autoWebExecutable", "");
             if (!channel.isBlank()) options.setChannel(channel);
             if (!executable.isBlank()) options.setExecutablePath(Path.of(executable));
+            if (software) options.setArgs(List.of("--use-angle=swiftshader", "--enable-unsafe-swiftshader",
+                    "--enable-unsafe-webgpu"));
             try (Browser browser = playwright.chromium().launch(options)) {
                 System.out.println("Browser Chromium " + browser.version() + "; variant=" + variant);
                 Page page = browser.newPage(new Browser.NewPageOptions().setViewportSize(1280, 800));
@@ -107,14 +111,18 @@ public final class WebMatrixWorker {
                 long readyTime = System.nanoTime();
                 // Wait until the scenario installed input handlers before activating browser audio.
                 page.locator("#libfdx-canvas").click(new Locator.ClickOptions().setTimeout(15_000));
-                if ("InstancingBasicTest".equals(testName)) {
+                if (visualFile != null || "InstancingBasicTest".equals(testName)) {
                     // WebGPU may have no synchronous readback. Check the displayed canvas before disposal.
                     page.evaluate("() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))");
-                    Path capture = Path.of(marker + ".instancing.png");
+                    Path capture = visualFile == null ? Path.of(marker + ".instancing.png") : Path.of(visualFile);
                     page.locator("#libfdx-canvas").screenshot(new Locator.ScreenshotOptions().setPath(capture));
-                    var image = ImageIO.read(capture.toFile());
-                    InstancingPixels.verify(image.getWidth(), image.getHeight(), image::getRGB);
-                    System.out.println("InstancingBasicTest CANVAS_PIXELS_VERIFIED " + variant);
+                    if (visualFile != null) {
+                        verifyRenderer(page, api, software);
+                    } else {
+                        var image = ImageIO.read(capture.toFile());
+                        InstancingPixels.verify(image.getWidth(), image.getHeight(), image::getRGB);
+                        System.out.println("InstancingBasicTest CANVAS_PIXELS_VERIFIED " + variant);
+                    }
                 }
                 if (concurrentGltf) {
                     int inputSequence = 0;
@@ -170,10 +178,34 @@ public final class WebMatrixWorker {
                         throw new IllegalStateException("Loading responsiveness exceeded limits (frame=" + frameLimit
                                 + "ms, asset update=" + updateLimit + "ms), or input did not progress");
                 }
-                page.screenshot(new Page.ScreenshotOptions().setPath(Path.of(marker + ".png")));
+                if (visualFile == null) page.screenshot(new Page.ScreenshotOptions().setPath(Path.of(marker + ".png")));
             }
         }
         Files.writeString(marker, "completed\n");
+    }
+
+    private static void verifyRenderer(Page page, String api, boolean software) {
+        // Query the device that configured this canvas. A new requestAdapter() could select another one.
+        String renderer = (String) page.evaluate("""
+                api => {
+                    const canvas = document.querySelector('#libfdx-canvas');
+                    if (api === 'webgpu') {
+                        const info = canvas.getContext('webgpu')?.getConfiguration()?.device.adapterInfo;
+                        if (!info) return '';
+                        return [info.vendor, info.architecture, info.device, info.description,
+                            info.isFallbackAdapter ? 'fallback' : ''].join(' ').trim();
+                    }
+                    const gl = canvas.getContext('webgl2');
+                    const ext = gl?.getExtension('WEBGL_debug_renderer_info');
+                    return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : '';
+                }
+                """, api);
+        System.out.println("Active " + api + " renderer: " + renderer);
+        if (renderer == null || renderer.isBlank()) throw new IllegalStateException("No renderer identity for " + api);
+        boolean fallback = renderer.toLowerCase(java.util.Locale.ROOT)
+                .matches(".*(swiftshader|llvmpipe|lavapipe|software|basic render|fallback|warp).*");
+        if (software != fallback) throw new IllegalStateException("Unexpected graphics adapter for "
+                + (software ? "software" : "hardware") + " profile: " + renderer);
     }
 
     private static boolean expectedResourceError(ConsoleMessage message, String test, String serverUrl) {

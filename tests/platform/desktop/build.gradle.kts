@@ -196,20 +196,32 @@ tasks.register("verify_gallery_hud") {
     dependsOn(captureGalleryWidgets)
 }
 
-tasks.register<JavaExec>("validate_desktop_instancing") {
+fun JavaExec.desktopGraphicsCheck(test: String) {
     group = "verification"
-    description = "Checks rendered pixels for packed and instanced draws on desktop graphics providers."
     classpath(tasks.named("libfdx_desktop_jvm_tests_auto_build"))
     mainClass.set("io.github.libfdx.tests.utils.desktoptestlauncher.DesktopTestLauncher")
     workingDir = rootProject.projectDir
     jvmArgs("--enable-native-access=ALL-UNNAMED")
     systemProperties(gradle.startParameter.systemPropertiesArgs.filterKeys { it.startsWith("libfdx.test.") })
     systemProperty("libfdx.test.name", "auto")
-    systemProperty("libfdx.test.autoTests", "InstancingBasicTest")
+    systemProperty("libfdx.test.autoTests", test)
     val os = System.getProperty("os.name").lowercase()
     if ("libfdx.test.autoGraphics" !in systemProperties && !os.startsWith("windows")) {
         systemProperty("libfdx.test.autoGraphics", if (os.startsWith("mac")) "gl,wgpu" else "gl,vulkan,wgpu")
     }
+}
+
+tasks.register<JavaExec>("validate_desktop_instancing") {
+    description = "Checks rendered pixels for packed and instanced draws on desktop graphics providers."
+    desktopGraphicsCheck("InstancingBasicTest")
+}
+
+tasks.register<JavaExec>("validate_desktop_visuals") {
+    description = "Compares desktop provider framebuffers with a deterministic reference."
+    dependsOn(":libfdx:framework:fdx:platform:desktop:generate_runtime_fdx_host_native")
+    desktopGraphicsCheck("GraphicsRegressionTest")
+    systemProperty("libfdx.test.maximized", "false")
+    systemProperty("libfdx.test.autoReportDirectory", rootProject.layout.buildDirectory.dir("visual-regression/desktop").get().asFile)
 }
 
 tasks.register("validate_desktop_graphics") {

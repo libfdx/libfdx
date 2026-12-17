@@ -48,6 +48,47 @@ its crossfade, pause, seek and release sequence. For a slower device, increase
 a green result. Zero frame limits mean interactive use; negative limits are
 reserved for the automatic runner and still enforce completion checks.
 
+## Visual regression
+
+`GraphicsRegressionTest` draws two instances in one call. A textured cutout in
+front of a yellow layer tests upload, sampling, alpha discard, instance indexing,
+orientation, depth and color channels. The host checks every pixel against an
+independent color grid. A valid black trunk and bright green foliage exercise
+black-pixel detection. The fixture uses exact endpoint colors to avoid rounding
+differences between linear and sRGB targets. It measures correctness only.
+
+| Named Gradle task | Platform checks |
+| --- | --- |
+| `:tests:platform:desktop:validate_desktop_visuals` | GL and WGPU on macOS, plus Vulkan on Linux and Windows, plus D3D12 on Windows |
+| `:tests:platform:web:validate_web_visuals` | Installed Chrome, JS and Wasm, WebGL and WebGPU, rejects known software or missing renderer identities |
+| `:tests:platform:web:validate_web_visuals_software` | The same four browser cases with explicit software rendering for the local test page |
+| `:tests:platform:android:validate_android_visuals_emulator` | GLES on one authorized emulator |
+| `:tests:platform:android:validate_android_visuals` | GLES, Vulkan and WGPU JNI on one authorized device |
+
+Run a task from the root, for example
+`./gradlew :tests:platform:desktop:validate_desktop_visuals`. The desktop and web
+checks build their native runtime from source. Web requires Emscripten. The
+Android tasks install the debug APK and fetch its private framebuffer via ADB.
+Browser checks capture the displayed canvas and log the configured adapter.
+
+Each run creates `build/visual-regression/<profile>/run-*/` with a checklist,
+worker logs, actual and expected PNGs and a difference image. A wrong provider,
+missing frame, timeout, crash, cleanup failure or mismatch fails the task.
+The [scenario validator](../libfdx/extensions/scenario_validator/README.md#reusable-frame-comparisons)
+explains the pixel counts and how to use the comparison in other projects.
+
+The [Graphics regression workflow](../.github/workflows/workflow_graphics.yml)
+runs Chrome software checks on Windows, macOS and Linux, native desktop checks
+on Linux Mesa and an Android GLES emulator on graphics-related changes.
+Software jobs cannot demonstrate Apple Metal or physical GPU behavior.
+For hardware coverage, dispatch the workflow on trusted `master` with a
+registered `libfdx-windows-gpu`, `libfdx-macos-gpu`, `libfdx-linux-gpu` or
+`libfdx-android-device` runner. Provision its native build toolchain, graphical
+session and Chrome with Emscripten, or Android SDK and connected device.
+The Mac browser job needs an Apple GPU to exercise the Metal driver.
+The iOS, PSP and standalone desktop C/C++ launchers have no capture job here.
+Projects with complex shaders need additional fixtures that exercise them.
+
 ## Windows
 
 ### Complete platform matrices

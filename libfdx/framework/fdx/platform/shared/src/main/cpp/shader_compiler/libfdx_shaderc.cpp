@@ -1587,15 +1587,9 @@ bool CompileParsedProgram(const tint::Program& program,
         ConfigureGlslVersion(gen_options, options.target, SafeView(options.glsl_profile),
                              SafeView(options.glsl_es_profile));
         gen_options.substitute_overrides_config = tint::SubstituteOverridesConfig{};
-        auto entry = inspector.GetEntryPoint(entry_point);
-        uint32_t offset = (entry.immediate_data_size + 3u) & ~3u;
-        if (entry.instance_index_used) {
-            gen_options.first_instance_offset = offset;
-            offset += 4;
-        }
-        // GL uses its native depth range. Supplying Dawn's depth-range offsets
-        // introduces an immediate uniform that libFDX does not bind and requires
-        // explicit uniform locations unavailable in GLSL 330 / GLSL ES 300.
+        // GLRenderPass only accepts firstInstance == 0, so gl_InstanceID is sufficient.
+        // Leave both the first-instance and depth-range offsets unset. Either would
+        // introduce an unbound immediate uniform with a location illegal in 330/ES 300.
         auto bindings = tint::glsl::writer::GenerateBindings(ir.Get(), entry_point);
         gen_options.bindings = std::move(bindings.bindings);
         gen_options.texture_builtins_from_uniform =
