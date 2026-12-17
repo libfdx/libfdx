@@ -1,5 +1,6 @@
 package io.github.libfdx.graphics.wgpu;
 
+import io.github.libfdx.core.FdxFuture;
 import io.github.libfdx.core.ProviderId;
 import io.github.libfdx.graphics.CommandEncoder;
 import io.github.libfdx.graphics.FrameBuffer;
@@ -45,6 +46,16 @@ final class WGPUGraphicsFrame implements GraphicsFrame {
     @Override
     public ByteBuffer readOffscreenRgba8(int width, int height, Consumer<TextureView> record) {
         return context.readOffscreenRgba8(width, height, record);
+    }
+
+    @Override
+    public boolean supportsAsyncOffscreenReadback() {
+        return context.supportsAsyncOffscreenReadback();
+    }
+
+    @Override
+    public FdxFuture<ByteBuffer> readOffscreenRgba8Async(int width, int height, Consumer<TextureView> record) {
+        return context.readOffscreenRgba8Async(width, height, record);
     }
 
     /**
