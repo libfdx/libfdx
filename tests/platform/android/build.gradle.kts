@@ -26,9 +26,8 @@ val graphicsMatrixRunner = configurations.create("graphicsMatrixRunner") {
 }
 dependencies { add(graphicsMatrixRunner.name, project(":tests:runner")) }
 
-tasks.register<JavaExec>("validate_android_graphics") {
+fun JavaExec.androidGraphicsCheck() {
     group = "verification"
-    description = "Installs once, then validates all tests on GLES, Vulkan and WGPU JNI with ADB recovery and a checklist."
     dependsOn("installDebug")
     classpath = graphicsMatrixRunner
     mainClass.set("io.github.libfdx.tests.utils.runner.PlatformMatrixLauncher")
@@ -36,6 +35,28 @@ tasks.register<JavaExec>("validate_android_graphics") {
     systemProperties(gradle.startParameter.systemPropertiesArgs.filterKeys { it.startsWith("libfdx.test.") })
     systemProperty("libfdx.test.autoPlatform", "android")
     doFirst { systemProperty("libfdx.test.autoAdb", androidComponents.sdkComponents.adb.get().asFile.absolutePath) }
+}
+
+tasks.register<JavaExec>("validate_android_graphics") {
+    description = "Installs once, then validates all tests on GLES, Vulkan and WGPU JNI with ADB recovery and a checklist."
+    androidGraphicsCheck()
+}
+
+fun JavaExec.androidVisuals() {
+    androidGraphicsCheck()
+    systemProperty("libfdx.test.autoTests", "GraphicsRegressionTest")
+    systemProperty("libfdx.test.autoReportDirectory", rootProject.layout.buildDirectory.dir("visual-regression/android").get().asFile)
+}
+
+tasks.register<JavaExec>("validate_android_visuals") {
+    description = "Compares GLES, Vulkan and WGPU JNI frames from the connected Android device."
+    androidVisuals()
+}
+
+tasks.register<JavaExec>("validate_android_visuals_emulator") {
+    description = "Compares a GLES frame on an Android emulator."
+    androidVisuals()
+    systemProperty("libfdx.test.autoGraphics", "gles")
 }
 
 val androidCompileSdkVersion = providers.gradleProperty("androidCompileSdk").get().toInt()

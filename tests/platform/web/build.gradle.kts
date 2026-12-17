@@ -86,6 +86,26 @@ tasks.register<WebGraphicsValidation>("validate_web_instancing") {
     }
 }
 
+fun WebGraphicsValidation.webVisuals(software: Boolean) {
+    dependsOn(":libfdx:framework:fdx:platform:web:generate_runtime_fdx_web_native")
+    systemProperty("libfdx.test.autoTests", "GraphicsRegressionTest")
+    systemProperty("libfdx.test.autoWebChannel", "chrome")
+    systemProperty("libfdx.test.autoWebHeadless", "true")
+    systemProperty("libfdx.test.autoWebSoftware", software)
+    val profile = if (software) "web-software" else "web"
+    systemProperty("libfdx.test.autoReportDirectory", rootProject.layout.buildDirectory.dir("visual-regression/$profile").get().asFile)
+}
+
+tasks.register<WebGraphicsValidation>("validate_web_visuals") {
+    description = "Compares Chrome WebGL and WebGPU canvases on JS and Wasm using the system GPU."
+    webVisuals(false)
+}
+
+tasks.register<WebGraphicsValidation>("validate_web_visuals_software") {
+    description = "Compares Chrome JS and Wasm canvases with explicit software graphics for hosted CI."
+    webVisuals(true)
+}
+
 tasks.register<JavaExec>("validate_web_bootstrap") {
     group = "verification"
     description = "Checks app-first JS/Wasm startup, delayed/failed downloads and disposal on WebGL/WebGPU."

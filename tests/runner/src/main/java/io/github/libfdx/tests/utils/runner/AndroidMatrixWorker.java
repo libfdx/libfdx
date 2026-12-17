@@ -22,18 +22,26 @@ public final class AndroidMatrixWorker {
             default -> throw new IllegalArgumentException(provider);
         };
         String token = UUID.randomUUID().toString();
-        String dump = adb("shell", "dumpsys", "package", PACKAGE);
-        var matcher = java.util.regex.Pattern.compile("userId=(\\d+)").matcher(dump);
+        String visualFile = System.getProperty("libfdx.test.visualFile");
+        String snapshot = "visual-" + token + ".ppm";
+        String dump = adb("shell", "pm", "list", "packages", "-U", "--user", "current", PACKAGE);
+        var matcher = java.util.regex.Pattern.compile("package:" + java.util.regex.Pattern.quote(PACKAGE)
+                + "\\s+uid:(\\d+)").matcher(dump);
         if (!matcher.find()) throw new IllegalStateException("Test APK is not installed or its UID is unavailable");
         Process logcat = new ProcessBuilder(command("logcat", "--uid=" + matcher.group(1), "-v", "brief", "-T", "1"))
                 .redirectErrorStream(true).start();
         try {
+            if (visualFile != null) {
+                System.out.println("Android model: " + adb("shell", "getprop", "ro.product.model").trim()
+                        + ", SDK: " + adb("shell", "getprop", "ro.build.version.sdk").trim());
+            }
             List<String> launch = new ArrayList<>(List.of("shell", "am", "start", "-W", "-n",
                     PACKAGE + "/" + ACTIVITY_PACKAGE + "." + activity));
             extra(launch, "libfdx.test.name", System.getProperty("libfdx.test.name"));
             extra(launch, "libfdx.test.frames", "-1");
             extra(launch, "libfdx.test.autoChild", "true");
             extra(launch, "libfdx.test.autoToken", token);
+            if (visualFile != null) extra(launch, "libfdx.test.capture", snapshot);
             extra(launch, "libfdx.test.autoDurationSeconds", System.getProperty("libfdx.test.autoDurationSeconds", "6"));
             String started = adb(launch.toArray(String[]::new));
             System.out.println(started);
@@ -43,6 +51,7 @@ public final class AndroidMatrixWorker {
                 while ((line = reader.readLine()) != null) {
                     System.out.println(line);
                     if (line.contains("[libfdx-auto] PASS " + token)) {
+                        if (visualFile != null) copySnapshot(snapshot, Path.of(visualFile));
                         Files.writeString(Path.of(System.getProperty("libfdx.test.autoCompletionFile")), "completed\n");
                         return;
                     }
@@ -55,6 +64,19 @@ public final class AndroidMatrixWorker {
             throw new IllegalStateException("Logcat ended before test completion");
         } finally {
             logcat.destroyForcibly();
+            if (visualFile != null) adb("shell", "run-as", PACKAGE, "rm", "-f", "files/" + snapshot);
+        }
+    }
+
+    private static void copySnapshot(String snapshot, Path destination) throws Exception {
+        Process copy = new ProcessBuilder(command("exec-out", "run-as", PACKAGE, "cat", "files/" + snapshot))
+                .redirectOutput(destination.toFile()).redirectError(ProcessBuilder.Redirect.INHERIT).start();
+        try {
+            if (!copy.waitFor(20, TimeUnit.SECONDS) || copy.exitValue() != 0) {
+                throw new IllegalStateException("Could not retrieve Android framebuffer");
+            }
+        } finally {
+            if (copy.isAlive()) copy.destroyForcibly();
         }
     }
 

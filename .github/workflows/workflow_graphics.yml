@@ -1,0 +1,78 @@
+name: Graphics regression
+
+on:
+  push:
+    branches: [master]
+    paths: &graphics-paths
+      - 'libfdx/**'
+      - 'tests/**'
+      - '**/*.gradle.kts'
+      - 'gradle/**'
+      - 'gradle.properties'
+      - '.github/workflows/visual-regression.yml'
+      - '.github/workflows/workflow_graphics.yml'
+  pull_request:
+    paths: *graphics-paths
+  workflow_dispatch:
+    inputs:
+      device:
+        description: Optional registered runner for a trusted master build
+        type: choice
+        options: [hosted, windows-gpu, macos-gpu, linux-gpu, android-device]
+        default: hosted
+
+permissions:
+  contents: read
+
+concurrency:
+  group: graphics-${{ github.workflow }}-${{ github.ref }}-${{ inputs.device || 'hosted' }}
+  cancel-in-progress: true
+
+jobs:
+  browser:
+    if: github.event_name != 'workflow_dispatch' || inputs.device == 'hosted'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-15]
+    uses: ./.github/workflows/visual-regression.yml
+    with:
+      runner: ${{ matrix.os }}
+      task: ':tests:platform:web:validate_web_visuals_software'
+      emsdk: '6.0.3'
+      artifact: chrome-software-${{ matrix.os }}
+
+  desktop:
+    if: github.event_name != 'workflow_dispatch' || inputs.device == 'hosted'
+    uses: ./.github/workflows/visual-regression.yml
+    with:
+      runner: ubuntu-24.04
+      environment: linux-mesa
+      task: ':tests:platform:desktop:validate_desktop_visuals'
+      artifact: desktop-linux-mesa
+
+  emulator:
+    if: github.event_name != 'workflow_dispatch' || inputs.device == 'hosted'
+    uses: ./.github/workflows/visual-regression.yml
+    with:
+      runner: ubuntu-24.04
+      environment: android-emulator
+      task: ':tests:platform:android:validate_android_visuals_emulator'
+      artifact: android-emulator-gles
+
+  # Never schedule a PR checkout on a private GPU or connected device.
+  device:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.device != 'hosted'
+    uses: ./.github/workflows/visual-regression.yml
+    with:
+      runner: libfdx-${{ inputs.device }}
+      task: ${{ inputs.device == 'android-device' && ':tests:platform:android:validate_android_visuals' || ':tests:platform:desktop:validate_desktop_visuals' }}
+      artifact: native-${{ inputs.device }}
+
+  device-browser:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && endsWith(inputs.device, '-gpu')
+    uses: ./.github/workflows/visual-regression.yml
+    with:
+      runner: libfdx-${{ inputs.device }}
+      task: ':tests:platform:web:validate_web_visuals'
+      artifact: chrome-${{ inputs.device }}

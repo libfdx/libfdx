@@ -41,6 +41,7 @@ import io.github.libfdx.tests.Fog2DTest;
 import io.github.libfdx.tests.Fog3DTest;
 import io.github.libfdx.tests.FogOfWar2DTest;
 import io.github.libfdx.tests.FogOfWar3DTest;
+import io.github.libfdx.tests.GraphicsRegressionTest;
 import io.github.libfdx.tests.InstancingBasicTest;
 import io.github.libfdx.tests.MeshBasicTest;
 import io.github.libfdx.tests.ModelBatchTest;
@@ -550,6 +551,14 @@ public final class TestSelector {
                 public ApplicationListener create(long exitAfterFrames) {
                     return new MeshBasicTest(exitAfterFrames);
                 }
+            }),
+            descriptor(GraphicsRegressionTest.class,
+                    "Checks texture channels, cutouts, depth and instancing against a reference.", "Graphics", 640, 480, new TestFactory() {
+                @Override
+                public ApplicationListener create(long exitAfterFrames) {
+                    return new GraphicsRegressionTest(exitAfterFrames);
+                }
+
             }),
             descriptor(InstancingBasicTest.class,
                     "Checks per-instance vertex data when drawing repeated geometry.", "Graphics", 640, 480, new TestFactory() {

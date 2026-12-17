@@ -479,6 +479,7 @@ public final class DesktopTestLauncher {
         }
 
         private static void addForwardedJvmArguments(List<String> command) {
+            if (System.getProperty("os.name", "").startsWith("Mac")) command.add("-XstartOnFirstThread");
             List<String> arguments = ManagementFactory.getRuntimeMXBean().getInputArguments();
             for (int i = 0; i < arguments.size(); i++) {
                 String argument = arguments.get(i);
