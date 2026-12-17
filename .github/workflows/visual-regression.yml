@@ -26,6 +26,10 @@ on:
       java:
         type: string
         default: '25'
+      gradle-heap-mb:
+        description: Optional Gradle heap size for large in-process web compilations
+        type: number
+        default: 0
 
 permissions:
   contents: read
@@ -37,6 +41,7 @@ jobs:
     env:
       VISUAL_TASK: ${{ inputs.task }}
       VISUAL_ENVIRONMENT: ${{ inputs.environment }}
+      GRADLE_HEAP_MB: ${{ inputs.gradle-heap-mb }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -75,6 +80,10 @@ jobs:
         run: |
           gradle=(bash ./gradlew --console=plain)
           if [[ "$GITHUB_REPOSITORY" == libfdx/libfdx ]]; then gradle=(bash .github/scripts/gradle.sh); fi
+          if [[ "$GRADLE_HEAP_MB" != 0 ]]; then
+            [[ "$GRADLE_HEAP_MB" =~ ^[1-9][0-9]*$ ]] || exit 1
+            gradle+=("-Dorg.gradle.jvmargs=-Xmx${GRADLE_HEAP_MB}m -Dfile.encoding=UTF-8")
+          fi
           if [[ "$VISUAL_ENVIRONMENT" == linux-mesa ]]; then
             export LIBGL_ALWAYS_SOFTWARE=1 ALSOFT_DRIVERS=null
             xvfb-run -a glxinfo -B
