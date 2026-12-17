@@ -7,10 +7,10 @@ import java.util.function.BiConsumer;
 
 /** One user-requested check of the live eye. Replays share the camera, simulation, shadows and reflection. */
 public final class ScenePixelCheck {
-    public record Result(String status, String report) {
+    public record Result(String status, String treeStatus, String report) {
 
         public static Result unavailable(String message) {
-            return new Result(message, message);
+            return new Result(message, null, message);
         }
 
     }
@@ -23,7 +23,8 @@ public final class ScenePixelCheck {
         NEEDLES("Omit mesh needles"),
         CARDS("Omit tree cards"),
         RESOLVED("After relief/contacts"),
-        OUTPUT("After post-processing");
+        OUTPUT("After post-processing"),
+        BACKDROP("Cached background");
 
         final String label;
 
@@ -34,7 +35,8 @@ public final class ScenePixelCheck {
     }
 
     private static final int TILE = 8;
-    // Side-by-side views. Only the tile counts cross the GPU boundary.
+    // A 3x3 grid keeps both readback dimensions below the size of the scene.
+    private static final int GRID = 3;
     // Use integer bits to inspect stored half/float values before arithmetic or color conversion.
     static final String SHADER = """
             @group(0) @binding(0) var imageA:texture_2d<f32>;
@@ -49,9 +51,9 @@ public final class ScenePixelCheck {
             @fragment fn fragmentMain(@builtin(position) p:vec4f)->@location(0) vec4f {
                 let size=vec2i(textureDimensions(imageA,0));
                 // Avoid signed integer division guards that use integer mix on GLSL ES 3.00.
-                let columns=ceil(f32(size.x)*.125);
-                let strip=floor(p.x/columns);
-                let block=vec2i(i32(p.x-strip*columns),i32(p.y))*8;
+                let tiles=ceil(vec2f(size)*.125);
+                let slot=floor(p.xy/tiles);
+                let block=vec2i(p.xy-slot*tiles)*8;
                 // Mark every written tile so a failed draw cannot look like a clean frame.
                 var counts=vec3f(128.,0.,0.);
                 for(var y=0;y<8;y++){
@@ -68,9 +70,15 @@ public final class ScenePixelCheck {
                         let brighter=dot(b,luma)>max(light*2.,light+.025);
                         // Only the control and depth-only changes should preserve all shading.
                         // Removing an object or resolving contact shadows changes real lighting.
-                        let suspect=dark || clear || (strip<3. && light<.12);
+                        let suspect=dark || clear || (slot.y==0. && light<.12);
                         let lift=!invalid(b) && (bad || (suspect && brighter));
-                        counts+=vec3f(select(0.,1.,bad),select(0.,1.,(dark || clear) && !bad),select(0.,1.,lift));
+                        // Last tile set is the reprojected background by itself. The scratch
+                        // clear is above the dark threshold so uncovered sky cannot match.
+                        let same=(bad && invalid(b)) || (dark && !bad && all(a.rgb==b));
+                        // Boolean select can lower to an unsupported mix overload on GLSL ES 3.00.
+                        let background=all(slot==vec2f(2.));
+                        let found=(background && same) || (!background && lift);
+                        counts+=vec3f(select(0.,1.,bad),select(0.,1.,(dark || clear) && !bad),select(0.,1.,found));
                     }
                 }
                 // Alpha must stay opaque even on backends with fixed alpha blending.
@@ -83,7 +91,7 @@ public final class ScenePixelCheck {
 
     /** Records only offscreen work. The caller ends the replay pass. Successful readback consumes this frame. */
     public static Result inspect(GraphicsDevice device, GraphicsFrame frame, Texture raw, Texture resolved, Texture output,
-            boolean water, boolean waterDepth, boolean trees, boolean needleDepth, int pointerX, int pointerY,
+            boolean water, boolean waterDepth, boolean trees, boolean needleDepth, boolean cached, int pointerX, int pointerY,
             BiConsumer<RenderPass, View> replay) {
         if (!frame.supportsOffscreenReadback()) return Result.unavailable("Pixel readback unavailable on this provider.");
         int width = raw.width(), height = raw.height();
@@ -91,8 +99,7 @@ public final class ScenePixelCheck {
             return Result.unavailable("Pixel check unavailable for mismatched scene sizes.");
         int columns = (width + TILE - 1) / TILE, rows = (height + TILE - 1) / TILE;
         View[] views = View.values();
-        boolean[] active = {true, waterDepth, needleDepth, water, trees, trees, resolved != raw, true};
-        int stride = columns * views.length;
+        boolean[] active = {true, waterDepth, needleDepth, water, trees, trees, resolved != raw, true, cached};
         var shader = device.createShaderModule(ShaderModuleDescriptor.wgsl("Cedar pixel check", SHADER));
         try {
             var pipeline = device.createRenderPipeline(RenderPipelineDescriptor.shader(shader, TextureFormat.RGBA8_UNORM)
@@ -101,7 +108,7 @@ public final class ScenePixelCheck {
                 var scratch = new OffscreenTarget(device, raw.format(), TextureFormat.DEPTH32_FLOAT, 1, TextureFilter.LINEAR);
                 try {
                     scratch.clearColor(.018f, .025f, .03f, 1).resize(width, height);
-                    ByteBuffer counts = frame.readOffscreenRgba8(stride, rows, target -> {
+                    ByteBuffer counts = frame.readOffscreenRgba8(columns * GRID, rows * GRID, target -> {
                         var descriptor = new RenderPassDescriptor().label("Cedar pixel counts").colorAttachment(target)
                                 .colorLoadOp(LoadOp.clear(0, 0, 0, 0)).colorStoreOp(StoreOp.store());
                         for (View view : views) {
@@ -118,7 +125,7 @@ public final class ScenePixelCheck {
                             }
                             var pass = frame.commandEncoder().beginRenderPass(descriptor);
                             try {
-                                pass.setViewport(view.ordinal() * columns, 0, columns, rows);
+                                pass.setViewport(view.ordinal() % GRID * columns, band(view, scratch.origin()) * rows, columns, rows);
                                 pass.setPipeline(pipeline);
                                 pass.setTextureBinding(0, 0, a);
                                 pass.setTextureBinding(0, 1, b);
@@ -141,25 +148,33 @@ public final class ScenePixelCheck {
         }
     }
 
+    // Viewports and readback start at the bottom. The fragment shader identifies its
+    // comparison from the native pixel position, which starts at the top on WebGPU.
+    static int band(View view, TextureOrigin origin) {
+        int row = view.ordinal() / GRID;
+        return origin == TextureOrigin.TOP_LEFT ? GRID - 1 - row : row;
+    }
+
     static Result summarize(ByteBuffer pixels, int width, int height, boolean[] active, TextureOrigin origin,
             int pointerX, int pointerY) {
         int columns = (width + TILE - 1) / TILE, rows = (height + TILE - 1) / TILE;
-        int stride = columns * View.values().length;
-        if (pixels.remaining() != stride * rows * 4)
+        int stride = columns * GRID;
+        if (pixels.remaining() != stride * rows * GRID * 4)
             throw new IllegalStateException("Incomplete Cedar pixel check");
         var report = new StringBuilder();
         report.append("8x8 tiles from top left. Local = tiles within 32 px of pointer ")
                 .append(pointerX).append(',').append(pointerY).append('\n');
         int control = 0, invalid = 0;
-        String water = "off", needles = "off";
+        String water = "off", needles = "off", mesh = "off", cards = "off", bank = "off";
         for (View view : View.values()) {
             if (!active[view.ordinal()]) {
                 report.append(view.label).append(" inactive\n");
                 continue;
             }
             int bad = 0, dark = 0, lifted = 0, local = 0, peak = 0, x = 0, y = 0;
+            int band = band(view, origin);
             for (int row = 0; row < rows; row++) {
-                int offset = pixels.position() + (row * stride + view.ordinal() * columns) * 4;
+                int offset = pixels.position() + ((band * rows + row) * stride + view.ordinal() % GRID * columns) * 4;
                 int top = origin == TextureOrigin.TOP_LEFT ? TILE * (rows - row - 1) : Math.max(0, height - TILE * (row + 1));
                 for (int col = 0; col < columns; col++, offset += 4) {
                     int red = pixels.get(offset) & 255;
@@ -188,7 +203,14 @@ public final class ScenePixelCheck {
             if (view == View.CONTROL) control = lifted;
             if (view == View.WATER_DEPTH) water = Integer.toString(lifted);
             if (view == View.NEEDLE_DEPTH) needles = Integer.toString(lifted);
-            report.append(view.label).append(view == View.RESOLVED || view == View.OUTPUT ? " darker=" : " lifted=")
+            if (view == View.NEEDLES) mesh = Integer.toString(lifted);
+            if (view == View.CARDS) cards = Integer.toString(lifted);
+            if (view == View.BACKDROP) bank = Integer.toString(lifted);
+            report.append(view.label).append(switch (view) {
+                case RESOLVED, OUTPUT -> " darker=";
+                case BACKDROP -> " matched=";
+                default -> " lifted=";
+            })
                     .append(lifted).append(" local=").append(local);
             if (peak > 0) report.append(" peak=").append(peak).append(" at ").append(x).append(',').append(y);
             report.append('\n');
@@ -197,8 +219,10 @@ public final class ScenePixelCheck {
                 : invalid > 0 ? "Invalid RGB detected. Check report for stage."
                 : "Lifted pixels   Water " + water + "   Needles " + needles;
         report.append("Lifted = dark pixels that brighten strongly on replay, or invalid RGB becoming finite. ")
-                .append("Compare depth skips with the repeat. Omissions and dark counts alone do not prove errors.");
-        return new Result(status, report.toString());
+                .append("Omissions cover live draws. Matched = dark RGB or invalid pixels shared with the cached background. ")
+                .append("Compare depth skips with the repeat. Counts alone do not prove errors.");
+        String treeStatus = "Mesh " + mesh + "   Cards " + cards + "   Bank " + bank;
+        return new Result(status, treeStatus, report.toString());
     }
 
 }

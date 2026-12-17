@@ -28,6 +28,8 @@ import io.github.libfdx.graphics.shader.reflection.ShaderResourceKind;
 import io.github.libfdx.graphics.shader.reflection.ShaderResourceUse;
 import io.github.libfdx.graphics.shader.reflection.ShaderScalarType;
 import io.github.libfdx.graphics.shader.reflection.ShaderStageVisibility;
+import io.github.libfdx.graphics.shader.reflection.ShaderTextureDimension;
+import io.github.libfdx.graphics.shader.reflection.ShaderTextureSampleType;
 import io.github.libfdx.graphics.shader.reflection.ShaderValueType;
 import io.github.libfdx.graphics.shader.runtime.ShaderParameterBlock;
 import io.github.libfdx.graphics.shader.ShaderProfile;
@@ -45,11 +47,13 @@ import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.nio.ByteBuffer;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -574,6 +578,39 @@ final class GLResourceOwnershipTest {
         localShader.dispose();
         first.dispose();
         second.dispose();
+    }
+
+    @Test
+    void samplerlessTextureLoadsResolveDistinctStagePrefixedUniforms() {
+        FakeGL gl = new FakeGL();
+        GLGraphicsAttachment attachment = attachment(gl, new FakeSurface());
+        GLShaderModuleHandle shader = shader(attachment, gl, 250);
+        ShaderBinding[] textures = new ShaderBinding[2];
+        for (int i = 0; i < textures.length; i++) {
+            textures[i] = ShaderBinding.builder(0, i, "image" + i, ShaderResourceKind.SAMPLED_TEXTURE)
+                    .visibility(ShaderStageVisibility.FRAGMENT)
+                    .access(ShaderResourceAccess.READ)
+                    .texture(ShaderTextureDimension.D2, ShaderTextureSampleType.UNKNOWN_FILTERABLE)
+                    .build();
+        }
+        var reflection = ShaderReflection.complete(ShaderProfile.PORTABLE_WEBGPU, new ShaderEntryPoint[]{
+                ShaderEntryPoint.builder("vertexMain", ShaderStage.VERTEX).build(),
+                ShaderEntryPoint.builder("fragmentMain", ShaderStage.FRAGMENT)
+                        .resources(ShaderResourceUse.of(0, 0, 0), ShaderResourceUse.of(0, 1, 0)).build()
+        }, textures, new String[0]);
+        var pipeline = (GLRenderPipelineHandle) attachment.device().createRenderPipeline(
+                RenderPipelineDescriptor.shader(shader, TextureFormat.RGBA8_UNORM).shaderReflection(reflection));
+        try {
+            for (int i = 0; i < textures.length; i++) {
+                var names = Arrays.asList(pipeline.textureUniformNames(i));
+                assertTrue(names.contains("f_image" + i));
+                assertFalse(names.contains("f_image" + (1 - i)));
+            }
+        } finally {
+            pipeline.dispose();
+            shader.dispose();
+            attachment.dispose();
+        }
     }
 
     @Test

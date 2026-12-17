@@ -169,7 +169,8 @@ The check renders offscreen comparisons at the current scene resolution. It reus
 
 - Check **Repeat unchanged** first. A nonzero count means the redraw itself changed dark pixels. Repeat the check before attributing differences to a particular pass.
 - **Skip water depth** and **Skip needle depth** count dark pixels that brighten substantially when just that depth optimization is bypassed. **Off** means it was inactive. Material parallax already skips needle depth. A large count with a stable repeat is evidence to investigate depth or cutout coverage.
-- **Omit** comparisons narrow down whether mesh needles, distant cards or water cover black or clear-colored pixels. **Local** counts are near the pointer. **Peak** marks the most affected 8 × 8 tile in scene pixels from the upper left. Omitting objects also exposes naturally brighter backgrounds.
+- **Mesh** and **Cards** show how many black or clear-colored pixels brighten when the check omits live needles or directional tree cards. The panel shows frame totals. The copied report also covers water, gives **Local** counts near the pointer and marks the most affected 8 × 8 tile as **Peak** in scene pixels from the upper left.
+- **Bank** counts dark pixels with the same RGB in the raw scene and the reprojected background alone, plus pixels with invalid RGB in both. The background can include distant trees, buildings and terrain. A large match can help locate an artifact that stays visible when live trees are omitted. Natural shadows can also match. **Off** means the frame drew the scenery directly.
 - **Invalid** counts stored nonfinite RGB values. The report checks the raw scene, the relief/contact result when active, and the post-processed image before the UI. **Black** and **clear-like** are color thresholds. Legitimate shadows can meet them. Zero counts cannot rule out a visible artifact.
 
 ### Measure an uninterrupted run

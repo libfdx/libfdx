@@ -43,11 +43,12 @@ class ShoreShadersTest {
             for (String fragment : new String[]{"movingFragment", "propFragment", "fragmentMain", "trunkFragment", "terrainFragment",
                     "basinFragment", "propParallaxFragment", "parallaxFragment", "reliefField", "ridgeFragment",
                     "ridgeMapFragment", "waterFragment", "waterDepthFragment",
-                    "buildingDepthFragment", "crownDepthFragment", "crownFragment", "warehouseFragment", "glassFragment",
+                    "buildingDepthFragment", "crownDepthFragment", "crownFragment", "cardFragment", "warehouseFragment", "glassFragment",
                     "wireFragment", "floorFragment",
                     "contactFragment", "relightFragment", "filterProbesFragment", "beamBounceFragment", "swashFragment", "airFragment", "skyFragment"}) {
                 String vertex = switch (fragment) {
                     case "movingFragment" -> "vertexMain";
+                    case "cardFragment" -> "cardVertex";
                     case "propFragment", "propParallaxFragment", "trunkFragment" -> "groundVertex";
                     case "terrainFragment", "basinFragment", "fragmentMain", "parallaxFragment" -> "worldGroundVertex";
                     case "reliefField" -> "worldReliefVertex";
@@ -93,11 +94,13 @@ class ShoreShadersTest {
                             Arrays.stream(entry.resources()).anyMatch(use -> use.group() == 1 && use.binding() == 2),
                             "The receiver reads both sources of diffuse light from the probe atlas");
                 }
-                if (fragment.equals("crownFragment")) {
+                if (fragment.equals("crownFragment") || fragment.equals("cardFragment")) {
                     var crown = result.reflection().requireEntryPoint(ShaderStage.FRAGMENT, fragment);
+                    boolean card = fragment.equals("cardFragment");
                     for (int binding : new int[]{0, 8, 16}) {
-                        assertTrue(Arrays.stream(crown.resources()).anyMatch(use -> use.group() == 1 && use.binding() == binding),
-                                "The needle and card passes share the color program and foliage bindings");
+                        assertEquals(binding == 8 ? !card : card, Arrays.stream(crown.resources())
+                                .anyMatch(use -> use.group() == 1 && use.binding() == binding),
+                                fragment + " must sample only its own foliage textures at binding " + binding);
                     }
                 }
                 if (fragment.equals("crownDepthFragment")) {
@@ -106,7 +109,7 @@ class ShoreShadersTest {
                     assertFalse(Arrays.stream(cutout.resources()).anyMatch(use ->
                             use.group() == 1 && (use.binding() == 0 || use.binding() == 16)));
                 }
-                if (vertex.equals("vertexMain") || vertex.equals("groundVertex") || vertex.equals("sceneryVertex")
+                if (vertex.equals("vertexMain") || vertex.equals("groundVertex") || vertex.equals("sceneryVertex") || vertex.equals("cardVertex")
                         || vertex.equals("waterVertex") || vertex.equals("waterDepthVertex")) {
                     new RenderPipelineDescriptor().label(fragment).vertexEntryPoint(vertex)
                             .shaderReflection(result.reflection())
@@ -132,6 +135,12 @@ class ShoreShadersTest {
                         assertFalse(glsl.contains("lake("));
                         assertFalse(glsl.contains("lakeAir("));
                     }
+                    if (fragment.equals("cardFragment")) {
+                        assertTrue(glsl.contains("sampleCrown("));
+                        assertFalse(glsl.contains("plantTexel("));
+                        assertTrue(glsl.contains("flat in"), "Keep the atlas view fixed over each triangle");
+                    }
+                    if (fragment.equals("crownFragment")) assertFalse(glsl.contains("sampleCrown("));
                     if (fragment.equals("crownDepthFragment")) {
                         assertFalse(glsl.contains("sampleCrown("));
                         assertFalse(glsl.contains("foliageLight("));

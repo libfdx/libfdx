@@ -3385,8 +3385,27 @@ fn bankDeposit(p:vec3f,n:vec3f,px:vec3f,py:vec3f,cover:f32,habitat:vec3f,landing
     return Deposit(result,deposit);
 }
 
+// The packed atlas index and viewing direction belong to the whole tree.
+// Interpolating them can cross a row or model boundary within a single card.
+struct FirCard {
+    @builtin(position) clip:vec4f,
+    @location(0) world:vec3f,
+    @location(1) @interpolate(flat) normal:vec3f,
+    @location(2) uv:vec2f,
+    @location(3) tint:vec3f,
+    @location(4) lodPlane:vec3f,
+    @location(5) @interpolate(flat) tree:vec4f,
+    @location(6) @interpolate(flat) inclination:f32,
+    @location(7) crownUv:vec4f,
+};
+fn firCard(v:Surface)->FirCard {
+    return FirCard(v.clip,v.world,v.normal,v.uvMaterial.xy,v.tint,v.lodPlane,v.tree,v.inclination,v.crownUv);
+}
+@vertex fn cardVertex(v:Input)->FirCard { return firCard(transformSurface(v,false)); }
+
 struct Crown { leaf:vec4f, normal:vec3f, world:vec3f };
-fn sampleCrown(v:Surface,uv:vec2f,dx:vec2f,dy:vec2f)->Crown{
+fn sampleCrown(v:FirCard,dx:vec2f,dy:vec2f)->Crown{
+    let uv=v.uv;
     let pitch=abs(v.inclination);
     let footprint=max(length(dx),length(dy));
     let distant=smoothstep(.033,.14,footprint);
@@ -3431,7 +3450,10 @@ fn sampleCrown(v:Surface,uv:vec2f,dx:vec2f,dy:vec2f)->Crown{
     let surface=sampleImpostorSurface(reflection,lakeSampler,taps)/base.a;
     let local=surface.rgb*2.-1.;
     let horizontal=vec2f(v.tree.z*local.x-v.tree.w*local.z,v.tree.w*local.x+v.tree.z*local.z);
-    let normal=normalize(vec3f(horizontal.x,local.y,horizontal.y));
+    // Opposing branch normals can cancel in a filtered texel. In that case
+    // use the facing direction of the capture instead of normalizing zero.
+    let decoded=vec3f(horizontal.x,local.y,horizontal.y);
+    let normal=normalize(select(v.normal,decoded,dot(decoded,decoded)>1e-8));
     return Crown(vec4f(base.rgb/base.a,base.a),normal,v.world+v.normal*((surface.a-.5)*20.));
 }
 struct CloudRay { @builtin(position) clip:vec4f, @location(0) ray:vec3f };
@@ -3756,10 +3778,11 @@ fn sedgeColor(v:Surface,leaf:vec3f)->vec3f {
     return vec4f(sedgeColor(v,leaf.rgb),weight*(leaf.a-.035)/(cutoff-.035));
 }
 // Keep the transition mask attached to the object as the camera moves.
-fn lodPattern(v:Surface)->f32 {
-    let cell=floor(v.lodPlane.xy/max(.001,v.lodPlane.z));
+fn lodNoise(plane:vec3f)->f32 {
+    let cell=floor(plane.xy/max(.001,plane.z));
     return fract(52.9829189*fract(dot(cell,vec2f(.06711056,.00583715))));
 }
+fn lodPattern(v:Surface)->f32 { return lodNoise(v.lodPlane); }
 
 fn insideCabin(p:vec3f)->bool {
     if(p.y>4.5 || p.z> -3. || p.z< -12.){return false;}
@@ -3774,29 +3797,29 @@ fn insideCabin(p:vec3f)->bool {
     return vec4f(0.);
 }
 
-@fragment fn crownFragment(v:Surface)->@location(0) vec4f {
-    let uv=v.uvMaterial.xy;let dx=dpdx(uv);let dy=dpdy(uv);
-    if(insideCabin(v.world)){discard;return vec4f(0.);}
-    let noise=lodPattern(v);
-    let raw=floor(v.uvMaterial.z+.5);
-    if((raw==30. && noise>=v.tree.x) || (raw==31. && noise<v.tree.x) || (scene.passInfo.x==1. && v.world.y < -.015)){discard;return vec4f(0.);}
-    var world=v.world;var normal:vec3f;var pigment:vec3f;
-    if(raw==30.){
-        let crown=sampleCrown(v,uv,dx,dy);
-        if(crown.leaf.a==0.){discard;return vec4f(0.);}
-        world=crown.world;
-        normal=crown.normal;pigment=crown.leaf.rgb*v.tint;
-    }else{
-        let coverage=select(0.,boughEdge(v.world),raw==4.);
-        let leaf=boughTexel(v.world,uv,dx,dy,coverage);
-        let threshold=needleCutoff(v.world);
-        if(leaf.a<mix(threshold,BOUGH_OPAQUE,coverage)){discard;return vec4f(0.);}
-        normal=normalize(v.normal);pigment=v.tint*leaf.rgb*vec3f(.90,.96,.90);
-    }
-    // Share one lighting and mist evaluation across the mesh and the directional card.
+fn firRadiance(world:vec3f,normal:vec3f,pigment:vec3f)->vec4f {
     let color=foliageLight(world,normal,linear(pigment),0.,true);
     if(scene.flue.w>.5 || scene.passInfo.x==1.) {return vec4f(color.rgb,min(1.,sqrt(distance(eyePosition(),world)/32768.)));}
     return color;
+}
+
+@fragment fn cardFragment(v:FirCard)->@location(0) vec4f {
+    let dx=dpdx(v.uv);let dy=dpdy(v.uv);
+    if(insideCabin(v.world) || lodNoise(v.lodPlane)>=v.tree.x || (scene.passInfo.x==1. && v.world.y < -.015)){discard;return vec4f(0.);}
+    let crown=sampleCrown(v,dx,dy);
+    if(crown.leaf.a==0.){discard;return vec4f(0.);}
+    return firRadiance(crown.world,crown.normal,crown.leaf.rgb*v.tint);
+}
+
+@fragment fn crownFragment(v:Surface)->@location(0) vec4f {
+    let uv=v.uvMaterial.xy;let dx=dpdx(uv);let dy=dpdy(uv);
+    let raw=floor(v.uvMaterial.z+.5);
+    if(insideCabin(v.world) || (raw==31. && lodPattern(v)<v.tree.x) || (scene.passInfo.x==1. && v.world.y < -.015)){discard;return vec4f(0.);}
+    let coverage=select(0.,boughEdge(v.world),raw==4.);
+    let leaf=boughTexel(v.world,uv,dx,dy,coverage);
+    let threshold=needleCutoff(v.world);
+    if(leaf.a<mix(threshold,BOUGH_OPAQUE,coverage)){discard;return vec4f(0.);}
+    return firRadiance(v.world,normalize(v.normal),v.tint*leaf.rgb*vec3f(.90,.96,.90));
 }
 
 fn wildlifeCoverage(v:Surface,mat:f32){
@@ -4629,7 +4652,7 @@ fn shade(raw:f32,v:Surface,shift:MaterialOffset,px:vec3f,py:vec3f,gx:vec4f,gy:ve
         let noise=lodPattern(v);
         if((raw==30 && noise>=v.tree.x) || (raw!=30 && noise<v.tree.x)){discard;return vec4f(0.);}
         if(raw==30){
-            let crown=sampleCrown(v,uv,dx,dy);
+            let crown=sampleCrown(firCard(v),dx,dy);
             if(crown.leaf.a==0.){discard;return vec4f(0.);}
             leaf=crown.leaf;crownNormal=crown.normal;canopyWorld=crown.world;
         }
@@ -5124,7 +5147,7 @@ fn bounceMaterial(v:Surface,mat:f32)->vec2f {
     var crownColor=vec3f(0.);
     var caster=v.world;
     if(raw==30.){
-        let crown=sampleCrown(v,uv,dx,dy);
+        let crown=sampleCrown(firCard(v),dx,dy);
         if(crown.leaf.a==0.){discard;return vec4f(0.);}
         crownColor=crown.leaf.rgb;caster=crown.world;
     }
