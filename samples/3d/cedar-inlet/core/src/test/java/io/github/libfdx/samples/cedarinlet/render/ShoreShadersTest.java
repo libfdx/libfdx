@@ -19,6 +19,8 @@ import static org.junit.jupiter.api.Assertions.*;
 class ShoreShadersTest {
     // Tint emits this for both integer select and its signed division guard.
     private static final Pattern INTEGER_MIX = Pattern.compile("\\bmix\\(\\s*\\w+\\s*,\\s*-?\\d+u?\\s*,");
+    // Pixel 7 WebGL rejected the local array used for the three pebble chart offsets (S0032).
+    private static final Pattern OFFSET_ARRAY = Pattern.compile("\\bvec2\\b(?:\\s+\\w+)?\\s*\\[\\s*3\\s*\\]");
 
     @Test
     void pipelineDiagnosticsIdentifyBothOriginalSourceFilesBeforeAssembly() throws IOException {
@@ -51,7 +53,7 @@ class ShoreShadersTest {
                     case "cardFragment" -> "cardVertex";
                     case "propFragment", "propParallaxFragment", "trunkFragment" -> "groundVertex";
                     case "terrainFragment", "basinFragment", "fragmentMain", "parallaxFragment" -> "worldGroundVertex";
-                    case "reliefField" -> "worldReliefVertex";
+                    case "reliefField" -> "reliefVertex";
                     case "wireFragment" -> "wireVertex";
                     case "buildingDepthFragment", "warehouseFragment", "floorFragment", "glassFragment" -> "freightVertex";
                     case "contactFragment", "relightFragment", "filterProbesFragment", "beamBounceFragment", "swashFragment" -> "reliefResolveVertex";
@@ -110,6 +112,7 @@ class ShoreShadersTest {
                             use.group() == 1 && (use.binding() == 0 || use.binding() == 16)));
                 }
                 if (vertex.equals("vertexMain") || vertex.equals("groundVertex") || vertex.equals("sceneryVertex") || vertex.equals("cardVertex")
+                        || vertex.equals("reliefVertex")
                         || vertex.equals("waterVertex") || vertex.equals("waterDepthVertex")) {
                     new RenderPipelineDescriptor().label(fragment).vertexEntryPoint(vertex)
                             .shaderReflection(result.reflection())
@@ -119,6 +122,11 @@ class ShoreShadersTest {
                 if (!webGpu) {
                     String glsl = result.glslFragmentSource();
                     assertTrue(glsl.contains(fragment));
+                    assertFalse(OFFSET_ARRAY.matcher(glsl).find(), fragment + " must avoid the vec2[3] precision failure");
+                    if (fragment.equals("reliefField")) {
+                        assertTrue(glsl.contains("pebbleLevels("));
+                        assertTrue(glsl.contains("fdxDisplacementField("));
+                    }
                     assertFalse(INTEGER_MIX.matcher(glsl).find(), fragment + " needs a GLSL ES 3.00 compatible mix");
                     if (fragment.equals("movingFragment") || fragment.equals("propFragment") || fragment.equals("trunkFragment")
                             || fragment.equals("propParallaxFragment")) {

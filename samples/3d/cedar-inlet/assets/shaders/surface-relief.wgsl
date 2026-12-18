@@ -473,16 +473,21 @@ fn pebbleChart(p:vec3f,travel:vec3f,foot:f32,fullyResolved:bool)->ReliefChart {
     return chart;
 }
 
+// Pixel 7 WebGL reported S0032 for a local array despite the highp float default.
+// Read the three offsets directly in both the height and shading paths.
+fn pebbleOffset(chart:ReliefChart,i:i32)->vec2f {
+    return select(select(chart.first,chart.second,i==1),chart.third,i==2);
+}
+
 // Overlapping stochastic patches describe different stones. Lower the weaker
 // patch into the bed and let the uppermost stone own its height and material.
 fn pebbleLevels(chart:ReliefChart,st:vec2f)->vec3f {
     let peak=max(chart.weights.x,max(chart.weights.y,chart.weights.z));
     let drop=1.35*(1.-chart.weights/peak);
     var levels=vec3f(-1.);
-    let offsets=array<vec2f,3>(chart.first,chart.second,chart.third);
     for(var i=0;i<3;i++){
         if(drop[i]<1.10){
-            let h=reliefAt(chart,st+offsets[i]);
+            let h=reliefAt(chart,st+pebbleOffset(chart,i));
             levels[i]=clamp(.5+(h-chart.center)*chart.gain,0.,1.)-drop[i];
         }
     }
@@ -506,7 +511,6 @@ fn pebbleGround(bank:BankChart,n:vec3f,px:vec3f,py:vec3f,strength:f32)->GroundSa
         let exposed=smoothstep(vec3f(-.10),vec3f(0.),levels-peak);
         weights=mix(chart.weights,exposed/dot(exposed,vec3f(1.)),strength);
     }
-    let offsets=array<vec2f,3>(chart.first,chart.second,chart.third);
     let light=sunlight();let incidence=dot(light,n);
     let tangent=light-incidence*n;
     let along=tangent.xz-tangent.y*n.xz/(1.+n.y);
@@ -515,7 +519,7 @@ fn pebbleGround(bank:BankChart,n:vec3f,px:vec3f,py:vec3f,strength:f32)->GroundSa
     var sum:GroundSample;
     for(var i=0;i<3;i++){
         if(weights[i]>0.){
-            let uv=chart.uv+offsets[i];
+            let uv=chart.uv+pebbleOffset(chart,i);
             let scan=scannedGround(n,px,py,uv,vec2f(1.,0.),bank.dx/PEBBLE_PERIOD,bank.dy/PEBBLE_PERIOD);
             let sine=clamp(2.*vec2f(pebbleLightMap(8.,uv,chart.lod),pebbleLightMap(9.,uv,chart.lod))-1.,vec2f(-.98),vec2f(.98));
             let slope=PEBBLE_EXPOSURE*sine*inverseSqrt(1.-sine*sine);
