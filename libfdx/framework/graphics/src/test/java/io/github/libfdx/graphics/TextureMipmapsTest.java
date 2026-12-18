@@ -9,6 +9,24 @@ import static org.junit.jupiter.api.Assertions.*;
 
 final class TextureMipmapsTest {
     @Test
+    void reducedUploadMatchesFirstMipWithoutChangingTheBorrowedSource() {
+        for (int width : new int[]{1, 4, 7}) {
+            for (boolean alpha : new boolean[]{true, false}) {
+                byte[] bytes = new byte[width * 4 * 4 + 5];
+                new java.util.Random(width).nextBytes(bytes);
+                ByteBuffer pixels = ByteBuffer.wrap(bytes).position(3).limit(bytes.length - 2);
+                ByteBuffer expected = TextureMipmaps.rgba8(pixels, width, 4, true, alpha)[1];
+                ByteBuffer actual = TextureMipmaps.halfRgba8(pixels, width, 4, true, alpha);
+                assertEquals(expected, actual);
+                assertTrue(actual.isDirect());
+                assertEquals(3, pixels.position());
+                assertEquals(bytes.length - 2, pixels.limit());
+                assertThrows(FdxException.class, () -> TextureMipmaps.halfRgba8(pixels, width, 5, false, alpha));
+            }
+        }
+    }
+
+    @Test
     void opaqueColorMipMatchesTheSrgbTransferCurve() {
         int width = 256;
         ByteBuffer image = ByteBuffer.allocate(width * 2 * 4);

@@ -160,10 +160,12 @@ change that limit. An operation waiting for a slot advances on the next loading
 update with capacity. Cancelling a submitted request holds its slot until the
 native callback drains.
 
-A rejected browser pipeline throws `ShaderPipelineException` from `finish()`.
+A rejected WebGPU browser pipeline or a failed OpenGL or WebGL program link
+during preparation throws `ShaderPipelineException` from `finish()`.
 Use `reason()` for a status line and `getMessage()` for logs and clipboard reports.
 The message identifies the pipeline, selected vertex and fragment entries,
-module and WGSL SHA-256 when available. WebGPU includes the async status,
+module and WGSL SHA-256 when available. GL includes link and shader stage
+logs in the full report and a bounded preview in the message. WebGPU includes the async status,
 elapsed time and a bounded diagnostic. For Metal pipeline failures it omits
 Dawn's translated source listings. A compiler service interruption can identify
 the pipeline while leaving the failed stage and reason for exit unknown.

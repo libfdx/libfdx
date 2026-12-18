@@ -28,6 +28,17 @@ class GraphicsSettingsTest {
     }
 
     @Test
+    void mobileDefaultLeavesExistingQualityAndDesktopDefaultsAlone() {
+        var mobile = new GraphicsSettings(fdx, true, GraphicsSettings.Quality.PERFORMANCE);
+        assertEquals(GraphicsSettings.Quality.PERFORMANCE, mobile.quality());
+        mobile.saveChanges();
+        assertEquals(GraphicsSettings.Quality.FULL, new GraphicsSettings(fdx).quality());
+        preferences.putString("quality", "BALANCED").flush();
+        assertEquals(GraphicsSettings.Quality.BALANCED,
+                new GraphicsSettings(fdx, true, GraphicsSettings.Quality.PERFORMANCE).quality());
+    }
+
+    @Test
     void olderProfilesRegainTheFullSceneWithoutLosingDisplaySettings() {
         for (var feature : GraphicsSettings.Feature.values()) preferences.putInt(feature.name(), 0);
         preferences.putInt("directScenery", 1).putInt("resolution", 75)

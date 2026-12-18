@@ -12,6 +12,7 @@ import io.github.libfdx.graphics.shader.ShaderStage;
 import io.github.libfdx.graphics.shader.reflection.ShaderEntryPoint;
 import io.github.libfdx.graphics.shader.reflection.ShaderReflection;
 import io.github.libfdx.graphics.shader.runtime.ShaderPassId;
+import io.github.libfdx.graphics.shader.runtime.ShaderPipelineException;
 import io.github.libfdx.graphics.shader.runtime.ShaderPipelineRequest;
 import io.github.libfdx.graphics.shader.runtime.ShaderPreparationCapabilities;
 import io.github.libfdx.graphics.shader.target.*;
@@ -160,8 +161,13 @@ class GLPreparationTest {
         assertFalse(f.operation.isDone());
         f.gl.linkComplete = true; f.gl.linkValid = false;
         assertTrue(f.operation.isDone());
-        var failure = assertThrows(FdxException.class, f.operation::finish);
+        var failure = assertThrows(ShaderPipelineException.class, f.operation::finish);
+        assertTrue(failure.getMessage().contains("Module: test"));
+        assertTrue(failure.getMessage().contains("Vertex: vertexMain"));
+        assertTrue(failure.getMessage().contains("Fragment: fragmentMain"));
         assertTrue(failure.getMessage().contains("invalid test link"));
+        assertFalse(failure.getMessage().contains("generated source"));
+        assertTrue(failure.report().contains("generated source"));
         assertTrue(failure.getMessage().contains("invalid test shader"));
         assertTrue(failure.getMessage().contains("Vertex "));
         assertTrue(failure.getMessage().contains("Fragment "));
@@ -494,7 +500,7 @@ class GLPreparationTest {
                 case "shaderCompileStatus" -> { fail("Successful async linking must not query individual shader status"); yield false; }
                 case "programLinkStatus" -> { assertTrue(linkComplete); linkStatuses++; yield linkValid; }
                 case "shaderInfoLog" -> { assertTrue(linkComplete); yield "invalid test shader"; }
-                case "programInfoLog" -> { assertTrue(linkComplete); yield "invalid test link"; }
+                case "programInfoLog" -> { assertTrue(linkComplete); yield "invalid test link\ngenerated source"; }
                 case "linkProgram" -> { assertTrue(compiles >= 2); links++; yield null; }
                 case "hintProgramBinaryRetrievable" -> { binaryHints++; yield null; }
                 case "restoreProgramBinary" -> { binaryRestores++; yield binaryAccepted; }

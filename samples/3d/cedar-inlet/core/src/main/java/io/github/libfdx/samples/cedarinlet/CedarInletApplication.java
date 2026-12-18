@@ -153,6 +153,9 @@ public final class CedarInletApplication extends ApplicationAdapter {
     private final OptionalPipelines wire = new OptionalPipelines(WIRE_FILL, null);
     private String shaderNotice, shaderReason, shaderEntries, shaderReport;
     private Supplier<String> shaderReportContext;
+    private Consumer<String> checkpoint;
+    private Runnable showReport;
+    private boolean mobile;
     private boolean checkPixels, checkLatePlants, checkWaterDepth, checkNeedleDepth;
     private final ScenePixelMonitor pixelMonitor = new ScenePixelMonitor();
     private String pixelReport, pixelNotice, treeNotice;
@@ -270,7 +273,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
     private int channelRow;
     private int previewStep = -2, previewMap = -1, previewLayer = -1;
     private double nextPreview;
-    private int shadersQueued, shadersReady, previewShaders;
+    private int shadersQueued, shadersReady, previewShaders, previewQueued;
     private AssetExecutor assetExecutor;
     private OpeningBudget.Scheduler scheduleScene;
     private DefaultAssetManager imageManager;
@@ -686,6 +689,18 @@ public final class CedarInletApplication extends ApplicationAdapter {
         benchmarkOnLoad = enabled;
     }
 
+    /** Select the reduced loading budget and touch controls before startup. */
+    public void mobileProfile(boolean enabled) {
+        mobile = enabled;
+        touch = enabled;
+    }
+
+    /** Optional host-owned progress and report UI, invoked on the application thread. */
+    public void diagnostics(Consumer<String> progress, Runnable openReport) {
+        checkpoint = progress;
+        showReport = openReport;
+    }
+
     /** The host can mirror visibility changes for controls drawn outside the game canvas. */
     public void onUiVisibilityChanged(Consumer<Boolean> listener) {
         uiVisibilityChanged = listener;
@@ -713,7 +728,10 @@ public final class CedarInletApplication extends ApplicationAdapter {
                         : 1f;
         try {
             GraphicsDevice device = fdx.graphics().main().device();
-            graphicsSettings = new GraphicsSettings(fdx, !referenceRun);
+            graphicsSettings = new GraphicsSettings(fdx, !referenceRun,
+                    mobile ? GraphicsSettings.Quality.PERFORMANCE : GraphicsSettings.Quality.FULL);
+            if (checkpoint != null) checkpoint.accept("Preparing scene on " + device.providerId()
+                    + " with " + graphicsSettings.quality() + " quality");
             directScenery = graphicsSettings.forceDirectScenery();
             if (directScenery) expansionScratch = SceneryCells.expansionScratch();
             menuLandscape = new TextureRegion(load(device, "ui/inlet-menu.png", false, false, true));
@@ -1065,7 +1083,8 @@ public final class CedarInletApplication extends ApplicationAdapter {
     }
 
     private void queueImages() {
-        while (requestedImages < OPENING_IMAGES.length && requestedImages < mapIndex + 5) {
+        int ahead = mobile ? 2 : 5;
+        while (requestedImages < OPENING_IMAGES.length && requestedImages < mapIndex + ahead) {
             var name = OPENING_IMAGES[requestedImages++];
             openingImages.put(name, imageManager.loadAsync(AssetDescriptor.of(name, ImageData.class)));
         }
@@ -1073,9 +1092,11 @@ public final class CedarInletApplication extends ApplicationAdapter {
 
     private void loadOpening(GraphicsDevice device, GraphicsFrame frame) {
         long deadline = System.nanoTime() + 4_000_000L;
-        imageManager.update(32, 1_500_000L);
-        openingScene.startWhenReady(assetExecutor);
-        boolean built = openingScene.finished();
+        if (imageManager != null) {
+            imageManager.update(32, 1_500_000L);
+            openingScene.startWhenReady(assetExecutor);
+        }
+        boolean built = openingScene == null || openingScene.finished();
 
         if (loadingStep == -1) {
             prepareLanding(device);
@@ -1152,19 +1173,25 @@ public final class CedarInletApplication extends ApplicationAdapter {
                 vertices = own(openingMesh.upload(device));
             }
             default -> {
-                if (mapIndex < OPENING_IMAGES.length || !compiled || (crewMesh == null && !crewFailed)) return;
+                if (mapIndex < OPENING_IMAGES.length || (crewMesh == null && !crewFailed)) return;
+                // The compiler can still be busy long after the last upload. Release
+                // decoded assets and CPU geometry before waiting for the driver.
+                if (imageManager != null) {
+                    release(imageManager);
+                    imageManager = null;
+                    openingScene = null;
+                    openingMesh = null;
+                    expansionScratch = null;
+                }
+                if (!compiled) return;
                 clouds = own(new CloudSky(device, pipelines[CLOUD_SKY], pipelines[CLOUD_VIEW], cloudLayout));
                 prepareParameters();
-                release(imageManager);
-                imageManager = null;
-                openingScene = null;
-                openingMesh = null;
-                expansionScratch = null;
                 shoreSource = cloudSource = null;
                 if (preparingRelief(graphicsSettings.relief()))
                     activeRelief = GraphicsSettings.Relief.SCREEN;
                 resetView();
                 ready = true;
+                if (checkpoint != null) checkpoint.accept("Scene loaded. Starting first frame on " + device.providerId());
                 if (referenceRun || benchmarkOnLoad) startBenchmark();
                 else hud.requestCompose();
             }
@@ -1258,19 +1285,25 @@ public final class CedarInletApplication extends ApplicationAdapter {
 
     private void streamCrew(GraphicsDevice device) {
         if (crewData == null) requestCrew();
-        if (crewData.isFailed() || crewColorImage.isFailed() || crewSurfaceImage.isFailed()) {
+        if (crewData.isFailed() || (crewColorImage != null && crewColorImage.isFailed())
+                || (crewSurfaceImage != null && crewSurfaceImage.isFailed())) {
             fdx.logger().warn("Could not load the paddler. Reopen the menu to retry.");
             crewFailed = true;
             return;
         }
         if (paddlerColor == null && crewColorImage.isDone()) {
             paddlerColor = upload(device, "canoe/paddler.jpg", crewColorImage.get(), false, false, true);
+            if (imageManager != null) imageManager.unload("canoe/paddler.jpg");
+            crewColorImage = null;
         } else if (paddlerSurface == null && crewSurfaceImage.isDone()) {
             paddlerSurface = upload(device, "canoe/paddler-surface.png", crewSurfaceImage.get(), false, false, false);
+            if (imageManager != null) imageManager.unload("canoe/paddler-surface.png");
+            crewSurfaceImage = null;
         } else if (paddlerColor != null && paddlerSurface != null && crewData.isDone()) {
             SceneryMesh builder = new SceneryMesh(wireframe);
             Paddler.build(builder, crewData.get());
             crewMesh = own(builder.distanceModel(device, 0, .052f, 2.5f));
+            if (imageManager != null) imageManager.unload("canoe/paddler.glb");
             crewData = null;
             crewColorImage = crewSurfaceImage = null;
         }
@@ -1396,8 +1429,23 @@ public final class CedarInletApplication extends ApplicationAdapter {
         boolean resized = openingTarget.resize(frame.width(), frame.height());
         boolean changed = resized || loadingStep != previewStep || mapIndex != previewMap || previewLayer != layerIndex;
         if (!changed && elapsed < nextPreview) return;
-        if (changed || previewShaders != shadersReady) hud.requestCompose();
+        if (changed || previewShaders != shadersReady || previewQueued != shadersQueued) {
+            hud.requestCompose();
+            if (checkpoint != null) {
+                StringBuilder progress = new StringBuilder(loadingStatus())
+                        .append(", geometry ").append(layerIndex).append('/').append(LAYERS.length)
+                        .append(", image ").append(mapIndex < OPENING_IMAGES.length ? OPENING_IMAGES[mapIndex] : "done")
+                        .append(", shaders ").append(shadersReady).append('/').append(shadersQueued);
+                if (shadersQueued > shadersReady) {
+                    progress.append(", pending passes");
+                    for (int pass = 0; pass < compiling.length; pass++)
+                        if (compiling[pass] != null) progress.append(' ').append(pass);
+                }
+                checkpoint.accept(progress.toString());
+            }
+        }
         previewShaders = shadersReady;
+        previewQueued = shadersQueued;
         previewStep = loadingStep;
         previewMap = mapIndex;
         previewLayer = layerIndex;
@@ -1458,19 +1506,26 @@ public final class CedarInletApplication extends ApplicationAdapter {
         }
     }
 
+    private String loadingStatus() {
+        return layerIndex < 3 ? "Preparing the cabin and dock"
+                : layerIndex < LAYERS.length ? "Building the shoreline"
+                : loadingStep < 10 ? "Planting the forest"
+                : mapIndex < OPENING_IMAGES.length ? "Loading materials"
+                : shadersReady < shadersQueued || nextPass < OPENING_PASSES.length
+                ? "Compiling shaders" : "Preparing the first frame";
+    }
+
     private void composeLoading(UiScope ui, float available, float height) {
         float width = Math.max(1, Math.min(400, available - 32));
         float y = Math.max(0, height - 112);
         float progress = .34f * layerIndex / LAYERS.length + .36f * mapIndex / OPENING_IMAGES.length
                 + .13f * (loadingStep + 1) / 11f + .16f * shadersReady / (OPENING_PASSES.length - ridge.requests.length - wire.requests.length - parallax.requests.length);
-        String status = layerIndex < 3 ? "Preparing the cabin and dock"
-                : layerIndex < LAYERS.length ? "Building the shoreline"
-                : loadingStep < 10 ? "Planting the forest"
-                : mapIndex < OPENING_IMAGES.length ? "Loading materials"
-                : shadersReady < shadersQueued ? "Compiling shaders" : "Preparing the first frame";
+        String status = loadingStatus();
         ui.stack(Ui.modifier().offset((available - width) * .5f, y).size(width, 84), card -> {
             card.panel(Ui.modifier().size(width, 84).style("settingsPanel"), null);
             card.text("Cedar Inlet", Ui.modifier().offset(18, 10).size(width - 40, 29).style("loadingTitle"));
+            if (showReport != null) card.button("Logs", Ui.modifier().offset(width - 86, 2)
+                    .size(78, 38).style("inletSettings"), showReport);
             card.text(status, Ui.modifier().offset(18, 40).size(width - 76, 22).style("canoeText"));
             card.text(Math.round(progress * 100) + "%", Ui.modifier().offset(width - 52, 40).size(44, 22).style("canoeText"));
             card.progressBar(Ui.modifier().offset(18, 66).size(width - 36, 4), progress);
@@ -1597,41 +1652,73 @@ public final class CedarInletApplication extends ApplicationAdapter {
     }
 
     private void composeMenu(UiScope ui, float available, GraphicsDevice device) {
-        float w = Math.min(448, available - 16), inner = w - 48;
-        float h = Math.min(432, hud.uiY(fdx.displays().main().height()) - 12);
-        float header = Math.max(0, Math.min(w * .33f, h - 284));
+        float height = hud.uiY(fdx.displays().main().height());
+        boolean wide = height < 408 && available >= 472;
+        float w = Math.max(1, Math.min(wide ? 600 : 448, available - 24));
+        float room = Math.max(1, height - 24);
+        float body = wide ? 206 : 284;
+        float header = Math.max(0, Math.min(wide ? 50 : w * .33f, room - body));
+        if (header < 36) header = 0;
+        float h = Math.min(room, header + body);
+        float top = header;
         ui.modal(Ui.modal("inlet").scrim(UiColor.rgba8888(0x0a171c32)).dismissOnEscape(false), modal ->
                 modal.stack(Ui.modifier().size(w, h), card -> {
                     card.panel(Ui.modifier().size(w, h).style("settingsPanel"), null);
-                    card.image(menuLandscape, Ui.modifier().size(w, header));
-                    if (header >= 62) card.text("Cedar Inlet", Ui.modifier().offset(24, header - 62).size(inner, 54).style("inletTitle"));
-                    card.panel(Ui.modifier().offset(0, header).size(w, 2).style("brass"), null);
-                    card.button(hasPlayed ? "Resume" : "Play",
-                            Ui.modifier().offset(24, header + 18).size(inner, 44).style("launchButton"), this::play);
-                    float half = (inner - 10) * .5f;
-                    card.button(flight != null ? "Land" : walking ? "Canoe" : "Walk", Ui.modifier().offset(24, header + 72)
-                            .size(half, 42).style("inletSettings"), this::toggleWalk);
-                    card.button("Settings", Ui.modifier().offset(34 + half, header + 72)
-                            .size(half, 42).style("inletSettings"), this::toggleSettings);
-                    card.button(w < 354 ? "Beach" : "Sand beach", Ui.modifier().offset(24, header + 124)
-                            .size(half, 42).style("inletSettings"), () -> visit(ShoreWalk.Destination.BEACH));
-                    card.button(w < 354 ? "Snow" : "Snowy inlet", Ui.modifier().offset(34 + half, header + 124)
-                            .size(half, 42).style("inletSettings"), () -> visit(ShoreWalk.Destination.SNOW));
-                    float step = (inner + 10) / 3;
-                    card.button(w < 354 ? "AM" : selectedTime == TimeOfDay.MORNING && !morning ? "Loading…" : "Morning",
-                            Ui.modifier().offset(24, header + 176).size(step - 10, 38).style(timeStyle(TimeOfDay.MORNING)),
-                            () -> selectTime(TimeOfDay.MORNING));
-                    card.button(w < 354 ? "PM" : "Afternoon",
-                            Ui.modifier().offset(24 + step, header + 176).size(step - 10, 38).style(timeStyle(TimeOfDay.AFTERNOON)),
-                            () -> selectTime(TimeOfDay.AFTERNOON));
-                    card.button("Night", Ui.modifier().offset(24 + 2 * step, header + 176)
-                            .size(step - 10, 38).style(timeStyle(TimeOfDay.NIGHT)), () -> selectTime(TimeOfDay.NIGHT));
-                    float benchmarkWidth = switchRenderer == null ? inner : half;
-                    String label = benchmarkWidth < 174 ? "Benchmark" : "Benchmark  ·  " + BenchmarkTour.DURATION / 60 + " min";
-                    card.button(label, Ui.modifier().offset(24, header + 224).size(benchmarkWidth, 40)
-                            .style("inletSettings"), this::startBenchmark);
-                    if (switchRenderer != null) composeRendererSwitch(card, device, 34 + half, header + 224, half, 40);
+                    if (top >= 84) {
+                        card.image(menuLandscape, Ui.modifier().size(w, top));
+                        card.text("Cedar Inlet", Ui.modifier().offset(12, top - 62).size(w - 24, 54).style("inletTitle"));
+                    } else if (top > 0) {
+                        card.text("Cedar Inlet", Ui.modifier().offset(16, (top - 30) / 2).size(w - 32, 30).style("loadingTitle"));
+                    }
+                    card.panel(Ui.modifier().offset(0, top).size(w, 2).style("brass"), null);
+                    if (h < body) {
+                        card.scroll(Ui.modifier().size(w, h), scroll ->
+                                scroll.stack(Ui.modifier().size(w, body), content ->
+                                        menuActions(content, device, w, 0, wide)));
+                    } else menuActions(card, device, w, top, wide);
                 }));
+    }
+
+    private void menuActions(UiScope card, GraphicsDevice device, float width, float top, boolean wide) {
+        float pad = wide || width < 380 ? 12 : 24;
+        float gap = wide ? 6 : 8;
+        float row = wide ? 42 : 44;
+        float y = top + (wide ? 10 : 16);
+        float inner = width - pad * 2;
+        float half = (inner - gap) / 2, third = (inner - gap * 2) / 3;
+        float playWidth = wide ? third : showReport == null ? inner : inner - gap - 78;
+        card.button(hasPlayed ? "Resume" : "Play", Ui.modifier().offset(pad, y).size(playWidth, row)
+                .style("launchButton"), this::play);
+        if (!wide && showReport != null)
+            card.button("Logs", Ui.modifier().offset(pad + playWidth + gap, y).size(78, row).style("inletSettings"), showReport);
+        if (!wide) y += row + gap;
+        float actionWidth = wide ? third : half;
+        float x = wide ? pad + third + gap : pad;
+        card.button(flight != null ? "Land" : walking ? "Canoe" : "Walk",
+                Ui.modifier().offset(x, y).size(actionWidth, row).style("inletSettings"), this::toggleWalk);
+        card.button("Settings", Ui.modifier().offset(x + actionWidth + gap, y).size(actionWidth, row)
+                .style("inletSettings"), this::toggleSettings);
+        y += row + gap;
+        card.button(half < 155 ? "Beach" : "Sand beach", Ui.modifier().offset(pad, y).size(half, row)
+                .style("inletSettings"), () -> visit(ShoreWalk.Destination.BEACH));
+        card.button(half < 155 ? "Snow" : "Snowy inlet", Ui.modifier().offset(pad + half + gap, y)
+                .size(half, row).style("inletSettings"), () -> visit(ShoreWalk.Destination.SNOW));
+        y += row + gap;
+        card.button(third < 108 ? "AM" : selectedTime == TimeOfDay.MORNING && !morning ? "Loading…" : "Morning",
+                Ui.modifier().offset(pad, y).size(third, row).style(timeStyle(TimeOfDay.MORNING)),
+                () -> selectTime(TimeOfDay.MORNING));
+        card.button(third < 108 ? "PM" : "Afternoon", Ui.modifier().offset(pad + third + gap, y)
+                .size(third, row).style(timeStyle(TimeOfDay.AFTERNOON)), () -> selectTime(TimeOfDay.AFTERNOON));
+        card.button("Night", Ui.modifier().offset(pad + 2 * (third + gap), y).size(third, row)
+                .style(timeStyle(TimeOfDay.NIGHT)), () -> selectTime(TimeOfDay.NIGHT));
+        y += row + gap;
+        float last = wide && showReport != null ? inner - 78 - gap : inner;
+        float span = switchRenderer == null ? last : (last - gap) / 2;
+        String label = span < 174 ? "Benchmark" : "Benchmark  ·  " + BenchmarkTour.DURATION / 60 + " min";
+        card.button(label, Ui.modifier().offset(pad, y).size(span, row).style("inletSettings"), this::startBenchmark);
+        if (switchRenderer != null) composeRendererSwitch(card, device, pad + span + gap, y, span, row);
+        if (wide && showReport != null)
+            card.button("Logs", Ui.modifier().offset(pad + last + gap, y).size(78, row).style("inletSettings"), showReport);
     }
 
     private String timeStyle(TimeOfDay time) {
@@ -1714,11 +1801,11 @@ public final class CedarInletApplication extends ApplicationAdapter {
                 notice.text(message, Ui.modifier().offset(8, 5).size(width - 14, 22).style("canoeText"));
             });
         }
-        ui.stack(Ui.modifier().offset(uiWidth - 132, 17).size(66, 30), counter -> {
+        ui.stack(Ui.modifier().offset(uiWidth - 132, touch ? 9 : 17).size(66, 30), counter -> {
             counter.panel(Ui.modifier().size(66, 30).style("canoeHint"), null);
             counter.text(graphicsSettings.fpsText(), Ui.modifier().offset(7, 5).size(56, 22).style("canoeText"));
         });
-        ui.button(Ui.modifier().offset(uiWidth - 58, 12).size(44, 40).semanticLabel("Menu"), this::openMenu, button ->
+        ui.button(Ui.modifier().offset(uiWidth - 58, touch ? 4 : 12).size(44, 40).semanticLabel("Menu"), this::openMenu, button ->
                 button.stack(Ui.modifier().size(24, 18), icon -> {
                     for (int i = 0; i < 3; i++)
                         icon.panel(Ui.modifier().offset(1, 2 + 6 * i).size(21, 2).style("brass"), null);
@@ -2209,6 +2296,12 @@ public final class CedarInletApplication extends ApplicationAdapter {
             boolean tile,
             boolean alpha,
             boolean srgb) {
+        // Only large, UV-filtered material maps. Preserve exact texels in light,
+        // animation, lookup and impostor atlases. Pack geology's alpha before filtering.
+        if (mobile && (srgb || name.equals("terrain/shore-materials.jpg")) && image.width() >= 3072) {
+            image = new ImageData(image.width() / 2, image.height() / 2,
+                    TextureMipmaps.halfRgba8(image.rgba(), image.width(), image.height(), srgb, alpha));
+        }
         var descriptor = TextureDescriptor.rgba8(name, image.width(), image.height())
                 .wrap(tile ? TextureWrap.REPEAT : TextureWrap.CLAMP_TO_EDGE);
         int levels = TextureMipmaps.levelCount(image.width(), image.height());
@@ -2245,6 +2338,10 @@ public final class CedarInletApplication extends ApplicationAdapter {
         if (outputWidth != width || outputHeight != height) {
             outputWidth = width;
             outputHeight = height;
+            if (mobile) {
+                var display = fdx.displays().main();
+                hud.uiScale(Math.min(1f, Math.min(display.width() / 320f, display.height() / 240f)));
+            }
             hud.requestCompose();
         }
         graphicsSettings.saveChanges();
@@ -2280,6 +2377,8 @@ public final class CedarInletApplication extends ApplicationAdapter {
         }
         if (openingTarget != null) {
             // The last preview command buffer was submitted on the preceding frame.
+            if (checkpoint != null) checkpoint.accept("Rendering scene at " + width + "x" + height
+                    + " with " + graphicsSettings.relief() + " relief");
             release(openingPipeline);
             release(openingShader);
             release(openingTarget);
@@ -3362,6 +3461,8 @@ public final class CedarInletApplication extends ApplicationAdapter {
                 TextureFormat.DEPTH32_FLOAT, 1);
         var survey = RenderTargetLayout.of(new TextureFormat[]{TextureFormat.RGBA8_UNORM}, TextureFormat.DEPTH32_FLOAT, 1);
         while (nextPass < OPENING_PASSES.length && System.nanoTime() < deadline) {
+            // Avoid compiling dozens of large shader variants concurrently on a phone.
+            if (mobile && shadersQueued - shadersReady >= 6) return;
             int index = OPENING_PASSES[nextPass++];
             // The opaque color pass must accept equal depth. A reversed projection
             // uses a strict comparison, so retain the single pass there.

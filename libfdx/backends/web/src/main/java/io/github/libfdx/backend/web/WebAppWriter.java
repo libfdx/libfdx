@@ -221,7 +221,7 @@ public final class WebAppWriter {
         int canvasWidth = fillWindow ? 1 : app.getWidth();
         int canvasHeight = fillWindow ? 1 : app.getHeight();
         String canvasSizeCss = fillWindow
-                ? "width: 100vw; height: 100vh;"
+                ? "width: 100vw; height: 100vh; height: 100dvh;"
                 : "width: " + app.getWidth() + "px; height: " + app.getHeight() + "px;";
         String fillWindowAttribute = fillWindow ? " data-libfdx-fill-window=\"true\"" : "";
         return """

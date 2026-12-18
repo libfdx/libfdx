@@ -86,7 +86,13 @@ public final class GraphicsSettings {
 
     /** A reference run uses factory defaults without reading or changing player preferences. */
     public GraphicsSettings(Fdx fdx, boolean usePreferences) {
+        this(fdx, usePreferences, Quality.FULL);
+    }
+
+    /** A saved quality selection takes precedence over the device's starting profile. */
+    public GraphicsSettings(Fdx fdx, boolean usePreferences, Quality initialQuality) {
         this.fdx = fdx;
+        detail.set(initialQuality.ordinal());
         for (Feature feature : FEATURES) switches[feature.ordinal()] = Ui.state(true);
         if (usePreferences) loadPreferences();
         savedScale = resolution.get();
@@ -106,7 +112,7 @@ public final class GraphicsSettings {
             for (int choice : SCALES) {
                 if (choice == scale) resolution.set(scale);
             }
-            String name = store.getString("quality", Quality.FULL.name());
+            String name = store.getString("quality", quality().name());
             String surface = store.getString("relief", Relief.SCREEN.name());
             for (Relief choice : RELIEF_MODES) {
                 if (choice.name().equals(surface)) relief.set(choice.ordinal());

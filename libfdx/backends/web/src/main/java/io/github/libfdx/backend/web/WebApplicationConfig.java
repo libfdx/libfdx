@@ -26,6 +26,8 @@ public final class WebApplicationConfig extends ApplicationConfig {
     private WebPreloadApplicationListener preloadApplicationListener;
     private ApplicationListener applicationPreloadListener;
     private String canvasId = "libfdx-canvas";
+    private float maxPixelRatio = Float.MAX_VALUE;
+    private boolean fitVisualViewport;
     private String[] deferredAssets = new String[0];
     private PipelineFailureAction pipelineFailureAction;
 
@@ -176,6 +178,38 @@ public final class WebApplicationConfig extends ApplicationConfig {
      */
     public String canvasId() {
         return canvasId;
+    }
+
+    /** Upper bound on framebuffer pixels per CSS pixel. Uncapped by default. */
+    public float maxPixelRatio() {
+        return maxPixelRatio;
+    }
+
+    /** Whether the application occupies the visible portion of the page, including under zoom. */
+    public boolean fitVisualViewport() {
+        return fitVisualViewport;
+    }
+
+    /**
+     * Opts a full-page game into following the browser's visual viewport as it
+     * moves or resizes. Overrides fixed sizing and positioning. Leave disabled
+     * for embedded canvases. This setting does not change canvas touch gestures.
+     */
+    public WebApplicationConfig fitVisualViewport(boolean enabled) {
+        fitVisualViewport = enabled;
+        return this;
+    }
+
+    /**
+     * Limits backing storage for high-density displays. The logical display and
+     * input remain in CSS pixels. UI scaling follows the effective ratio.
+     * @param ratio finite upper bound of at least one
+     * @return this configuration
+     */
+    public WebApplicationConfig maxPixelRatio(float ratio) {
+        if (!Float.isFinite(ratio) || ratio < 1) throw new IllegalArgumentException("Expected a pixel ratio of at least one");
+        maxPixelRatio = ratio;
+        return this;
     }
 
     /**
