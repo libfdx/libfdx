@@ -61,10 +61,10 @@ public class Camera {
     }
 
     /**
-     * Sets the viewport and returns this camera.
+     * Sets the orthographic world size or the dimensions used for perspective aspect.
      *
-     * @param width the width in pixels
-     * @param height the height in pixels
+     * @param width the positive width
+     * @param height the positive height
      * @return this camera for chaining
      */
     public Camera viewport(float width, float height) {
@@ -74,6 +74,31 @@ public class Camera {
         viewportWidth = width;
         viewportHeight = height;
         return this;
+    }
+
+    /** Copies an updated layout without changing the camera pose, zoom or field of view. */
+    public Camera viewport(Viewport viewport) {
+        return viewport(viewport, false);
+    }
+
+    /**
+     * Copies the projection size from a layout. Optionally centers an orthographic camera's
+     * X and Y on the design. Perspective cameras keep their pose and target pixel height
+     * for screen-space detail calculations. Only stretch deliberately changes their aspect.
+     * Set {@link #fieldOfView(float)} using {@link Viewport#verticalFieldOfView(float)} for
+     * perspective framing that follows the design. Call {@link #update()} after configuration.
+     */
+    public Camera viewport(Viewport viewport, boolean center) {
+        if (viewport == null || viewport.framebufferWidth() == 0)
+            throw new FdxException("Expected an updated viewport");
+        if (projection == CameraProjection.PERSPECTIVE) {
+            float height = viewport.framebufferHeight();
+            float width = viewport.style() == Viewport.Style.STRETCH
+                    ? height * (viewport.worldWidth() / viewport.worldHeight()) : viewport.framebufferWidth();
+            return viewport(width, height);
+        }
+        if (center) position(viewport.centerX(), viewport.centerY(), position.z());
+        return viewport(viewport.worldWidth(), viewport.worldHeight());
     }
 
     /**

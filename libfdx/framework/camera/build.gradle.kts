@@ -6,6 +6,7 @@ plugins {
 libfdxArtifact("camera")
 
 dependencies {
+    api(project(":libfdx:framework:graphics"))
     api(project(":libfdx:framework:math"))
     api(project(":libfdx:framework:fdx:core"))
     api(project(":libfdx:framework:input"))
