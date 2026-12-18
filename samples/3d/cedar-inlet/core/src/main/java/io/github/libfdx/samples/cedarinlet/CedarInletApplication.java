@@ -57,6 +57,7 @@ import io.github.libfdx.graphics.g3d.environment.WindField;
 import io.github.libfdx.graphics.shader.ShaderBundleArchive;
 import io.github.libfdx.graphics.camera.Camera;
 import io.github.libfdx.graphics.camera.CameraProjection;
+import io.github.libfdx.graphics.camera.Viewport;
 import io.github.libfdx.graphics.camera.controller.CameraInputBindings3D;
 import io.github.libfdx.graphics.camera.controller.FreeCameraController3D;
 import io.github.libfdx.graphics.camera.controller.OrbitCameraController3D;
@@ -126,6 +127,9 @@ public final class CedarInletApplication extends ApplicationAdapter {
     private static final int BUILDING_DEPTH = 39, WATER_DEPTH = 40, CROWN_DEPTH = 41, NEEDLE_COLOR = 42, BEAM_BOUNCE = 43;
     private static final int BASIN_PIPELINE = 44, CARD_PIPELINE = 45;
     private final ArrayList<Disposable> owned = new ArrayList<>();
+    // The cabin and dock occupy a 6:5 composition. Reveal more sky and water on tall displays.
+    private final Viewport sceneViewport = Viewport.extend(6, 5);
+    private final Viewport hudViewport = Viewport.extend(320, 240);
     // Active view. Nested offscreen captures swap the reference and leave the source pose intact.
     private Camera camera =
             new Camera().projection(CameraProjection.PERSPECTIVE).nearFar(.18f, 22000);
@@ -1450,9 +1454,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
         previewMap = mapIndex;
         previewLayer = layerIndex;
         nextPreview = elapsed + 1. / 30;
-        float aspect = (float) frame.width() / frame.height();
-        camera.viewport(frame.width(), frame.height()).fieldOfView((float) Math.toDegrees(
-                2 * Math.atan(Math.tan(Math.toRadians(22)) * Math.max(1, 1.20 / aspect)))).update();
+        camera.viewport(sceneViewport).fieldOfView(sceneViewport.verticalFieldOfView(44)).update();
         var pass = openingTarget.begin(frame, true);
         try {
             if (openingPipeline == null) {
@@ -1859,7 +1861,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
     }
 
     private void composeRendererSwitch(UiScope ui, GraphicsDevice device, float x, float y, float width, float height) {
-        boolean compact = width < 130;
+        boolean compact = width < 144;
         if (webGpuRequested && !device.providerId().value().equals("wgpu")) {
             ui.text(compact ? "WebGL" : "WebGL fallback", Ui.modifier().offset(x, y + 4)
                     .size(width, height - 8).style("canoeText"));
@@ -2338,9 +2340,12 @@ public final class CedarInletApplication extends ApplicationAdapter {
         if (outputWidth != width || outputHeight != height) {
             outputWidth = width;
             outputHeight = height;
+            var display = fdx.displays().main();
+            int logicalWidth = Math.max(1, display.width()), logicalHeight = Math.max(1, display.height());
+            sceneViewport.update(logicalWidth, logicalHeight, width, height);
             if (mobile) {
-                var display = fdx.displays().main();
-                hud.uiScale(Math.min(1f, Math.min(display.width() / 320f, display.height() / 240f)));
+                hudViewport.update(logicalWidth, logicalHeight);
+                hud.uiScale(Math.min(1f, hudViewport.scaleX()));
             }
             hud.requestCompose();
         }
@@ -2412,12 +2417,14 @@ public final class CedarInletApplication extends ApplicationAdapter {
         float sceneStep = benchmark == null ? dt : benchmark.sceneStep();
         if (benchmark != null) elapsed = benchmark.sceneTime();
         else if (!frozen && !suspended) elapsed += dt;
-        // Keep the cabin and the dock in the opening composition when the browser is narrow.
-        double halfFov =
-                Math.tan(Math.toRadians(benchmark != null || walking ? 34 : view == View.ORBIT ? 22 : 32))
-                        * (benchmark == null && !walking && view == View.BOW ? bowZoom : 1)
-                        * Math.max(1, 1.20 * height / width);
-        camera.viewport(width, height).fieldOfView((float) Math.toDegrees(2 * Math.atan(halfFov)));
+        float designFov = benchmark != null || walking ? 68 : view == View.ORBIT ? 44 : 64;
+        float fov = sceneViewport.verticalFieldOfView(designFov);
+        double halfFov = Math.tan(Math.toRadians(fov) * .5);
+        if (benchmark == null && !walking && view == View.BOW && bowZoom != 1) {
+            halfFov *= bowZoom;
+            fov = (float) Math.toDegrees(2 * Math.atan(halfFov));
+        }
+        camera.viewport(sceneViewport).fieldOfView(fov);
         // There is no previous LOD to blend on the first frame. Starting at full
         // detail would invalidate both scenery captures throughout the initial fade.
         if (focalPixels == 0) geometryScale = detail;
