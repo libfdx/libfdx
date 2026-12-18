@@ -27,6 +27,19 @@ final class WebAppWriterTest {
     Path temporaryDirectory;
 
     @Test
+    void fillWindowFollowsBrowserControlsAndFixedEmbedsKeepTheirSize() throws Exception {
+        for (boolean fill : new boolean[]{true, false}) {
+            Path webapp = temporaryDirectory.resolve(fill ? "full" : "embed");
+            WebAppWriter.write(WebApp.builder().webappDirectory(webapp).targetFileName("game.js")
+                    .width(fill ? 0 : 640).height(fill ? 0 : 480).build());
+            String html = Files.readString(webapp.resolve("index.html"));
+            assertEquals(fill, html.contains("height: 100vh; height: 100dvh;"));
+            assertEquals(fill, html.contains("data-libfdx-fill-window"));
+            assertEquals(!fill, html.contains("width: 640px; height: 480px;"));
+        }
+    }
+
+    @Test
     void indexStartsConfiguredApplicationForBothTargets() throws Exception {
         for (boolean wasm : new boolean[]{false, true}) {
             Path webapp = temporaryDirectory.resolve(wasm ? "wasm" : "js");

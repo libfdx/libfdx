@@ -80,6 +80,8 @@ public final class WebApplicationBackend implements ApplicationBackend, Applicat
     private io.github.libfdx.audio.Audio audio;
     private WebDisplay display;
     private HTMLCanvasElement canvas;
+    private float maxPixelRatio;
+    private boolean fitVisualViewport;
     private GraphicsAttachment graphics;
     private DefaultInput input;
     private WebGamepads gamepads;
@@ -108,14 +110,27 @@ public final class WebApplicationBackend implements ApplicationBackend, Applicat
     private double frameTimestamp;
 
     /**
-     * Snapshot the UTC time, optional hosted revision link and browser user agent for a local
-     * diagnostic report. Call on the browser event loop at the time of failure.
+     * Snapshot the UTC time, browser, viewport, canvas and provider for a local diagnostic
+     * report. Includes the hosted revision link and estimated JS heap when available.
+     * Call on the browser event loop.
      */
     @JSBody(script = """
             var link=document.querySelector('body > .libfdx-revision');
-            return 'Time: '+new Date().toISOString()+(link ? '\\nBuild: '+link.href : '')+'\\nBrowser: '+navigator.userAgent;
+            var c=document.querySelector('canvas[data-libfdx-provider]') || document.querySelector('canvas');
+            var heap=performance.memory;
+            var view=window.visualViewport;
+            return 'Time: '+new Date().toISOString()+(link ? '\\nBuild: '+link.href : '')+'\\nBrowser: '+navigator.userAgent
+                +'\\nViewport: '+innerWidth+'x'+innerHeight+' CSS px, DPR '+window.devicePixelRatio
+                +(view ? '\\nVisible: '+Math.round(view.width)+'x'+Math.round(view.height)+' CSS px, zoom '+view.scale.toFixed(2) : '')
+                +(c ? '\\nCanvas: '+c.clientWidth+'x'+c.clientHeight+' CSS px, '+c.width+'x'+c.height+' framebuffer'
+                    +', provider '+(c.getAttribute('data-libfdx-provider') || 'starting') : '')
+                +(heap ? '\\nEstimated JS heap: '+Math.round(heap.usedJSHeapSize/1048576)+' MiB' : '');
             """)
     public static native String diagnosticContext();
+
+    /** True when touch is available and the primary pointer has coarse precision. */
+    @JSBody(script = "return navigator.maxTouchPoints > 0 && window.matchMedia('(pointer: coarse)').matches;")
+    public static native boolean primaryTouch();
 
     /**
      * Returns the identifier of the provider backing this object.
@@ -162,9 +177,12 @@ public final class WebApplicationBackend implements ApplicationBackend, Applicat
             startupProvider = graphicsProvider;
             pipelineFailureAction = actualConfig.pipelineFailureAction();
             this.listener = listener;
+            maxPixelRatio = actualConfig.maxPixelRatio();
+            fitVisualViewport = actualConfig.fitVisualViewport();
             DisplayConfig displayConfig = actualConfig.displayConfig();
             setDocumentTitle(displayConfig.title());
-            canvas = getOrCreateCanvas(actualConfig.canvasId(), displayConfig.width(), displayConfig.height());
+            canvas = getOrCreateCanvas(actualConfig.canvasId(), fitVisualViewport ? 0 : displayConfig.width(),
+                    fitVisualViewport ? 0 : displayConfig.height());
             display = new WebDisplay(displayConfig.title());
             refreshDisplaySize();
 
@@ -188,6 +206,7 @@ public final class WebApplicationBackend implements ApplicationBackend, Applicat
             }
             Window.requestAnimationFrame(this);
         } catch (RuntimeException | Error error) {
+            WebRuntimeBootstrap.reportException(error);
             try {
                 dispose();
             } catch (Throwable disposeError) {
@@ -296,7 +315,7 @@ public final class WebApplicationBackend implements ApplicationBackend, Applicat
                 dispatchTouches(event, TouchDispatch.DOWN);
             }
         }));
-        inputRegistrations.add(window.onTouchMove(new EventListener<TouchEvent>() {
+        inputRegistrations.add(canvas.onTouchMove(new EventListener<TouchEvent>() {
             @Override
             public void handleEvent(TouchEvent event) {
                 if (textInputController != null && textInputController.handlesEvent(event)) {
@@ -306,7 +325,7 @@ public final class WebApplicationBackend implements ApplicationBackend, Applicat
                 dispatchTouches(event, TouchDispatch.MOVE);
             }
         }));
-        inputRegistrations.add(window.onTouchEnd(new EventListener<TouchEvent>() {
+        inputRegistrations.add(canvas.onTouchEnd(new EventListener<TouchEvent>() {
             @Override
             public void handleEvent(TouchEvent event) {
                 if (textInputController != null && textInputController.handlesEvent(event)) {
@@ -316,7 +335,7 @@ public final class WebApplicationBackend implements ApplicationBackend, Applicat
                 dispatchTouches(event, TouchDispatch.UP);
             }
         }));
-        inputRegistrations.add(window.onTouchCancel(new EventListener<TouchEvent>() {
+        inputRegistrations.add(canvas.onTouchCancel(new EventListener<TouchEvent>() {
             @Override
             public void handleEvent(TouchEvent event) {
                 if (textInputController != null && textInputController.handlesEvent(event)) {
@@ -482,7 +501,7 @@ public final class WebApplicationBackend implements ApplicationBackend, Applicat
             }
             if (error instanceof ShaderPipelineException failure) {
                 WebRuntimeBootstrap.reportPipelineFailure(failure, recovery);
-            }
+            } else WebRuntimeBootstrap.reportException(error);
             throw error instanceof RuntimeException ? (RuntimeException) error : new FdxException("Web frame failed", error);
         }
         if (!running && !disposed) {
@@ -509,6 +528,7 @@ public final class WebApplicationBackend implements ApplicationBackend, Applicat
             startupProvider = null;
             primaryGraphicsFailure = null;
             logger.info("Web graphics provider selected: " + graphics.providerId());
+            canvas.setAttribute("data-libfdx-provider", graphics.providerId().value());
             setCanvasInteractive(canvas);
             input = createInput();
             installInputListeners();
@@ -668,9 +688,10 @@ public final class WebApplicationBackend implements ApplicationBackend, Applicat
     }
 
     private boolean refreshDisplaySize() {
+        if (fitVisualViewport) fitVisibleArea(canvas);
         int cssWidth = Math.max(1, clientWidth(canvas));
         int cssHeight = Math.max(1, clientHeight(canvas));
-        float scale = Math.max(1.0f, devicePixelRatio());
+        float scale = Math.min(maxPixelRatio, Math.max(1.0f, devicePixelRatio()));
         int framebufferWidth = Math.max(1, Math.round(cssWidth * scale));
         int framebufferHeight = Math.max(1, Math.round(cssHeight * scale));
         if (canvasWidth(canvas) != framebufferWidth || canvasHeight(canvas) != framebufferHeight) {
@@ -901,7 +922,7 @@ public final class WebApplicationBackend implements ApplicationBackend, Applicat
             "canvas.height = cssHeight;\n" +
             "if (fillWindow) {\n" +
             "  canvas.style.width = '100vw';\n" +
-            "  canvas.style.height = '100vh';\n" +
+            "  canvas.style.height = CSS.supports('height','100dvh') ? '100dvh' : '100vh';\n" +
             "} else {\n" +
             "  canvas.style.width = cssWidth + 'px';\n" +
             "  canvas.style.height = cssHeight + 'px';\n" +
@@ -919,6 +940,23 @@ public final class WebApplicationBackend implements ApplicationBackend, Applicat
 
     @JSBody(params = { "title" }, script = "document.title = title || '';")
     private static native void setDocumentTitle(String title);
+
+    // Keep event coordinates relative to the same rectangle used to size the display.
+    // Do not mutate CSS on steady frames or resize a suspended tab to zero.
+    @JSBody(params = "canvas", script = """
+            var v = window.visualViewport;
+            if (!v || v.width < 1 || v.height < 1) return;
+            var x = Math.round(v.offsetLeft), y = Math.round(v.offsetTop);
+            var w = Math.round(v.width), h = Math.round(v.height);
+            if (canvas.style.position === 'fixed' && canvas.offsetLeft === x && canvas.offsetTop === y
+                    && canvas.clientWidth === w && canvas.clientHeight === h) return;
+            canvas.style.position = 'fixed';
+            canvas.style.left = x + 'px';
+            canvas.style.top = y + 'px';
+            canvas.style.width = w + 'px';
+            canvas.style.height = h + 'px';
+            """)
+    private static native void fitVisibleArea(HTMLCanvasElement canvas);
 
     @JSBody(params = { "canvas" }, script = "return canvas.clientWidth || canvas.width || 1;")
     private static native int clientWidth(HTMLCanvasElement canvas);
@@ -949,7 +987,7 @@ public final class WebApplicationBackend implements ApplicationBackend, Applicat
             "canvas.oncontextmenu = function(event) { event.preventDefault(); return false; };")
     private static native void setCanvasInteractive(HTMLCanvasElement canvas);
 
-    @JSBody(params = { "canvas" }, script = "canvas.focus();")
+    @JSBody(params = { "canvas" }, script = "canvas.focus({preventScroll:true});")
     private static native void focusCanvas(HTMLCanvasElement canvas);
 
     @JSBody(params = { "canvas", "clientX" }, script =

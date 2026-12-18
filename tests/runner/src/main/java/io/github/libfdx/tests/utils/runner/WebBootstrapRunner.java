@@ -59,7 +59,11 @@ public final class WebBootstrapRunner {
                 || html.contains("scripts/")) throw new AssertionError("Framework metadata leaked into index.html");
         String label = (wasm ? "wasm" : "js") + "-" + graphics + " " + scenario;
         System.out.println("BOOTSTRAP_START " + label);
-        try (BrowserContext context = browser.newContext(); Page page = context.newPage()) {
+        var options = new Browser.NewContextOptions();
+        boolean mobile = scenario.equals("runtime-error");
+        if (mobile) options.setHasTouch(true).setIsMobile(true).setDeviceScaleFactor(2.625)
+                .setViewportSize(412, 775);
+        try (BrowserContext context = browser.newContext(options); Page page = context.newPage()) {
             page.setDefaultTimeout(30_000);
             List<String> requests = new ArrayList<>();
             List<String> errors = new ArrayList<>();
@@ -125,13 +129,24 @@ public final class WebBootstrapRunner {
                 if (!errors.isEmpty()) throw new AssertionError(errors.toString());
             } else if (scenario.startsWith("runtime-")) {
                 page.waitForFunction("() => window.libfdxBootstrapProbe?.created===1");
-                if (scenario.equals("runtime-error")) {
-                    page.evaluate("() => { setTimeout(() => { throw new Error('runtime error probe'); }, 0); }");
+                if (mobile) {
+                    page.waitForFunction("() => document.querySelector('canvas').width===618 && document.querySelector('canvas').height===1163");
+                    page.setViewportSize(740, 268);
+                    page.waitForFunction("() => document.querySelector('canvas').width===1110 && document.querySelector('canvas').height===402");
+                    page.evaluate("""
+                            () => {
+                                Object.defineProperty(navigator,'clipboard',{configurable:true,value:{
+                                    writeText: text => {window.copiedText=text;return Promise.resolve();}
+                                }});
+                                setTimeout(() => { throw new Error('runtime error probe '+ 'x'.repeat(4000)+' end-marker'); }, 0);
+                            }
+                            """);
                 } else {
                     page.evaluate("() => { Promise.reject(new Error('runtime rejection probe')); }");
                 }
                 page.waitForFunction("() => document.getElementById('libfdx-error')?.textContent.includes('probe')");
                 require(page, "() => document.querySelectorAll('#libfdx-error').length===1", "Duplicate error overlay");
+                if (mobile) verifyMobileReport(page);
                 page.evaluate("window.libfdxBootstrapProbe.dispose()");
             } else {
                 if (scenario.endsWith("-app")) {
@@ -185,6 +200,31 @@ public final class WebBootstrapRunner {
         }
         if (!identity.toString().equals(page.evaluate("window.libfdxBootstrapProbe.compilerIdentity")))
             throw new AssertionError("Compiled compiler fingerprint differs from packaged binaries");
+    }
+
+    private static void verifyMobileReport(Page page) {
+        var copy = page.locator("#libfdx-error button").first();
+        for (int width : new int[]{740, 360}) {
+            page.setViewportSize(width, width == 740 ? 268 : 690);
+            page.waitForFunction("""
+                    () => {
+                        const panel = document.getElementById('libfdx-error');
+                        const rect = panel.querySelector('button').getBoundingClientRect();
+                        const log = panel.lastElementChild;
+                        return rect.top >= 0 && rect.left >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight
+                            && panel.clientWidth === innerWidth && panel.clientHeight === innerHeight
+                            && log.scrollWidth <= log.clientWidth && log.scrollHeight > log.clientHeight;
+                    }
+                    """);
+        }
+        copy.tap();
+        require(page, """
+                () => window.copiedText.includes('end-marker') && window.copiedText.includes('Mobile startup probe')
+                    && sessionStorage.getItem('libfdx.report:' + location.pathname).includes('runtime error probe')
+                """, "Incomplete mobile failure report");
+        page.evaluate("() => {navigator.clipboard.writeText = () => Promise.reject(new Error('denied'));}");
+        copy.tap();
+        page.waitForFunction("() => window.getSelection().toString().includes('end-marker')");
     }
 
     private static int indexOf(List<String> requests, String suffix) {

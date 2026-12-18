@@ -4,6 +4,7 @@ import io.github.libfdx.Fdx;
 import io.github.libfdx.application.ApplicationAdapter;
 import io.github.libfdx.backend.web.WebApplicationBackend;
 import io.github.libfdx.backend.web.WebApplicationConfig;
+import io.github.libfdx.backend.web.WebDiagnostics;
 import io.github.libfdx.backend.web.WebGeneratedAssets;
 import io.github.libfdx.runtime.core.RuntimeCore;
 import org.teavm.jso.JSBody;
@@ -14,6 +15,10 @@ import org.teavm.jso.JSObject;
 final class WebBootstrapProbe {
     static void start(WebApplicationConfig config) {
         WebApplicationBackend backend = new WebApplicationBackend();
+        if (WebApplicationBackend.primaryTouch()) {
+            config.maxPixelRatio(1.5f).fitVisualViewport(true);
+            WebDiagnostics.checkpoint("Mobile startup probe");
+        }
         install(() -> { backend.dispose(); record("disposed"); });
         config.preloadApplication(new ApplicationAdapter() {
             @Override

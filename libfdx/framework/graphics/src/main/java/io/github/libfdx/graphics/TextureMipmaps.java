@@ -25,6 +25,22 @@ public final class TextureMipmaps {
         return 32-Integer.numberOfLeadingZeros(Math.max(width, height));
     }
 
+    /**
+     * Creates just the next smaller RGBA8 level for a reduced-resolution upload.
+     * Each dimension is floor-halved with a minimum of one. Uses the same filtering
+     * as {@link #rgba8}, including odd edges and optional alpha weighting. Reads
+     * from the current position without changing the source or copying the full
+     * base level. The caller owns the returned direct buffer at position zero.
+     */
+    public static ByteBuffer halfRgba8(ByteBuffer source, int width, int height, boolean srgb, boolean alphaWeighted) {
+        if (width <= 0 || height <= 0 || (long) width * height > source.remaining() / 4)
+            throw new FdxException("Invalid RGBA8 source dimensions or range");
+        int w = Math.max(1, width / 2), h = Math.max(1, height / 2);
+        ByteBuffer output = ByteBuffer.allocateDirect(w * h * 4);
+        downsample(source.slice(), width, height, output, w, h, srgb, alphaWeighted, 0, w * h);
+        return output.flip();
+    }
+
     /** Copies tightly packed RGBA8 from the current position and creates the complete chain.
      * Every returned direct buffer is owned by the caller, positioned at zero. Input position/limit
      * and bytes remain unchanged. Area weights include every texel at odd dimensions.

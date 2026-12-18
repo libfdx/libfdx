@@ -78,69 +78,124 @@ final class WebRuntimeBootstrap {
             """)
     private static native void installErrorReporting(Failure report);
 
-    // Owned by the application, including custom hosts. Errors before Java starts use the browser console.
-    // TeaVM's browser Error stack may omit the Java exception message. Preserve the actionable cause.
+    // A failed GPU cannot render the UI. Keep the report outside the canvas and
+    // preserve the Java cause, which can be absent from a TeaVM browser Error.
+    static void reportException(Throwable error) {
+        var text = new java.io.StringWriter();
+        error.printStackTrace(new java.io.PrintWriter(text));
+        reportFailure(text.toString());
+    }
+
     static void reportFailure(String message) {
-        showFailure(message, null, null, null);
+        if (!hasFailure()) show(WebDiagnostics.failure(message), null, null, null, true);
     }
 
     static void reportPipelineFailure(ShaderPipelineException failure, WebApplicationConfig.PipelineFailureAction recovery) {
-        showFailure(failure.getMessage() + "\n" + WebApplicationBackend.diagnosticContext(), failure.report(),
+        if (!hasFailure()) show(WebDiagnostics.failure(failure.getMessage()), failure.report(),
                 recovery != null ? recovery.label() : null,
-                recovery != null ? recovery.action()::run : null);
+                recovery != null ? recovery.action()::run : null, true);
     }
 
-    // A failed GPU and disposed application cannot render a canvas UI. Keep this page-owned
-    // and insert diagnostics as plain text, including any native shader source.
-    @JSBody(params = {"message", "report", "label", "recover"}, script = """
-            console.error(message);
-            if(document.getElementById('libfdx-error'))return;
-            var output=document.createElement(report ? 'div' : 'pre');
-            output.id='libfdx-error';
-            output.style.cssText='position:fixed;inset:0;z-index:2147483647;box-sizing:border-box;'
-                +'overflow:auto;margin:0;padding:16px;background:rgba(20,20,20,0.94);color:#ff6b6b;'
-                +'font:13px/1.45 Consolas,Monaco,monospace;white-space:pre-wrap;';
-            output.textContent='libfdx startup/runtime failed\\n'+message;
-            if(report) {
-                output.style.cssText+='overflow-wrap:anywhere;font-size:15px;line-height:1.6;padding:24px;color:#ffe7dc;';
-                output.style.userSelect='text';
-                output.textContent+='\\n\\n';
-                var button=function(text,action) {
-                    var element=document.createElement('button');
-                    element.type='button';
-                    element.textContent=text;
-                    element.style.cssText='font:inherit;padding:8px 14px;margin:0 12px 12px 0;cursor:pointer;'
-                        +'border:1px solid #89aca4;border-radius:5px;background:#25423e;color:white;';
-                    element.onclick=action;
-                    output.appendChild(element);
-                    return element;
-                };
-                var details=document.createElement('details');
-                var summary=document.createElement('summary');
-                summary.textContent='Full driver output (may include shader source)';
-                summary.style.cursor='pointer';
+    static void showReport(String message) {
+        if (!hasFailure()) show(message, null, null, null, false);
+    }
+
+    @JSBody(script = "return !!document.getElementById('libfdx-error');")
+    static native boolean hasFailure();
+
+    @JSBody(params = {"message", "report", "label", "recover", "fatal"}, script = """
+            if (fatal) console.error(message);
+            var open = document.getElementById('libfdx-diagnostics');
+            if (open) open.closeReport();
+            var panel = document.createElement('section');
+            panel.id = fatal ? 'libfdx-error' : 'libfdx-diagnostics';
+            panel.setAttribute('role', fatal ? 'alertdialog' : 'dialog');
+            panel.setAttribute('aria-label', 'libFDX diagnostics');
+            panel.style.cssText = 'position:fixed;inset:0;z-index:2147483647;box-sizing:border-box;'
+                +'display:flex;flex-direction:column;gap:8px;max-height:100dvh;overflow:auto;'
+                +'padding:max(10px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) '
+                +'max(10px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));'
+                +'background:#122422;color:#f3efdf;font:15px/1.45 system-ui,sans-serif;touch-action:auto;';
+            var title = document.createElement('strong');
+            title.textContent = fatal ? 'libfdx startup/runtime failed' : 'libFDX diagnostics';
+            title.style.color = fatal ? '#ffb59e' : '#e6ca98';
+            var actions = document.createElement('div');
+            actions.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;flex:none;';
+            var body = document.createElement('div');
+            body.style.cssText = 'overflow:auto;overscroll-behavior:contain;min-height:48px;touch-action:pan-y;'
+                +'white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text;'
+                +'font:14px/1.5 ui-monospace,monospace;';
+            var content = document.createElement('div');
+            content.textContent = message;
+            body.appendChild(content);
+            function button(text, action) {
+                var b = document.createElement('button');
+                b.type = 'button';
+                b.textContent = text;
+                b.style.cssText = 'font:inherit;min-height:44px;padding:6px 12px;cursor:pointer;'
+                    +'border:1px solid #89aca4;border-radius:5px;background:#25423e;color:white;';
+                b.onclick = action;
+                actions.appendChild(b);
+                return b;
+            }
+            function copyButton(text, source) {
+                var copy = button(text, function() {
+                    function manual() {
+                        var selection = window.getSelection();
+                        if (selection) {
+                            var range = document.createRange();
+                            range.selectNodeContents(source);
+                            selection.removeAllRanges();
+                            selection.addRange(range);
+                        }
+                        copy.textContent = 'Select text to copy';
+                    }
+                    try {
+                        navigator.clipboard.writeText(source.textContent).then(function() {
+                            copy.textContent = 'Report copied';
+                        }, manual);
+                    } catch (ignored) { manual(); }
+                });
+            }
+            copyButton(report ? 'Copy shader report' : 'Copy report', content);
+            if (recover) button(label, function() { recover(); });
+            var view = window.visualViewport;
+            function fit() {
+                if (view.width < 1 || view.height < 1) return;
+                panel.style.left = view.offsetLeft + 'px';
+                panel.style.top = view.offsetTop + 'px';
+                panel.style.width = view.width + 'px';
+                panel.style.height = view.height + 'px';
+                title.hidden = view.height < 200;
+            }
+            if (view) {
+                fit();
+                view.addEventListener('resize', fit);
+                view.addEventListener('scroll', fit);
+            }
+            panel.closeReport = function() {
+                if (view) {
+                    view.removeEventListener('resize', fit);
+                    view.removeEventListener('scroll', fit);
+                }
+                panel.remove();
+            };
+            if (!fatal) button('Close', panel.closeReport);
+            if (report) {
+                var details = document.createElement('details');
+                var summary = document.createElement('summary');
+                summary.textContent = 'Full driver output (may include shader source)';
+                summary.style.cssText = 'padding:12px 0;cursor:pointer;';
                 details.appendChild(summary);
                 details.appendChild(document.createTextNode(report));
-                var manual=function() {
-                    var selection=window.getSelection();
-                    if(selection) {
-                        var range=document.createRange();
-                        range.selectNodeContents(output.firstChild);
-                        selection.removeAllRanges();
-                        selection.addRange(range);
-                    }
-                    copy.textContent='Copy the selected report manually';
-                };
-                var copy=button('Copy shader report',function() {
-                    if(!navigator.clipboard || !navigator.clipboard.writeText) { manual(); return; }
-                    navigator.clipboard.writeText(message).then(function(){copy.textContent='Report copied';},manual);
-                });
-                if(recover) button(label,function(){recover();});
-                output.appendChild(details);
+                body.appendChild(details);
             }
-            document.body.appendChild(output);
+            panel.appendChild(title);
+            panel.appendChild(actions);
+            panel.appendChild(body);
+            document.body.appendChild(panel);
             """)
-    private static native void showFailure(String message, String report, String label, Ready recover);
+    private static native void show(String message, String report, String label, Ready recover, boolean fatal);
 
     @JSBody(script = "return new URL('scripts/',document.baseURI).href;")
     private static native String runtimeBaseUrl();

@@ -10,6 +10,7 @@ import io.github.libfdx.graphics.shader.ShaderModuleDescriptor;
 import io.github.libfdx.graphics.shader.ShaderModuleDescriptors;
 import io.github.libfdx.graphics.shader.internal.ShaderCompilationTasks;
 import io.github.libfdx.graphics.shader.runtime.ResolvedShaderPass;
+import io.github.libfdx.graphics.shader.runtime.ShaderPipelineException;
 import io.github.libfdx.graphics.shader.runtime.ShaderPipelineRequest;
 import io.github.libfdx.graphics.shader.runtime.ShaderPreparationCapabilities;
 import io.github.libfdx.graphics.shader.runtime.ShaderPreparationOperation;
@@ -206,12 +207,13 @@ final class GLPreparationOperation implements ShaderPreparationOperation {
                 if (binarySubmitted) { rejectBinary(); return false; }
                 // Some WebGL drivers only report "vertex shader is not compiled" at link time.
                 // Read stage diagnostics before cleanup, without synchronizing successful links.
-                String message = "GL pipeline preparation failed for " + request.passId() + ": " + gl.programInfoLog(program);
-                String vertexLog = gl.shaderInfoLog(vertex);
-                String fragmentLog = gl.shaderInfoLog(fragment);
-                if (vertexLog != null && !vertexLog.isBlank()) message += "\nVertex " + source.vertexEntryPoint() + ": " + vertexLog;
-                if (fragmentLog != null && !fragmentLog.isBlank()) message += "\nFragment " + source.fragmentEntryPoint() + ": " + fragmentLog;
-                throw new FdxException(message);
+                var summary = new StringBuilder();
+                var details = new StringBuilder();
+                appendLog(summary, details, "Link", gl.programInfoLog(program));
+                appendLog(summary, details, "Vertex " + source.vertexEntryPoint(), gl.shaderInfoLog(vertex));
+                appendLog(summary, details, "Fragment " + source.fragmentEntryPoint(), gl.shaderInfoLog(fragment));
+                throw new ShaderPipelineException(request, source, "GL pipeline preparation failed",
+                        summary.toString(), details.toString(), null);
             }
             if (loading && retrievable) programCache.save(program, cachedProgram);
             GLShaderModuleHandle module = new GLShaderModuleHandle(provider, gl, domain, program, source.reflection(),
@@ -253,6 +255,21 @@ final class GLPreparationOperation implements ShaderPreparationOperation {
             done = true;
         }
         return done;
+    }
+
+    // Leave room for all three diagnostics even if a driver includes a source listing.
+    private static void appendLog(StringBuilder summary, StringBuilder details, String label, String log) {
+        if (log == null || log.isBlank()) return;
+        if (summary.length() != 0) {
+            summary.append('\n');
+            details.append('\n');
+        }
+        details.append(label).append(": ").append(log);
+        String text = log.trim();
+        int end = 0;
+        while (end < text.length() && end < 240 && text.charAt(end) != '\n' && text.charAt(end) != '\r') end++;
+        summary.append(label).append(": ").append(text, 0, end);
+        if (end < text.length()) summary.append(" …");
     }
 
     private int submit(GLShaderType type, String text) {
