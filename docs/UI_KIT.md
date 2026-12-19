@@ -275,33 +275,6 @@ The anchor is relative to the host. Layout keeps the popup content inside the ho
 there is room. An outside press invokes the owner's callback on the UI thread. The callback
 removes the popup from the next composition. A blocking popup consumes that press.
 
-For continuous game input, `ui.holdButton(label, modifier, state)` accepts an
-application-owned `UiHoldState`. Read `down()` for sustained movement and
-`consumePressed()` for one-shot actions such as jumping. Each pointer releases independently.
-Removing or disabling the control releases its held state.
-
-`ui.joystick(modifier, state)` displays a circular analog stick. Keep one
-`UiJoystickState` per stick outside the content lambda. Read `x()` (right)
-and `y()` (up) during gameplay. The vector has a maximum length of one and
-returns to zero on release. Each stick captures one pointer and works alongside
-other sticks and hold buttons. Use `root.releaseHolds()` when pausing play.
-
-```java
-var move = new UiJoystickState(0.12f);
-var run = new UiHoldState();
-root.setContent(ui -> ui.row(Ui.modifier().gap(16), row -> {
-    row.joystick(Ui.modifier().size(112, 112).semanticLabel("Move"), move);
-    row.holdButton("Run", Ui.modifier().size(56, 56).style("virtual-button"), run);
-}));
-```
-
-The joystick style uses the background for the base, the foreground for
-direction markers and the thumb drawable for the handle. For round action
-buttons, use the built-in `virtual-button` style or customize its label
-and pressed feedback with `UiStyle.virtualButton(...)`. When a camera
-receives input independently of UI Kit, use `root.handlesPointerAt(x, y)`
-to keep it from starting drags over controls.
-
 The optional shader-graph editor is one consumer of custom surfaces. UI Kit
 provides node-canvas editing convenience only; graph documents, compilation,
 runtime loading, and direct Java authoring remain headless. See
@@ -322,6 +295,72 @@ radio-button groups, sliders, determinate progress bars, indeterminate loading
 bars and spinners, dividers, tabs, text fields, multiline text areas, images,
 disclosure/collapse panels, trees, virtual lists, popups, tooltips, modals, and movable/resizable
 windows.
+
+### Joysticks And Virtual Buttons
+
+Keep one `UiJoystickState` per stick and one `UiHoldState` per independent hold
+action outside the content lambda. Each stick captures its first pointer even
+when it moves outside the bounds. Other fingers can operate another stick,
+hold a button or tap multiple actions at the same time.
+
+```java
+var move = new UiJoystickState(UiJoystickConfig.defaults()
+        .mode(UiJoystickConfig.Mode.DYNAMIC).gate(UiJoystickConfig.Gate.CIRCLE)
+        .travelRadius(36).deadZone(.12f).responseExponent(1.3f)
+        .sensitivity(1.1f).returnMillis(160));
+var run = new UiHoldState();
+// The game owns the texture regions and their underlying textures.
+var art = UiJoystickStyle.create(UiDrawable.texture(base), UiDrawable.texture(handle))
+        .pressed(UiDrawable.texture(activeBase), UiDrawable.texture(activeHandle))
+        .disabled(UiDrawable.texture(dimBase), UiDrawable.texture(dimHandle))
+        .baseSize(116, 116).handleSize(44, 44)
+        .shapes(UiShape.rectangle(), UiShape.rectangle());
+var action = UiStyle.virtualButton(null, UiDrawable.texture(idle),
+        UiDrawable.texture(pressed), UiDrawable.texture(disabled))
+        .shape(UiShape.rounded(12)).pressAnimation(UiPressAnimation.create());
+
+root.setContent(ui -> ui.stack(Ui.modifier().fill(), hud -> {
+    hud.joystick(Ui.modifier().offset(16, 36).size(180, 152)
+            .semanticLabel("Move"), move, art);
+    hud.virtualButton("", Ui.modifier().offset(232, 52).size(64, 56)
+            .semanticLabel("Jump").style(action), this::jump);
+    hud.holdButton("Run", Ui.modifier().offset(232, 124).size(64, 56)
+            .style("virtual-button"), run);
+}));
+```
+
+Read `move.x()` (right), `move.y()` (up) and `run.down()` on the UI thread.
+Use `run.consumePressed()` for the press edge even if the finger lifted between
+frames. A virtual tap fires on release over the original target. Both types
+of button also accept custom content, including images and text. Supply a
+semantic label for icon-only controls. Call `root.releaseHolds()` on pause.
+Disabling or removing a widget cancels its capture. Use
+`root.handlesPointerAt(x, y)` to keep game camera drags off controls.
+
+The modifier sets the activation area in UI units. Apply
+`modifier.mirrorX(stackWidth)` after setting the width and offset to swap
+sides without flipping images, text or input axes. Recompute placement as
+the stack resizes. Leave room around a floating stick for the artwork to
+extend beyond the touch area. Use `hitShape` to override its initial hit test.
+
+| Mode | Origin |
+| --- | --- |
+| `FIXED` | The center of the widget. Pressing away from center gives immediate movement. |
+| `FLOATING` | The initial touch, held in place until release. |
+| `DYNAMIC` | The initial touch, then follows any drag beyond the travel radius. |
+
+`CIRCLE` keeps vector length at most one. `SQUARE` allows both axes to reach
+full scale together. `FOUR_WAY` and `EIGHT_WAY` snap the direction while
+preserving analog strength. After removing the dead zone, UI Kit raises
+strength to the configured exponent, applies sensitivity and caps the result
+at one. The handle follows physical travel. Both axes drop to zero immediately
+on release, even while `root.update(deltaSeconds)` animates the artwork home.
+
+For a basic stick use `new UiJoystickState()` and `ui.joystick(modifier, state)`.
+The theme supplies its base, direction marks and handle through background,
+foreground and thumb. A custom `UiJoystickStyle` overrides those defaults.
+Use `markers(drawable)` to add marks, `UiDrawable.none()` for transparency,
+or use color and nine-patch drawables in place of textures.
 
 ### Trees
 

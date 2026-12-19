@@ -137,13 +137,14 @@ public final class UiNode implements Disposable {
     }
 
     boolean updateRenderAnimation(float delta) {
+        if (descriptor instanceof UiJoystickState stick) stick.update(delta);
         boolean changed = transition != null && transition.update(delta);
         if (pressAnimation != null) changed |= pressAnimation.update(delta);
         return changed;
     }
 
     boolean hasRenderAnimation() {
-        return transition != null || pressAnimation != null;
+        return type == UiNodeType.JOYSTICK || transition != null || pressAnimation != null;
     }
 
     private float pressScale() {
@@ -409,6 +410,9 @@ public final class UiNode implements Disposable {
     }
 
     void descriptor(Object descriptor) {
+        if (this.descriptor instanceof UiJoystickState stick && (stick != descriptor || !modifier.enabled())) {
+            stick.release(false);
+        }
         this.descriptor = descriptor;
     }
 
@@ -907,6 +911,7 @@ public final class UiNode implements Disposable {
             return;
         }
         disposed = true;
+        if (descriptor instanceof UiJoystickState stick) stick.release(false);
         parent = null;
         modifier = UiModifier.none();
         transition = null;

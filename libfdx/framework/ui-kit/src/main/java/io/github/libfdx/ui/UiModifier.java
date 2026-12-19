@@ -329,6 +329,16 @@ public final class UiModifier {
     }
 
     /**
+     * Reflects an explicitly sized widget's horizontal offset in a stack of the supplied width.
+     * Apply after size and offset. Text, artwork and input axes keep their orientation.
+     */
+    public UiModifier mirrorX(float parentWidth) {
+        if (!Float.isFinite(width) || fillWidth || !(parentWidth >= 0 && Float.isFinite(parentWidth)))
+            throw new IllegalArgumentException("Mirroring requires an explicit width and a finite parent width");
+        return offset(parentWidth - width - offsetX, offsetY);
+    }
+
+    /**
      * Sets the scale and returns this UI modifier.
      *
      * @param scale the scale

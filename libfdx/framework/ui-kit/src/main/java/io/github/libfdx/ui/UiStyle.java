@@ -107,6 +107,16 @@ public final class UiStyle {
     }
 
     /**
+     * Creates a touch button with separate idle, pressed and disabled artwork. The drawables
+     * may borrow texture regions or nine-patches. Use {@link #shape(UiShape)} to change the circular
+     * surface and hit area and {@link #pressAnimation(UiPressAnimation)} for optional feedback.
+     */
+    public static UiStyle virtualButton(UiTextStyle label, UiDrawable idle, UiDrawable held, UiDrawable disabled) {
+        UiStyle base = virtualButton(label, idle, held);
+        return base.disabled(base.background(disabled));
+    }
+
+    /**
      * Sets the background and returns this UI style.
      *
      * @param background the background

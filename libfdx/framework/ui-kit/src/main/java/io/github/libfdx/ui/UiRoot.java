@@ -1299,7 +1299,7 @@ public final class UiRoot implements Disposable, UiStateListener {
         ensureComposed();
         float x = uiX(event.x());
         float y = uiY(event.y());
-        if (pointer.releaseHold(event)) return true;
+        if (pointer.releaseHold(event, x, y)) return true;
         HitResult hit = hitTestResult(x, y);
         if (pointer.owns(event)) {
             pointer.up(event, x, y);
@@ -1555,6 +1555,8 @@ public final class UiRoot implements Disposable, UiStateListener {
     }
 
     UiStyle styleFor(UiNode node) {
+        if (node.type() == UiNodeType.JOYSTICK && UiJoystickStyle.of(node).skin != null)
+            return UiJoystickStyle.of(node).skin;
         UiStyle inline = node.modifier().inlineStyle();
         if (inline != null) {
             return inline;
@@ -1567,7 +1569,7 @@ public final class UiRoot implements Disposable, UiStateListener {
     }
 
     UiShape shapeFor(UiNode node) {
-        if (node.type() == UiNodeType.JOYSTICK) return UiShape.circle();
+        if (node.descriptor() instanceof UiJoystickState stick) return UiJoystickStyle.of(node).hitShape(stick.config);
         UiStyle style = styleFor(node);
         return style != null ? style.shape() : UiShape.rectangle();
     }

@@ -386,18 +386,25 @@ public final class UiG2DRenderer implements UiRenderer {
     }
 
     private void drawDrawable(UiRoot root, UiDrawable drawable, UiRect bounds, UiShape shape, float alpha) {
-        if (drawable == null || bounds.width() <= 0 || bounds.height() <= 0) return;
-        surfaceClip.surface(shape, bounds);
+        drawDrawable(root, drawable, bounds, shape, alpha, 0, 0);
+    }
+
+    // Translate cached, immutable bounds so moving artwork needs no rectangle per frame.
+    private void drawDrawable(UiRoot root, UiDrawable drawable, UiRect bounds, UiShape shape, float alpha,
+            float dx, float dy) {
+        if (drawable == null || drawable.type() == UiDrawableType.NONE || bounds.width() <= 0 || bounds.height() <= 0) return;
+        surfaceClip.surface(shape, bounds, dx, dy);
+        float x = bounds.x() + dx, y = bounds.y() + dy;
         try {
             if (drawable.type() == UiDrawableType.COLOR && drawable.color() != null) {
                 UiColor color = drawable.color();
-                drawRect(root, bounds, color.red(), color.green(), color.blue(), color.alpha() * alpha);
+                drawRect(root, x, y, bounds.width(), bounds.height(), color.red(), color.green(), color.blue(), color.alpha() * alpha);
             } else if (drawable.type() == UiDrawableType.TEXTURE && drawable.region() != null) {
-                drawRegion(root, drawable.region(), bounds.x(), bounds.y(), bounds.width(), bounds.height(),
+                drawRegion(root, drawable.region(), x, y, bounds.width(), bounds.height(),
                         1, 1, 1, alpha);
             } else if (drawable.type() == UiDrawableType.NINE_PATCH && drawable.ninePatch() != null) {
-                if (drawable.ninePatch().region() != null) drawNinePatch(root, drawable.ninePatch(), bounds, alpha);
-                else drawRect(root, bounds, 0.12f, 0.14f, 0.18f, alpha);
+                if (drawable.ninePatch().region() != null) drawNinePatch(root, drawable.ninePatch(), bounds, alpha, dx, dy);
+                else drawRect(root, x, y, bounds.width(), bounds.height(), 0.12f, 0.14f, 0.18f, alpha);
             }
         } finally {
             surfaceClip.clearSurface();
@@ -549,25 +556,31 @@ public final class UiG2DRenderer implements UiRenderer {
         UiJoystickState stick = (UiJoystickState) node.descriptor();
         UiStyle style = controlStyle(root, node);
         if (style == null) return;
+        UiJoystickStyle art = UiJoystickStyle.of(node);
         UiRect bounds = node.bounds();
-        float cx = bounds.x() + bounds.width() * 0.5f;
-        float cy = bounds.y() + bounds.height() * 0.5f;
-        float radius = Math.min(bounds.width(), bounds.height()) * 0.5f;
-        float thumb = radius * UiJoystickState.THUMB_FRACTION;
-        float travel = radius - thumb;
-        float mark = radius * 0.045f;
-        for (int i = 0; i < 4; i++) {
-            float offset = (i < 2 ? -1 : 1) * radius * 0.8f;
-            float x = cx + (i % 2 == 0 ? offset : 0);
-            float y = cy + (i % 2 == 1 ? offset : 0);
-            drawDrawable(root, style.foreground(), node.rendererRect(5, x - mark, y - mark,
-                    mark * 2, mark * 2), UiShape.circle(), alpha);
+        float cx = bounds.x() + bounds.width() * 0.5f + stick.baseOffsetX();
+        float cy = bounds.y() + bounds.height() * 0.5f + stick.baseOffsetY();
+        float w = art.baseWidth(bounds), h = art.baseHeight(bounds);
+        drawDrawable(root, style.background(), node.rendererRect(4, -w / 2, -h / 2, w, h),
+                art.baseShape(stick.config), alpha, cx, cy);
+        UiDrawable markers = art.skin == null ? style.foreground() : art.markers;
+        if (markers != null && markers.type() != UiDrawableType.NONE) {
+            float mark = Math.min(w, h) * 0.0225f;
+            UiRect dot = node.rendererRect(5, -mark, -mark, mark * 2, mark * 2);
+            for (int i = 0; i < 4; i++) {
+                float offset = i < 2 ? -0.4f : 0.4f;
+                drawDrawable(root, markers, dot, UiShape.circle(), alpha,
+                        cx + (i % 2 == 0 ? w * offset : 0), cy + (i % 2 == 1 ? h * offset : 0));
+            }
         }
-        UiDrawable handle = style.thumb() == null || style.thumb().type() == UiDrawableType.NONE
-                ? style.foreground() : style.thumb();
-        drawDrawable(root, handle, node.rendererRect(6, cx + stick.x() * travel - thumb,
-                cy - stick.y() * travel - thumb, thumb * 2, thumb * 2),
-                UiShape.circle(), stick.down() ? alpha : alpha * 0.82f);
+        UiDrawable handle = style.thumb();
+        if (art.skin == null) {
+            if (handle == null || handle.type() == UiDrawableType.NONE) handle = style.foreground();
+            if (!stick.down()) alpha *= 0.82f;
+        }
+        float hw = art.handleWidth(bounds), hh = art.handleHeight(bounds);
+        drawDrawable(root, handle, node.rendererRect(6, -hw / 2, -hh / 2, hw, hh), art.handleShape(),
+                alpha, cx + stick.handleOffsetX(), cy + stick.handleOffsetY());
     }
 
     private void drawSlider(UiRoot root, UiNode node, float alpha) {
@@ -1155,14 +1168,14 @@ public final class UiG2DRenderer implements UiRenderer {
                 node.bounds().height(), 1.0f, 1.0f, 1.0f, alpha);
     }
 
-    private void drawNinePatch(UiRoot root, UiNinePatch patch, UiRect bounds, float alpha) {
+    private void drawNinePatch(UiRoot root, UiNinePatch patch, UiRect bounds, float alpha, float dx, float dy) {
         patchLayout.set(patch, bounds);
         for (int row = 0; row < 3; row++) {
             for (int column = 0; column < 3; column++) {
                 drawPatchRegion(root, patch.region(), patchLayout.sourceX[column], patchLayout.sourceY[row],
                         patchLayout.sourceX[column + 1] - patchLayout.sourceX[column],
                         patchLayout.sourceY[row + 1] - patchLayout.sourceY[row],
-                        patchLayout.targetX[column], patchLayout.targetY[row],
+                        patchLayout.targetX[column] + dx, patchLayout.targetY[row] + dy,
                         patchLayout.targetX[column + 1] - patchLayout.targetX[column],
                         patchLayout.targetY[row + 1] - patchLayout.targetY[row], alpha);
             }
@@ -1780,6 +1793,7 @@ public final class UiG2DRenderer implements UiRenderer {
         }
         UiNodeType type = node.type();
         return type == UiNodeType.CHECKBOX
+                || type == UiNodeType.JOYSTICK
                 || type == UiNodeType.SWITCH
                 || type == UiNodeType.RADIO_BUTTON
                 || type == UiNodeType.SLIDER
