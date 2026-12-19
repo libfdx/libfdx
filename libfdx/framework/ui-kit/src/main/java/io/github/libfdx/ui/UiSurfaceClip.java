@@ -6,6 +6,7 @@ final class UiSurfaceClip {
     private UiNode node;
     private UiShape surface = UiShape.rectangle();
     private UiRect bounds;
+    private float offsetX, offsetY;
     private boolean ancestors;
     private UiNode boundary;
     float left;
@@ -26,8 +27,14 @@ final class UiSurfaceClip {
     }
 
     void surface(UiShape shape, UiRect bounds) {
+        surface(shape, bounds, 0, 0);
+    }
+
+    void surface(UiShape shape, UiRect bounds, float dx, float dy) {
         this.surface = shape;
         this.bounds = bounds;
+        offsetX = dx;
+        offsetY = dy;
     }
 
     void clearSurface() {
@@ -43,9 +50,10 @@ final class UiSurfaceClip {
         left = Float.NEGATIVE_INFINITY;
         right = Float.POSITIVE_INFINITY;
         if (!surface.rectangular()) {
-            left = surface.left(bounds, y);
-            right = surface.right(bounds, y);
-            if (y < bounds.y() || y > bounds.bottom()) right = left;
+            float local = y - offsetY;
+            left = surface.left(bounds, local) + offsetX;
+            right = surface.right(bounds, local) + offsetX;
+            if (local < bounds.y() || local > bounds.bottom()) right = left;
         }
         if (!ancestors) return;
         float worldY = node.renderY(y);

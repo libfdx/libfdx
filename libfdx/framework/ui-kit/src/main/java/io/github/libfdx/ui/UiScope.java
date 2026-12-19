@@ -365,9 +365,33 @@ public final class UiScope {
      */
     public UiNode button(String text, UiModifier modifier, Runnable action) {
         UiNode node = addNode(UiNodeType.BUTTON, null, interactive(modifier));
+        node.descriptor(null);
         node.text(text);
         node.action(action);
         return node;
+    }
+
+    /**
+     * A tap target with independent pointer capture. Releasing over this target runs the action
+     * on the UI thread. Use a blank label and a semantic label for image-only buttons.
+     * Defaults to the theme's virtual-button style.
+     */
+    public UiNode virtualButton(String text, UiModifier modifier, Runnable action) {
+        UiNode node = button(text, virtualStyle(modifier), action);
+        node.descriptor(UiPointerCapture.TAP);
+        return node;
+    }
+
+    /** Virtual tap button with custom child content, laid out like {@link #button(UiModifier, Runnable, UiContent)}. */
+    public UiNode virtualButton(UiModifier modifier, Runnable action, UiContent content) {
+        UiNode node = button(virtualStyle(modifier), action, content);
+        node.descriptor(UiPointerCapture.TAP);
+        return node;
+    }
+
+    private UiModifier virtualStyle(UiModifier modifier) {
+        UiModifier actual = modifier != null ? modifier : UiModifier.none();
+        return actual.style() != null || actual.inlineStyle() != null ? actual : actual.style("virtual-button");
     }
 
     /** Builds a button for continuous pointer input. Each finger releases independently. */
@@ -378,15 +402,28 @@ public final class UiScope {
         return node;
     }
 
-    /**
-     * Builds a circular analog joystick. The supplied state is borrowed and supports simultaneous
-     * use with other sticks and hold buttons. Use the style's background, foreground and thumb
-     * for the base, direction marks and handle.
-     */
+    /** Continuous input with custom child content. The state is borrowed for the life of the control. */
+    public UiNode holdButton(UiModifier modifier, UiHoldState state, UiContent content) {
+        Objects.requireNonNull(state);
+        UiNode node = button(modifier, state::activate, content);
+        node.descriptor(state);
+        return node;
+    }
+
+    /** Uses the theme or modifier background, foreground and thumb as base, marks and handle. */
     public UiNode joystick(UiModifier modifier, UiJoystickState state) {
+        return joystick(modifier, state, UiJoystickStyle.DEFAULT);
+    }
+
+    /**
+     * Builds a stick with a custom skin overriding the modifier's style. The modifier determines
+     * the activation area. Keep the borrowed state across compositions, one per simultaneous stick.
+     */
+    public UiNode joystick(UiModifier modifier, UiJoystickState state, UiJoystickStyle style) {
         Objects.requireNonNull(state);
         UiNode node = addNode(UiNodeType.JOYSTICK, null, modifier);
         node.descriptor(state);
+        node.value(Objects.requireNonNull(style));
         return node;
     }
 
@@ -402,6 +439,7 @@ public final class UiScope {
      */
     public UiNode button(UiModifier modifier, Runnable action, UiContent content) {
         UiNode node = addNode(UiNodeType.BUTTON, null, interactive(modifier));
+        node.descriptor(null);
         node.action(action);
         build(node, content);
         return node;

@@ -1,41 +1,63 @@
-name: Publish Browser Samples
-run-name: 'Browser samples for Snapshot #${{ github.event.workflow_run.run_number }} (${{ github.event.workflow_run.conclusion }})'
+name: Request Browser Samples
+run-name: >-
+  Browser samples for ${{ github.event.workflow_run.name }} #${{ github.event.workflow_run.run_number }}
+  ${{ github.event.workflow_run.head_sha != github.sha && '(superseded)' || '' }}
 
 on:
   workflow_run:
-    workflows: [Snapshot]
+    workflows: [Snapshot, Release]
     branches: [master]
     types: [completed]
 
 permissions: {}
 
 jobs:
-  publish:
+  request:
+    # For workflow_run, github.sha is the default branch tip when GitHub starts this run.
     if: >-
       github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.head_repository.full_name == github.repository
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.head_sha == github.sha &&
+      ((github.event.workflow_run.name == 'Snapshot' && github.event.workflow_run.event == 'push') ||
+       (github.event.workflow_run.name == 'Release' && github.event.workflow_run.event == 'workflow_dispatch'))
     runs-on: ubuntu-latest
     permissions:
       actions: read
+      contents: read
     concurrency:
-      group: notify-pages-from-snapshot
+      group: notify-pages
       cancel-in-progress: false
     env:
-      SNAPSHOT_SHA: ${{ github.event.workflow_run.head_sha }}
+      SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
     steps:
-      - name: Check for a newer verified commit
-        id: latest
+      - name: Check for overlapping publications and newer pushes
+        id: check
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          latest=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/workflow_snapshot.yml/runs?branch=master&event=push&status=success&per_page=1" --jq '.workflow_runs[0].run_number // 0')
-          [[ "$latest" =~ ^[0-9]+$ ]]
-          echo "number=$latest" >> "$GITHUB_OUTPUT"
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          # A manual Release can overlap a Snapshot of the same commit.
+          active=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs?branch=master&head_sha=$SOURCE_SHA&per_page=100" --jq '
+            .workflow_runs[] | select(.status != "completed") |
+            select(.path == ".github/workflows/workflow_snapshot.yml" or
+                   .path == ".github/workflows/workflow_release.yml") | .html_url')
+          if [[ -n "$active" ]]; then
+            printf 'Skipped while another publication is pending for `%s`: %s\n' "$SOURCE_SHA" "$active" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          # Master may have advanced while this job waited for a runner.
+          tip=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/master" --jq '.object.sha')
+          [[ "$tip" =~ ^[0-9a-f]{40}$ ]]
+          if [[ "$tip" != "$SOURCE_SHA" ]]; then
+            printf 'Skipped `%s` because master advanced to `%s`.\n' "$SOURCE_SHA" "$tip" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo 'ready=true' >> "$GITHUB_OUTPUT"
 
       - name: Trigger the website Pages workflow
         id: dispatch
-        if: github.event.workflow_run.run_number >= fromJSON(steps.latest.outputs.number)
+        if: steps.check.outputs.ready == 'true'
         env:
           GH_TOKEN: ${{ secrets.PAGES_DISPATCH_TOKEN }}
         run: |
@@ -43,12 +65,11 @@ jobs:
             echo '::error::PAGES_DISPATCH_TOKEN is unavailable in libfdx/libfdx.'
             exit 1
           fi
-          [[ "$SNAPSHOT_SHA" =~ ^[0-9a-f]{40}$ ]]
           run_url=$(gh workflow run pages.yml --repo libfdx/libfdx.github.io --ref master \
-            --field "libfdx_ref=$SNAPSHOT_SHA")
+            --field "libfdx_ref=$SOURCE_SHA")
           echo "$run_url"
           printf 'Requested [Pages build and deployment](%s) for `%s`.\n' \
-            "${run_url:-https://github.com/libfdx/libfdx.github.io/actions/workflows/pages.yml}" "$SNAPSHOT_SHA" >> "$GITHUB_STEP_SUMMARY"
+            "${run_url:-https://github.com/libfdx/libfdx.github.io/actions/workflows/pages.yml}" "$SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Report Pages dispatch failure
         if: failure() && steps.dispatch.outcome == 'failure'

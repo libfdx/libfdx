@@ -19,6 +19,7 @@ import io.github.libfdx.samples.cedarinlet.render.Wireframe;
 import io.github.libfdx.samples.cedarinlet.sky.CloudSky;
 import io.github.libfdx.samples.cedarinlet.sky.MistHabitat;
 import io.github.libfdx.samples.cedarinlet.ui.GraphicsSettings;
+import io.github.libfdx.samples.cedarinlet.ui.TouchControls;
 import io.github.libfdx.samples.cedarinlet.wildlife.ShoreMammals;
 import io.github.libfdx.samples.cedarinlet.wildlife.Wildlife;
 import io.github.libfdx.samples.cedarinlet.world.AlpineShore;
@@ -326,7 +327,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
     private boolean previewSun;
     private boolean nearDoor;
     private int lookFinger = -1, fingerX, fingerY;
-    private final UiJoystickState movement = new UiJoystickState();
+    private TouchControls touchControls;
     private final UiHoldState sprint = new UiHoldState();
     private final ShadowTileCache3D nearShadow = new ShadowTileCache3D(8);
     private final ShadowTileCache3D farShadow = new ShadowTileCache3D(64);
@@ -539,7 +540,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
                 @Override
                 public boolean pointerDown(PointerEvent e) {
                     if (mainMenu || settingsOpen || flight != null || !walking && view == View.ORBIT
-                            || e.button() != MouseButton.LEFT || movement.down() || hud.handlesPointerAt(e.x(), e.y()))
+                            || e.button() != MouseButton.LEFT || touchControls.movement().down() || hud.handlesPointerAt(e.x(), e.y()))
                         return false;
                     looking = true;
                     lookX = e.x();
@@ -706,6 +707,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
             GraphicsDevice device = fdx.graphics().main().device();
             graphicsSettings = new GraphicsSettings(fdx, !referenceRun,
                     mobile ? GraphicsSettings.Quality.PERFORMANCE : GraphicsSettings.Quality.FULL);
+            touchControls = new TouchControls(fdx, !referenceRun && mobile);
             if (checkpoint != null) checkpoint.accept("Preparing scene on " + device.providerId()
                     + " with " + graphicsSettings.quality() + " quality");
             directScenery = graphicsSettings.forceDirectScenery();
@@ -729,12 +731,8 @@ public final class CedarInletApplication extends ApplicationAdapter {
             hud.input(fdx.input(), hudInput);
             orbit.pointerRegion((x, y) -> !hud.handlesPointerAt(x, y));
             hud.theme(hud.theme()
-                    .style("paddleStick", UiStyle.style()
-                            .background(UiDrawable.color(UiColor.rgba8888(0x0d211f92)))
-                            .foreground(UiDrawable.color(UiColor.rgba8888(0xfff0ccd6)))
-                            .thumb(UiDrawable.color(UiColor.rgba8888(0xf3d6a4f5))))
-                    .style("touchAction", touchAction(0x102523bc, 0xfff4daff, 0x395e53ff))
-                    .style("touchActive", touchAction(0xe6c492e6, 0x142c2bff, 0xffefc9ff))
+                    .style("touchAction", TouchControls.button(0x102523bc, 0xfff4daff, 0x395e53ff))
+                    .style("touchActive", TouchControls.button(0xe6c492e6, 0x142c2bff, 0xffefc9ff))
                     .style("brass", UiStyle.style().background(UiDrawable.color(UiColor.rgba8888(0xd9b884ff))))
                     .style("wireFull", wireText(0xd3eaffff))
                     .style("wireReduced", wireText(0xffad55ff))
@@ -1640,7 +1638,8 @@ public final class CedarInletApplication extends ApplicationAdapter {
         boolean wide = height < 408 && available >= 472;
         float w = Math.max(1, Math.min(wide ? 600 : 448, available - 24));
         float room = Math.max(1, height - 24);
-        float body = wide ? 206 : 284;
+        boolean compact = touch && wide && room < 254;
+        float body = compact ? 216 : wide ? (touch ? 254 : 206) : (touch ? 336 : 284);
         float header = Math.max(0, Math.min(wide ? 50 : w * .33f, room - body));
         if (header < 36) header = 0;
         float h = Math.min(room, header + body);
@@ -1658,16 +1657,16 @@ public final class CedarInletApplication extends ApplicationAdapter {
                     if (h < body) {
                         card.scroll(Ui.modifier().size(w, h), scroll ->
                                 scroll.stack(Ui.modifier().size(w, body), content ->
-                                        menuActions(content, device, w, 0, wide)));
-                    } else menuActions(card, device, w, top, wide);
+                                        menuActions(content, device, w, 0, wide, compact)));
+                    } else menuActions(card, device, w, top, wide, compact);
                 }));
     }
 
-    private void menuActions(UiScope card, GraphicsDevice device, float width, float top, boolean wide) {
+    private void menuActions(UiScope card, GraphicsDevice device, float width, float top, boolean wide, boolean compact) {
         float pad = wide || width < 380 ? 12 : 24;
-        float gap = wide ? 6 : 8;
-        float row = wide ? 42 : 44;
-        float y = top + (wide ? 10 : 16);
+        float gap = compact ? 4 : wide ? 6 : 8;
+        float row = compact ? 38 : wide ? 42 : 44;
+        float y = top + (compact ? 5 : wide ? 10 : 16);
         float inner = width - pad * 2;
         float half = (inner - gap) / 2, third = (inner - gap * 2) / 3;
         float playWidth = wide ? third : showReport == null ? inner : inner - gap - 78;
@@ -1703,6 +1702,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
         if (switchRenderer != null) composeRendererSwitch(card, device, pad + span + gap, y, span, row);
         if (wide && showReport != null)
             card.button("Logs", Ui.modifier().offset(pad + last + gap, y).size(78, row).style("inletSettings"), showReport);
+        if (touch) touchControls.options(card, hud, pad, y + row + gap, half, row, gap);
     }
 
     private String timeStyle(TimeOfDay time) {
@@ -1815,16 +1815,10 @@ public final class CedarInletApplication extends ApplicationAdapter {
                 }));
     }
 
-    private static UiStyle touchAction(int fill, int ink, int pressed) {
-        return UiStyle.virtualButton(UiTextStyle.text().font(UiFonts.defaultFont(14)).size(14).color(UiColor.rgba8888(ink)),
-                UiDrawable.color(UiColor.rgba8888(fill)), UiDrawable.color(UiColor.rgba8888(pressed)));
-    }
-
     private void composeTouchControls(UiScope ui, float width, float height) {
         composeMenuButton(ui, width, 8);
         if (flight != null) return;
         float small = Math.min(width, height);
-        float size = Math.clamp(small * .31f, 100, 132);
         float diameter = Math.clamp(small * .15f, 48, 56);
         float gap = 8;
         float bottom = height - 26;
@@ -1832,17 +1826,14 @@ public final class CedarInletApplication extends ApplicationAdapter {
         float left = right - diameter - gap;
         float lower = bottom - diameter;
         float upper = lower - diameter - gap;
-        ui.joystick(Ui.modifier().offset(20, bottom - size).size(size, size).style("paddleStick")
-                .semanticLabel(walking ? "Move" : "Paddle and steer"), movement);
-        ui.button(nearDoor ? "Door" : "Dock", Ui.modifier().offset(left, upper).size(diameter, diameter)
-                .style(nearDoor ? "touchActive" : "touchAction"), nearDoor ? walker::toggleDoor : this::resetView);
-        ui.button(walking ? "Canoe" : "Walk", Ui.modifier().offset(right, upper).size(diameter, diameter)
-                .style("touchAction"), this::toggleWalk);
-        ui.button(walking ? "Lamp" : "View", Ui.modifier().offset(left, lower).size(diameter, diameter)
-                .style(walking && inspectionLamp ? "touchActive" : "touchAction"),
+        touchControls.stick(ui, width, height, walking ? "Move" : "Paddle and steer");
+        ui.virtualButton(nearDoor ? "Door" : "Dock", touchControls.action(width, left, upper, diameter, nearDoor),
+                nearDoor ? walker::toggleDoor : this::resetView);
+        ui.virtualButton(walking ? "Canoe" : "Walk", touchControls.action(width, right, upper, diameter, false),
+                this::toggleWalk);
+        ui.virtualButton(walking ? "Lamp" : "View", touchControls.action(width, left, lower, diameter, walking && inspectionLamp),
                 walking ? this::toggleLamp : this::cycleView);
-        ui.holdButton(walking ? "Run" : "Fast", Ui.modifier().offset(right, lower).size(diameter, diameter)
-                .style("touchActive"), sprint);
+        ui.holdButton(walking ? "Run" : "Fast", touchControls.action(width, right, lower, diameter, true), sprint);
     }
 
     private void composeRendererSwitch(UiScope ui, GraphicsDevice device, float x, float y, float width, float height) {
@@ -2043,6 +2034,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
     }
 
     private void navigate(float dt) {
+        UiJoystickState movement = touchControls.movement();
         float drive =
                 Math.clamp(
                         movement.y()
@@ -2330,7 +2322,9 @@ public final class CedarInletApplication extends ApplicationAdapter {
             int logicalWidth = Math.max(1, display.width()), logicalHeight = Math.max(1, display.height());
             sceneViewport.update(logicalWidth, logicalHeight, width, height);
             if (mobile) {
-                clearTouch();
+                // Fractional browser scaling can round a live viewport up and back by one CSS pixel.
+                if (Math.abs(hudViewport.screenWidth() - logicalWidth) > 1
+                        || Math.abs(hudViewport.screenHeight() - logicalHeight) > 1) clearTouch();
                 hudViewport.update(logicalWidth, logicalHeight);
                 hud.uiScale(Math.min(1f, hudViewport.scaleX()));
             }

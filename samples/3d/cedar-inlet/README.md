@@ -46,7 +46,9 @@ Choose **Play**, then press a movement key to take the helm. The FPS counter bes
 
 On foot, left-drag to look around. Walking follows the terrain, gangway, dock and freight floor. Water, trunks, rocks, cargo and walls block the route.
 
-On touch-first browsers the first tap requests fullscreen. If the browser declines or you exit fullscreen, the game continues in the visible viewport. Use the left stick to walk or paddle and steer. Drag outside the controls with another finger to look around. Hold **Fast** to paddle harder or **Run** to sprint. Tap **Walk** or **Canoe** to change travel mode. **View** changes cameras and **Dock** resets the canoe. On foot, **Lamp** toggles the flashlight and **Door** replaces **Dock** near a door.
+On touch-first browsers the first tap requests fullscreen. If the browser declines or you exit fullscreen, the game continues in the visible viewport. Use the stick to walk or paddle and steer. Drag outside the controls with another finger to look around. Hold **Fast** to paddle harder or **Run** to sprint. Tap **Walk** or **Canoe** to change travel mode. **View** changes cameras and **Dock** resets the canoe. On foot, **Lamp** toggles the flashlight and **Door** replaces **Dock** near a door.
+
+The bottom row of the touch menu shows the current control layout. Tap **Stick on left** to swap the stick and action buttons. Tap **Fixed stick** to cycle through **Floating** and **Dynamic** and back to **Fixed**. A floating stick starts where you touch the movement area. A dynamic stick also follows your finger when you drag beyond its normal reach. Touch-first browsers remember both choices locally when storage is available.
 
 ## Freight house
 
