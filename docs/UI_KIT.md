@@ -280,6 +280,28 @@ application-owned `UiHoldState`. Read `down()` for sustained movement and
 `consumePressed()` for one-shot actions such as jumping. Each pointer releases independently.
 Removing or disabling the control releases its held state.
 
+`ui.joystick(modifier, state)` displays a circular analog stick. Keep one
+`UiJoystickState` per stick outside the content lambda. Read `x()` (right)
+and `y()` (up) during gameplay. The vector has a maximum length of one and
+returns to zero on release. Each stick captures one pointer and works alongside
+other sticks and hold buttons. Use `root.releaseHolds()` when pausing play.
+
+```java
+var move = new UiJoystickState(0.12f);
+var run = new UiHoldState();
+root.setContent(ui -> ui.row(Ui.modifier().gap(16), row -> {
+    row.joystick(Ui.modifier().size(112, 112).semanticLabel("Move"), move);
+    row.holdButton("Run", Ui.modifier().size(56, 56).style("virtual-button"), run);
+}));
+```
+
+The joystick style uses the background for the base, the foreground for
+direction markers and the thumb drawable for the handle. For round action
+buttons, use the built-in `virtual-button` style or customize its label
+and pressed feedback with `UiStyle.virtualButton(...)`. When a camera
+receives input independently of UI Kit, use `root.handlesPointerAt(x, y)`
+to keep it from starting drags over controls.
+
 The optional shader-graph editor is one consumer of custom surfaces. UI Kit
 provides node-canvas editing convenience only; graph documents, compilation,
 runtime loading, and direct Java authoring remain headless. See

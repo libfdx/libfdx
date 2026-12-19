@@ -379,6 +379,18 @@ public final class UiScope {
     }
 
     /**
+     * Builds a circular analog joystick. The supplied state is borrowed and supports simultaneous
+     * use with other sticks and hold buttons. Use the style's background, foreground and thumb
+     * for the base, direction marks and handle.
+     */
+    public UiNode joystick(UiModifier modifier, UiJoystickState state) {
+        Objects.requireNonNull(state);
+        UiNode node = addNode(UiNodeType.JOYSTICK, null, modifier);
+        node.descriptor(state);
+        return node;
+    }
+
+    /**
      * Builds a button whose children form a horizontal row. Content is composed on the UI thread
      * using a callback-scoped UiScope. Unstyled text inherits the button's text style. Interactive
      * children receive their own input. The action runs when the button itself is activated.

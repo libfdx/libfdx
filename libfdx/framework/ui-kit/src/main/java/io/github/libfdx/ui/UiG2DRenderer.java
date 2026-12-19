@@ -316,6 +316,8 @@ public final class UiG2DRenderer implements UiRenderer {
             drawRadioButton(root, node, alpha);
         } else if (node.type() == UiNodeType.SLIDER) {
             drawSlider(root, node, alpha);
+        } else if (node.type() == UiNodeType.JOYSTICK) {
+            drawJoystick(root, node, alpha);
         } else if (node.type() == UiNodeType.PROGRESS_BAR) {
             drawProgressBar(root, node, alpha);
         } else if (node.type() == UiNodeType.LOADING_BAR) {
@@ -541,6 +543,31 @@ public final class UiG2DRenderer implements UiRenderer {
                 : contentX + Math.max(0.0f, contentWidth - boxSize) * 0.5f;
         return node.rendererRect(0, x, contentY + Math.max(0.0f, contentHeight - boxSize) * 0.5f,
                 boxSize, boxSize);
+    }
+
+    private void drawJoystick(UiRoot root, UiNode node, float alpha) {
+        UiJoystickState stick = (UiJoystickState) node.descriptor();
+        UiStyle style = controlStyle(root, node);
+        if (style == null) return;
+        UiRect bounds = node.bounds();
+        float cx = bounds.x() + bounds.width() * 0.5f;
+        float cy = bounds.y() + bounds.height() * 0.5f;
+        float radius = Math.min(bounds.width(), bounds.height()) * 0.5f;
+        float thumb = radius * UiJoystickState.THUMB_FRACTION;
+        float travel = radius - thumb;
+        float mark = radius * 0.045f;
+        for (int i = 0; i < 4; i++) {
+            float offset = (i < 2 ? -1 : 1) * radius * 0.8f;
+            float x = cx + (i % 2 == 0 ? offset : 0);
+            float y = cy + (i % 2 == 1 ? offset : 0);
+            drawDrawable(root, style.foreground(), node.rendererRect(5, x - mark, y - mark,
+                    mark * 2, mark * 2), UiShape.circle(), alpha);
+        }
+        UiDrawable handle = style.thumb() == null || style.thumb().type() == UiDrawableType.NONE
+                ? style.foreground() : style.thumb();
+        drawDrawable(root, handle, node.rendererRect(6, cx + stick.x() * travel - thumb,
+                cy - stick.y() * travel - thumb, thumb * 2, thumb * 2),
+                UiShape.circle(), stick.down() ? alpha : alpha * 0.82f);
     }
 
     private void drawSlider(UiRoot root, UiNode node, float alpha) {

@@ -1,7 +1,6 @@
 name: Graphics regression
 
 on:
-  workflow_call:
   workflow_dispatch:
     inputs:
       device:
@@ -14,14 +13,12 @@ permissions:
   contents: read
 
 concurrency:
-  # Supersede repeat PR and manual device checks, never another publication.
-  group: graphics-${{ github.workflow }}-${{ github.ref }}-${{ inputs.device || github.event.pull_request.number || github.run_id }}
+  group: graphics-${{ github.workflow }}-${{ github.ref }}-${{ inputs.device }}
   cancel-in-progress: true
 
 jobs:
   browser:
-    # Build and Upload has no device input, even for a manually started release.
-    if: &hosted inputs.device == '' || inputs.device == 'hosted'
+    if: &hosted inputs.device == 'hosted'
     strategy:
       fail-fast: false
       matrix:
@@ -55,7 +52,7 @@ jobs:
       task: ':tests:platform:android:validate_android_visuals_emulator'
       artifact: android-emulator-gles
 
-  # Never schedule a PR checkout on a private GPU or connected device.
+  # Only trusted master runs may use a private GPU or connected device.
   device:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && (inputs.device == 'android-device' || endsWith(inputs.device, '-gpu'))
     uses: ./.github/workflows/visual-regression.yml

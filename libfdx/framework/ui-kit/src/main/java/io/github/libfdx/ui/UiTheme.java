@@ -41,6 +41,10 @@ public final class UiTheme {
         styles.put("switch", controlStyle(0xc5ccd6ff, 0x2377d1ff, 0x20242cff));
         styles.put("radio-button", controlStyle(0xc5ccd6ff, 0x2377d1ff, 0x20242cff));
         styles.put("slider", controlStyle(0xc5ccd6ff, 0x2377d1ff, 0x20242cff));
+        styles.put("joystick", controlStyle(0xe9eef6aa, 0x254366bf, 0x20242cff)
+                .thumb(UiDrawable.color(UiColor.rgba8888(0x2377d1ee))));
+        styles.put("virtual-button", UiStyle.virtualButton(text, UiDrawable.color(UiColor.rgba8888(0xe9eef6cc)),
+                UiDrawable.color(UiColor.rgba8888(0x91c5ffff))));
         styles.put("progress-bar", controlStyle(0xd1d7e0ff, 0x249d65ff, 0x20242cff));
         styles.put("loading-indicator", controlStyle(0xd1d7e0ff, 0x2377d1ff, 0x20242cff));
         styles.put("divider", controlStyle(0x00000000, 0xb8c0ccff, 0x20242cff));
@@ -78,6 +82,10 @@ public final class UiTheme {
         styles.put("switch", controlStyle(0x303946ff, 0x47a8ffff, 0xf2f4f8ff));
         styles.put("radio-button", controlStyle(0x303946ff, 0x47a8ffff, 0xf2f4f8ff));
         styles.put("slider", controlStyle(0x303946ff, 0x47a8ffff, 0xf2f4f8ff));
+        styles.put("joystick", controlStyle(0x10192299, 0xf2f4f8bf, 0xf2f4f8ff)
+                .thumb(UiDrawable.color(UiColor.rgba8888(0x47a8ffee))));
+        styles.put("virtual-button", UiStyle.virtualButton(text, UiDrawable.color(UiColor.rgba8888(0x101922b8)),
+                UiDrawable.color(UiColor.rgba8888(0x205783ff))));
         styles.put("progress-bar", controlStyle(0x28313cff, 0x63cd8fff, 0xf2f4f8ff));
         styles.put("loading-indicator", controlStyle(0x28313cff, 0x47a8ffff, 0xf2f4f8ff));
         styles.put("divider", controlStyle(0x00000000, 0x465362ff, 0xf2f4f8ff));

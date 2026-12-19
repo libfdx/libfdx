@@ -131,6 +131,7 @@ public final class WebBootstrapRunner {
                 page.waitForFunction("() => window.libfdxBootstrapProbe?.created===1");
                 if (mobile) {
                     page.waitForFunction("() => document.querySelector('canvas').width===618 && document.querySelector('canvas').height===1163");
+                    verifyFullscreenRefusal(page);
                     page.setViewportSize(740, 268);
                     page.waitForFunction("() => document.querySelector('canvas').width===1110 && document.querySelector('canvas').height===402");
                     page.evaluate("""
@@ -200,6 +201,27 @@ public final class WebBootstrapRunner {
         }
         if (!identity.toString().equals(page.evaluate("window.libfdxBootstrapProbe.compilerIdentity")))
             throw new AssertionError("Compiled compiler fingerprint differs from packaged binaries");
+    }
+
+    private static void verifyFullscreenRefusal(Page page) {
+        page.evaluate("""
+                () => {
+                    window.fullscreenRequests = [];
+                    Object.defineProperty(document, 'fullscreenEnabled', {configurable:true, value:true});
+                    document.documentElement.requestFullscreen = options => {
+                        window.fullscreenRequests.push([options.navigationUI, navigator.userActivation.isActive]);
+                        return Promise.reject(new TypeError('fullscreen denied'));
+                    };
+                    document.querySelector('canvas').dispatchEvent(new MouseEvent('mousedown', {button:0}));
+                }
+                """);
+        require(page, "() => window.fullscreenRequests.length === 0", "Synthetic fullscreen request");
+        page.touchscreen().tap(64, 64);
+        page.touchscreen().tap(96, 96);
+        require(page, """
+                () => window.fullscreenRequests.length === 1 && window.fullscreenRequests[0][0] === 'hide'
+                    && window.fullscreenRequests[0][1] && !document.getElementById('libfdx-error')
+                """, "Expected one non-fatal fullscreen request inside a touch gesture");
     }
 
     private static void verifyMobileReport(Page page) {

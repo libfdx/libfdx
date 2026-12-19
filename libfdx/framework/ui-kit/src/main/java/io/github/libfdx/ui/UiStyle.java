@@ -95,6 +95,18 @@ public final class UiStyle {
     }
 
     /**
+     * Circular touch target for a button or hold button, with a centered single-line label.
+     * The shorter side of the bounds determines the diameter for both drawing and hit testing.
+     * A null label style uses the default text style. Null drawables are transparent.
+     */
+    public static UiStyle virtualButton(UiTextStyle label, UiDrawable idle, UiDrawable held) {
+        UiTextStyle text = label != null ? label : UiTextStyle.text();
+        UiStyle base = DEFAULT.shape(UiShape.circle()).text(text.align(UiTextAlign.CENTER).wrap(false))
+                .background(idle);
+        return base.pressed(base.background(held));
+    }
+
+    /**
      * Sets the background and returns this UI style.
      *
      * @param background the background

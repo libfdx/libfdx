@@ -28,6 +28,7 @@ public final class WebApplicationConfig extends ApplicationConfig {
     private String canvasId = "libfdx-canvas";
     private float maxPixelRatio = Float.MAX_VALUE;
     private boolean fitVisualViewport;
+    private boolean fullscreenOnFirstInteraction;
     private String[] deferredAssets = new String[0];
     private PipelineFailureAction pipelineFailureAction;
 
@@ -197,6 +198,22 @@ public final class WebApplicationConfig extends ApplicationConfig {
      */
     public WebApplicationConfig fitVisualViewport(boolean enabled) {
         fitVisualViewport = enabled;
+        return this;
+    }
+
+    /** Whether the first canvas tap or mouse press requests fullscreen. Off by default. */
+    public boolean fullscreenOnFirstInteraction() {
+        return fullscreenOnFirstInteraction;
+    }
+
+    /**
+     * Requests fullscreen for the document on the first canvas tap or primary mouse press.
+     * Browsers require user activation and may decline. The game continues in the existing
+     * viewport on refusal. Exiting fullscreen does not trigger another automatic request.
+     * Use a window-sized canvas or {@link #fitVisualViewport(boolean)} to fill the available area.
+     */
+    public WebApplicationConfig fullscreenOnFirstInteraction(boolean enabled) {
+        fullscreenOnFirstInteraction = enabled;
         return this;
     }
 

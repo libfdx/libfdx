@@ -103,6 +103,8 @@ final class UiMeasurement {
                             ? text.width() + RADIO_SIZE + CHECKBOX_LABEL_GAP
                             : RADIO_SIZE + padding.horizontal(),
                     Math.max(RADIO_SIZE + padding.vertical(), text.height()));
+        } else if (node.type() == UiNodeType.JOYSTICK) {
+            size = node.layoutSize(SIZE_PREFERRED_BASE, 112, 112);
         } else if (node.type() == UiNodeType.SLIDER) {
             size = node.layoutSize(SIZE_PREFERRED_BASE,
                     160.0f + padding.horizontal(), 24.0f + padding.vertical());

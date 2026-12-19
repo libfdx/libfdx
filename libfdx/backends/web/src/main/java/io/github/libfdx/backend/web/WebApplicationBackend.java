@@ -82,6 +82,7 @@ public final class WebApplicationBackend implements ApplicationBackend, Applicat
     private HTMLCanvasElement canvas;
     private float maxPixelRatio;
     private boolean fitVisualViewport;
+    private boolean fullscreenPending;
     private GraphicsAttachment graphics;
     private DefaultInput input;
     private WebGamepads gamepads;
@@ -179,6 +180,7 @@ public final class WebApplicationBackend implements ApplicationBackend, Applicat
             this.listener = listener;
             maxPixelRatio = actualConfig.maxPixelRatio();
             fitVisualViewport = actualConfig.fitVisualViewport();
+            fullscreenPending = actualConfig.fullscreenOnFirstInteraction();
             DisplayConfig displayConfig = actualConfig.displayConfig();
             setDocumentTitle(displayConfig.title());
             canvas = getOrCreateCanvas(actualConfig.canvasId(), fitVisualViewport ? 0 : displayConfig.width(),
@@ -271,6 +273,7 @@ public final class WebApplicationBackend implements ApplicationBackend, Applicat
             public void handleEvent(MouseEvent event) {
                 cursor.beginUserGesture();
                 focusCanvas(canvas);
+                if (event.getButton() == 0) enterFullscreenIfRequested(event);
                 event.preventDefault();
                 updateMousePosition(event);
                 input.dispatchPointerDown(mapMouseButton(event.getButton()), roundedMouseX(), roundedMouseY());
@@ -332,6 +335,8 @@ public final class WebApplicationBackend implements ApplicationBackend, Applicat
                     return;
                 }
                 event.preventDefault();
+                // Touch activation is available at touchend, before the next animation frame.
+                enterFullscreenIfRequested(event);
                 dispatchTouches(event, TouchDispatch.UP);
             }
         }));
@@ -341,7 +346,7 @@ public final class WebApplicationBackend implements ApplicationBackend, Applicat
                 if (textInputController != null && textInputController.handlesEvent(event)) {
                     return;
                 }
-                event.preventDefault();
+                // A cancelled gesture still releases all its pointers. It has no default action.
                 dispatchTouches(event, TouchDispatch.UP);
             }
         }));
@@ -417,6 +422,28 @@ public final class WebApplicationBackend implements ApplicationBackend, Applicat
         }
         return (int) Math.round(value);
     }
+
+    private void enterFullscreenIfRequested(Event event) {
+        if (fullscreenPending && requestFullscreen(event)) fullscreenPending = false;
+    }
+
+    // Keep the entire document visible, including diagnostics and platform text input.
+    @JSBody(params = "event", script = """
+            if (!event.isTrusted) return false;
+            var root = document.documentElement;
+            if (document.fullscreenElement || !document.fullscreenEnabled || !root.requestFullscreen) return true;
+            function declined(error) {
+                console.warn('libFDX fullscreen unavailable', error);
+            }
+            try {
+                var request = root.requestFullscreen({navigationUI: 'hide'});
+                if (request) request.catch(declined);
+            } catch (error) {
+                declined(error);
+            }
+            return true;
+            """)
+    private static native boolean requestFullscreen(Event event);
 
     private void dispatchTouches(TouchEvent event, TouchDispatch dispatch) {
         if (input == null || event == null || event.getChangedTouches() == null) {

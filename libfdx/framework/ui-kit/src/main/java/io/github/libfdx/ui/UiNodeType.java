@@ -35,5 +35,6 @@ public enum UiNodeType {
     POPUP,
     TOOLTIP,
     ITEM,
-    CUSTOM
+    CUSTOM,
+    JOYSTICK
 }
