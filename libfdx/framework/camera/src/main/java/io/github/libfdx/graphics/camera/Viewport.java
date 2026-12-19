@@ -30,41 +30,53 @@ import io.github.libfdx.math.Vector3;
  * to preserve framing across aspect ratios. Skip updates and drawing while minimized.
  */
 public final class Viewport implements CameraPointerRegion {
-    /** How a design area maps to the available target. */
-    public enum Style { FIT, FILL, STRETCH, EXTEND, SCREEN }
+    /** Descriptive label only. Custom sizing does not require adding a new enum value. */
+    public enum Style { FIT, FILL, STRETCH, EXTEND, SCREEN, CUSTOM }
 
-    private final Style style;
-    private final float designWidth, designHeight, maxWidth, maxHeight;
-    private float worldWidth, worldHeight;
+    private final ViewportLayout pending = new ViewportLayout();
+    private ViewportStrategy strategy;
+    private int displayWidth, displayHeight, targetWidth, targetHeight;
+    private float worldWidth, worldHeight, centerX, centerY, perspectiveWidth, referenceHeight;
     private float screenX, screenY, screenWidth, screenHeight;
     private int framebufferX, framebufferY, framebufferWidth, framebufferHeight;
 
-    private Viewport(Style style, float width, float height, float maxWidth, float maxHeight) {
-        if (!(width > 0 && height > 0) || !Float.isFinite(width) || !Float.isFinite(height))
-            throw new FdxException("Viewport dimensions must be positive and finite");
-        if (!Float.isFinite(maxWidth) || !Float.isFinite(maxHeight)
-                || (maxWidth != 0 && maxWidth < width) || (maxHeight != 0 && maxHeight < height))
-            throw new FdxException("Viewport limits must be zero or at least the minimum size");
-        this.style = style;
-        designWidth = width;
-        designHeight = height;
-        this.maxWidth = maxWidth;
-        this.maxHeight = maxHeight;
+    /** Retains the supplied strategy. Call update with the initial sizes before drawing. */
+    public Viewport(ViewportStrategy strategy) {
+        if (strategy == null) throw new FdxException("Expected a viewport strategy");
+        this.strategy = strategy;
+    }
+
+    /** Returns the active strategy, including any application-defined implementation. */
+    public ViewportStrategy strategy() {
+        return strategy;
+    }
+
+    /**
+     * Switches strategies on the render thread, reusing the last known dimensions if available.
+     * A failed layout leaves the previous strategy and mapping intact. Passing the same instance
+     * is a no-op. To refresh a mutable strategy, call update. Reapply the result to the camera.
+     */
+    public Viewport strategy(ViewportStrategy next) {
+        if (next == null) throw new FdxException("Expected a viewport strategy");
+        if (next == strategy) return this;
+        if (displayWidth != 0) return update(next, displayWidth, displayHeight, targetWidth, targetHeight);
+        strategy = next;
+        return this;
     }
 
     /** Shows the entire design at uniform scale, centering it between any unused bars. */
     public static Viewport fit(float width, float height) {
-        return new Viewport(Style.FIT, width, height, 0, 0);
+        return new Viewport(new FitViewport(width, height));
     }
 
     /** Uniformly covers the target by cropping the design about its center. */
     public static Viewport fill(float width, float height) {
-        return new Viewport(Style.FILL, width, height, 0, 0);
+        return new Viewport(new FillViewport(width, height));
     }
 
     /** Maps the entire design to the entire target with independent X and Y scaling. */
     public static Viewport stretch(float width, float height) {
-        return new Viewport(Style.STRETCH, width, height, 0, 0);
+        return new Viewport(new StretchViewport(width, height));
     }
 
     /** Shows at least the design area and reveals additional world along the longer axis. */
@@ -74,7 +86,7 @@ public final class Viewport implements CameraPointerRegion {
 
     /** Limits extension independently on each axis. Zero means unlimited. Excess space becomes bars. */
     public static Viewport extend(float minWidth, float minHeight, float maxWidth, float maxHeight) {
-        return new Viewport(Style.EXTEND, minWidth, minHeight, maxWidth, maxHeight);
+        return new Viewport(new ExtendViewport(minWidth, minHeight, maxWidth, maxHeight));
     }
 
     /** Maps one world unit to one logical display pixel. */
@@ -84,7 +96,7 @@ public final class Viewport implements CameraPointerRegion {
 
     /** Uses the specified number of world units per logical display pixel, independent of density. */
     public static Viewport screen(float unitsPerPixel) {
-        return new Viewport(Style.SCREEN, unitsPerPixel, unitsPerPixel, 0, 0);
+        return new Viewport(new ScreenViewport(unitsPerPixel));
     }
 
     /** Updates a target whose input and framebuffer dimensions coincide. */
@@ -104,41 +116,44 @@ public final class Viewport implements CameraPointerRegion {
      * with {@link Camera#viewport(Viewport)} before rendering again.
      */
     public Viewport update(int displayWidth, int displayHeight, int targetWidth, int targetHeight) {
+        return update(strategy, displayWidth, displayHeight, targetWidth, targetHeight);
+    }
+
+    /** Selects a strategy and resizes in a single update when input and target dimensions coincide. */
+    public Viewport update(ViewportStrategy next, int width, int height) {
+        return update(next, width, height, width, height);
+    }
+
+    /**
+     * Selects a strategy and resizes in one call. The strategy receives only the new dimensions.
+     * Neither the strategy nor the previous layout is replaced if the calculation fails.
+     * The viewport and built-in strategies allocate no objects during a successful update.
+     */
+    public Viewport update(ViewportStrategy next, int displayWidth, int displayHeight, int targetWidth, int targetHeight) {
+        if (next == null) throw new FdxException("Expected a viewport strategy");
         if (displayWidth < 1 || displayHeight < 1 || targetWidth < 1 || targetHeight < 1)
             throw new FdxException("Display and render target sizes must be positive");
 
-        double w = designWidth, h = designHeight;
-        double aspect = (double) targetWidth / targetHeight;
-        if (style == Style.SCREEN) {
-            w *= displayWidth;
-            h *= displayHeight;
-        } else if (style == Style.EXTEND) {
-            if (aspect > w / h) {
-                w = h * aspect;
-                if (maxWidth > 0) w = Math.min(w, maxWidth);
-            } else {
-                h = w / aspect;
-                if (maxHeight > 0) h = Math.min(h, maxHeight);
-            }
-        } else if (style == Style.FILL) {
-            // Keep the GPU rectangle inside the attachment, even on providers that reject
-            // negative offsets. The camera sees the centered portion of the design.
-            if (aspect > w / h) h = w / aspect;
-            else w = h * aspect;
-        }
-        if (!Float.isFinite((float) w) || !Float.isFinite((float) h) || (float) w <= 0 || (float) h <= 0)
-            throw new FdxException("Viewport world size is out of range");
-        worldWidth = (float) w;
-        worldHeight = (float) h;
-        framebufferWidth = targetWidth;
-        framebufferHeight = targetHeight;
-        if (style == Style.FIT || style == Style.EXTEND) {
-            double scale = Math.min(targetWidth / w, targetHeight / h);
-            framebufferWidth = Math.max(1, (int) Math.round(w * scale));
-            framebufferHeight = Math.max(1, (int) Math.round(h * scale));
-        }
-        framebufferX = (targetWidth - framebufferWidth) / 2;
-        framebufferY = (targetHeight - framebufferHeight) / 2;
+        // A strategy that forgets to write a rectangle must not inherit the last result.
+        pending.width = 0;
+        next.update(pending, displayWidth, displayHeight, targetWidth, targetHeight);
+        pending.validate(targetWidth, targetHeight);
+
+        strategy = next;
+        this.displayWidth = displayWidth;
+        this.displayHeight = displayHeight;
+        this.targetWidth = targetWidth;
+        this.targetHeight = targetHeight;
+        worldWidth = pending.worldWidth;
+        worldHeight = pending.worldHeight;
+        centerX = pending.centerX;
+        centerY = pending.centerY;
+        perspectiveWidth = pending.perspectiveWidth;
+        referenceHeight = pending.referenceHeight;
+        framebufferX = pending.x;
+        framebufferY = pending.y;
+        framebufferWidth = pending.width;
+        framebufferHeight = pending.height;
         double dx = (double) displayWidth / targetWidth;
         double dy = (double) displayHeight / targetHeight;
         screenX = (float) (framebufferX * dx);
@@ -187,17 +202,20 @@ public final class Viewport implements CameraPointerRegion {
     /**
      * Vertical angle in degrees for a perspective camera. Pass the original design angle on each
      * update. Extend widens the vertical view on tall displays and fill crops it on wide displays.
-     * Other styles keep the supplied angle.
+     * Strategies can set a custom {@link ViewportLayout#referenceHeight} for this adjustment.
      */
     public float verticalFieldOfView(float designDegrees) {
         if (framebufferWidth == 0 || !(designDegrees > 0 && designDegrees < 180))
             throw new FdxException("Expected an updated viewport and a field of view between 0 and 180 degrees");
-        if (style == Style.SCREEN || worldHeight == designHeight) return designDegrees;
-        double tangent = Math.tan(Math.toRadians(designDegrees) * .5) * worldHeight / designHeight;
+        if (worldHeight == referenceHeight) return designDegrees;
+        double tangent = Math.tan(Math.toRadians(designDegrees) * .5) * worldHeight / referenceHeight;
         return (float) Math.toDegrees(2 * Math.atan(tangent));
     }
 
-    public Style style() { return style; }
+    float perspectiveWidth() { return perspectiveWidth; }
+
+    /** Returns the strategy's descriptive label. */
+    public Style style() { return strategy.style(); }
 
     public float worldWidth() { return worldWidth; }
 
@@ -209,11 +227,11 @@ public final class Viewport implements CameraPointerRegion {
     /** Logical vertical pixels per world unit at zoom one. */
     public float scaleY() { return worldHeight > 0 ? screenHeight / worldHeight : 0; }
 
-    /** Horizontal center of the original design for fill, or of the visible world otherwise. */
-    public float centerX() { return (style == Style.FILL ? designWidth : worldWidth) * .5f; }
+    /** Horizontal world position used to center an orthographic camera. */
+    public float centerX() { return centerX; }
 
-    /** Vertical center of the original design for fill, or of the visible world otherwise. */
-    public float centerY() { return (style == Style.FILL ? designHeight : worldHeight) * .5f; }
+    /** Vertical world position used to center an orthographic camera. */
+    public float centerY() { return centerY; }
 
     public float screenX() { return screenX; }
 

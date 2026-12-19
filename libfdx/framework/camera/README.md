@@ -11,6 +11,46 @@ Create a [Viewport](src/main/java/io/github/libfdx/graphics/camera/Viewport.java
 | `Viewport.stretch(960, 540)` | Scales each axis independently. Circles can become ellipses. |
 | `Viewport.screen()` | Uses one world unit per logical display pixel. Use `screen(0.5f)` for two logical pixels per unit. |
 
+## Switch strategies at runtime
+
+Each factory creates a viewport and a sizing strategy. For example, `Viewport.fit(960, 540)` is equivalent to `new Viewport(new FitViewport(960, 540))`. Keep the viewport attached to your input controller and reuse the strategies when the player changes modes.
+
+```java
+var fit = new FitViewport(960, 540);
+var extend = new ExtendViewport(960, 540);
+var view = new Viewport(fit);
+view.update(display);
+
+// Switching uses the last display and framebuffer dimensions immediately.
+view.strategy(extend);
+camera.viewport(view, true).update();
+
+// If the size also changes, compute just the new layout.
+view.update(fit, display.width(), display.height(), targetWidth, targetHeight);
+camera.viewport(view, true).update();
+```
+
+Before the first update, `strategy(next)` only selects the strategy. Selecting the same instance again does nothing. Call `update` to refresh a strategy whose settings changed. Built-in strategies are immutable and shareable. Switching between existing instances and updating a viewport reuse its storage. Custom implementations control their own allocations.
+
+## Define a custom layout
+
+Implement [ViewportStrategy](src/main/java/io/github/libfdx/graphics/camera/ViewportStrategy.java) in a class or lambda. This example gives the right player half the target and keeps the world 540 units tall.
+
+```java
+ViewportStrategy rightPlayer = (layout, displayWidth, displayHeight, targetWidth, targetHeight) -> {
+    int x = targetWidth / 2;
+    int width = targetWidth - x;
+    layout.set(540f * width / targetHeight, 540, x, 0, width, targetHeight);
+};
+var right = new Viewport(rightPlayer).update(display);
+camera.viewport(right, true).update();
+right.apply(pass);
+```
+
+The render thread passes a borrowed [ViewportLayout](src/main/java/io/github/libfdx/graphics/camera/ViewportLayout.java) to the strategy. Use `set` to specify world dimensions and a bottom-left rectangle in physical pixels, or `fit` to center the world at a uniform scale. Both reset optional overrides. Chain `center`, `perspectiveAspect` or `referenceHeight` to change the camera framing. Never retain this output. The viewport derives the logical input region from the same pixel edges.
+
+An invalid rectangle, invalid framing or a thrown exception leaves the last successful mapping and strategy in place. Use `view.strategy()` to inspect the active instance. The existing `style()` label defaults to `CUSTOM` for application strategies.
+
 ## Draw and pick with the same layout
 
 ```java
@@ -48,6 +88,6 @@ view.update(display);
 camera.viewport(view).fieldOfView(view.verticalFieldOfView(44)).update();
 ```
 
-This keeps the original composition visible on tall phones and reveals more scenery on wide displays. For a fixed vertical angle, set the field of view once and only update the viewport. Cedar Inlet uses separate layouts for the scene and the HUD so camera zoom leaves touch targets unchanged.
+This keeps the original composition visible on tall phones and reveals more scenery on wide displays. For a fixed vertical angle, set the field of view once and only update the viewport. Cedar Inlet uses an `ExtendViewport` for the scene. Its independent mobile HUD switches between a `ScreenViewport` and an `ExtendViewport` when the available space falls below 320 by 240 logical pixels.
 
 For whole-number pixel-art scaling with Batch2D, see [PixelArtViewport](../g2d/src/main/java/io/github/libfdx/graphics/g2d/PixelArtViewport.java).

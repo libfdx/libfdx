@@ -19,6 +19,123 @@ class ViewportTest {
     private static final float EPSILON = .0005f;
 
     @Test
+    void switchesStrategiesInPlaceAndKeepsTheLastDisplayAndTargetSizes() {
+        var fit = new FitViewport(4, 3);
+        var pixels = new ScreenViewport(.5f);
+        var view = new Viewport(fit);
+        CameraPointerRegion input = view;
+        assertSame(view, view.strategy(pixels));
+        assertEquals(0, view.framebufferWidth());
+        view.update(800, 450, 1200, 675);
+        assertEquals(400, view.worldWidth());
+        assertTrue(input.contains(10, 80));
+        assertSame(view, view.strategy(fit));
+        assertSame(fit, view.strategy());
+        assertBounds(view, 150, 0, 900, 675);
+        assertFalse(input.contains(10, 80));
+        assertTrue(input.contains(100, 80));
+
+        assertSame(view, view.update(pixels, 450, 800, 675, 1200));
+        assertEquals(225, view.worldWidth());
+        assertEquals(400, view.worldHeight());
+        assertBounds(view.strategy(fit), 0, 347, 675, 506);
+        assertFalse(input.contains(100, 80));
+        assertTrue(input.contains(100, 400));
+    }
+
+    @Test
+    void customLayoutControlsPickingCenterAndPerspectiveWithoutAStyleBranch() {
+        ViewportStrategy inset = (out, dw, dh, tw, th) ->
+                out.set(dw / 2f, dh / 2f, tw / 4, th / 8, tw / 2, th / 2)
+                        .center(-15, 10).perspectiveAspect(1.5f).referenceHeight(100);
+        var view = new Viewport(inset).update(400, 300, 1000, 600);
+        assertEquals(Viewport.Style.CUSTOM, view.style());
+        assertBounds(view, 250, 75, 500, 300);
+        assertEquals(100, view.screenX());
+        assertEquals(112.5f, view.screenY());
+        assertFalse(view.contains(200, 112));
+        assertTrue(view.contains(200, 113));
+        assertFalse(view.contains(300, 187));
+        var camera = new Camera().viewport(view, true).update();
+        assertEquals(-15, camera.position().x());
+        assertEquals(10, camera.position().y());
+        var point = new Vector3(-15, 10, 0);
+        view.project(camera, point, point);
+        assertEquals(200, point.x(), EPSILON);
+        assertEquals(187.5, point.y(), EPSILON);
+        view.unproject(camera, point, point);
+        assertEquals(-15, point.x(), EPSILON);
+        assertEquals(10, point.y(), EPSILON);
+        camera.projection(CameraProjection.PERSPECTIVE).viewport(view);
+        assertEquals(450, camera.viewportWidth());
+        assertEquals(300, camera.viewportHeight());
+        assertEquals(Math.toDegrees(2 * Math.atan(1.5)), view.verticalFieldOfView(90), EPSILON);
+
+        // All optional overrides must be reset even when the same output storage is reused.
+        view.strategy(new ScreenViewport());
+        camera.viewport(view);
+        assertEquals(1000, camera.viewportWidth());
+        assertEquals(600, camera.viewportHeight());
+        assertEquals(200, view.centerX());
+        assertEquals(150, view.centerY());
+        assertEquals(90, view.verticalFieldOfView(90));
+    }
+
+    @Test
+    void simultaneousSwitchAndResizeCallsTheStrategyOnceWithTheNewSize() {
+        var view = Viewport.screen().update(200, 100);
+        int[] calls = {0};
+        ViewportStrategy panel = (out, dw, dh, tw, th) -> {
+            calls[0]++;
+            assertEquals(800, dw);
+            assertEquals(600, dh);
+            out.set(400, 600, tw / 2, 0, tw - tw / 2, th);
+        };
+        view.update(panel, 800, 600);
+        view.strategy(panel);
+        assertEquals(1, calls[0]);
+        assertBounds(view, 400, 0, 400, 600);
+        view.update(800, 600, 1601, 1200);
+        assertEquals(2, calls[0]);
+        assertBounds(view, 800, 0, 801, 1200);
+        assertTrue(view.contains(400, 300));
+    }
+
+    @Test
+    void failedCustomStrategiesPreserveTheLastValidStrategyAndAllItsDimensions() {
+        var fit = new FitViewport(4, 3);
+        var view = new Viewport(fit).update(400, 300, 800, 600);
+        assertThrows(FdxException.class, () -> new Viewport(null));
+        assertThrows(FdxException.class, () -> view.strategy(null));
+        assertThrows(FdxException.class, () -> view.update(null, 1, 1));
+        ViewportStrategy[] invalid = {
+                (out, dw, dh, tw, th) -> {},
+                (out, dw, dh, tw, th) -> out.set(1, 1, 0, 0, 0, th),
+                (out, dw, dh, tw, th) -> out.set(1, 1, -1, 0, tw, th),
+                (out, dw, dh, tw, th) -> out.set(1, 1, Integer.MAX_VALUE, 0, 10, th),
+                (out, dw, dh, tw, th) -> out.set(1, 1, 0, 1, tw, th),
+                (out, dw, dh, tw, th) -> out.set(Float.NaN, 1, 0, 0, tw, th),
+                (out, dw, dh, tw, th) -> out.set(1, 1, 0, 0, tw, th).center(0, Float.POSITIVE_INFINITY),
+                (out, dw, dh, tw, th) -> out.set(1, 1, 0, 0, tw, th).referenceHeight(0),
+                (out, dw, dh, tw, th) -> out.set(1, 1, 0, 0, tw, th).perspectiveAspect(-1)
+        };
+        for (var bad : invalid) {
+            assertThrows(FdxException.class, () -> view.strategy(bad));
+            assertSame(fit, view.strategy());
+            assertBounds(view, 0, 0, 800, 600);
+        }
+        assertThrows(IllegalStateException.class, () -> view.update((out, dw, dh, tw, th) -> {
+            out.set(2, 2, 1, 1, 5, 5);
+            throw new IllegalStateException("Failed after writing layout");
+        }, 300, 900));
+        assertSame(fit, view.strategy());
+        assertEquals(4, view.worldWidth());
+        assertEquals(400, view.screenWidth());
+        assertBounds(view.strategy(new ScreenViewport()), 0, 0, 800, 600);
+        assertEquals(400, view.worldWidth());
+    }
+
+    @Test
     void fitUsesTheSameRoundedEdgesForRenderingAndLogicalInput() {
         var view = Viewport.fit(16, 9);
         var display = (Display) Proxy.newProxyInstance(Display.class.getClassLoader(),
