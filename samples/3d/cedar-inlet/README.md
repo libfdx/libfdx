@@ -8,7 +8,7 @@ A direct start at either shore opens a break in the morning clouds. Choose a tim
 
 For the windowless room, go straight through **01 Dispatch** to the **04 Switchgear** sign on the far wall. Switch on the flashlight and turn right at the yellow arrow. Turn left around the end of the partition and take a few steps toward the meters to clear the storage rack. The room stays dark even in the afternoon.
 
-Follow the trail to the dock and turn inland at the foot of the gangway. Climb the four steps to the keeper’s cabin. Press **Q** close to the green door, or tap **Door** on the touchscreen toolbar. Stand clear of the inward swing. You can close the door from inside. The table, bed, stove and cabinets have solid footprints.
+Follow the trail to the dock and turn inland at the foot of the gangway. Climb the four steps to the keeper’s cabin. Press **Q** close to the green door, or tap **Door** on the touchscreen. Stand clear of the inward swing. You can close the door from inside. The table, bed, stove and cabinets have solid footprints.
 
 Select **Morning**, **Afternoon** or **Night** in the main or pause menu. These set the starting sun or moon position, sky lighting and local reflections. The first morning selection loads a second panorama and probe.
 
@@ -44,7 +44,9 @@ Desktop uses a bounded worker pool for loading and mesh preparation. The browser
 
 Choose **Play**, then press a movement key to take the helm. The FPS counter beside the top-right menu button shows the average over the last second. Both stay visible when the controls hint is hidden. The simulation continues behind the menu.
 
-On foot, left-drag to look around. Walking follows the terrain, gangway, dock and freight floor. Water, trunks, rocks, cargo and walls block the route. On a touchscreen, drag on the left to walk and on the right to look. In the canoe, drag forward or back to paddle and sideways to steer. Use **View** to change cameras or **Dock** to reset.
+On foot, left-drag to look around. Walking follows the terrain, gangway, dock and freight floor. Water, trunks, rocks, cargo and walls block the route.
+
+On touch-first browsers the first tap requests fullscreen. If the browser declines or you exit fullscreen, the game continues in the visible viewport. Use the left stick to walk or paddle and steer. Drag outside the controls with another finger to look around. Hold **Fast** to paddle harder or **Run** to sprint. Tap **Walk** or **Canoe** to change travel mode. **View** changes cameras and **Dock** resets the canoe. On foot, **Lamp** toggles the flashlight and **Door** replaces **Dock** near a door.
 
 ## Freight house
 
@@ -251,7 +253,7 @@ Counts include instances before depth testing and update four times a second. Wi
 
 If scenery disappears during play, try **Settings → Scene debug → Enable all** first. To test direct drawing once, select **Direct next launch** and reload the page or restart the sample. Press **I** during play to confirm **Direct scenery** and see the terrain counts. The following launch returns to automatic selection. **Enable all** cancels a pending request. This diagnostic requires writable preferences.
 
-On the web, **Use WebGPU** and **Use WebGL** appear beside **Benchmark** in the start and pause menus and on the in-game toolbar. Switching reloads the page with the selected renderer and preserves other URL options, including `benchmark`. A direct link can select WebGPU with `?graphics=webgpu`. Browsers without a working WebGPU device fall back to WebGL. Both renderers respect the same saved graphics settings and reuse validated shader artifacts across visits when browser storage is available.
+On the web, **Use WebGPU** and **Use WebGL** appear beside **Benchmark** in the start and pause menus. The desktop toolbar also offers the switch. Switching reloads the page with the selected renderer and preserves other URL options, including `benchmark`. A direct link can select WebGPU with `?graphics=webgpu`. Browsers without a working WebGPU device fall back to WebGL. Both renderers respect the same saved graphics settings and reuse validated shader artifacts across visits when browser storage is available.
 
 If WebGPU rejects a shader pipeline, choose **Copy shader report** before reloading. The short report includes the failure reason, pass, vertex and fragment entry points, WGSL fingerprint, UTC time, browser and hosted revision when available. For the combined shoreline shader, it also gives each entry point’s original file and line. A required pipeline failure offers **Restart in WebGL** and a separate **Full driver output** disclosure that can contain generated shader source. Restarting reloads the scene and preserves the other URL options.
 

@@ -326,8 +326,8 @@ public final class CedarInletApplication extends ApplicationAdapter {
     private boolean previewSun;
     private boolean nearDoor;
     private int lookFinger = -1, fingerX, fingerY;
-    private float touchDrive, touchSteer;
-    private int finger = -1, touchX, touchY;
+    private final UiJoystickState movement = new UiJoystickState();
+    private final UiHoldState sprint = new UiHoldState();
     private final ShadowTileCache3D nearShadow = new ShadowTileCache3D(8);
     private final ShadowTileCache3D farShadow = new ShadowTileCache3D(64);
     private float nearY, farY;
@@ -467,7 +467,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
                     }
 
                     if (settingsOpen || mainMenu) return false;
-                    if (touch) {
+                    if (touch && !mobile) {
                         touch = false;
                         clearTouch();
                         hud.requestCompose();
@@ -539,7 +539,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
                 @Override
                 public boolean pointerDown(PointerEvent e) {
                     if (mainMenu || settingsOpen || flight != null || !walking && view == View.ORBIT
-                            || e.button() != MouseButton.LEFT || finger != -1)
+                            || e.button() != MouseButton.LEFT || movement.down() || hud.handlesPointerAt(e.x(), e.y()))
                         return false;
                     looking = true;
                     lookX = e.x();
@@ -556,12 +556,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
                         lookY = e.y();
                         return true;
                     }
-                    lookYaw -= (e.x() - lookX) * .005f;
-                    lookPitch =
-                            Math.clamp(
-                                    lookPitch + (e.y() - lookY) * .005f,
-                                    view == View.BOW ? -.96f : -.21f,
-                                    1.16f);
+                    lookFromCanoe(e.x() - lookX, e.y() - lookY);
                     lookX = e.x();
                     lookY = e.y();
                     return true;
@@ -589,65 +584,42 @@ public final class CedarInletApplication extends ApplicationAdapter {
 
                 @Override
                 public boolean touchDown(TouchEvent e) {
-                    if (mainMenu || settingsOpen || flight != null) return false;
-                    if (uiVisible && hud.uiY(e.point().y()) < 52
-                            && hud.uiX(fdx.displays().main().width() - e.point().x()) < 122) return false;
-                    if (touch
-                            && uiVisible
-                            && hud.uiX(e.point().x()) < (switchRenderer != null ? 384 : 229)
-                            && hud.uiY(e.point().y()) < 83) return false;
-                    if (walking && e.point().x() > fdx.displays().main().width() / 2) {
-                        if (lookFinger != -1) return false;
-                        lookFinger = e.point().id();
-                        fingerX = e.point().x();
-                        fingerY = e.point().y();
+                    if (!ready || mainMenu || settingsOpen || benchmark != null || flight != null
+                            || hud.handlesPointerAt(e.point().x(), e.point().y())) return false;
+                    if (!touch) {
                         touch = true;
                         hud.requestCompose();
-                        return true;
                     }
-                    if (finger != -1 || !walking && touch && boarded && view == View.ORBIT) return false;
-                    finger = e.point().id();
-                    touchX = e.point().x();
-                    touchY = e.point().y();
-                    touch = true;
-                    hud.requestCompose();
-                    if (!walking && view == View.ORBIT) changeView(View.CHASE);
+                    if (lookFinger != -1 || !walking && view == View.ORBIT) return false;
+                    lookFinger = e.point().id();
+                    fingerX = e.point().x();
+                    fingerY = e.point().y();
                     return true;
                 }
 
                 @Override
                 public boolean touchMoved(TouchEvent e) {
-                    if (e.point().id() == lookFinger) {
-                        walker.look((e.point().x() - fingerX) * .006, (e.point().y() - fingerY) * .006);
-                        fingerX = e.point().x();
-                        fingerY = e.point().y();
-                        return true;
-                    }
-                    if (e.point().id() != finger) return false;
-                    float range =
-                            Math.max(
-                                    36,
-                                    Math.min(
-                                                    fdx.displays().main().width(),
-                                                    fdx.displays().main().height())
-                                            * .16f);
-                    touchDrive = Math.clamp((touchY - e.point().y()) / range, -1, 1);
-                    touchSteer = Math.clamp((e.point().x() - touchX) / range, -1, 1);
+                    if (e.point().id() != lookFinger) return false;
+                    int dx = e.point().x() - fingerX, dy = e.point().y() - fingerY;
+                    if (walking) walker.look(dx * .006, dy * .006);
+                    else lookFromCanoe(dx, dy);
+                    fingerX = e.point().x();
+                    fingerY = e.point().y();
                     return true;
                 }
 
                 @Override
                 public boolean touchUp(TouchEvent e) {
-                    if (e.point().id() == lookFinger) {
-                        lookFinger = -1;
-                        return true;
-                    }
-                    if (e.point().id() != finger) return false;
-                    finger = -1;
-                    touchDrive = touchSteer = 0;
+                    if (e.point().id() != lookFinger) return false;
+                    lookFinger = -1;
                     return true;
                 }
             };
+
+    private void lookFromCanoe(int dx, int dy) {
+        lookYaw -= dx * .005f;
+        lookPitch = Math.clamp(lookPitch + dy * .005f, view == View.BOW ? -.96f : -.21f, 1.16f);
+    }
 
     private final boolean webGpuRequested;
     private SceneBudget sceneBudget;
@@ -755,7 +727,14 @@ public final class CedarInletApplication extends ApplicationAdapter {
                                     .root(fdx.displays().main(), fdx.graphics().main()));
             fdx.input().addProcessor(hudInput);
             hud.input(fdx.input(), hudInput);
+            orbit.pointerRegion((x, y) -> !hud.handlesPointerAt(x, y));
             hud.theme(hud.theme()
+                    .style("paddleStick", UiStyle.style()
+                            .background(UiDrawable.color(UiColor.rgba8888(0x0d211f92)))
+                            .foreground(UiDrawable.color(UiColor.rgba8888(0xfff0ccd6)))
+                            .thumb(UiDrawable.color(UiColor.rgba8888(0xf3d6a4f5))))
+                    .style("touchAction", touchAction(0x102523bc, 0xfff4daff, 0x395e53ff))
+                    .style("touchActive", touchAction(0xe6c492e6, 0x142c2bff, 0xffefc9ff))
                     .style("brass", UiStyle.style().background(UiDrawable.color(UiColor.rgba8888(0xd9b884ff))))
                     .style("wireFull", wireText(0xd3eaffff))
                     .style("wireReduced", wireText(0xffad55ff))
@@ -816,8 +795,11 @@ public final class CedarInletApplication extends ApplicationAdapter {
                         }
                         float toolbarHeight = wireActive ? 194 : 120;
                         float panelY = toolbarHeight + (shaderNotice == null ? 0 : 134);
-                        ui.stack(Ui.modifier().fillWidth().height(panelY + (pixelReport == null ? 0 : 112)), toolbar -> {
-                            composeToolbar(toolbar, uiWidth, device);
+                        float height = touch ? hud.uiY(fdx.displays().main().height())
+                                : panelY + (pixelReport == null ? 0 : 112);
+                        ui.stack(Ui.modifier().fillWidth().height(height), toolbar -> {
+                            if (touch) composeTouchControls(toolbar, uiWidth, height);
+                            else composeToolbar(toolbar, uiWidth, device);
                             if (shaderNotice != null) composeShaderNotice(toolbar, uiWidth);
                             if (pixelReport != null) composePixelReport(toolbar, uiWidth, panelY + 6);
                         });
@@ -1803,61 +1785,64 @@ public final class CedarInletApplication extends ApplicationAdapter {
                 notice.text(message, Ui.modifier().offset(8, 5).size(width - 14, 22).style("canoeText"));
             });
         }
-        ui.stack(Ui.modifier().offset(uiWidth - 132, touch ? 9 : 17).size(66, 30), counter -> {
+        composeMenuButton(ui, uiWidth, 12);
+        boolean narrow = uiWidth < 842;
+        String line = flight != null
+                ? (narrow ? "WASD fly   X land   F return" : "WASD fly   Q/E height   Drag to look   Wheel speed   Shift faster   X land   F return")
+                : walking
+                ? (nearDoor ? "Q   Open / close door      B   Light" : narrow ? "WASD   B light   E canoe"
+                        : "WASD walk   Drag to look   Shift run   B flashlight   E canoe   F fly   T sky   H hide")
+                : narrow ? (uiWidth < 380 ? "W/S paddle   E walk" : "W/S paddle   A/D steer   E walk")
+                        : "W/S paddle   A/D steer   Drag to look   Wheel zoom   C view   E walk   F fly   R dock   H hide";
+        float width = Math.min(uiWidth - 152, narrow ? 259 : 690);
+        ui.stack(Ui.modifier().offset(12, 12).size(Math.max(width, switchRenderer == null ? 0 : 150),
+                switchRenderer == null ? 30 : 71), bar -> {
+            bar.panel(Ui.modifier().size(width, 30).style("canoeHint"), null);
+            bar.text(line, Ui.modifier().offset(10, 5).size(width - 14, 22).style("canoeText"));
+            if (switchRenderer != null) composeRendererSwitch(bar, device, 0, 34, 150, 37);
+        });
+    }
+
+    private void composeMenuButton(UiScope ui, float width, float top) {
+        ui.stack(Ui.modifier().offset(width - 132, top + 5).size(66, 30), counter -> {
             counter.panel(Ui.modifier().size(66, 30).style("canoeHint"), null);
             counter.text(graphicsSettings.fpsText(), Ui.modifier().offset(7, 5).size(56, 22).style("canoeText"));
         });
-        ui.button(Ui.modifier().offset(uiWidth - 58, touch ? 4 : 12).size(44, 40).semanticLabel("Menu"), this::openMenu, button ->
-                button.stack(Ui.modifier().size(24, 18), icon -> {
+        ui.button(Ui.modifier().offset(width - 58, top).size(44, touch ? 44 : 40).semanticLabel("Menu"),
+                this::openMenu, button -> button.stack(Ui.modifier().size(24, 18), icon -> {
                     for (int i = 0; i < 3; i++)
                         icon.panel(Ui.modifier().offset(1, 2 + 6 * i).size(21, 2).style("brass"), null);
                 }));
-        boolean narrow = uiWidth < 842;
-        String line =
-                flight != null
-                        ? (narrow ? "WASD fly   X land   F return" : "WASD fly   Q/E height   Drag to look   Wheel speed   Shift faster   X land   F return")
-                        : walking
-                        ? (nearDoor ? touch ? "Tap Door to use" : "Q   Open / close door      B   Light"
-                                : touch ? "Left move   Right look" : narrow ? "WASD   B light   E canoe"
-                                : "WASD walk   Drag to look   Shift run   B flashlight   E canoe   F fly   T sky   H hide")
-                        : touch
-                        ? (view == View.ORBIT && boarded
-                                ? "Drag to look around"
-                                : "Drag to paddle and steer")
-                        : narrow
-                                ? (uiWidth < 380 ? "W/S paddle   E walk" : "W/S paddle   A/D steer   E walk")
-                                : "W/S paddle   A/D steer   Drag to look   Wheel zoom   C view   E walk   F fly   R dock   H hide";
-        float width = Math.min(uiWidth - 152, touch ? 196 : narrow ? 259 : 690);
-        boolean compact = touch && uiWidth < 396;
-        float switchWidth = compact ? 88 : 150;
-        float step = touch ? Math.min(74, (uiWidth - 24 - (switchRenderer == null ? 0 : switchWidth)) / 3) : 0;
-        float switchX = 3 * step;
-        ui.stack(
-                Ui.modifier().offset(12, 12).size(Math.max(width, switchX + (switchRenderer == null ? 0 : switchWidth)),
-                        touch || switchRenderer != null ? 71 : 30),
-                bar -> {
-                    bar.panel(
-                            Ui.modifier().size(width, 30).style("canoeHint"), null);
-                    bar.text(
-                            line,
-                            Ui.modifier()
-                                    .offset(10, 5)
-                                    .size(width - 14, 22)
-                                    .style("canoeText"));
-                    if (touch) {
-                        bar.button(
-                                walking ? "Canoe" : "View",
-                                Ui.modifier().offset(0, 34).size(step - 5, 37),
-                                this::cycleView);
-                        if (walking) bar.button("Lamp", Ui.modifier().offset(2 * step, 34).size(step - 5, 37), this::toggleLamp);
-                        else bar.button("Walk", Ui.modifier().offset(2 * step, 34).size(step - 5, 37), this::toggleWalk);
-                        bar.button(
-                                nearDoor ? "Door" : "Dock",
-                                Ui.modifier().offset(step, 34).size(step - 5, 37),
-                                nearDoor ? walker::toggleDoor : this::resetView);
-                    }
-                    if (switchRenderer != null) composeRendererSwitch(bar, device, switchX, 34, switchWidth, 37);
-                });
+    }
+
+    private static UiStyle touchAction(int fill, int ink, int pressed) {
+        return UiStyle.virtualButton(UiTextStyle.text().font(UiFonts.defaultFont(14)).size(14).color(UiColor.rgba8888(ink)),
+                UiDrawable.color(UiColor.rgba8888(fill)), UiDrawable.color(UiColor.rgba8888(pressed)));
+    }
+
+    private void composeTouchControls(UiScope ui, float width, float height) {
+        composeMenuButton(ui, width, 8);
+        if (flight != null) return;
+        float small = Math.min(width, height);
+        float size = Math.clamp(small * .31f, 100, 132);
+        float diameter = Math.clamp(small * .15f, 48, 56);
+        float gap = 8;
+        float bottom = height - 26;
+        float right = width - 20 - diameter;
+        float left = right - diameter - gap;
+        float lower = bottom - diameter;
+        float upper = lower - diameter - gap;
+        ui.joystick(Ui.modifier().offset(20, bottom - size).size(size, size).style("paddleStick")
+                .semanticLabel(walking ? "Move" : "Paddle and steer"), movement);
+        ui.button(nearDoor ? "Door" : "Dock", Ui.modifier().offset(left, upper).size(diameter, diameter)
+                .style(nearDoor ? "touchActive" : "touchAction"), nearDoor ? walker::toggleDoor : this::resetView);
+        ui.button(walking ? "Canoe" : "Walk", Ui.modifier().offset(right, upper).size(diameter, diameter)
+                .style("touchAction"), this::toggleWalk);
+        ui.button(walking ? "Lamp" : "View", Ui.modifier().offset(left, lower).size(diameter, diameter)
+                .style(walking && inspectionLamp ? "touchActive" : "touchAction"),
+                walking ? this::toggleLamp : this::cycleView);
+        ui.holdButton(walking ? "Run" : "Fast", Ui.modifier().offset(right, lower).size(diameter, diameter)
+                .style("touchActive"), sprint);
     }
 
     private void composeRendererSwitch(UiScope ui, GraphicsDevice device, float x, float y, float width, float height) {
@@ -1944,13 +1929,13 @@ public final class CedarInletApplication extends ApplicationAdapter {
     }
 
     private void clearTouch() {
-        finger = -1;
         lookFinger = -1;
-        touchDrive = touchSteer = 0;
+        if (hud != null) hud.releaseHolds();
     }
 
     private void toggleLamp() {
         inspectionLamp = !inspectionLamp;
+        hud.requestCompose();
     }
 
     private void setWinter(boolean snow) {
@@ -2044,6 +2029,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
             nearShadow.invalidateMerged();
         }
         looking = false;
+        lookFinger = -1;
         orbitZoomFactor = 1f;
         lookYaw = lookPitch = 0;
         chase.reset();
@@ -2059,27 +2045,27 @@ public final class CedarInletApplication extends ApplicationAdapter {
     private void navigate(float dt) {
         float drive =
                 Math.clamp(
-                        touchDrive
+                        movement.y()
                                 + (pressed(Key.W, Key.UP) ? 1 : 0)
                                 - (pressed(Key.S, Key.DOWN) ? 1 : 0),
                         -1,
                         1);
         float steer =
                 Math.clamp(
-                        touchSteer
+                        movement.x()
                                 + (pressed(Key.D, Key.RIGHT) ? 1 : 0)
                                 - (pressed(Key.A, Key.LEFT) ? 1 : 0),
                         -1,
                         1);
         float oldX = canoe.x, oldZ = canoe.z;
         boolean helm = benchmark == null && flight == null && !walking;
+        boolean hurry = sprint.down() || pressed(Key.SHIFT_LEFT, Key.SHIFT_RIGHT);
         if (!frozen && !suspended) {
             if (helm && view == View.ORBIT && !boarded && (drive != 0 || steer != 0)) {
                 changeView(View.CHASE);
                 if (!boarded) drive = steer = 0;
             }
-            canoe.update(dt, helm ? drive : 0, helm ? -steer : 0,
-                    helm && pressed(Key.SHIFT_LEFT, Key.SHIFT_RIGHT), lake);
+            canoe.update(dt, helm ? drive : 0, helm ? -steer : 0, helm && hurry, lake);
         }
         hull.update(elapsed, frozen || suspended ? 0 : dt, canoe, lake);
         paddle.update(canoe, hull, elapsed, boarded, lake);
@@ -2092,7 +2078,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
             return;
         }
         if (walking) {
-            walker.update(camera, frozen || suspended ? 0 : dt, drive, steer, pressed(Key.SHIFT_LEFT, Key.SHIFT_RIGHT));
+            walker.update(camera, frozen || suspended ? 0 : dt, drive, steer, hurry);
             return;
         }
         if (view == View.ORBIT) {
@@ -2344,6 +2330,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
             int logicalWidth = Math.max(1, display.width()), logicalHeight = Math.max(1, display.height());
             sceneViewport.update(logicalWidth, logicalHeight, width, height);
             if (mobile) {
+                clearTouch();
                 hudViewport.update(logicalWidth, logicalHeight);
                 hud.uiScale(Math.min(1f, hudViewport.scaleX()));
             }

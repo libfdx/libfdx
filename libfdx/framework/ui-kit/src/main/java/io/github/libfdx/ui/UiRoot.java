@@ -1150,6 +1150,7 @@ public final class UiRoot implements Disposable, UiStateListener {
         ensureComposed();
         float x = uiX(event.x());
         float y = uiY(event.y());
+        if (pointer.moveHold(event, x, y)) return true;
         if (pointer.owns(event)) {
             HitResult hit = hitTestResult(x, y);
             setHovered(hit.node);
@@ -1215,10 +1216,7 @@ public final class UiRoot implements Disposable, UiStateListener {
             ensureComposed();
         }
         HitResult hit = hitTestResult(x, y);
-        if (hit.node != null && hit.node.descriptor() instanceof UiHoldState state && event.button() == MouseButton.LEFT) {
-            pointer.pressHold(hit.node, state, event);
-            return true;
-        }
+        if (pointer.pressHold(hit.node, event, x, y)) return true;
         if (!isTextInput(hit.node)) {
             textTaps.clear();
         }
@@ -1517,6 +1515,17 @@ public final class UiRoot implements Disposable, UiStateListener {
         return focus.hasModal();
     }
 
+    /** Releases active hold buttons and joysticks, for example on application pause. */
+    public void releaseHolds() {
+        pointer.releaseHolds();
+    }
+
+    /** Checks display coordinates against interactive UI and blocking overlays without dispatching input. */
+    public boolean handlesPointerAt(int x, int y) {
+        ensureComposed();
+        return hitTestResult(uiX(x), uiY(y)).handled();
+    }
+
     UiNode hitTest(float x, float y) {
         return hitTestResult(x, y).node;
     }
@@ -1558,6 +1567,7 @@ public final class UiRoot implements Disposable, UiStateListener {
     }
 
     UiShape shapeFor(UiNode node) {
+        if (node.type() == UiNodeType.JOYSTICK) return UiShape.circle();
         UiStyle style = styleFor(node);
         return style != null ? style.shape() : UiShape.rectangle();
     }
@@ -1645,6 +1655,9 @@ public final class UiRoot implements Disposable, UiStateListener {
         }
         if (type == UiNodeType.SLIDER) {
             return "slider";
+        }
+        if (type == UiNodeType.JOYSTICK) {
+            return "joystick";
         }
         if (type == UiNodeType.PROGRESS_BAR) {
             return "progress-bar";
@@ -1823,6 +1836,7 @@ public final class UiRoot implements Disposable, UiStateListener {
             return false;
         }
         return node.activatable() || node.modifier().focusable() || node.type() == UiNodeType.SCROLL
+                || node.type() == UiNodeType.JOYSTICK
                 || node.type() == UiNodeType.SLIDER || node.type() == UiNodeType.TABS || isTextInput(node)
                 || node.type() == UiNodeType.WINDOW || hasTooltipTarget(node) || UiPointerCapture.surfaceInput(node) != null;
     }

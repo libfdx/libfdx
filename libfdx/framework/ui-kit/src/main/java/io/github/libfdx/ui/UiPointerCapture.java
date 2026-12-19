@@ -23,7 +23,7 @@ final class UiPointerCapture {
         int id;
         PointerType type;
         UiNode node;
-        UiHoldState state;
+        Object state;
     }
 
     UiPointerCapture(UiRoot root) {
@@ -39,9 +39,9 @@ final class UiPointerCapture {
     void reconcile(UiFocusManager focus) {
         for (int i = 0; i < heldPointers.size(); i++) {
             HeldPointer held = heldPointers.get(i);
-            if (held.state != null && (held.node.descriptor() != held.state || !focus.allowsPointer(held.node))) {
-                releaseHold(held);
-            }
+            if (held.state == null) continue;
+            if (held.node.descriptor() != held.state || !focus.allowsPointer(held.node)) releaseHold(held);
+            else held.node.pressed(true);
         }
         if (capturedNode != null && !focus.allowsPointer(capturedNode)) {
             cancel();
@@ -67,9 +67,13 @@ final class UiPointerCapture {
         return null;
     }
 
-    void pressHold(UiNode node, UiHoldState state, PointerEvent event) {
+    boolean pressHold(UiNode node, PointerEvent event, float x, float y) {
+        if (node == null || event.button() != MouseButton.LEFT) return false;
+        Object state = node.descriptor();
+        if (!(state instanceof UiHoldState || state instanceof UiJoystickState)) return false;
         HeldPointer held = heldPointer(event);
         if (held != null) releaseHold(held);
+        if (state instanceof UiJoystickState stick && stick.down()) return true;
         for (int i = 0; i < heldPointers.size(); i++) {
             if (heldPointers.get(i).state == null) {
                 held = heldPointers.get(i);
@@ -84,12 +88,25 @@ final class UiPointerCapture {
         held.type = event.type();
         held.node = node;
         held.state = state;
-        state.press();
+        if (state instanceof UiHoldState button) button.press();
+        else ((UiJoystickState) state).move(node.bounds(), node.hitLocalX(x), node.hitLocalY(y));
         node.pressed(true);
+        return true;
+    }
+
+    boolean moveHold(PointerEvent event, float x, float y) {
+        HeldPointer held = heldPointer(event);
+        if (held == null) return false;
+        if (held.state instanceof UiJoystickState stick) {
+            UiNode node = held.node;
+            stick.move(node.bounds(), node.hitLocalX(x), node.hitLocalY(y));
+        }
+        return true;
     }
 
     private void releaseHold(HeldPointer held) {
-        held.state.release();
+        if (held.state instanceof UiHoldState button) button.release();
+        else ((UiJoystickState) held.state).release();
         UiNode node = held.node;
         held.state = null;
         held.node = null;

@@ -1,6 +1,7 @@
 package io.github.libfdx.backend.web;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -10,6 +11,16 @@ import io.github.libfdx.application.ApplicationAdapter;
 import org.junit.jupiter.api.Test;
 
 final class WebApplicationConfigTest {
+    @Test
+    void fullscreenIsIndependentOfViewportSizingAndOptIn() {
+        var config = new WebApplicationConfig().fitVisualViewport(true);
+        assertFalse(config.fullscreenOnFirstInteraction());
+        assertSame(config, config.fullscreenOnFirstInteraction(true));
+        assertTrue(config.fullscreenOnFirstInteraction());
+        assertFalse(config.fullscreenOnFirstInteraction(false).fullscreenOnFirstInteraction());
+        assertTrue(config.fitVisualViewport());
+    }
+
     @Test
     void framebufferLimitIsOptionalAndRejectsInvalidRatios() {
         var config = new WebApplicationConfig();

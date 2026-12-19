@@ -29,7 +29,7 @@ public final class CedarInletWebLauncher {
                 .deferAssets(CedarInletApplication.streamedWebAssets())
                 .graphics(provider);
         if (touch) {
-            config.maxPixelRatio(1.5f).fitVisualViewport(true);
+            config.maxPixelRatio(1.5f).fitVisualViewport(true).fullscreenOnFirstInteraction(true);
             placeRevisionBelowControls();
         }
         if (gpu) config.pipelineFailureAction("Restart in WebGL", () -> switchRenderer("webgl"));

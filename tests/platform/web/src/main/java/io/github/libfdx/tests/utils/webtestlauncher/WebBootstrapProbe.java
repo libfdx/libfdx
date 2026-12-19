@@ -16,7 +16,7 @@ final class WebBootstrapProbe {
     static void start(WebApplicationConfig config) {
         WebApplicationBackend backend = new WebApplicationBackend();
         if (WebApplicationBackend.primaryTouch()) {
-            config.maxPixelRatio(1.5f).fitVisualViewport(true);
+            config.maxPixelRatio(1.5f).fitVisualViewport(true).fullscreenOnFirstInteraction(true);
             WebDiagnostics.checkpoint("Mobile startup probe");
         }
         install(() -> { backend.dispose(); record("disposed"); });

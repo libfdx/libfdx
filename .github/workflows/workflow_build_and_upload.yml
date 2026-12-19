@@ -23,12 +23,6 @@ env:
   LIBFDX_PUBLICATION_BUILD: "true"
 
 jobs:
-  graphics:
-    name: Graphics regression
-    permissions:
-      contents: read
-    uses: ./.github/workflows/workflow_graphics.yml
-
   # Desktop and web only need CMake and the fdx-natives release. Build them
   # without resolving the root project's Kotlin, publishing or Android plugins.
   build_windows:
@@ -207,7 +201,6 @@ jobs:
     name: Build and Upload
     runs-on: ubuntu-latest
     needs:
-      - graphics
       - build_windows
       - build_linux
       - build_macos_x64

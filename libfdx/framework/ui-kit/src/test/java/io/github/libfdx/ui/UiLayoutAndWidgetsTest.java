@@ -32,6 +32,10 @@ final class UiLayoutAndWidgetsTest {
             input.dispatchTouchDown(1, 20, 20, 1);
             input.dispatchTouchDown(2, 30, 20, 1);
             input.dispatchTouchDown(3, 100, 20, 1);
+            root.requestCompose();
+            root.update(0);
+            assertTrue(buttons[0].pressed());
+            assertTrue(buttons[1].pressed());
             assertTrue(hold.consumePressed());
             assertFalse(hold.consumePressed());
             input.dispatchTouchUp(1, 20, 20, 0);
