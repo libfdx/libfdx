@@ -79,3 +79,6 @@ CURRENT_CHAT_CONTEXT
 
 # Local plans
 /.plan/
+
+# Local performance captures and analysis
+/.performance/
