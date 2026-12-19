@@ -1,18 +1,7 @@
 name: Graphics regression
 
 on:
-  push:
-    branches: [master]
-    paths: &graphics-paths
-      - 'libfdx/**'
-      - 'tests/**'
-      - '**/*.gradle.kts'
-      - 'gradle/**'
-      - 'gradle.properties'
-      - '.github/workflows/visual-regression.yml'
-      - '.github/workflows/workflow_graphics.yml'
-  pull_request:
-    paths: *graphics-paths
+  workflow_call:
   workflow_dispatch:
     inputs:
       device:
@@ -25,12 +14,14 @@ permissions:
   contents: read
 
 concurrency:
-  group: graphics-${{ github.workflow }}-${{ github.ref }}-${{ inputs.device || 'hosted' }}
+  # Supersede repeat PR and manual device checks, never another publication.
+  group: graphics-${{ github.workflow }}-${{ github.ref }}-${{ inputs.device || github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
   browser:
-    if: github.event_name != 'workflow_dispatch' || inputs.device == 'hosted'
+    # Build and Upload has no device input, even for a manually started release.
+    if: &hosted inputs.device == '' || inputs.device == 'hosted'
     strategy:
       fail-fast: false
       matrix:
@@ -47,7 +38,7 @@ jobs:
       artifact: chrome-software-${{ matrix.os }}
 
   desktop:
-    if: github.event_name != 'workflow_dispatch' || inputs.device == 'hosted'
+    if: *hosted
     uses: ./.github/workflows/visual-regression.yml
     with:
       runner: ubuntu-24.04
@@ -56,7 +47,7 @@ jobs:
       artifact: desktop-linux-mesa
 
   emulator:
-    if: github.event_name != 'workflow_dispatch' || inputs.device == 'hosted'
+    if: *hosted
     uses: ./.github/workflows/visual-regression.yml
     with:
       runner: ubuntu-24.04
@@ -66,7 +57,7 @@ jobs:
 
   # Never schedule a PR checkout on a private GPU or connected device.
   device:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.device != 'hosted'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && (inputs.device == 'android-device' || endsWith(inputs.device, '-gpu'))
     uses: ./.github/workflows/visual-regression.yml
     with:
       runner: libfdx-${{ inputs.device }}

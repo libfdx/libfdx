@@ -1,4 +1,5 @@
 name: Publish Browser Samples
+run-name: 'Browser samples for Snapshot #${{ github.event.workflow_run.run_number }} (${{ github.event.workflow_run.conclusion }})'
 
 on:
   workflow_run:

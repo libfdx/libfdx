@@ -77,11 +77,18 @@ missing frame, timeout, crash, cleanup failure or mismatch fails the task.
 The [scenario validator](../libfdx/extensions/scenario_validator/README.md#reusable-frame-comparisons)
 explains the pixel counts and how to use the comparison in other projects.
 
-The [Graphics regression workflow](../.github/workflows/workflow_graphics.yml)
-runs Chrome software checks on Windows, macOS and Linux, native desktop checks
-on Linux Mesa and an Android GLES emulator on graphics-related changes.
+[Build and Upload](../.github/workflows/workflow_build_and_upload.yml) runs
+[graphics regression](../.github/workflows/workflow_graphics.yml) alongside
+the platform builds for every snapshot, release and pull request targeting
+`master`. Staging waits for the platform builds and all five hosted checks
+to pass. These cover Chrome software rendering on Windows, macOS and Linux,
+native desktop rendering on Linux Mesa and an Android GLES emulator.
+Pull requests stop at staging. [Publish Browser Samples](../.github/workflows/workflow_pages.yml)
+runs when a master snapshot finishes. It requests a website build for that
+commit only if the snapshot passed and no newer snapshot has passed.
+
 Software jobs cannot demonstrate Apple Metal or physical GPU behavior.
-For hardware coverage, dispatch the workflow on trusted `master` with a
+For hardware coverage, dispatch Graphics regression on trusted `master` with a
 registered `libfdx-windows-gpu`, `libfdx-macos-gpu`, `libfdx-linux-gpu` or
 `libfdx-android-device` runner. Provision its native build toolchain, graphical
 session and Chrome with Emscripten, or Android SDK and connected device.
