@@ -58,6 +58,8 @@ import io.github.libfdx.graphics.g3d.environment.WindField;
 import io.github.libfdx.graphics.shader.ShaderBundleArchive;
 import io.github.libfdx.graphics.camera.Camera;
 import io.github.libfdx.graphics.camera.CameraProjection;
+import io.github.libfdx.graphics.camera.ExtendViewport;
+import io.github.libfdx.graphics.camera.ScreenViewport;
 import io.github.libfdx.graphics.camera.Viewport;
 import io.github.libfdx.graphics.camera.controller.CameraInputBindings3D;
 import io.github.libfdx.graphics.camera.controller.FreeCameraController3D;
@@ -129,8 +131,11 @@ public final class CedarInletApplication extends ApplicationAdapter {
     private static final int BASIN_PIPELINE = 44, CARD_PIPELINE = 45;
     private final ArrayList<Disposable> owned = new ArrayList<>();
     // The cabin and dock occupy a 6:5 composition. Reveal more sky and water on tall displays.
-    private final Viewport sceneViewport = Viewport.extend(6, 5);
-    private final Viewport hudViewport = Viewport.extend(320, 240);
+    private final Viewport sceneViewport = new Viewport(new ExtendViewport(6, 5));
+    private static final int HUD_MIN_WIDTH = 320, HUD_MIN_HEIGHT = 240;
+    private static final ScreenViewport HUD_PIXELS = new ScreenViewport();
+    private static final ExtendViewport HUD_COMPACT = new ExtendViewport(HUD_MIN_WIDTH, HUD_MIN_HEIGHT);
+    private final Viewport hudViewport = new Viewport(HUD_PIXELS);
     // Active view. Nested offscreen captures swap the reference and leave the source pose intact.
     private Camera camera =
             new Camera().projection(CameraProjection.PERSPECTIVE).nearFar(.18f, 22000);
@@ -311,7 +316,7 @@ public final class CedarInletApplication extends ApplicationAdapter {
 
     private FdxFuture<byte[]> morningProbe;
     private FdxFuture<ImageData> morningImage;
-    private int outputWidth, outputHeight;
+    private int outputWidth, outputHeight, displayWidth, displayHeight;
     private boolean boarded, touch, uiVisible = true;
     private Consumer<Boolean> uiVisibilityChanged;
     private ShoreWalk walker;
@@ -2315,18 +2320,21 @@ public final class CedarInletApplication extends ApplicationAdapter {
         int width = frame.width(), height = frame.height();
         if (width <= 0 || height <= 0) return;
         float dt = Math.min(.15f, Math.max(0, fdx.app().deltaTime()));
-        if (outputWidth != width || outputHeight != height) {
+        var display = fdx.displays().main();
+        int logicalWidth = Math.max(1, display.width()), logicalHeight = Math.max(1, display.height());
+        if (outputWidth != width || outputHeight != height || displayWidth != logicalWidth || displayHeight != logicalHeight) {
             outputWidth = width;
             outputHeight = height;
-            var display = fdx.displays().main();
-            int logicalWidth = Math.max(1, display.width()), logicalHeight = Math.max(1, display.height());
+            displayWidth = logicalWidth;
+            displayHeight = logicalHeight;
             sceneViewport.update(logicalWidth, logicalHeight, width, height);
             if (mobile) {
                 // Fractional browser scaling can round a live viewport up and back by one CSS pixel.
                 if (Math.abs(hudViewport.screenWidth() - logicalWidth) > 1
                         || Math.abs(hudViewport.screenHeight() - logicalHeight) > 1) clearTouch();
-                hudViewport.update(logicalWidth, logicalHeight);
-                hud.uiScale(Math.min(1f, hudViewport.scaleX()));
+                boolean compact = logicalWidth < HUD_MIN_WIDTH || logicalHeight < HUD_MIN_HEIGHT;
+                hudViewport.update(compact ? HUD_COMPACT : HUD_PIXELS, logicalWidth, logicalHeight);
+                hud.uiScale(hudViewport.scaleX());
             }
             hud.requestCompose();
         }

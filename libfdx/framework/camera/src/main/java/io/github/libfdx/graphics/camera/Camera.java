@@ -84,19 +84,15 @@ public class Camera {
     /**
      * Copies the projection size from a layout. Optionally centers an orthographic camera's
      * X and Y on the design. Perspective cameras keep their pose and target pixel height
-     * for screen-space detail calculations. Only stretch deliberately changes their aspect.
+     * for screen-space detail calculations. The strategy may override the perspective aspect.
      * Set {@link #fieldOfView(float)} using {@link Viewport#verticalFieldOfView(float)} for
      * perspective framing that follows the design. Call {@link #update()} after configuration.
      */
     public Camera viewport(Viewport viewport, boolean center) {
         if (viewport == null || viewport.framebufferWidth() == 0)
             throw new FdxException("Expected an updated viewport");
-        if (projection == CameraProjection.PERSPECTIVE) {
-            float height = viewport.framebufferHeight();
-            float width = viewport.style() == Viewport.Style.STRETCH
-                    ? height * (viewport.worldWidth() / viewport.worldHeight()) : viewport.framebufferWidth();
-            return viewport(width, height);
-        }
+        if (projection == CameraProjection.PERSPECTIVE)
+            return viewport(viewport.perspectiveWidth(), viewport.framebufferHeight());
         if (center) position(viewport.centerX(), viewport.centerY(), position.z());
         return viewport(viewport.worldWidth(), viewport.worldHeight());
     }
