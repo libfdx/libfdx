@@ -115,6 +115,23 @@ public interface GraphicsDevice extends ProviderHandle {
      */
     Texture createTexture(TextureDescriptor descriptor);
 
+    /** Whether a new color texture can be initialized directly at level zero, even with more mips allocated. */
+    default boolean supportsTextureBaseInitialization() {
+        return false;
+    }
+
+    /**
+     * Creates a caller-owned, single-sample color texture on the graphics thread and initializes
+     * only level zero. Remaining levels have undefined content. Initialize them before sampling
+     * them, for example by rendering into their views. No mip generation occurs.
+     * The descriptor and tightly packed texels at the current buffer position are borrowed for
+     * the call. Position and limit are preserved. Check {@link #supportsTextureBaseInitialization()}
+     * first. Use {@link #writeTextureMipLevels} to replace an existing chain.
+     */
+    default Texture createTextureWithBaseLevel(TextureDescriptor descriptor, ByteBuffer data) {
+        throw new FdxException("Texture base initialization is not supported by this graphics device");
+    }
+
     /**
      * Uploads the complete base of a one-level texture. Use {@link #writeTextureMipLevels} for
      * textures with multiple levels. Bytes begin at the buffer's current position, which is

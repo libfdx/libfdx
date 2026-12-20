@@ -2,6 +2,7 @@ package io.github.libfdx.graphics.gl.web;
 
 import io.github.libfdx.collections.IntMap;
 import io.github.libfdx.core.FdxException;
+import io.github.libfdx.graphics.ColorWriteMask;
 import io.github.libfdx.graphics.PrimitiveTopology;
 import io.github.libfdx.graphics.TextureFilter;
 import io.github.libfdx.graphics.TextureFormat;
@@ -100,6 +101,17 @@ final class WebGLApi implements GLApi {
         framebufferTexture2D(gl, FRAMEBUFFER, 0x8D00, TEXTURE_2D, textures.get(texture), 0);
     }
 
+    @Override
+    public void discardFramebufferDepth() {
+        if (depthAttachmentList != null) invalidateDepth(gl, depthAttachmentList);
+    }
+
+    @JSBody(params = "gl", script = "return typeof gl.invalidateFramebuffer === 'function' ? [gl.DEPTH_ATTACHMENT] : null;")
+    private static native JSObject depthAttachments(WebGLRenderingContext gl);
+
+    @JSBody(params = {"gl", "attachments"}, script = "gl.invalidateFramebuffer(gl.FRAMEBUFFER, attachments);")
+    private static native void invalidateDepth(WebGLRenderingContext gl, JSObject attachments);
+
     private static final int ARRAY_BUFFER = 0x8892;
     private static final int ELEMENT_ARRAY_BUFFER = 0x8893;
     private static final int UNIFORM_BUFFER = 0x8A11;
@@ -185,10 +197,12 @@ final class WebGLApi implements GLApi {
     private final HandleMap<JSObject> renderbuffers = HandleMap.create();
     private final HandleMap<HandleMap<WebGLUniformLocation>> uniforms = HandleMap.create();
     private final IntMap<GLShaderType> shaderTypes = new IntMap<GLShaderType>();
+    private final JSObject depthAttachmentList;
     private int currentProgram;
 
     WebGLApi(WebGLRenderingContext gl) {
         this.gl = gl;
+        depthAttachmentList = depthAttachments(gl);
         lossObserver = observeLoss(gl);
         this.gl.pixelStorei(UNPACK_ALIGNMENT, 1);
         this.gl.pixelStorei(UNPACK_PREMULTIPLY_ALPHA_WEBGL, 0);
@@ -874,6 +888,17 @@ final class WebGLApi implements GLApi {
         }
     }
 
+    @Override
+    public boolean supportsColorWriteMask() {
+        return true;
+    }
+
+    @Override
+    public void colorWriteMask(int mask) {
+        gl.colorMask((mask & ColorWriteMask.RED) != 0, (mask & ColorWriteMask.GREEN) != 0,
+                (mask & ColorWriteMask.BLUE) != 0, (mask & ColorWriteMask.ALPHA) != 0);
+    }
+
     /**
      * Runs the depth mask step.
      *
@@ -1256,6 +1281,20 @@ final class WebGLApi implements GLApi {
             ArrayBufferView target);
     @Override
     public boolean supportsMipTextures() { return true; }
+
+    @Override
+    public int maxSamplerAnisotropy() {
+        return queryAnisotropy(gl);
+    }
+
+    @JSBody(params = "gl", script = "var ext = gl.getExtension('EXT_texture_filter_anisotropic');"
+            + "return ext ? Math.max(1, Math.floor(gl.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT))) : 1;")
+    private static native int queryAnisotropy(WebGLRenderingContext gl);
+
+    @Override
+    public void textureAnisotropy2D(int ratio) {
+        gl.texParameterf(TEXTURE_2D, 0x84FE, ratio); // TEXTURE_MAX_ANISOTROPY_EXT
+    }
 
     @Override
     public void textureFilters2D(TextureFilter min, TextureFilter mag, TextureMipmapFilter mip) {

@@ -15,7 +15,46 @@ public final class WGPUConfiguration {
     private boolean offscreenReadback;
     private int preparationWorkerLimit;
     private int webPipelineLimit = 2;
+    private int webMaxFramesInFlight;
+    private int webFrameBacklogMillis;
     private ShaderArtifactCache shaderCache;
+
+    /** Maximum browser surface frames awaiting asynchronous GPU completion, or zero for no limit. */
+    public int webMaxFramesInFlight() {
+        return webMaxFramesInFlight;
+    }
+
+    /**
+     * Limits outstanding surface frames on the browser WebGPU provider. Set before attachment.
+     * Zero (the default) leaves scheduling to the browser. When full the attachment declines
+     * new frames without waiting, while events continue to be processed. Each slot uses one
+     * reusable four-byte completion marker. Separate offscreen submissions are not counted.
+     * This does not change native WGPU or a WebGL fallback.
+     */
+    public WGPUConfiguration webMaxFramesInFlight(int value) {
+        return webMaxFramesInFlight(value, 0);
+    }
+
+    /** Age threshold of the oldest pending presentation, in milliseconds. Zero disables the age check. */
+    public int webFrameBacklogMillis() {
+        return webFrameBacklogMillis;
+    }
+
+    /**
+     * As {@link #webMaxFramesInFlight(int)}, with an optional guard against long queues.
+     * When the oldest completion has been pending for at least {@code backlogMillis}, admit
+     * at most one successor behind it. Already submitted work is never cancelled. The age
+     * includes browser callback latency. It is not a GPU timer or a presentation deadline.
+     * A zero threshold uses only the frame count limit. The one-argument setter resets it.
+     */
+    public WGPUConfiguration webMaxFramesInFlight(int maximum, int backlogMillis) {
+        if (maximum < 0 || maximum > 64) throw new IllegalArgumentException("WebGPU frame limit must be between 0 and 64");
+        if (backlogMillis < 0 || (maximum == 0 && backlogMillis != 0))
+            throw new IllegalArgumentException("WebGPU backlog age requires a frame limit and a nonnegative threshold");
+        webMaxFramesInFlight = maximum;
+        webFrameBacklogMillis = backlogMillis;
+        return this;
+    }
 
     /** Maximum outstanding browser createRenderPipelineAsync calls per device. Defaults to two. */
     public int webPipelineLimit() { return webPipelineLimit; }

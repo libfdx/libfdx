@@ -31,6 +31,7 @@ final class WGPUTextureHandle implements Texture {
     private final TextureFilter filter;
     private final TextureFilter magFilter;
     private final io.github.libfdx.graphics.TextureMipmapFilter mipmapFilter;
+    private final int maxAnisotropy;
     private final TextureWrap wrapS;
     private final TextureWrap wrapT;
     private boolean disposed;
@@ -39,12 +40,13 @@ final class WGPUTextureHandle implements Texture {
             int height, int mipLevelCount, int sampleCount, TextureFormat format, TextureUsage usage, TextureFilter filter,
             TextureWrap wrapS, TextureWrap wrapT) {
         this(resourceDomain, allocation, label, width, height, mipLevelCount, sampleCount, format, usage, filter,
-                filter, io.github.libfdx.graphics.TextureMipmapFilter.NONE, wrapS, wrapT);
+                filter, io.github.libfdx.graphics.TextureMipmapFilter.NONE, 1, wrapS, wrapT);
     }
 
     WGPUTextureHandle(WGPUResourceDomain resourceDomain, WGPUTextureAllocation allocation, String label, int width,
             int height, int mipLevelCount, int sampleCount, TextureFormat format, TextureUsage usage, TextureFilter filter,
-            TextureFilter magFilter, io.github.libfdx.graphics.TextureMipmapFilter mipmapFilter, TextureWrap wrapS, TextureWrap wrapT) {
+            TextureFilter magFilter, io.github.libfdx.graphics.TextureMipmapFilter mipmapFilter, int maxAnisotropy,
+            TextureWrap wrapS, TextureWrap wrapT) {
         if (resourceDomain == null || allocation == null || allocation.resourceDomain() != resourceDomain) {
             throw new FdxException("WGPU texture allocation is incompatible with its resource domain");
         }
@@ -60,6 +62,7 @@ final class WGPUTextureHandle implements Texture {
         this.filter = filter != null ? filter : TextureFilter.LINEAR;
         this.magFilter = magFilter;
         this.mipmapFilter = mipmapFilter;
+        this.maxAnisotropy = maxAnisotropy;
         this.wrapS = wrapS != null ? wrapS : TextureWrap.CLAMP_TO_EDGE;
         this.wrapT = wrapT != null ? wrapT : TextureWrap.CLAMP_TO_EDGE;
         views = new WGPUTextureViewHandle[mipLevelCount];
@@ -116,6 +119,10 @@ final class WGPUTextureHandle implements Texture {
 
     TextureFilter magFilter() { return magFilter; }
     io.github.libfdx.graphics.TextureMipmapFilter mipmapFilter() { return mipmapFilter; }
+
+    int maxAnisotropy() {
+        return maxAnisotropy;
+    }
 
     TextureWrap wrapS() {
         return wrapS;

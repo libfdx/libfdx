@@ -17,6 +17,8 @@ final class WGPUShaderModuleHandle implements ShaderModule {
     private final WGPUShaderModule nativeModule;
     private final ShaderLanguage language;
     private final ShaderReflection reflection;
+    private final WGPUShaderModuleHandle owner;
+    private int references = 1;
     private boolean disposed;
 
     WGPUShaderModuleHandle(WGPUResourceDomain resourceDomain, WGPUShaderModule nativeModule, ShaderLanguage language) {
@@ -25,6 +27,11 @@ final class WGPUShaderModuleHandle implements ShaderModule {
 
     WGPUShaderModuleHandle(WGPUResourceDomain resourceDomain, WGPUShaderModule nativeModule, ShaderLanguage language,
             ShaderReflection reflection) {
+        this(resourceDomain, nativeModule, language, reflection, null);
+    }
+
+    private WGPUShaderModuleHandle(WGPUResourceDomain resourceDomain, WGPUShaderModule nativeModule,
+            ShaderLanguage language, ShaderReflection reflection, WGPUShaderModuleHandle owner) {
         if (resourceDomain == null) {
             throw new FdxException("WGPU shader resource domain cannot be null");
         }
@@ -32,6 +39,15 @@ final class WGPUShaderModuleHandle implements ShaderModule {
         this.nativeModule = nativeModule;
         this.language = language;
         this.reflection = reflection != null ? reflection : ShaderReflection.empty();
+        this.owner = owner == null ? this : owner;
+    }
+
+    /** Browser preparation only. Each in-flight pipeline keeps its own reflection and a native reference. */
+    WGPUShaderModuleHandle share(ShaderReflection reflection) {
+        if (disposed) throw new FdxException("Cannot share a disposed WGPU shader module");
+        var shared = new WGPUShaderModuleHandle(resourceDomain, nativeModule, language, reflection, owner);
+        owner.references++;
+        return shared;
     }
 
     WGPUShaderModule nativeModule() {
@@ -88,6 +104,7 @@ final class WGPUShaderModuleHandle implements ShaderModule {
             return;
         }
         disposed = true;
+        if (--owner.references != 0) return;
         if (nativeModule != null) {
             WGPUCleanup cleanup = new WGPUCleanup();
             cleanup.run(() -> {

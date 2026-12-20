@@ -1,7 +1,7 @@
 package io.github.libfdx.graphics.water;
 
 /**
- * Camera-dependent selection of world-aligned water patches. A single instanced grid is
+ * Camera-dependent selection of world-aligned water patches. Instanced meshes are
  * reused at power-of-two spacings. A vertex shader merges odd vertices into the parent grid
  * near each split. Coverage, frustum tests, vertex formats and GPU buffers belong to the caller.
  * Immutable and allocation-free. All callbacks are synchronous and never retained.
@@ -11,7 +11,7 @@ public final class WaterPatchGrid {
 
     @FunctionalInterface
     public interface Vertex {
-        /** Local grid coordinates. Odd XZ flags can be stored as a two-component vertex attribute. */
+        /** Local grid coordinates. The two flags select axes to merge into the parent grid. */
         void emit(int x, int z, int oddX, int oddZ);
 
     }
@@ -74,6 +74,32 @@ public final class WaterPatchGrid {
                 vertex.emit(x + 1, z + 1, 1 - u, 1 - v);
             }
         }
+    }
+
+    /** Number of vertices emitted by {@link #flatTriangles}. */
+    public int flatVertexCount() {
+        return 12 * divisions;
+    }
+
+    /**
+     * Emit an upward-facing triangle fan as a triangle list for patches with no height displacement.
+     * All boundary coordinates and merge flags match {@link #triangles}, including at a split. The
+     * single interior vertex stays fixed even when half the division count is odd. Use only when
+     * adjoining displaced meshes reach the same plane at the shared edge.
+     */
+    public void flatTriangles(Vertex vertex) {
+        for (int i = 0; i < divisions; i++) {
+            edge(vertex, i + 1, 0, i, 0);
+            edge(vertex, divisions, i + 1, divisions, i);
+            edge(vertex, i, divisions, i + 1, divisions);
+            edge(vertex, 0, i, 0, i + 1);
+        }
+    }
+
+    private void edge(Vertex vertex, int x, int z, int endX, int endZ) {
+        vertex.emit(divisions / 2, divisions / 2, 0, 0);
+        vertex.emit(x, z, x & 1, z & 1);
+        vertex.emit(endX, endZ, endX & 1, endZ & 1);
     }
 
     /** Conservative instance buffer capacity for a maximum split factor. */

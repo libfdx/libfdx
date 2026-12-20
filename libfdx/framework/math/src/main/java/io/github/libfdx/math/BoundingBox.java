@@ -62,4 +62,18 @@ public final class BoundingBox {
     public Vector3 max() {
         return max;
     }
+
+    /**
+     * Squared Euclidean distance to the nearest point of this closed box. Returns zero inside or
+     * on the boundary. An inverted box returns NaN so distance-based culling keeps uncertain bounds.
+     * Reads the current corners without allocating temporary vectors.
+     */
+    public double distanceSquared(double x, double y, double z) {
+        if (min.x() > max.x() || min.y() > max.y() || min.z() > max.z()) return Double.NaN;
+        double dx = Math.max(0, Math.max(min.x() - x, x - max.x()));
+        double dy = Math.max(0, Math.max(min.y() - y, y - max.y()));
+        double dz = Math.max(0, Math.max(min.z() - z, z - max.z()));
+        return dx * dx + dy * dy + dz * dz;
+    }
+
 }

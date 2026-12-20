@@ -86,12 +86,19 @@ public final class TextureMipGenerator implements Disposable {
         var output = TextureDescriptor.rgba8RenderTarget(descriptor.label(), w, h)
                 .usage(TextureUsage.SAMPLED_RENDER_ATTACHMENT)
                 .wrap(descriptor.wrapS(), descriptor.wrapT()).mipLevelCount(levels)
-                .filters(descriptor.minFilter(), descriptor.magFilter(), descriptor.mipmapFilter());
-        Texture source = stage(TextureDescriptor.rgba8("RGBA8 upload", w, h));
-        device.writeTexture(source, rgba);
-        Texture target = device.createTexture(output);
+                .filters(descriptor.minFilter(), descriptor.magFilter(), descriptor.mipmapFilter())
+                .maxAnisotropy(descriptor.maxAnisotropy());
+        Texture source = null;
+        Texture target;
+        if (device.supportsTextureBaseInitialization()) {
+            target = device.createTextureWithBaseLevel(output, rgba);
+        } else {
+            source = stage(TextureDescriptor.rgba8("RGBA8 upload", w, h));
+            device.writeTexture(source, rgba);
+            target = device.createTexture(output);
+        }
         try {
-            filter(frame, source, 0, target, 0, false, false);
+            if (source != null) filter(frame, source, 0, target, 0, false, false);
             if (levels == 1) return target;
             // Never sample another mip of the texture currently attached for rendering.
             Texture scratch = stage(TextureDescriptor.rgba8RenderTarget("Intermediate mip levels",
@@ -99,7 +106,8 @@ public final class TextureMipGenerator implements Disposable {
                     .filters(TextureFilter.NEAREST, TextureFilter.NEAREST, TextureMipmapFilter.NEAREST));
             for (int level = 1; level < levels; level++) {
                 if ((level & 1) == 1)
-                    filter(frame, level == 1 ? source : target, level - 1, scratch, level - 1, srgb, alphaWeighted);
+                    filter(frame, level == 1 && source != null ? source : target,
+                            level - 1, scratch, level - 1, srgb, alphaWeighted);
                 else filter(frame, scratch, level - 2, target, level, srgb, alphaWeighted);
             }
             for (int level = 1; level < levels; level += 2)

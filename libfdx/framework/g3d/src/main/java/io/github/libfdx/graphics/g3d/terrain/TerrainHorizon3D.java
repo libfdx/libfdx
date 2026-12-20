@@ -7,17 +7,29 @@ import java.util.Arrays;
  * Conservative CPU occlusion for solid Y-up landscapes. Begin with the eye, supply guaranteed
  * solid cylinders from the terrain, then finish and test world bounds. A column must be fully
  * covered down to the eye or the clip plane. Do not supply tiles with holes, uncertain elevations
- * or missing geometry. Only upward sightlines are rejected. Turning in place needs no rebuild.
+ * or missing geometry. By default only upward sightlines are rejected. A continuous height
+ * field can also occlude downhill targets. Turning in place needs no rebuild.
  *
  * <p>The optional second eye shares XZ and has an independent height and horizontal lower clip
  * plane (for example, a water reflection). For unrelated cameras use separate horizons. Single
  * thread, allocation-free after construction. No terrain, bounds or camera objects are retained.</p>
  */
 public final class TerrainHorizon3D {
+    /** Conservative height of a solid landscape, evaluated synchronously during a build. */
+    @FunctionalInterface
+    public interface HeightField {
+        /**
+         * Lower bound on the surface over the entire horizontal disk, including every rendered
+         * detail level. Return a non-finite value for holes, uncovered edges or unknown terrain.
+         */
+        double minimumHeight(double x, double z, double radius);
+
+    }
+
     private final int bins;
     private final double toBin, marginXZ, marginY, minimumDistance;
     private final double[] ranges, tops, secondary;
-    private double x, y, z, secondY, clipHeight, clipStart;
+    private double x, y, z, secondY, clipHeight, clipStart, solidBase, nearestBand;
     private boolean paired, building, ready;
     private int revision = 1;
 
@@ -57,6 +69,7 @@ public final class TerrainHorizon3D {
         this.x = x;
         this.y = y;
         this.z = z;
+        solidBase = nearestBand = Double.POSITIVE_INFINITY;
         paired = false;
         building = true;
         ready = false;
@@ -90,12 +103,14 @@ public final class TerrainHorizon3D {
         double distance = Math.hypot(dx, dz), near = distance - radius, far = distance + radius;
         if (!(near > 0) || near < minimumDistance || far > ranges[ranges.length - 1]) return;
         double roof = minimumHeight - marginY;
-        double top = (roof - y) / far;
+        // A descending ray may only graze the cylinder. The far rim would
+        // overestimate its angular height, hiding targets visible over that edge.
+        double top = (roof - y) / (roof < y ? near : far);
         double second = paired && near >= clipStart && roof > clipHeight
                 ? (roof - secondY) / far : Double.NEGATIVE_INFINITY;
-        if (top <= 0 && second <= 0) return;
         int range = 0;
         while (ranges[range] < far) range++;
+        nearestBand = Math.min(nearestBand, ranges[range]);
         double center = Math.atan2(dz, dx) * toBin, span = Math.asin(radius / distance) * toBin;
         int first = (int) Math.ceil(center - span), end = (int) Math.floor(center + span);
         for (int i = first; i < end; i++) {
@@ -103,6 +118,38 @@ public final class TerrainHorizon3D {
             tops[bin] = Math.max(tops[bin], top);
             if (paired) secondary[bin] = Math.max(secondary[bin], second);
         }
+    }
+
+    /**
+     * Supplement any supplied columns with a continuous height field and publish. The field
+     * and every supplied column must be solid down to solidBase. This permits downward rays
+     * from the primary eye as long as they stay above that base up to the blocker. The clipped
+     * eye still requires rising rays. The field is sampled once per bin and range, never retained.
+     */
+    public void finish(HeightField field, double solidBase) {
+        if (!building) throw new IllegalStateException("Call begin before finish");
+        if (!Double.isFinite(solidBase)) throw new IllegalArgumentException("Expected a finite solid base");
+        this.solidBase = solidBase;
+        // At a fixed distance the chord from the bin centre to either extreme bounds
+        // every direction in that bin. Include the entire eye translation allowance.
+        double chord = 2 * Math.sin(Math.PI * .5 / bins);
+        for (int bin = 0; bin < bins; bin++) {
+            double angle = (bin + .5) / toBin;
+            double dx = Math.cos(angle), dz = Math.sin(angle);
+            for (int band = 0; band < ranges.length; band++) {
+                double d = ranges[band];
+                if (d < minimumDistance) continue;
+                double height = field.minimumHeight(x + dx * d, z + dz * d, marginXZ + d * chord);
+                if (!Double.isFinite(height) || height < solidBase) continue;
+                if (d < nearestBand) nearestBand = d;
+                double roof = height - marginY;
+                int i = band * bins + bin;
+                tops[i] = Math.max(tops[i], (roof - y) / d);
+                if (paired && d >= clipStart && roof > clipHeight)
+                    secondary[i] = Math.max(secondary[i], (roof - secondY) / d);
+            }
+        }
+        finish();
     }
 
     /** Publish the completed horizon for any number of queries. */
@@ -144,24 +191,48 @@ public final class TerrainHorizon3D {
         var lo = bounds.min();
         var hi = bounds.max();
         if (!(lo.x() <= hi.x() && lo.y() <= hi.y() && lo.z() <= hi.z())) return false;
-        double dx = (lo.x() + hi.x()) * .5 - x, dz = (lo.z() + hi.z()) * .5 - z;
-        double distance = Math.hypot(dx, dz);
-        double radius = .5 * Math.hypot(hi.x() - lo.x(), hi.z() - lo.z()) + marginXZ;
-        double near = distance - radius;
-        if (!(near > ranges[0]) || !Double.isFinite(distance + radius)) return false;
+        // Enlarge the footprint by the full allowed eye travel. A circumscribed sphere can
+        // include the viewer even when a long, narrow patch lies entirely beyond the ridge.
+        double x0 = lo.x() - x - marginXZ, x1 = hi.x() - x + marginXZ;
+        double z0 = lo.z() - z - marginXZ, z1 = hi.z() - z + marginXZ;
+        double dx = Math.max(0, Math.max(x0, -x1)), dz = Math.max(0, Math.max(z0, -z1));
+        double squared = dx * dx + dz * dz;
+        if (!(squared > nearestBand * nearestBand)) return false;
+        double near = Math.sqrt(squared);
+        double far = Math.sqrt(Math.max(x0 * x0, x1 * x1) + Math.max(z0 * z0, z1 * z1));
+        if (!Double.isFinite(far)) return false;
         int band = 0;
         while (band + 1 < ranges.length && ranges[band + 1] < near) band++;
         double eye = second ? secondY : y;
-        double low = (lo.y() - marginY - eye) / (distance + radius);
-        if (!(low > 0)) return false;
-        if (second && eye - marginY + (clipStart - marginXZ) * low <= clipHeight) return false;
-        double high = (hi.y() + marginY - eye) / near;
-        double center = Math.atan2(dz, dx) * toBin, span = Math.asin(radius / distance) * toBin;
-        int last = (int) Math.floor(center + span);
+        double low = (lo.y() - marginY - eye) / far;
+        if (second) {
+            double lowerLimit = Double.isFinite(solidBase) ? Math.max(clipHeight, solidBase) : clipHeight;
+            if (!(low > 0) || eye - marginY + (clipStart - marginXZ) * low <= lowerLimit) return false;
+        } else if (Double.isFinite(solidBase) && eye - marginY < solidBase) {
+            // Even rising rays might pass underneath the surveyed volume.
+            return false;
+        } else if (!(low > 0)) {
+            // The blocker lies no farther away than ranges[band]. Interpolate along the
+            // lowest possible descending segment, including targets straddling the base.
+            double bottom = eye - marginY;
+            if (bottom < solidBase || bottom + Math.min(0, lo.y() - bottom) * ranges[band] / near < solidBase)
+                return false;
+        }
+        double rise = hi.y() + marginY - eye;
+        double high = rise / (rise < 0 ? far : near);
+        // The two tangent corners bound every ray. When the box straddles the X axis
+        // both corners lie on the nearer edge. Unwrap the interval across negative X.
+        double startX = z0 >= 0 ? x1 : z1 <= 0 ? x0 : x0 > 0 ? x0 : x1;
+        double endX = z0 >= 0 ? x0 : z1 <= 0 ? x1 : startX;
+        double start = Math.atan2(startX >= 0 ? z0 : z1, startX);
+        double end = Math.atan2(endX >= 0 ? z1 : z0, endX);
+        if (end < start) end += 2 * Math.PI;
+        int first = (int) Math.floor(start * toBin), last = (int) Math.floor(end * toBin);
         double[] horizon = second ? secondary : tops;
-        for (int i = (int) Math.floor(center - span); i <= last; i++) {
-            int bin = band * bins + Math.floorMod(i, bins);
-            if (high >= horizon[bin]) return false;
+        int base = band * bins, bin = Math.floorMod(first, bins);
+        for (int i = first; i <= last; i++) {
+            if (high >= horizon[base + bin]) return false;
+            if (++bin == bins) bin = 0;
         }
         return true;
     }

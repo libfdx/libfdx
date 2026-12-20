@@ -24,7 +24,8 @@ final class TextureMipGeneratorTest {
             var generator = new TextureMipGenerator(test.device);
             var input = TextureDescriptor.rgba8("art", 19, 11).mipLevelCount(5)
                     .wrap(TextureWrap.REPEAT, TextureWrap.CLAMP_TO_EDGE)
-                    .filters(TextureFilter.LINEAR, TextureFilter.LINEAR, TextureMipmapFilter.LINEAR);
+                    .filters(TextureFilter.LINEAR, TextureFilter.LINEAR, TextureMipmapFilter.LINEAR)
+                    .maxAnisotropy(4);
             var pixels = ByteBuffer.allocateDirect(19 * 11 * 4 + 5).position(5);
             Texture result = generator.upload(test.frame, input, pixels, true, true);
             assertEquals(5, pixels.position());
@@ -33,6 +34,7 @@ final class TextureMipGeneratorTest {
             assertEquals(input.wrapS(), test.output.wrapS());
             assertEquals(input.wrapT(), test.output.wrapT());
             assertEquals(input.mipmapFilter(), test.output.mipmapFilter());
+            assertEquals(4, test.output.maxAnisotropy());
             assertEquals(List.of("19x11/0/0", "9x5/0/1", "4x2/0/1", "2x1/2/1",
                     "1x1/2/1", "9x5/0/0", "2x1/2/0"), test.filters);
             assertEquals(7, test.ended);
@@ -48,6 +50,41 @@ final class TextureMipGeneratorTest {
             result.dispose();
             assertEquals("art", test.released.getLast());
         }
+    }
+
+    @Test
+    void directInitializationSkipsTheFullSizeCopyAndPreservesAllSmallerLevels() {
+        for (TextureOrigin origin : TextureOrigin.values()) {
+            var test = new Recorder(origin);
+            test.direct = true;
+            var generator = new TextureMipGenerator(test.device);
+            var descriptor = TextureDescriptor.rgba8("art", 19, 11).mipLevelCount(5);
+            var data = ByteBuffer.allocateDirect(19 * 11 * 4 + 5).position(5);
+            Texture result = generator.upload(test.frame, descriptor, data, true, true);
+            assertSame(data, test.initialData);
+            assertEquals(2, test.allocations);
+            assertEquals(List.of("9x5/0/1", "4x2/0/1", "2x1/2/1", "1x1/2/1", "9x5/0/0", "2x1/2/0"),
+                    test.filters);
+            assertEquals(6, test.ended);
+            generator.releaseStaging();
+            assertEquals(List.of("Intermediate mip levels"), test.released);
+            result.dispose();
+            generator.dispose();
+        }
+    }
+
+    @Test
+    void directSingleLevelUsesNoStagingOrRenderPass() {
+        var test = new Recorder(TextureOrigin.TOP_LEFT);
+        test.direct = true;
+        var generator = new TextureMipGenerator(test.device);
+        Texture result = generator.upload(test.frame, TextureDescriptor.rgba8("art", 1, 1),
+                ByteBuffer.allocate(4), false, false);
+        assertEquals(1, test.allocations);
+        assertEquals(0, test.ended);
+        generator.dispose();
+        assertEquals(List.of("shader"), test.released);
+        result.dispose();
     }
 
     @Test
@@ -91,11 +128,14 @@ final class TextureMipGeneratorTest {
         private final GraphicsDevice device;
         private final GraphicsFrame frame;
         private TextureDescriptor output;
+        private boolean direct;
+        private ByteBuffer initialData;
         private int allocations, ended, failAt;
 
         Recorder(TextureOrigin origin) {
             var caps = GraphicsCapabilities.builder().profile(ShaderProfile.PORTABLE_WEBGPU)
                     .feature(GraphicsFeature.TEXTURE_MIP_LEVELS)
+                    .limits(GraphicsLimits.builder().maxSamplerAnisotropy(4).build())
                     .clipDepthRange(ClipDepthRange.ZERO_TO_ONE).renderedTextureOrigin(origin)
                     .colorFormats(TextureFormat.RGBA8_UNORM).sampleCounts(1).build();
             var vec4 = ShaderValueType.vector(ShaderScalarType.F32, 4);
@@ -108,6 +148,12 @@ final class TextureMipGeneratorTest {
             device = stub(GraphicsDevice.class, (p, m, a) -> switch (m.getName()) {
                 case "providerId" -> ID;
                 case "capabilities" -> caps;
+                case "supportsTextureBaseInitialization" -> direct;
+                case "createTextureWithBaseLevel" -> {
+                    assertTrue(direct);
+                    initialData = (ByteBuffer) a[1];
+                    yield texture((TextureDescriptor) a[0]);
+                }
                 case "createTexture" -> texture((TextureDescriptor) a[0]);
                 case "writeTexture" -> null;
                 case "createShaderModule" -> stub(ShaderModule.class, (s, method, args) -> switch (method.getName()) {
@@ -146,7 +192,7 @@ final class TextureMipGeneratorTest {
         }
 
         private Texture texture(TextureDescriptor d) {
-            if (++allocations == 2) output = d;
+            if (++allocations == (direct ? 1 : 2)) output = d;
             var view = stub(TextureView.class, (p, m, a) -> null);
             return stub(Texture.class, (p, m, a) -> switch (m.getName()) {
                 case "mipWidth" -> Math.max(1, d.width() >> (int) a[0]);

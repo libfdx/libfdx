@@ -189,6 +189,58 @@ public final class PostProcessor implements Disposable {
     /** Borrows a resolved opaque input; alpha is ignored. Output becomes available only after this call succeeds.
      * Input may use a different size (for render scale). No active writing pass may exist for input or internal targets. */
     public void process(GraphicsFrame frame,Texture scene,TextureOrigin sourceOrigin,ColorEncoding encoding) {
+        process(frame, scene, sourceOrigin, encoding, null);
+    }
+
+    /**
+     * Processes an opaque scene and fills the frame's single color attachment. Begins and ends the
+     * supplied presentation pass on the graphics thread. The descriptor must already target the
+     * current frame. All arguments are borrowed for this call. No pass may be active on entry.
+     * Matching single-sample normalized surfaces receive the final filter directly. Other sizes
+     * and encodings use the normal scaling and color transfer. This invalidates any previous
+     * {@link #color()} result. Use {@link #process} and {@link #present} separately for readback
+     * or a custom presentation viewport.
+     */
+    public void processAndPresent(GraphicsFrame frame, Texture scene, TextureOrigin sourceOrigin,
+            ColorEncoding encoding, RenderPassDescriptor destination) {
+        ensureSized();
+        if (frame == null || destination == null || destination.colorAttachment() == null
+                || destination.colorAttachment() != frame.colorAttachment()) {
+            throw new FdxException("Presentation requires the current frame's color attachment");
+        }
+        TextureView output = destination.colorAttachment();
+        TextureFormat format = output.format();
+        boolean direct = frame.width() == width() && frame.height() == height() && output.sampleCount() == 1
+                && (format == TextureFormat.RGBA8_UNORM || format == TextureFormat.BGRA8_UNORM);
+        if (direct) {
+            process(frame, scene, sourceOrigin, encoding, destination);
+            return;
+        }
+        try {
+            process(frame, scene, sourceOrigin, encoding);
+            drawToFrame(frame, destination, presentation, targets.output.color(), null);
+        } finally {
+            processed = false;
+        }
+    }
+
+    private void drawToFrame(GraphicsFrame frame, RenderPassDescriptor destination, FullScreenEffect effect,
+            Texture input, Texture auxiliary) {
+        RenderPass pass = frame.commandEncoder().beginRenderPass(destination);
+        Throwable failure = null;
+        try {
+            if (effect == presentation) present(pass);
+            else effect.draw(pass, input, auxiliary);
+        } catch (RuntimeException | Error error) {
+            failure = error;
+            throw error;
+        } finally {
+            FullScreenEffect.end(pass, failure);
+        }
+    }
+
+    private void process(GraphicsFrame frame, Texture scene, TextureOrigin sourceOrigin, ColorEncoding encoding,
+            RenderPassDescriptor destination) {
         ensureSized(); if(frame==null)throw new FdxException("Post-processing requires an active frame");
         boolean decode=FullScreenEffect.decode(scene,encoding);
         float sourceFlip=FullScreenEffect.flip(sourceOrigin), ownFlip=FullScreenEffect.flip(origin());
@@ -210,9 +262,17 @@ public final class PostProcessor implements Disposable {
         tone.parameters.setFloat4(toneInputs,sourceFlip,bloom?ownFlip:sourceFlip,decode?1:0,0);
         tone.parameters.setFloat4(toneValues,exposure,bloom?strength:0,toneMapping.ordinal(),0);
         boolean smooth = edge != null && edgeSmoothing;
+        if (destination != null && !smooth) {
+            drawToFrame(frame, destination, tone, scene, glow);
+            return;
+        }
         tone.render(frame,smooth?targets.toned:targets.output,scene,glow);
         if(smooth) {
             edge.parameters.setFloat4(edgeValues,ownFlip,directionalEdges?1:0,1f/width(),1f/height());
+            if (destination != null) {
+                drawToFrame(frame, destination, edge, targets.toned.color(), null);
+                return;
+            }
             edge.render(frame,targets.output,targets.toned.color(),null);
         }
         processed=true;

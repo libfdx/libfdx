@@ -16,6 +16,16 @@ public record ImpostorTransition(double impostorPixels, double meshPixels, doubl
         }
     }
 
+    /**
+     * Effective height used by the shader before the cross-fade. Supply the current projected
+     * height in pixels and the signed sine of the eye elevation above the model center.
+     * Unlike the conservative visibility tests this excludes movement and zoom margins.
+     */
+    public double projectedHeight(double height, double elevation, double overheadGain) {
+        double t = Math.clamp((elevation - overheadStart) / (overheadEnd - overheadStart), 0., 1.);
+        return height * (1 + overheadGain * (t * t * (3 - 2 * t)));
+    }
+
     /** Maximum mesh range at any angle. Overhead gain is a nonnegative fractional increase. */
     public double meshRange(double height, double focal, double overheadGain) {
         return height * focal * (1 + overheadGain) * zoom / impostorPixels + travel;

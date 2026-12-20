@@ -60,6 +60,85 @@ final class TerrainHorizon3DTest {
     }
 
     @Test
+    void aDescendingRayCanClearTheSideOfASolidCylinder() {
+        var horizon = new TerrainHorizon3D(512, new double[]{120}, 0, 0, 5);
+        for (boolean paired : new boolean[]{false, true}) {
+            if (paired) horizon.begin(0, 100, 0, -100, 0, 60);
+            else horizon.begin(0, 100, 0);
+            horizon.add(100, 0, 20, 75);
+            horizon.finish((x, z, radius) -> Double.NaN, 0);
+            // The centre ray exits the cylinder before it reaches the 75 m roof.
+            assertFalse(horizon.hidden(box(200, 56, 36), false));
+            assertTrue(horizon.hidden(box(200, 31, 0), false));
+        }
+    }
+
+    @Test
+    void downhillVisibilityRequiresSolidCoverageUpToTheBlockingRange() {
+        var horizon = new TerrainHorizon3D(256, new double[]{50, 100, 150}, 3, 1, 5);
+        TerrainHorizon3D.HeightField hill = (x, z, r) -> x - r >= 90 && x + r <= 110 && Math.abs(z) + r < 30
+                ? 75 : Double.NaN;
+        horizon.begin(0, 100, 0, -100, 1, 60);
+        horizon.finish(hill, 0);
+        assertTrue(horizon.hidden(box(200, 0, 0), false));
+        assertTrue(horizon.hidden(box(200, 30, 0), false));
+        assertFalse(horizon.hidden(box(200, 0, 0), true));
+        assertFalse(horizon.hidden(box(200, 55, 0), false));
+        assertFalse(horizon.hidden(box(200, 0, 54), false));
+        assertFalse(horizon.hidden(box(200, -150, 0), false));
+        assertFalse(horizon.hidden(box(80, 0, 0), false));
+        assertThrows(IllegalStateException.class, () -> horizon.finish(hill, 0));
+        horizon.begin(0, 100, 0);
+        assertThrows(IllegalArgumentException.class, () -> horizon.finish(hill, Double.NaN));
+        horizon.add(100, 0, 15, 160);
+        horizon.finish();
+        assertFalse(horizon.hidden(box(200, 0, 0), false));
+    }
+
+    @Test
+    void bothEyesKeepRaysThatCanPassUnderTheSurveyedVolume() {
+        var horizon = new TerrainHorizon3D(256, new double[]{100}, 1, 1, 5);
+        horizon.begin(0, 5, 0, 4, 0, 60);
+        horizon.finish((x, z, radius) -> 75, 30);
+        var low = box(200, 35, 0);
+        assertFalse(horizon.hidden(low, false));
+        assertFalse(horizon.hidden(low, true));
+        assertTrue(horizon.hidden(box(200, 115, 0), true));
+    }
+
+    @Test
+    void longBoxesUseTheirTangentCornersAcrossEveryAxis() {
+        var horizon = new TerrainHorizon3D(512, new double[]{40, 100, 150}, 1, 1, 2);
+        for (int side : new int[]{-1, 1}) {
+            for (boolean alongX : new boolean[]{false, true}) {
+                horizon.begin(0, 50, 0);
+                horizon.finish((x, z, r) -> {
+                    double along = side * (alongX ? x : z), across = alongX ? z : x;
+                    return along - r > 85 && Math.abs(across) + r < 22 ? 100 : Double.NaN;
+                }, 0);
+                // A bounding sphere would span much more of the skyline than this narrow strip.
+                float low = side < 0 ? -1200 : 200, high = side < 0 ? -200 : 1200;
+                for (int width : new int[]{12, 55}) {
+                    var bounds = alongX
+                            ? BoundingBox.of(Vector3.of(low, 0, -width), Vector3.of(high, 4, width))
+                            : BoundingBox.of(Vector3.of(-width, 0, low), Vector3.of(width, 4, high));
+                    assertEquals(width == 12, horizon.hidden(bounds, false));
+                }
+            }
+        }
+    }
+
+    @Test
+    void incompleteBinOrEyeDriftMustNotBridgeANarrowGap() {
+        var horizon = new TerrainHorizon3D(128, new double[]{50, 100, 150}, 3, 1, 5);
+        horizon.begin(0, 6, 0);
+        horizon.finish((x, z, r) -> Math.abs(z) <= r || x - r < 80 ? Double.NEGATIVE_INFINITY : 70, -2);
+        assertFalse(horizon.hidden(box(240, 2, 0), false));
+        assertTrue(horizon.hidden(box(240, 2, -60), false));
+        assertTrue(horizon.hidden(box(240, 2, 60), false));
+    }
+
+    @Test
     void partialAndInvalidatedDataCannotCull() {
         var horizon = new TerrainHorizon3D(128, new double[]{50, 150, 300}, 0, 0, 1);
         var target = box(200, 20, 0);

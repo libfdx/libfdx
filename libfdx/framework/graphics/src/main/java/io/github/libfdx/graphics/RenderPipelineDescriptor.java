@@ -643,13 +643,8 @@ public final class RenderPipelineDescriptor {
         if (multisampleState().count() != renderTargetLayout().sampleCount()) {
             throw new FdxException("Render pipeline multisample state does not match target layout");
         }
-        if (requiresCompleteRenderPipelineState()) {
-            if (!requiresOnlyAlphaBlendControl()
-                    || !capabilities.supports(
-                    GraphicsFeature.ALPHA_BLEND_CONTROL)) {
-                capabilities.require(
-                        GraphicsFeature.COMPLETE_RENDER_PIPELINE_STATE);
-            }
+        if (!capabilities.supports(GraphicsFeature.COMPLETE_RENDER_PIPELINE_STATE)) {
+            validateBasicState(capabilities, targets);
         }
         ShaderResourceLayout resources = resourceLayout();
         if (resources != null) {
@@ -734,46 +729,20 @@ public final class RenderPipelineDescriptor {
         return false;
     }
 
-    private boolean requiresCompleteRenderPipelineState() {
+    private void validateBasicState(GraphicsCapabilities capabilities, ColorTargetState[] targets) {
         if (primitiveState.frontFace() != FrontFace.COUNTER_CLOCKWISE
                 || primitiveState.cullMode() != CullMode.NONE) {
-            return true;
+            capabilities.require(GraphicsFeature.COMPLETE_RENDER_PIPELINE_STATE);
         }
-        for (ColorTargetState target : colorTargets()) {
-            if (!BlendState.alphaBlend().equals(target.blend())
-                    || target.writeMask() != ColorWriteMask.ALL) {
-                return true;
-            }
-        }
-        DepthStencilState depth = depthStencilState();
-        if (depth != null && (depth.depthCompare() != CompareFunction.depthTestFor(ClipDepthRange.getDefault())
-                || !StencilFaceState.disabled().equals(depth.stencilFront())
-                || !StencilFaceState.disabled().equals(depth.stencilBack())
-                || depth.stencilReadMask() != -1 || depth.stencilWriteMask() != -1
-                || depth.depthBias() != 0
-                || Float.floatToRawIntBits(depth.depthBiasSlopeScale()) != 0
-                || Float.floatToRawIntBits(depth.depthBiasClamp()) != 0)) {
-            return true;
-        }
-        MultisampleState multisample = multisampleState();
-        return multisample.mask() != -1 || multisample.alphaToCoverageEnabled();
-    }
-
-    private boolean requiresOnlyAlphaBlendControl() {
-        if (primitiveState.frontFace() != FrontFace.COUNTER_CLOCKWISE
-                || primitiveState.cullMode() != CullMode.NONE) {
-            return false;
-        }
-        boolean opaqueTarget = false;
-        for (ColorTargetState target : colorTargets()) {
+        for (ColorTargetState target : targets) {
             if (target.writeMask() != ColorWriteMask.ALL) {
-                return false;
+                capabilities.require(targets.length == 1 ? GraphicsFeature.COLOR_WRITE_MASK
+                        : GraphicsFeature.COMPLETE_RENDER_PIPELINE_STATE);
             }
             if (target.blend() == null) {
-                opaqueTarget = true;
-            }
-            else if (!BlendState.alphaBlend().equals(target.blend())) {
-                return false;
+                capabilities.require(GraphicsFeature.ALPHA_BLEND_CONTROL);
+            } else if (!BlendState.alphaBlend().equals(target.blend())) {
+                capabilities.require(GraphicsFeature.COMPLETE_RENDER_PIPELINE_STATE);
             }
         }
         DepthStencilState depth = depthStencilState();
@@ -784,10 +753,12 @@ public final class RenderPipelineDescriptor {
                 || depth.depthBias() != 0
                 || Float.floatToRawIntBits(depth.depthBiasSlopeScale()) != 0
                 || Float.floatToRawIntBits(depth.depthBiasClamp()) != 0)) {
-            return false;
+            capabilities.require(GraphicsFeature.COMPLETE_RENDER_PIPELINE_STATE);
         }
-        MultisampleState multisample = multisampleState();
-        return opaqueTarget && multisample.mask() == -1
-                && !multisample.alphaToCoverageEnabled();
+        MultisampleState samples = multisampleState();
+        if (samples.mask() != -1 || samples.alphaToCoverageEnabled()) {
+            capabilities.require(GraphicsFeature.COMPLETE_RENDER_PIPELINE_STATE);
+        }
     }
+
 }

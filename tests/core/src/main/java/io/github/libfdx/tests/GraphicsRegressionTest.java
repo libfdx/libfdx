@@ -67,7 +67,13 @@ public final class GraphicsRegressionTest extends GraphicsParityTest {
     @Override
     public void create(Fdx fdx) {
         initialize(fdx, "GraphicsRegressionTest");
-        ByteBuffer data = rgba8(8, 8);
+        var device = graphics.device();
+        boolean initializeBase = device.supportsTextureBaseInitialization();
+        // Leave one texel before the borrowed range. A provider reading from byte zero
+        // instead of the active position will shift the entire reference pattern.
+        int offset = initializeBase ? 4 : 0;
+        ByteBuffer data = rgba8(8, initializeBase ? 9 : 8);
+        data.position(offset);
         for (String row : SPRITE) {
             for (int x = 0; x < row.length(); x++) {
                 char texel = row.charAt(x);
@@ -77,9 +83,16 @@ public final class GraphicsRegressionTest extends GraphicsParityTest {
                 data.put((byte) (texel == '.' ? 0 : 255));
             }
         }
-        texture = graphics.device().createTexture(TextureDescriptor.rgba8("cutout sprite", 8, 8)
-                .filter(TextureFilter.NEAREST));
-        graphics.device().writeTexture(texture, data.flip());
+        data.flip().position(offset);
+        var descriptor = TextureDescriptor.rgba8("cutout sprite", 8, 8).filter(TextureFilter.NEAREST);
+        if (initializeBase) {
+            texture = device.createTextureWithBaseLevel(descriptor, data);
+            if (data.position() != offset || data.remaining() != 8 * 8 * 4)
+                throw new IllegalStateException("Base upload modified the borrowed texel range");
+        } else {
+            texture = device.createTexture(descriptor);
+            device.writeTexture(texture, data);
+        }
         shader = graphics.device().createShaderModule(ShaderModuleDescriptor.wgsl("visual regression", SHADER));
         pipeline = graphics.device().createRenderPipeline(RenderPipelineDescriptor.shader(shader, graphics.surfaceFormat())
                 .label("near cutout then far background").sampledTextureCount(1)

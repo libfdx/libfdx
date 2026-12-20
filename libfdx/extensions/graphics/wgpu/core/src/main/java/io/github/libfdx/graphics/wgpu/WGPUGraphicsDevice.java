@@ -190,6 +190,8 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
                     .maxStorageBuffersPerStage(8)
                     .maxSampledTexturesPerStage(16)
                     .maxSamplersPerStage(16)
+                    // WebGPU accepts these requests and clamps to the adapter's native limit.
+                    .maxSamplerAnisotropy(16)
                     .maxStorageTexturesPerStage(4)
                     .maxColorAttachments(8)
                     .maxVertexBuffers(MAX_VERTEX_BUFFERS)
@@ -375,6 +377,24 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
         return createTexture(descriptor, false);
     }
 
+    @Override
+    public boolean supportsTextureBaseInitialization() {
+        return true;
+    }
+
+    @Override
+    public Texture createTextureWithBaseLevel(TextureDescriptor descriptor, ByteBuffer data) {
+        int bytes = TextureUploads.validateBase(descriptor, data);
+        WGPUTextureHandle target = createTexture(descriptor, false);
+        try {
+            writeTextureLevel(target.allocation(), target.format(), 0, target.width(), target.height(), data, bytes);
+            return target;
+        } catch (RuntimeException | Error failure) {
+            suppressRollback(failure, target::dispose);
+            throw failure;
+        }
+    }
+
     WGPUTextureHandle createTexture(TextureDescriptor descriptor, boolean copySource) {
         if (descriptor == null) {
             throw new FdxException("TextureDescriptor cannot be null");
@@ -389,15 +409,16 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
         WGPUTextureAllocation allocation = createTextureAllocation(descriptor.label(), descriptor.width(),
                 descriptor.height(), mipLevelCount, descriptor.sampleCount(), descriptor.format(),
                 descriptor.usage(), descriptor.minFilter(), descriptor.magFilter(), descriptor.mipmapFilter(),
-                descriptor.wrapS(), descriptor.wrapT(), copySource);
+                descriptor.maxAnisotropy(), descriptor.wrapS(), descriptor.wrapT(), copySource);
         return new WGPUTextureHandle(context.resourceDomain(), allocation, descriptor.label(), descriptor.width(),
                 descriptor.height(), mipLevelCount, descriptor.sampleCount(), descriptor.format(),
-                descriptor.usage(), descriptor.minFilter(), descriptor.magFilter(), descriptor.mipmapFilter(), descriptor.wrapS(), descriptor.wrapT());
+                descriptor.usage(), descriptor.minFilter(), descriptor.magFilter(), descriptor.mipmapFilter(),
+                descriptor.maxAnisotropy(), descriptor.wrapS(), descriptor.wrapT());
     }
 
     private WGPUTextureAllocation createTextureAllocation(String label, int width, int height, int mipLevelCount,
             int sampleCount, TextureFormat format, TextureUsage usage, TextureFilter filter,
-            TextureFilter magFilter, TextureMipmapFilter mipmapFilter, TextureWrap wrapS, TextureWrap wrapT,
+            TextureFilter magFilter, TextureMipmapFilter mipmapFilter, int maxAnisotropy, TextureWrap wrapS, TextureWrap wrapT,
             boolean copySource) {
         WGPUTextureUsage nativeUsage = sampleCount == 1 ? WGPUTextureUsage.CopyDst : WGPUTextureUsage.None;
         if (copySource) nativeUsage = nativeUsage.or(WGPUTextureUsage.CopySrc);
@@ -472,7 +493,7 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
                 samplerDescriptor.setLodMaxClamp(mipmapFilter == TextureMipmapFilter.NONE
                         ? .499f : Math.max(.499f, mipLevelCount - 1.0f));
                 samplerDescriptor.setCompare(WGPUCompareFunction.Undefined);
-                samplerDescriptor.setMaxAnisotropy(1);
+                samplerDescriptor.setMaxAnisotropy(maxAnisotropy);
                 sampler = new WGPUSampler();
                 context.nativeDevice().createSampler(samplerDescriptor, sampler);
             }
@@ -517,7 +538,7 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
             throw new FdxException("SamplerDescriptor cannot be null");
         }
         context.requireDeviceUsable("create a sampler");
-        capabilities().require(GraphicsFeature.SEPARATE_SAMPLERS);
+        descriptor.validate(capabilities());
         WGPUSamplerDescriptor nativeDescriptor = WGPUSamplerDescriptor.obtain();
         nativeDescriptor.setNextInChain(WGPUChainedStruct.NULL);
         nativeDescriptor.setLabel(descriptor.label());
@@ -532,7 +553,7 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
         nativeDescriptor.setCompare(descriptor.kind() == ShaderSamplerKind.COMPARISON
                 ? toNativeCompare(descriptor.compareFunction())
                 : WGPUCompareFunction.Undefined);
-        nativeDescriptor.setMaxAnisotropy(1);
+        nativeDescriptor.setMaxAnisotropy(descriptor.maxAnisotropy());
         WGPUSampler nativeSampler = new WGPUSampler();
         try {
             context.nativeDevice().createSampler(nativeDescriptor, nativeSampler);
@@ -606,7 +627,7 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
         WGPUTextureAllocation destination = original.hasRecordingReferences()
                 ? createTextureAllocation(target.label(), target.width(), target.height(), target.mipLevelCount(),
                         target.sampleCount(), target.format(), target.usage(), target.filter(), target.magFilter(),
-                        target.mipmapFilter(), target.wrapS(), target.wrapT(), false)
+                        target.mipmapFilter(), target.maxAnisotropy(), target.wrapS(), target.wrapT(), false)
                 : original;
         try {
             for (int level = 0; level < target.mipLevelCount(); level++) {

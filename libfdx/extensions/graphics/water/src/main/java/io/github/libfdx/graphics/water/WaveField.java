@@ -187,6 +187,29 @@ public final class WaveField {
      * point samples. Pass relative coordinates and a local clock to limit float phase drift.
      */
     public String wgsl() {
+        return shaderHeader().append(SAMPLE_START)
+                .append("    for(var i=0;i<WAVE_COUNT;i++){\n")
+                .append(BAND).append("    }\n").append(SAMPLE_END).toString();
+    }
+
+    /**
+     * Same sampleWaveField interface and filtering as {@link #wgsl()}, with a constant index
+     * per band in accumulation order. This lets GPU compilers specialize the projections of
+     * short spectra even when they leave a loop intact. Prefer the loop for large spectra
+     * where inlining each call can increase compilation time and shader size.
+     */
+    public String wgslUnrolled() {
+        var code = shaderHeader().append("""
+                fn addWaveBand(sum:WaveSurface,p:vec2f,t:f32,spacing:f32,dx:vec2f,dy:vec2f,i:i32)->WaveSurface {
+                        var wave=sum;
+                """).append(BAND).append("        return wave;\n}\n").append(SAMPLE_START);
+        for (int i = 0; i < size(); i++) {
+            code.append("    wave=addWaveBand(wave,p,t,spacing,dx,dy,").append(i).append(");\n");
+        }
+        return code.append(SAMPLE_END).toString();
+    }
+
+    private StringBuilder shaderHeader() {
         var code = new StringBuilder("const WAVE_COUNT = ").append(size()).append(";\n")
                 .append(wgslBands("WAVE_BANDS")).append(table("WAVE_GROUPS"));
         for (int i = 0; i < vectors.length; i += 4) {
@@ -213,7 +236,7 @@ public final class WaveField {
         literal(code, (float) (power / samples));
         code.append(";\nconst GROUP_COHERENCE = ");
         literal(code, (float) (coherence / samples));
-        return code.append(";\n").append(SURFACE).toString();
+        return code.append(";\n").append(SURFACE);
     }
 
     private static final String SURFACE = """
@@ -221,11 +244,16 @@ public final class WaveField {
             fn waveMoment(k:vec2f)->vec3f {return k.xxy*k.xyy;}
             struct WaveSurface { height:f32, slope:vec2f, velocity:f32, variance:vec3f };
 
+            """;
+
+    private static final String SAMPLE_START = """
             // The mesh supplies its pitch; the fragment stage supplies the projected pixel axes.
             // Filter the crest's second harmonic independently so its sharper edge cannot alias at a distance.
             fn sampleWaveField(p:vec2f,t:f32,fetch:vec3f,spacing:f32,dx:vec2f,dy:vec2f)->WaveSurface {
                 var wave:WaveSurface;
-                for(var i=0;i<WAVE_COUNT;i++){
+            """;
+
+    private static final String BAND = """
                     let band=WAVE_BANDS[i];
                     let g=WAVE_GROUPS[i];
                     let group=dot(g.xy,p)-g.z*t+g.w;
@@ -255,7 +283,9 @@ public final class WaveField {
                     let mean=GROUP_POWER*band.z*band.z*waveMoment(band.xy);
                     let power=mix(mean,amplitude*amplitude*waveMoment(k),resolve);
                     wave.variance+=.5*power*((1.-retained*retained)+CREST_SHAPE*CREST_SHAPE*(1.-harmonic*harmonic));
-                }
+            """;
+
+    private static final String SAMPLE_END = """
                 wave.slope=wave.slope*fetch.x+wave.height*fetch.yz;
                 wave.height*=fetch.x;
                 wave.velocity*=fetch.x;

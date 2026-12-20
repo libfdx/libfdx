@@ -51,7 +51,8 @@ final class GLGraphicsDevice implements GraphicsDevice {
     static final int MAX_VERTEX_BUFFERS = 4;
     private final ShaderArtifactCache shaderCache;
     private static GraphicsCapabilities capabilities(boolean depthTextures, boolean mipTextures, boolean halfTextures,
-            boolean completePipelineState, boolean multipleTargets, boolean compute, int maxVertexBufferStride) {
+            boolean completePipelineState, boolean multipleTargets, boolean compute, boolean colorWriteMask,
+            int maxVertexBufferStride, int maxAnisotropy) {
         GraphicsCapabilities.Builder builder = GraphicsCapabilities.builder()
             .profile(ShaderProfile.PORTABLE_WEBGL2)
             .profile(ShaderProfile.PORTABLE_WEBGPU)
@@ -79,6 +80,7 @@ final class GLGraphicsDevice implements GraphicsDevice {
                     .maxComputeWorkgroupStorageSize(compute ? 32768 : 0)
                     .maxSampledTexturesPerStage(16)
                     .maxSamplersPerStage(16)
+                    .maxSamplerAnisotropy(maxAnisotropy)
                     .maxColorAttachments(multipleTargets ? 8 : 1)
                     .maxVertexBuffers(MAX_VERTEX_BUFFERS)
                     .maxVertexBufferStride(maxVertexBufferStride)
@@ -89,6 +91,7 @@ final class GLGraphicsDevice implements GraphicsDevice {
         if (compute) builder.feature(GraphicsFeature.COMPUTE).feature(GraphicsFeature.STORAGE_BUFFERS)
                 .feature(GraphicsFeature.STORAGE_TEXTURES).feature(GraphicsFeature.ATOMICS);
         if (completePipelineState) builder.feature(GraphicsFeature.COMPLETE_RENDER_PIPELINE_STATE);
+        if (colorWriteMask) builder.feature(GraphicsFeature.COLOR_WRITE_MASK);
         if (mipTextures) builder.feature(GraphicsFeature.TEXTURE_MIP_LEVELS).feature(GraphicsFeature.TEXTURE_MIN_MAG_FILTERS);
         if (halfTextures) builder.colorFormats(TextureFormat.RGBA8_UNORM, TextureFormat.RGBA8_UNORM_SRGB,
                 TextureFormat.BGRA8_UNORM, TextureFormat.BGRA8_UNORM_SRGB, TextureFormat.RGBA16_FLOAT)
@@ -198,7 +201,9 @@ final class GLGraphicsDevice implements GraphicsDevice {
         completePipelineState = gl.supportsCompletePipelineState();
         multipleTargets = gl.supportsMultipleTargets();
         capabilities = capabilities(depthTextures, mipTextures, halfTextures,
-                completePipelineState, multipleTargets, gl.supportsCompute(), gl.maxVertexBufferStride());
+                completePipelineState, multipleTargets, gl.supportsCompute(),
+                !completePipelineState && gl.supportsColorWriteMask(), gl.maxVertexBufferStride(),
+                mipTextures ? gl.maxSamplerAnisotropy() : 1);
         this.resourceDomain = resourceDomain;
         this.attachment = attachment;
     }
@@ -298,6 +303,26 @@ final class GLGraphicsDevice implements GraphicsDevice {
      */
     @Override
     public Texture createTexture(TextureDescriptor descriptor) {
+        return allocateTexture(descriptor, null);
+    }
+
+    @Override
+    public boolean supportsTextureBaseInitialization() {
+        return true;
+    }
+
+    @Override
+    public Texture createTextureWithBaseLevel(TextureDescriptor descriptor, ByteBuffer data) {
+        int bytes = TextureUploads.validateBase(descriptor, data);
+        ByteBuffer pixels = data;
+        // Native GL needs an addressable range. Copy only heap inputs, leaving the
+        // caller's position unchanged. Normal decoded images already use direct storage.
+        if (!data.isDirect()) pixels = ByteBuffer.allocateDirect(bytes).put(data.slice().limit(bytes)).flip();
+        else if (data.remaining() != bytes) pixels = data.slice().limit(bytes);
+        return allocateTexture(descriptor, transferPixels(descriptor.format(), pixels));
+    }
+
+    private Texture allocateTexture(TextureDescriptor descriptor, ByteBuffer base) {
         if (descriptor == null) {
             throw new FdxException("TextureDescriptor cannot be null");
         }
@@ -330,10 +355,11 @@ final class GLGraphicsDevice implements GraphicsDevice {
             if (depth) gl.texImageDepth32F(descriptor.width(), descriptor.height());
             else for (int level = 0; level < descriptor.mipLevelCount(); level++) {
                 gl.texImage2D(descriptor.format(), level, Math.max(1, descriptor.width() >> level),
-                        Math.max(1, descriptor.height() >> level), null);
+                        Math.max(1, descriptor.height() >> level), level == 0 ? base : null);
             }
             gl.textureMipRange2D(descriptor.mipLevelCount());
             gl.textureFilters2D(descriptor.minFilter(), descriptor.magFilter(), descriptor.mipmapFilter());
+            if (descriptor.maxAnisotropy() > 1) gl.textureAnisotropy2D(descriptor.maxAnisotropy());
             gl.textureWrap2D(descriptor.wrapS(), descriptor.wrapT());
             gl.bindTexture2D(attachment.activeTextureBinding());
             return new GLTextureHandle(providerId, gl, resourceDomain, texture, descriptor.width(),

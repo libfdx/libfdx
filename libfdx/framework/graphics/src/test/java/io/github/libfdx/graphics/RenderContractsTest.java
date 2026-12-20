@@ -5,6 +5,7 @@ import io.github.libfdx.graphics.shader.ShaderLanguage;
 import io.github.libfdx.graphics.shader.ShaderModule;
 import io.github.libfdx.graphics.shader.ShaderModuleDescriptor;
 import io.github.libfdx.graphics.shader.ShaderProfile;
+import io.github.libfdx.graphics.shader.reflection.ShaderSamplerKind;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.core.ProviderId;
 import org.junit.jupiter.api.Test;
@@ -19,6 +20,39 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class RenderContractsTest {
     private static final ProviderId TEST_PROVIDER = ProviderId.of("render-contract-test");
+
+    @Test
+    void anisotropyRequiresProviderSupportAndLinearSampling() {
+        var caps = GraphicsCapabilities.builder().profile(ShaderProfile.PORTABLE_WEBGPU)
+                .feature(GraphicsFeature.TEXTURE_MIP_LEVELS).feature(GraphicsFeature.TEXTURE_MIN_MAG_FILTERS)
+                .feature(GraphicsFeature.SEPARATE_SAMPLERS).limits(GraphicsLimits.builder().maxSamplerAnisotropy(4).build())
+                .clipDepthRange(ClipDepthRange.ZERO_TO_ONE).colorFormats(TextureFormat.RGBA8_UNORM).sampleCounts(1).build();
+        var texture = TextureDescriptor.rgba8("ground", 8, 8).mipLevelCount(4);
+        var sampler = SamplerDescriptor.filtering("ground");
+        assertEquals(1, GraphicsLimits.conservativeRender().maxSamplerAnisotropy());
+        assertEquals(1, texture.maxAnisotropy());
+        assertEquals(1, sampler.maxAnisotropy());
+        assertThrows(FdxException.class, () -> GraphicsLimits.builder().maxSamplerAnisotropy(0).build());
+        assertThrows(FdxException.class, () -> texture.maxAnisotropy(-1));
+        assertThrows(FdxException.class, () -> sampler.maxAnisotropy(0));
+        assertThrows(FdxException.class, () -> texture.maxAnisotropy(4).validate(caps));
+        texture.filters(TextureFilter.LINEAR, TextureFilter.LINEAR, TextureMipmapFilter.LINEAR);
+        sampler.maxAnisotropy(4);
+        assertDoesNotThrow(() -> texture.validate(caps));
+        assertDoesNotThrow(() -> sampler.validate(caps));
+        assertThrows(FdxException.class, () -> texture.usage(TextureUsage.RENDER_ATTACHMENT).validate(caps));
+        texture.usage(TextureUsage.SAMPLED);
+        assertThrows(FdxException.class, () -> sampler.kind(ShaderSamplerKind.NON_FILTERING).validate(caps));
+        assertThrows(FdxException.class, () -> sampler.kind(ShaderSamplerKind.COMPARISON).validate(caps));
+        sampler.kind(ShaderSamplerKind.FILTERING);
+        assertThrows(FdxException.class, () -> texture.maxAnisotropy(5).validate(caps));
+        assertThrows(FdxException.class, () -> sampler.maxAnisotropy(5).validate(caps));
+        sampler.maxAnisotropy(4);
+        assertThrows(FdxException.class, () -> sampler.filters(TextureFilter.LINEAR, TextureFilter.NEAREST,
+                TextureFilter.LINEAR).validate(caps));
+        assertThrows(FdxException.class, () -> texture.maxAnisotropy(4).filters(TextureFilter.NEAREST,
+                TextureFilter.LINEAR, TextureMipmapFilter.LINEAR).validate(caps));
+    }
 
     @Test
     void renderTargetKeysDistinguishFormatsAttachmentsDepthAndSamples() {
@@ -131,6 +165,33 @@ final class RenderContractsTest {
                         TextureFormat.RGBA8_UNORM));
 
         assertDoesNotThrow(() -> opaque.validate(capabilities));
+    }
+
+    @Test
+    void colorMasksAreIndependentOfBlendAndAdvancedRasterState() {
+        var format = TextureFormat.RGBA8_UNORM;
+        var builder = GraphicsCapabilities.builder()
+                .clipDepthRange(ClipDepthRange.NEGATIVE_ONE_TO_ONE)
+                .profile(ShaderProfile.PORTABLE_WEBGL2)
+                .colorFormats(format).sampleCounts(1)
+                .limits(GraphicsLimits.conservativeRender());
+        var basic = builder.build();
+        var masks = builder.feature(GraphicsFeature.COLOR_WRITE_MASK).build();
+        var both = builder.feature(GraphicsFeature.ALPHA_BLEND_CONTROL).build();
+        var descriptor = RenderPipelineDescriptor.shader(new FakeShaderModule(), format)
+                .colorTargets(ColorTargetState.of(format, BlendState.alphaBlend(), ColorWriteMask.RED));
+
+        assertThrows(FdxException.class, () -> descriptor.validate(basic));
+        assertDoesNotThrow(() -> descriptor.validate(masks));
+        descriptor.colorTargets(ColorTargetState.of(format, null, ColorWriteMask.NONE));
+        assertThrows(FdxException.class, () -> descriptor.validate(masks));
+        assertDoesNotThrow(() -> descriptor.validate(both));
+        assertTrue(advancedCapabilities().supports(GraphicsFeature.COLOR_WRITE_MASK));
+        assertDoesNotThrow(() -> descriptor.validate(advancedCapabilities()));
+
+        descriptor.primitiveState(PrimitiveState.of(PrimitiveTopology.TRIANGLE_LIST,
+                FrontFace.COUNTER_CLOCKWISE, CullMode.BACK));
+        assertThrows(FdxException.class, () -> descriptor.validate(both));
     }
 
     @Test

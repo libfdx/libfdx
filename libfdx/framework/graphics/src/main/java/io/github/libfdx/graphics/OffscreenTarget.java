@@ -16,7 +16,7 @@ public final class OffscreenTarget implements Disposable {
     private final TextureFilter filter;
     private final int samples;
     private Texture color, renderColor, depth;
-    private RenderPassDescriptor clearPass, loadPass;
+    private RenderPassDescriptor clearPass, loadPass, discardDepthPass;
     private LoadOp clearColor = LoadOp.clear(0,0,0,0);
     private float depthClear = Float.NaN;
     private int width, height, revision;
@@ -62,8 +62,8 @@ public final class OffscreenTarget implements Disposable {
                     width,height,colorFormat,samples,TextureUsage.RENDER_ATTACHMENT));
             if (depthFormat != null) nextDepth=device.createTexture(descriptor("offscreen depth",width,height,depthFormat,
                     samples,TextureUsage.RENDER_ATTACHMENT));
-            nextClear=pass(nextColor,nextRender,nextDepth,clearColor,true,nextDepthClear);
-            nextLoad=pass(nextColor,nextRender,nextDepth,LoadOp.load(),false,nextDepthClear);
+            nextClear=pass(nextColor,nextRender,nextDepth,clearColor,true,nextDepthClear,StoreOp.store());
+            nextLoad=pass(nextColor,nextRender,nextDepth,LoadOp.load(),false,nextDepthClear,StoreOp.store());
         } catch (RuntimeException | Error failure) {
             disposeTextures(nextColor,nextRender,nextDepth,failure);
             throw failure;
@@ -71,6 +71,7 @@ public final class OffscreenTarget implements Disposable {
         Texture oldColor=color, oldRender=renderColor, oldDepth=depth;
         color=nextColor; renderColor=nextRender; depth=nextDepth;
         clearPass=nextClear; loadPass=nextLoad; depthClear=nextDepthClear;
+        discardDepthPass=null;
         this.width=width; this.height=height; revision++;
         disposeTextures(oldColor,oldRender,oldDepth,null);
         return true;
@@ -84,19 +85,40 @@ public final class OffscreenTarget implements Disposable {
             throw new FdxException("Clear color must be finite with alpha in [0,1]");
         }
         clearColor=LoadOp.clear(r,g,b,a);
-        if (color != null) clearPass=pass(color,renderColor,depth,clearColor,true,depthClear);
+        if (color != null) clearPass=pass(color,renderColor,depth,clearColor,true,depthClear,StoreOp.store());
+        discardDepthPass=null;
         return this;
     }
 
-    /** Begins a borrowed pass which the caller must end. clear=true clears color and depth;
-     * false preserves both. Every pass stores color/depth and resolves multisample color. */
+    /** Begins a borrowed pass which the caller must end. True clears color and depth.
+     * False loads both and requires defined contents. Stores both and resolves multisample color. */
     public RenderPass begin(GraphicsFrame frame, boolean clear) {
+        return begin(frame, clear, false);
+    }
+
+    /**
+     * Clear the target and use depth and stencil for this pass only. The caller must end
+     * the borrowed pass. Color is stored and resolved as usual. Depth and stencil become
+     * undefined on end, so clear them before their next use. Providers may skip writing
+     * those attachments to memory. A target without depth behaves like {@code begin(frame, true)}.
+     */
+    public RenderPass beginDiscardingDepth(GraphicsFrame frame) {
+        return begin(frame, true, true);
+    }
+
+    private RenderPass begin(GraphicsFrame frame, boolean clear, boolean discardDepth) {
         ensureAllocated();
         if (frame == null) throw new FdxException("Active frame required");
         float next=ClipDepthRange.getDefault().depthClearValue();
         if (depth != null && next != depthClear) {
             depthClear=next;
-            clearPass=pass(color,renderColor,depth,clearColor,true,next);
+            clearPass=pass(color,renderColor,depth,clearColor,true,next,StoreOp.store());
+            discardDepthPass=null;
+        }
+        if (discardDepth && depth != null) {
+            if (discardDepthPass == null)
+                discardDepthPass=pass(color,renderColor,depth,clearColor,true,next,StoreOp.discard());
+            return frame.commandEncoder().beginRenderPass(discardDepthPass);
         }
         return frame.commandEncoder().beginRenderPass(clear ? clearPass : loadPass);
     }
@@ -122,14 +144,15 @@ public final class OffscreenTarget implements Disposable {
         return new TextureDescriptor().label(label).size(w,h).format(format).sampleCount(count).usage(usage)
                 .filter(format.isDepthStencil() ? TextureFilter.NEAREST : filter);
     }
-    private RenderPassDescriptor pass(Texture color,Texture render,Texture depth,LoadOp load,boolean clear,float clearDepth) {
+    private RenderPassDescriptor pass(Texture color,Texture render,Texture depth,LoadOp load,boolean clear,
+            float clearDepth, StoreOp depthStore) {
         RenderPassColorAttachment attachment=color == render
                 ? RenderPassColorAttachment.of(render.view(),load,StoreOp.store())
                 : RenderPassColorAttachment.resolve(render.view(),color.view(),load,StoreOp.store());
         RenderPassDescriptor result=new RenderPassDescriptor().label("offscreen").colorAttachments(attachment);
         if (depth != null) result.depthStencilAttachment(RenderPassDepthStencilAttachment.of(depth.view(),
-                clear ? LoadOp.clear(clearDepth,0,0,0) : LoadOp.load(),StoreOp.store(),
-                clear ? LoadOp.clear(0,0,0,0) : LoadOp.load(),StoreOp.store()));
+                clear ? LoadOp.clear(clearDepth,0,0,0) : LoadOp.load(),depthStore,
+                clear ? LoadOp.clear(0,0,0,0) : LoadOp.load(),depthStore));
         result.validate(device.capabilities());
         return result;
     }
@@ -142,7 +165,7 @@ public final class OffscreenTarget implements Disposable {
         if (disposed) return;
         disposed=true;
         Texture oldColor=color, oldRender=renderColor, oldDepth=depth;
-        color=renderColor=depth=null; clearPass=loadPass=null;
+        color=renderColor=depth=null; clearPass=loadPass=discardDepthPass=null;
         width=height=0;
         disposeTextures(oldColor,oldRender,oldDepth,null);
     }

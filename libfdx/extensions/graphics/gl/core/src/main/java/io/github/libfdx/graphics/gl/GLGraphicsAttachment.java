@@ -411,7 +411,7 @@ public final class GLGraphicsAttachment implements GraphicsAttachment {
         try {
             record.accept(target.view());
             commandEncoder.ensurePassesEnded();
-            gl.bindFramebuffer(framebuffer(target, 0, null));
+            gl.bindFramebuffer(framebuffer(target, 0, null, false));
             return gl.readPixelsRgba8(width, height).position(0);
         } finally {
             gl.bindFramebuffer(0);
@@ -420,11 +420,15 @@ public final class GLGraphicsAttachment implements GraphicsAttachment {
         }
     }
 
-    private int framebuffer(GLTextureHandle texture, int level, GLTextureHandle depthTexture) {
+    private int framebuffer(GLTextureHandle texture, int level, GLTextureHandle depthTexture, boolean depthEnabled) {
         cleanupDisposedRenderTargets();
+        // A color-only filter and a pass with implicit depth can target the same mip.
+        // Keep their FBOs separate so loading depth after a filter retains its contents.
+        boolean implicitDepth = depthEnabled && depthTexture == null;
         int freeSlot = -1;
         for (int i = 0; i < renderTargetTextures.length; i++) {
-            if (renderTargetTextures[i] == texture && renderTargetMipLevels[i] == level && renderTargetDepthTextures[i] == depthTexture) {
+            if (renderTargetTextures[i] == texture && renderTargetMipLevels[i] == level
+                    && renderTargetDepthTextures[i] == depthTexture && (renderTargetDepthBuffers[i] != 0) == implicitDepth) {
                 return renderTargetFramebuffers[i];
             }
             if (freeSlot < 0 && renderTargetTextures[i] == null) {
@@ -444,20 +448,20 @@ public final class GLGraphicsAttachment implements GraphicsAttachment {
         int framebuffer = gl.genFramebuffer();
         int depthBuffer = 0;
         try {
-        gl.bindFramebuffer(framebuffer);
-        gl.framebufferTexture2D(texture.texture(), level);
-        if (depthTexture == null) {
-        depthBuffer = gl.genRenderbuffer();
-        gl.bindRenderbuffer(depthBuffer);
-        gl.renderbufferStorageDepth(texture.mipWidth(level), texture.mipHeight(level));
-        gl.framebufferRenderbufferDepth(depthBuffer);
-        gl.bindRenderbuffer(0);
-        } else {
-            gl.framebufferDepthTexture2D(depthTexture.texture());
-        }
-        if (!gl.framebufferComplete()) {
-            throw new FdxException("Could not create complete GL framebuffer for texture view");
-        }
+            gl.bindFramebuffer(framebuffer);
+            gl.framebufferTexture2D(texture.texture(), level);
+            if (implicitDepth) {
+                depthBuffer = gl.genRenderbuffer();
+                gl.bindRenderbuffer(depthBuffer);
+                gl.renderbufferStorageDepth(texture.mipWidth(level), texture.mipHeight(level));
+                gl.framebufferRenderbufferDepth(depthBuffer);
+                gl.bindRenderbuffer(0);
+            } else if (depthTexture != null) {
+                gl.framebufferDepthTexture2D(depthTexture.texture());
+            }
+            if (!gl.framebufferComplete()) {
+                throw new FdxException("Could not create complete GL framebuffer for texture view");
+            }
         } catch (RuntimeException | Error failure) {
             gl.bindFramebuffer(0);
             if (depthBuffer != 0) gl.deleteRenderbuffer(depthBuffer);
@@ -575,7 +579,7 @@ public final class GLGraphicsAttachment implements GraphicsAttachment {
                 makeCurrent();
                 multipleTargets.begin(descriptor);
                 GLRenderPass pass = nextRenderPass();
-                pass.begin(null, null, true, width, height, validated);
+                pass.begin(null, null, false, true, width, height, validated);
                 pass.multipleTargets(multipleTargets);
                 renderPassCount++;
                 return pass;
@@ -605,7 +609,8 @@ public final class GLGraphicsAttachment implements GraphicsAttachment {
             }
             makeCurrent();
             if (textureBacked) {
-                gl.bindFramebuffer(framebuffer(attachment.textureHandle(), attachment.mipLevel(), depthTexture));
+                gl.bindFramebuffer(framebuffer(attachment.textureHandle(), attachment.mipLevel(), depthTexture,
+                        descriptor.depthEnabled()));
                 gl.viewport(0, 0, attachment.width(), attachment.height());
             } else {
                 gl.bindFramebuffer(0);
@@ -633,6 +638,7 @@ public final class GLGraphicsAttachment implements GraphicsAttachment {
             renderPass.begin(
                     textureBacked ? attachment.textureHandle() : null,
                     depthTexture,
+                    explicitDepth != null && !explicitDepth.depthStoreOp().isStore(),
                     textureBacked,
                     width,
                     height,

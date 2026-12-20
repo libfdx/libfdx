@@ -59,9 +59,36 @@ final class OffscreenTargetTest {
         assertFalse(load.colorLoadOp().isClear());
         assertFalse(load.depthStencilAttachment().depthLoadOp().isClear());
         target.begin(frame,true); assertSame(clear,recorded[0]);
+        target.beginDiscardingDepth(frame);
+        var discard = recorded[0];
+        assertTrue(discard.depthStencilAttachment().depthLoadOp().isClear());
+        assertFalse(discard.depthStencilAttachment().depthStoreOp().isStore());
+        assertFalse(discard.depthStencilAttachment().stencilStoreOp().isStore());
+        assertTrue(discard.colorAttachments()[0].storeOp().isStore());
+        assertSame(target.color().view(), discard.colorAttachments()[0].resolveView());
+        target.beginDiscardingDepth(frame);
+        assertSame(discard, recorded[0]);
+        target.begin(frame, true);
+        assertSame(clear, recorded[0]);
+        target.clearColor(.25f, 1, 0, 1).beginDiscardingDepth(frame);
+        assertEquals(.25f, recorded[0].colorLoadOp().red());
+        target.resize(240, 108);
+        target.beginDiscardingDepth(frame);
+        assertSame(target.depth().view(), recorded[0].depthStencilAttachment().view());
+        assertSame(target.color().view(), recorded[0].colorAttachments()[0].resolveView());
         assertEquals(TextureOrigin.TOP_LEFT,target.origin());
         target.dispose();
+
+        var colorOnly = new OffscreenTarget(fixture.device, false);
+        colorOnly.resize(8, 8);
+        colorOnly.begin(frame, true);
+        var plain = recorded[0];
+        colorOnly.beginDiscardingDepth(frame);
+        assertSame(plain, recorded[0]);
+        assertNull(plain.depthStencilAttachment());
+        colorOnly.dispose();
     }
+
     @Test
     void explicitDepthClearWinsOverLegacyAndInvalidDepthFailsBeforeRecording() {
         Device fixture=new Device();

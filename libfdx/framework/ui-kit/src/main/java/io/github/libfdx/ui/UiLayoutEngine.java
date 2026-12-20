@@ -169,8 +169,8 @@ final class UiLayoutEngine {
     }
 
     private boolean updateScrollMetrics(UiNode node, UiRect viewport, UiRect scrolled) {
-        float contentRight = scrolled.x() + viewport.width();
-        float contentBottom = scrolled.y() + viewport.height();
+        float contentRight = scrolled.right();
+        float contentBottom = scrolled.bottom();
         ArrayView<UiNode> children = node.children();
         for (int i = 0; i < children.size(); i++) {
             UiNode child = children.get(i);
@@ -181,8 +181,9 @@ final class UiLayoutEngine {
             contentRight = Math.max(contentRight, childBounds.right());
             contentBottom = Math.max(contentBottom, childBounds.bottom());
         }
-        float contentWidth = Math.max(viewport.width(), contentRight - scrolled.x());
-        float contentHeight = Math.max(viewport.height(), contentBottom - scrolled.y());
+        // Comparing edges first avoids a phantom scrollbar when (origin + size) - origin rounds up.
+        float contentWidth = contentRight > scrolled.right() ? contentRight - scrolled.x() : viewport.width();
+        float contentHeight = contentBottom > scrolled.bottom() ? contentBottom - scrolled.y() : viewport.height();
         return node.scrollState().updateMetrics(viewport.width(), viewport.height(), contentWidth, contentHeight);
     }
 

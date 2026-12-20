@@ -48,6 +48,7 @@ final class ImpostorAtlasTest {
                 double slope = Math.clamp((elevation - .25) / .55, 0., 1.);
                 double gain = .7 * slope * slope * (3 - 2 * slope);
                 double pixels = scale * (1 + gain) / distance;
+                assertEquals(pixels, policy.projectedHeight(scale / distance, elevation, .7), 1e-10);
                 for (int j = -2; j <= 2; j++) {
                     if (pixels > 48) assertTrue(policy.needsMesh(scale, distance + j, elevation * distance, .7));
                     if (pixels < 98) assertTrue(policy.needsImpostor(scale, distance + j));

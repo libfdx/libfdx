@@ -4,6 +4,9 @@ import com.github.xpenatan.webgpu.WGPUBindGroupLayout;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.graphics.BufferUsage;
 import io.github.libfdx.graphics.shader.ShaderLanguage;
+import io.github.libfdx.graphics.shader.reflection.ShaderAttribute;
+import io.github.libfdx.graphics.shader.reflection.ShaderBinding;
+import io.github.libfdx.graphics.shader.reflection.ShaderReflection;
 import io.github.libfdx.graphics.TextureFilter;
 import io.github.libfdx.graphics.TextureFormat;
 import io.github.libfdx.graphics.TextureUsage;
@@ -17,6 +20,25 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class WGPURecordedResourceTest {
+    @Test
+    void pipelineVariantsKeepTheirOwnReflectionAfterModuleEviction() {
+        var domain = new WGPUResourceDomain();
+        var original = new WGPUShaderModuleHandle(domain, null, ShaderLanguage.WGSL);
+        var layout = ShaderReflection.of(new ShaderBinding[0], new ShaderAttribute[0]);
+        var variant = original.share(layout);
+        original.dispose();
+        original.dispose();
+        assertThrows(FdxException.class, () -> original.share(layout));
+        assertSame(domain, variant.resourceDomain());
+        assertSame(layout, variant.reflection());
+        assertFalse(variant.isDisposed());
+        var second = variant.share(ShaderReflection.empty());
+        variant.dispose();
+        assertFalse(second.isDisposed());
+        second.dispose();
+        assertTrue(second.isDisposed());
+    }
+
     @Test
     void preparationKeepsDeviceAliveAfterContextsClose() {
         WGPUResourceDomain domain = new WGPUResourceDomain();

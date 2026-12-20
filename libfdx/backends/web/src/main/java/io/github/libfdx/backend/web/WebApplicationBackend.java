@@ -631,10 +631,10 @@ public final class WebApplicationBackend implements ApplicationBackend, Applicat
             graphics.processEvents();
         }
 
-        updateFrameTime();
-
         if (graphics == null || graphics.beginFrame()) {
             try {
+                // Declined frames still pump events. The next render gets all the elapsed time.
+                updateFrameTime();
                 listener.render();
                 listener.onFrameEnd();
             } finally {
@@ -661,10 +661,9 @@ public final class WebApplicationBackend implements ApplicationBackend, Applicat
             }
         }
 
-        updateFrameTime();
-
         if (graphics == null || graphics.beginFrame()) {
             try {
+                updateFrameTime();
                 if (preloadApplicationListener != null && preloadContext != null) {
                     preloadContext.update(deltaTime);
                     preloadApplicationListener.render(preloadContext);

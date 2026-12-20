@@ -5,6 +5,7 @@ import io.github.libfdx.core.ProviderId;
 import io.github.libfdx.graphics.Buffer;
 import io.github.libfdx.graphics.internal.DrawValidation;
 import io.github.libfdx.graphics.BufferUsage;
+import io.github.libfdx.graphics.ColorWriteMask;
 import io.github.libfdx.graphics.RenderPass;
 import io.github.libfdx.graphics.RenderPassCompatibility;
 import io.github.libfdx.graphics.RenderPipeline;
@@ -35,10 +36,12 @@ final class GLRenderPass implements RenderPass {
     private final boolean multipleColorTargets;
     private GLTextureHandle renderTarget;
     private GLTextureHandle renderDepth;
+    private boolean discardDepth;
     private GLMultipleTargets multipleTargets;
 
     void multipleTargets(GLMultipleTargets targets) { multipleTargets = targets; }
     private GLRenderPipelineHandle pipeline;
+    private int writeMask = ColorWriteMask.ALL;
     private final GLBufferHandle[] vertexBuffers = new GLBufferHandle[GLGraphicsDevice.MAX_VERTEX_BUFFERS];
     private boolean[] enabledVertexAttributes = new boolean[16];
     private GLTextureHandle[] textures = new GLTextureHandle[0];
@@ -63,13 +66,14 @@ final class GLRenderPass implements RenderPass {
         this.multipleColorTargets = multipleColorTargets;
     }
 
-    void begin(GLTextureHandle renderTarget, GLTextureHandle renderDepth, boolean restoreDefaultFramebuffer, int restoreWidth,
-            int restoreHeight, RenderPassCompatibility compatibility) {
+    void begin(GLTextureHandle renderTarget, GLTextureHandle renderDepth, boolean discardDepth,
+            boolean restoreDefaultFramebuffer, int restoreWidth, int restoreHeight, RenderPassCompatibility compatibility) {
         if (!ended) {
             throw new FdxException("Cannot reuse an active GL render pass");
         }
         this.renderTarget = renderTarget;
         this.renderDepth = renderDepth;
+        this.discardDepth = discardDepth;
         multipleTargets = null;
         this.restoreDefaultFramebuffer = restoreDefaultFramebuffer;
         this.restoreWidth = restoreWidth;
@@ -135,7 +139,11 @@ final class GLRenderPass implements RenderPass {
         else {
             gl.disableAlphaBlending();
         }
-        this.pipeline.applyCompleteState(completePipelineState, multipleColorTargets);
+        if (completePipelineState) {
+            this.pipeline.applyCompleteState(multipleColorTargets);
+        } else {
+            setWriteMask(this.pipeline.colorWriteMask());
+        }
         if (this.pipeline.sampledTextureCount() > 0) {
             setTextureUniform(0);
         }
@@ -498,6 +506,9 @@ final class GLRenderPass implements RenderPass {
         if (multipleTargets != null) multipleTargets.end();
         multipleTargets = null;
         if (!resourceDomain.isLost()) {
+            // A pass ending with only depth draws must not mask the next clear.
+            setWriteMask(ColorWriteMask.ALL);
+            if (discardDepth) gl.discardFramebufferDepth();
             gl.enableScissorTest(false);
             resetVertexAttributes();
             gl.useProgram(0);
@@ -598,6 +609,12 @@ final class GLRenderPass implements RenderPass {
             gl.vertexAttribPointer(location, attribute.format(), layout.arrayStride(), attribute.offset());
             gl.vertexAttribDivisor(location, divisor);
         }
+    }
+
+    private void setWriteMask(int mask) {
+        if (writeMask == mask) return;
+        gl.colorWriteMask(mask);
+        writeMask = mask;
     }
 
     private void resetVertexAttributes() {

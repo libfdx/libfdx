@@ -4,7 +4,10 @@ import io.github.libfdx.core.FdxException;
 import io.github.libfdx.core.ProviderId;
 import io.github.libfdx.graphics.Buffer;
 import io.github.libfdx.graphics.BufferDescriptor;
+import io.github.libfdx.graphics.ColorTargetState;
+import io.github.libfdx.graphics.ColorWriteMask;
 import io.github.libfdx.graphics.CullMode;
+import io.github.libfdx.graphics.GraphicsFeature;
 import io.github.libfdx.graphics.FrontFace;
 import io.github.libfdx.graphics.GraphicsContextLostException;
 import io.github.libfdx.graphics.GraphicsDevice;
@@ -38,6 +41,8 @@ import io.github.libfdx.graphics.StoreOp;
 import io.github.libfdx.graphics.Texture;
 import io.github.libfdx.graphics.TextureDescriptor;
 import io.github.libfdx.graphics.TextureFormat;
+import io.github.libfdx.graphics.TextureFilter;
+import io.github.libfdx.graphics.TextureMipmapFilter;
 import io.github.libfdx.graphics.TextureMipmaps;
 import io.github.libfdx.graphics.TextureUsage;
 import io.github.libfdx.graphics.VertexAttribute;
@@ -282,6 +287,42 @@ final class GLResourceOwnershipTest {
     }
 
     @Test
+    void textureBaseInitializationValidatesBeforeAllocationAndKeepsFullChainReplacementStrict() {
+        FakeGL gl = new FakeGL();
+        GLGraphicsAttachment attachment = attachment(gl, new FakeSurface());
+        var device = attachment.device();
+        var descriptor = TextureDescriptor.rgba8RenderTarget("mips", 7, 3).mipLevelCount(3);
+        var bytes = ByteBuffer.allocateDirect(90).position(3);
+        try {
+            assertTrue(device.supportsTextureBaseInitialization());
+            assertThrows(FdxException.class, () -> device.createTextureWithBaseLevel(descriptor, bytes.limit(86)));
+            assertEquals(0, gl.calls("genTexture"));
+            Texture texture = device.createTextureWithBaseLevel(descriptor, bytes.limit(90));
+            assertEquals(3, texture.mipLevelCount());
+            assertEquals(3, gl.calls("texImage2D"));
+            assertEquals(0, gl.calls("texSubImage2D"));
+            assertEquals(84, gl.initialBytes);
+            assertEquals(3, bytes.position());
+            assertEquals(90, bytes.limit());
+            assertThrows(FdxException.class, () -> device.writeTexture(texture, bytes));
+            texture.dispose();
+            var heap = ByteBuffer.allocate(100).position(3).limit(90);
+            heap.put(3, (byte) 0x53);
+            device.createTextureWithBaseLevel(descriptor, heap).dispose();
+            assertEquals(168, gl.initialBytes);
+            assertEquals(0x53, gl.initialFirst);
+            assertEquals(3, heap.position());
+            assertEquals(90, heap.limit());
+            gl.resetCalls();
+            gl.failOn("texImage2D", 2);
+            assertThrows(IllegalStateException.class, () -> device.createTextureWithBaseLevel(descriptor, bytes));
+            assertEquals(1, gl.calls("deleteTexture"));
+        } finally {
+            attachment.dispose();
+        }
+    }
+
+    @Test
     void mipUploadsValidateAllLevelsAndAttachmentCacheDistinguishesMipLevels() {
         FakeGL gl = new FakeGL();
         GLGraphicsAttachment attachment = attachment(gl, new FakeSurface());
@@ -349,12 +390,50 @@ final class GLResourceOwnershipTest {
         assertEquals(1,gl.calls("framebufferDepthTexture2D"));
         assertEquals(1,gl.calls("clearDepthBuffer"));
         assertEquals(0,gl.calls("genRenderbuffer"));
+        assertEquals(0, gl.calls("discardFramebufferDepth"));
+        var transientPass = target.beginDiscardingDepth(attachment.currentFrame());
+        assertEquals(0, gl.calls("discardFramebufferDepth"));
+        transientPass.end();
+        transientPass.end();
+        assertEquals(1, gl.calls("discardFramebufferDepth"));
+        attachment.endFrame();
+        attachment.beginFrame();
+        // Reuse all three slots, including the one which previously discarded depth.
+        for (int i = 0; i < 3; i++) target.begin(attachment.currentFrame(), true).end();
+        assertEquals(1, gl.calls("discardFramebufferDepth"));
         attachment.endFrame();
         target.resize(64,32);
         attachment.beginFrame(); gl.resetCalls(); gl.failOn("framebufferDepthTexture2D",1);
         assertThrows(IllegalStateException.class,()->target.begin(attachment.currentFrame(),true));
         assertEquals(1,gl.calls("genFramebuffer")); assertEquals(1,gl.calls("deleteFramebuffer"));
         attachment.endFrame(); target.dispose(); attachment.dispose();
+    }
+
+    @Test
+    void colorOnlyFiltersSkipDepthAndCannotReplaceTheImplicitDepthBuffer() {
+        FakeGL gl = new FakeGL();
+        GLGraphicsAttachment attachment = attachment(gl, new FakeSurface());
+        var target = new OffscreenTarget(attachment.device(), false);
+        target.resize(64, 32);
+        var color = target.color().view();
+        var withDepth = RenderPassDescriptor.color(color, LoadOp.load(), StoreOp.store()).depthClear(1);
+        attachment.beginFrame();
+        var frame = attachment.currentFrame();
+        gl.resetCalls();
+        target.begin(frame, true).end();
+        assertEquals(0, gl.calls("genRenderbuffer"));
+        frame.commandEncoder().beginRenderPass(withDepth).end();
+        assertEquals(1, gl.calls("genRenderbuffer"));
+        target.begin(frame, false).end();
+        frame.commandEncoder().beginRenderPass(withDepth).end();
+        assertEquals(2, gl.calls("genFramebuffer"));
+        assertEquals(1, gl.calls("renderbufferStorageDepth"));
+        assertEquals(1, gl.calls("framebufferRenderbufferDepth"));
+        assertEquals(0, gl.calls("discardFramebufferDepth"));
+        attachment.endFrame();
+        target.dispose();
+        attachment.dispose();
+        assertEquals(1, gl.calls("deleteRenderbuffer"));
     }
 
     @Test
@@ -614,6 +693,30 @@ final class GLResourceOwnershipTest {
     }
 
     @Test
+    void anisotropyIsProbedOnceAndAppliedOnlyToRequestedTextures() {
+        FakeGL gl = new FakeGL();
+        GLGraphicsAttachment attachment = attachment(gl, new FakeSurface());
+        GraphicsDevice device = attachment.device();
+        try {
+            assertEquals(8, device.capabilities().limits().maxSamplerAnisotropy());
+            var descriptor = TextureDescriptor.rgba8("terrain", 8, 8).mipLevelCount(4)
+                    .filters(TextureFilter.LINEAR, TextureFilter.LINEAR, TextureMipmapFilter.LINEAR);
+            device.createTexture(descriptor).dispose();
+            assertEquals(0, gl.calls("textureAnisotropy2D"));
+            device.createTexture(descriptor.maxAnisotropy(4)).dispose();
+            assertEquals(4, gl.anisotropy);
+            assertEquals(1, gl.calls("textureAnisotropy2D"));
+            int allocations = gl.calls("genTexture");
+            assertTrue(allocations >= 2);
+            assertThrows(FdxException.class, () -> device.createTexture(descriptor.maxAnisotropy(9)));
+            assertEquals(allocations, gl.calls("genTexture"));
+            assertEquals(1, gl.calls("maxSamplerAnisotropy"));
+        } finally {
+            attachment.dispose();
+        }
+    }
+
+    @Test
     void resourceCreationAndUploadsPreserveBindingsAcrossIndexedDraws() {
         FakeGL gl = new FakeGL();
         GLGraphicsAttachment attachment = attachment(gl, new FakeSurface());
@@ -852,6 +955,44 @@ final class GLResourceOwnershipTest {
         pass.end();
         attachment.endFrame();
         pipeline.dispose();
+        shader.dispose();
+        attachment.dispose();
+    }
+
+    @Test
+    void webStyleMasksFollowThePipelineAndCannotLeakIntoTheNextClear() {
+        FakeGL gl = new FakeGL();
+        gl.completeState = false;
+        var attachment = attachment(gl, new FakeSurface());
+        var device = attachment.device();
+        assertFalse(device.capabilities().supports(GraphicsFeature.COMPLETE_RENDER_PIPELINE_STATE));
+        assertTrue(device.capabilities().supports(GraphicsFeature.COLOR_WRITE_MASK));
+        var shader = shader(attachment, gl, 252);
+        var format = TextureFormat.RGBA8_UNORM;
+        var descriptor = RenderPipelineDescriptor.shader(shader, format);
+        var depth = device.createRenderPipeline(descriptor.colorTargets(
+                ColorTargetState.of(format, null, ColorWriteMask.NONE)));
+        var red = device.createRenderPipeline(descriptor.colorTargets(
+                ColorTargetState.of(format, null, ColorWriteMask.RED)));
+        var color = device.createRenderPipeline(descriptor.colorTargets(ColorTargetState.opaque(format)));
+        RenderPass pass = beginSurfacePass(attachment);
+        gl.resetCalls();
+        pass.setPipeline(depth);
+        pass.setPipeline(depth);
+        assertEquals(ColorWriteMask.NONE, gl.writeMask);
+        assertEquals(1, gl.calls("colorWriteMask"));
+        pass.setPipeline(color);
+        assertEquals(ColorWriteMask.ALL, gl.writeMask);
+        pass.setPipeline(red);
+        assertEquals(ColorWriteMask.RED, gl.writeMask);
+        pass.end();
+        assertEquals(ColorWriteMask.ALL, gl.writeMask);
+        assertEquals(4, gl.calls("colorWriteMask"));
+        assertEquals(0, gl.calls("applyPipelineState"));
+        attachment.endFrame();
+        depth.dispose();
+        red.dispose();
+        color.dispose();
         shader.dispose();
         attachment.dispose();
     }
@@ -1328,6 +1469,9 @@ final class GLResourceOwnershipTest {
     private static final class FakeGL implements InvocationHandler {
         private int uniformResult;
         private PrimitiveState appliedPrimitive;
+        private boolean completeState = true;
+        private int writeMask = ColorWriteMask.ALL;
+        private int anisotropy = 1;
         private final GLApi api = (GLApi) Proxy.newProxyInstance(
                 GLApi.class.getClassLoader(), new Class<?>[] { GLApi.class }, this);
         private int nextHandle = 1;
@@ -1340,6 +1484,8 @@ final class GLResourceOwnershipTest {
         private int failingCall;
         private TextureFormat uploadFormat;
         private int uploadRemaining;
+        private int initialBytes;
+        private int initialFirst;
         private int bufferOffset, bufferRemaining;
         private boolean lost;
         private FakeSurface expectedSurface;
@@ -1369,7 +1515,10 @@ final class GLResourceOwnershipTest {
 
         @Override
         public Object invoke(Object proxy, Method method, Object[] args) {
+            if (method.getName().equals("supportsCompletePipelineState")) return completeState;
             switch (method.getName()) {
+                case "colorWriteMask" -> writeMask = (Integer) args[0];
+                case "textureAnisotropy2D" -> anisotropy = (Integer) args[0];
                 case "activeTexture" -> activeTexture = (Integer) args[0];
                 case "bindTexture2D" -> textureBindings[activeTexture] = (Integer) args[0];
                 case "bindElementArrayBuffer" -> elementBinding = (Integer) args[0];
@@ -1386,12 +1535,19 @@ final class GLResourceOwnershipTest {
                 if (expectedSurface != null) assertSame(expectedSurface, FakeSurface.current);
                 return lost;
             }
+            if (method.getName().equals("texImage2D") && args.length == 5 && args[4] instanceof ByteBuffer bytes) {
+                assertEquals(0, (int) args[1]);
+                assertTrue(bytes.isDirect());
+                initialFirst = bytes.get(bytes.position()) & 255;
+                initialBytes += bytes.remaining();
+            }
             if (method.getName().equals("texSubImage2D") && args.length == 5) {
                 uploadFormat = (TextureFormat) args[0];
                 uploadRemaining = ((ByteBuffer) args[4]).remaining();
             }
             calls++;
             callsByMethod.merge(method.getName(), 1, Integer::sum);
+            if (method.getName().equals("maxSamplerAnisotropy")) return 8;
             if (method.getName().equals("uniformLocation")) return uniformResult;
             if (method.getName().equals(failingMethod) && calls(method.getName()) == failingCall) {
                 throw new IllegalStateException("Injected GL failure at " + method.getName());

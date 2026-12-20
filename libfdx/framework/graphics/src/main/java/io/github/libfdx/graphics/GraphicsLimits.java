@@ -15,6 +15,7 @@ public final class GraphicsLimits {
     private final int maxStorageBuffersPerStage;
     private final int maxSampledTexturesPerStage;
     private final int maxSamplersPerStage;
+    private final int maxSamplerAnisotropy;
     private final int maxStorageTexturesPerStage;
     private final int maxColorAttachments;
     private final int maxVertexBuffers;
@@ -39,6 +40,7 @@ public final class GraphicsLimits {
         maxSampledTexturesPerStage = nonNegative(builder.maxSampledTexturesPerStage,
                 "sampled textures per stage");
         maxSamplersPerStage = nonNegative(builder.maxSamplersPerStage, "samplers per stage");
+        maxSamplerAnisotropy = positive(builder.maxSamplerAnisotropy, "sampler anisotropy");
         maxStorageTexturesPerStage = nonNegative(builder.maxStorageTexturesPerStage,
                 "storage textures per stage");
         maxColorAttachments = positive(builder.maxColorAttachments, "color attachments");
@@ -96,6 +98,14 @@ public final class GraphicsLimits {
 
     public int maxSampledTexturesPerStage() {
         return maxSampledTexturesPerStage;
+    }
+
+    /**
+     * Largest accepted anisotropy request for a filtering sampler. One means isotropic only.
+     * The hardware may clamp the effective ratio below the requested value.
+     */
+    public int maxSamplerAnisotropy() {
+        return maxSamplerAnisotropy;
     }
 
     public int maxSamplersPerStage() {
@@ -193,6 +203,7 @@ public final class GraphicsLimits {
         private int maxStorageBuffersPerStage;
         private int maxSampledTexturesPerStage = 16;
         private int maxSamplersPerStage = 16;
+        private int maxSamplerAnisotropy = 1;
         private int maxStorageTexturesPerStage;
         private int maxColorAttachments = 1;
         private int maxVertexBuffers = 4;
@@ -229,6 +240,12 @@ public final class GraphicsLimits {
 
         public Builder maxSampledTexturesPerStage(int value) {
             maxSampledTexturesPerStage = value;
+            return this;
+        }
+
+        /** Sets the provider's accepted anisotropy ceiling. Defaults to one. */
+        public Builder maxSamplerAnisotropy(int value) {
+            maxSamplerAnisotropy = value;
             return this;
         }
 

@@ -76,6 +76,8 @@ final class GLPipelineCapabilitiesTest {
             }
             assertEquals(1, gl.calls("supportsCompletePipelineState"));
             assertEquals(1, gl.calls("supportsMultipleTargets"));
+            assertEquals(complete ? 0 : 1, gl.calls("supportsColorWriteMask"));
+            assertEquals(0, gl.calls("colorWriteMask"));
             assertEquals(complete ? 2 : 0, gl.calls("applyPipelineState"));
             assertEquals(0, gl.calls("applyColorTargets"));
             pipeline.dispose();

@@ -7,8 +7,8 @@ import io.github.libfdx.math.ClipDepthRange;
 import java.util.Objects;
 
 /**
- * Caller-owned history of a successfully recorded offscreen view. Contains only the camera,
- * projection and target metadata. The caller owns the images, render commands and refresh policy.
+ * Caller-owned history of a successfully recorded offscreen view. Contains only camera,
+ * projection, target and optional timing metadata. The caller owns the images, render commands and refresh policy.
  * Publish after the pass succeeds. Invalidate before overwriting a live target, on a cut or if
  * execution fails. Advance the revision on scene or lighting changes, origin rebases and target
  * recreation (including same-size replacements). Single-threaded. No per-frame allocations.
@@ -20,8 +20,11 @@ public final class CaptureHistory3D {
     private CameraProjection type;
     private ClipDepthRange depthRange;
     private TextureOrigin origin;
+    private float eyeX, eyeY, eyeZ;
     private float fov, aspect, near, far, zoom, viewportHeight;
     private long revision;
+    private long captureFrame;
+    private double captureTime;
     private int width, height;
     private boolean valid;
 
@@ -57,10 +60,11 @@ public final class CaptureHistory3D {
         valid = false;
         this.origin = Objects.requireNonNull(origin);
         source.inverseViewMatrix().copyValues(basis, 0);
-        // Inverting the view can move the translation by an ULP, especially far from the origin.
-        basis[12] = source.position().x();
-        basis[13] = source.position().y();
-        basis[14] = source.position().z();
+        // Preserve the source scalars. Matrix inversion and, on JS, storing a scalar
+        // in a Float32Array can both introduce drift even when the eye is stationary.
+        eyeX = source.position().x();
+        eyeY = source.position().y();
+        eyeZ = source.position().z();
         capture.combined().copyValues(projection, 0);
         type = source.projection();
         depthRange = source.clipDepthRange();
@@ -73,7 +77,35 @@ public final class CaptureHistory3D {
         this.width = width;
         this.height = height;
         this.revision = revision;
+        captureTime = Double.NaN;
         valid = true;
+    }
+
+    /**
+     * Publish with a nonnegative rendered frame number and a finite scene time in seconds.
+     * Use the same clocks for {@link #withinLifetime}. A paused scene may keep the same time.
+     */
+    public void publish(Camera source, Camera capture, int width, int height, TextureOrigin origin, long revision,
+            long frame, double seconds) {
+        if (frame < 0 || !Double.isFinite(seconds)) throw new IllegalArgumentException("Invalid capture clock");
+        publish(source, capture, width, height, origin, revision);
+        captureFrame = frame;
+        captureTime = seconds;
+    }
+
+    /**
+     * Test age only. Also check projection, motion and visibility before reusing the image.
+     * A refresh is due once both the normal time interval and the minimum frame interval have
+     * elapsed. The maximum age always takes precedence, even after a stall. Use zero minimum
+     * frames for time-only expiry. All intervals are nonnegative, times are in seconds.
+     * Returns false for untimed or invalidated captures, invalid intervals or either clock rewinding
+     * behind the capture.
+     */
+    public boolean withinLifetime(long frame, double seconds, double interval, int minimumFrames, double maximumAge) {
+        if (!valid || frame < captureFrame || minimumFrames < 0 || !(interval >= 0)
+                || !Double.isFinite(interval) || !Double.isFinite(maximumAge)) return false;
+        double age = seconds - captureTime;
+        return age >= 0 && age < maximumAge && (age < interval || frame - captureFrame < minimumFrames);
     }
 
     public void invalidate() {
@@ -108,7 +140,7 @@ public final class CaptureHistory3D {
     public boolean withinMotion(Camera source, double travel, double angle) {
         if (!valid || !(travel >= 0) || !(angle >= 0 && angle <= Math.PI)) return false;
         var eye = source.position();
-        double dx = (double) eye.x() - basis[12], dy = (double) eye.y() - basis[13], dz = (double) eye.z() - basis[14];
+        double dx = (double) eye.x() - eyeX, dy = (double) eye.y() - eyeY, dz = (double) eye.z() - eyeZ;
         if (!(dx * dx + dy * dy + dz * dz <= travel * travel)) return false;
         var axes = source.inverseViewMatrix();
         // Squared basis distance is 8 sin²(angle/2). Subtracting nearly equal axes avoids
@@ -162,17 +194,17 @@ public final class CaptureHistory3D {
 
     public float eyeX() {
         if (!valid) throw new IllegalStateException("No valid capture");
-        return basis[12];
+        return eyeX;
     }
 
     public float eyeY() {
         if (!valid) throw new IllegalStateException("No valid capture");
-        return basis[13];
+        return eyeY;
     }
 
     public float eyeZ() {
         if (!valid) throw new IllegalStateException("No valid capture");
-        return basis[14];
+        return eyeZ;
     }
 
 }

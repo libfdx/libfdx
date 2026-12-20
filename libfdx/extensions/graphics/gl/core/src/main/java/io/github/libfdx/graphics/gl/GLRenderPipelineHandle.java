@@ -2,6 +2,7 @@ package io.github.libfdx.graphics.gl;
 
 import io.github.libfdx.collections.Array;
 import io.github.libfdx.core.ProviderId;
+import io.github.libfdx.graphics.ColorWriteMask;
 import io.github.libfdx.graphics.PrimitiveTopology;
 import io.github.libfdx.graphics.RenderPipeline;
 import io.github.libfdx.graphics.RenderTargetLayout;
@@ -46,14 +47,18 @@ final class GLRenderPipelineHandle implements RenderPipeline {
 
     void captureState(io.github.libfdx.graphics.RenderPipelineDescriptor descriptor) {
         primitiveState = descriptor.primitiveState();
-        colorState = descriptor.colorTargets()[0];
-        colorStates = descriptor.colorTargets().clone();
+        colorStates = descriptor.colorTargets();
+        colorState = colorStates[0];
         depthState = descriptor.depthStencilState();
         sampleState = descriptor.multisampleState();
     }
 
-    void applyCompleteState(boolean completePipelineState, boolean multipleTargets) {
-        if (primitiveState != null && completePipelineState) {
+    int colorWriteMask() {
+        return colorState == null ? ColorWriteMask.ALL : colorState.writeMask();
+    }
+
+    void applyCompleteState(boolean multipleTargets) {
+        if (primitiveState != null) {
             gl.applyPipelineState(primitiveState, colorState, depthState, sampleState);
             if (multipleTargets) gl.applyColorTargets(colorStates);
         }

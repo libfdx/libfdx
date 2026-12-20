@@ -38,6 +38,9 @@ public final class GraphicsCapabilities {
     private GraphicsCapabilities(Builder builder) {
         profiles = builder.profiles.clone();
         features = builder.features.clone();
+        if (features[GraphicsFeature.COMPLETE_RENDER_PIPELINE_STATE.ordinal()]) {
+            features[GraphicsFeature.COLOR_WRITE_MASK.ordinal()] = true;
+        }
         colorFormats = normalizeFormats(builder.colorFormats, false);
         depthStencilFormats = normalizeFormats(builder.depthStencilFormats, true);
         resolveFormats = normalizeResolveFormats(builder.resolveFormats, colorFormats);

@@ -63,6 +63,32 @@ final class PlanarReflection3DTest {
     }
 
     @Test
+    void timedReuseRespectsBothClocksAndNeverOverridesInvalidation() {
+        var view = camera();
+        var history = new CaptureHistory3D();
+        var origin = TextureOrigin.TOP_LEFT;
+        history.publish(view, view, 800, 600, origin, 1);
+        assertFalse(history.withinLifetime(10, 1, .125, 3, .5));
+        history.publish(view, view, 800, 600, origin, 1, 10, 1);
+        assertTrue(history.withinLifetime(11, 1.25, .125, 3, .5));
+        assertTrue(history.withinLifetime(30, 1.0625, .125, 3, .5));
+        assertTrue(history.withinLifetime(30, 1, .125, 3, .5));
+        assertFalse(history.withinLifetime(11, 1.5, .125, 3, .5));
+        assertFalse(history.withinLifetime(13, 1.125, .125, 3, .5));
+        assertFalse(history.withinLifetime(11, 1.125, .125, 0, .5));
+        assertFalse(history.withinLifetime(9, 1.01, .125, 3, .5));
+        assertFalse(history.withinLifetime(10, .9, .125, 3, .5));
+        assertFalse(history.withinLifetime(10, Double.NaN, .125, 3, .5));
+        assertFalse(history.withinLifetime(10, 1, Double.NaN, 3, .5));
+        assertThrows(IllegalArgumentException.class, () -> history.publish(view, view, 800, 600, origin, 1, -1, 0));
+        history.invalidate();
+        assertFalse(history.withinLifetime(10, 1, .125, 3, .5));
+        history.publish(view, view, 800, 600, origin, 1, 10, 1);
+        history.publish(view, view, 800, 600, origin, 1);
+        assertFalse(history.withinLifetime(10, 1, .125, 3, .5));
+    }
+
+    @Test
     void reuseRequiresCoverageUnchangedProjectionAndPublishedRevision() {
         var source = camera();
         var capture = new Camera();
@@ -93,6 +119,19 @@ final class PlanarReflection3DTest {
         history.publish(camera(), capture, 1600, 900, bottom, 32);
         assertTrue(history.matches(camera(), 1600, 900, bottom, 32));
         assertFalse(history.matches(camera().fieldOfView(60), 1600, 900, bottom, 32));
+    }
+
+    @Test
+    void zeroTravelKeepsTheComputedEyeButRejectsOneFloatStep() {
+        var source = camera();
+        float x = source.position().x() * .55f;
+        source.position(x, 2.91f, 16.75f).update();
+        var history = new CaptureHistory3D();
+        history.publish(source, source, 800, 450, TextureOrigin.TOP_LEFT, 1);
+        assertEquals(x, history.eyeX());
+        assertTrue(history.withinMotion(source, 0, 0));
+        source.position(Math.nextUp(x), 2.91f, 16.75f).update();
+        assertFalse(history.withinMotion(source, 0, 0));
     }
 
     @Test

@@ -86,6 +86,66 @@ final class EffectContractsTest {
     }
 
     @Test
+    void directPresentationWritesTheLastFilterToTheFrameAndExpiresOldOutputs() {
+        var fixture = new Device();
+        var post = new PostProcessor(fixture.device, EffectQuality.BALANCED);
+        var scene = fixture.texture(new TextureDescriptor().size(32, 32));
+        post.resize(32, 32);
+        post.bloom(1, 0);
+        post.process(fixture.frame, scene, TextureOrigin.TOP_LEFT, ColorEncoding.LINEAR);
+        assertNotNull(post.color());
+        for (var format : new TextureFormat[]{TextureFormat.RGBA8_UNORM, TextureFormat.BGRA8_UNORM,
+                TextureFormat.RGBA8_UNORM_SRGB, TextureFormat.RGBA16_FLOAT}) {
+            var display = fixture.texture(new TextureDescriptor().size(32, 32).format(format));
+            fixture.display = display.view();
+            var pass = RenderPassDescriptor.color(fixture.display, LoadOp.clear(0, 0, 0, 1), StoreOp.store());
+            for (boolean smooth : new boolean[]{true, false}) {
+                post.edgeSmoothing(smooth);
+                int before = fixture.draws;
+                post.processAndPresent(fixture.frame, scene, TextureOrigin.BOTTOM_LEFT, ColorEncoding.LINEAR, pass);
+                boolean direct = format == TextureFormat.RGBA8_UNORM || format == TextureFormat.BGRA8_UNORM;
+                assertEquals(post.passCount() + (direct ? 0 : 1), fixture.draws - before);
+                assertSame(fixture.display, fixture.lastTarget);
+                assertEquals(0, fixture.activePasses);
+                assertThrows(FdxException.class, post::color);
+            }
+            display.dispose();
+        }
+        scene.dispose();
+        post.dispose();
+        fixture.assertClosedOnce();
+    }
+
+    @Test
+    void scaledPresentationPreservesTheFilterSizeAndEndsFailedPasses() {
+        var fixture = new Device();
+        var post = new PostProcessor(fixture.device, EffectQuality.LOW);
+        var scene = fixture.texture(new TextureDescriptor().size(32, 32));
+        var display = fixture.texture(new TextureDescriptor().size(64, 32).format(TextureFormat.RGBA8_UNORM));
+        fixture.display = display.view();
+        var pass = RenderPassDescriptor.color(fixture.display, LoadOp.clear(0, 0, 0, 1), StoreOp.store());
+        post.resize(32, 32);
+        post.processAndPresent(fixture.frame, scene, TextureOrigin.TOP_LEFT, ColorEncoding.LINEAR, pass);
+        assertEquals(post.passCount() + 1, fixture.draws);
+        assertSame(fixture.display, fixture.lastTarget);
+        assertThrows(FdxException.class, post::color);
+        post.resize(64, 32);
+        fixture.failDraw = fixture.failEnd = true;
+        var error = assertThrows(FdxException.class, () ->
+                post.processAndPresent(fixture.frame, scene, TextureOrigin.TOP_LEFT, ColorEncoding.LINEAR, pass));
+        assertEquals("draw failed", error.getMessage());
+        assertEquals(1, error.getSuppressed().length);
+        assertEquals(0, fixture.activePasses);
+        fixture.failDraw = fixture.failEnd = false;
+        post.process(fixture.frame, scene, TextureOrigin.TOP_LEFT, ColorEncoding.LINEAR);
+        assertNotNull(post.color());
+        display.dispose();
+        scene.dispose();
+        post.dispose();
+        fixture.assertClosedOnce();
+    }
+
+    @Test
     void drawAndEndFailureLeaveNoActiveScopeAndCannotExposeIncompleteOutput() {
         var fixture=new Device();var post=new PostProcessor(fixture.device,EffectQuality.LOW);
         var scene=fixture.texture(new TextureDescriptor().size(8,8));post.resize(8,8);
@@ -130,6 +190,7 @@ final class EffectContractsTest {
         final ArrayList<Owned> owned=new ArrayList<>();
         int textures,failTexture,shaders,failShader,pipelines,activePasses,draws;
         boolean failDraw,failEnd;
+        TextureView display, lastTarget;
         final GraphicsDevice device=proxy(GraphicsDevice.class,(p,m,a)->switch(m.getName()) {
             case "capabilities"->caps(true);case "providerId"->ID;
             case "createShaderModule"-> {
@@ -148,6 +209,7 @@ final class EffectContractsTest {
         final CommandEncoder encoder=proxy(CommandEncoder.class,(p,m,a)-> {
             if(!m.getName().equals("beginRenderPass"))throw new AssertionError(m);
             activePasses++;var descriptor=(RenderPassDescriptor)a[0];
+            lastTarget = descriptor.colorAttachment();
             return proxy(RenderPass.class,(pp,mm,aa)->switch(mm.getName()) {
                 case "compatibility"->descriptor.compatibility();
                 case "draw"->{if(failDraw)throw new FdxException("draw failed");draws++;yield null;}
@@ -158,6 +220,9 @@ final class EffectContractsTest {
         });
         final GraphicsFrame frame=proxy(GraphicsFrame.class,(p,m,a)->{
             if(m.getName().equals("commandEncoder"))return encoder;
+            if (m.getName().equals("colorAttachment")) return display;
+            if (m.getName().equals("width")) return display.width();
+            if (m.getName().equals("height")) return display.height();
             throw new AssertionError(m);
         });
         Texture texture(TextureDescriptor d) {

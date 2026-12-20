@@ -22,5 +22,11 @@ public enum GraphicsFeature {
     STORAGE_BUFFERS,
     STORAGE_TEXTURES,
     COMPUTE,
-    ATOMICS
+    ATOMICS,
+    /**
+     * Per-channel writes for one color target, including depth prepasses with
+     * {@link ColorWriteMask#NONE}. Included in {@link #COMPLETE_RENDER_PIPELINE_STATE}.
+     * Opaque blending still requires blend control or complete pipeline state.
+     */
+    COLOR_WRITE_MASK
 }

@@ -27,6 +27,29 @@ final class WaveFieldTest {
     }
 
     @Test
+    void unrolledShaderAccumulatesEachBandOnceInSpectrumOrder() {
+        var bands = new WaveField.Band[12];
+        for (int i = 0; i < bands.length; i++) {
+            bands[i] = WaveField.Band.deepWater(i + 1, .1, i * .4);
+        }
+        for (int count : new int[]{1, 3, bands.length}) {
+            var field = new WaveField(WaveField.Groups.NONE, 1.2, .3, java.util.Arrays.copyOf(bands, count));
+            String loop = field.wgsl();
+            String expanded = field.wgslUnrolled();
+            assertTrue(loop.contains("i<WAVE_COUNT"));
+            assertFalse(expanded.contains("i<WAVE_COUNT"));
+            assertTrue(expanded.startsWith(loop.substring(0, loop.indexOf("struct WaveSurface"))));
+            var calls = expanded.lines().map(String::strip).filter(line -> line.startsWith("wave=addWaveBand(")).toList();
+            assertEquals(count, calls.size());
+            for (int i = 0; i < count; i++) {
+                assertTrue(calls.get(i).endsWith("," + i + ");"), calls.get(i));
+            }
+            assertEquals(loop.substring(loop.indexOf("wave.slope=wave.slope*fetch.x")),
+                    expanded.substring(expanded.indexOf("wave.slope=wave.slope*fetch.x")));
+        }
+    }
+
+    @Test
     void shaderLiteralsRoundTheStoredBandBeforeConvertingToFixedPoint() {
         // This coefficient is below a decimal midpoint in double precision
         // and above it in the single precision used by the shader.

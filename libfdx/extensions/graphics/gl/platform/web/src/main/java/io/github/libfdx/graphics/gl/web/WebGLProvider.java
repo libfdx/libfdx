@@ -25,6 +25,7 @@ import org.teavm.jso.webgl.WebGLRenderingContext;
 public final class WebGLProvider implements GraphicsAttachmentProvider, GraphicsProviderSupport {
     public static final ProviderId ID = ProviderId.of("webgl");
     private ShaderArtifactCache shaderCache;
+    private int frameFenceInterval;
 
     /** Borrowed WGSL/reflection and GLSL artifact cache for explicit loading preparation.
      * Configure before attachment; the application keeps its store alive until preparation drains
@@ -33,6 +34,28 @@ public final class WebGLProvider implements GraphicsAttachmentProvider, Graphics
 
     /** Sets the optional borrowed artifact cache for newly created attachments. */
     public WebGLProvider shaderCache(ShaderArtifactCache value) { shaderCache = value; return this; }
+
+    /** Returns the number of presented frames between WebGL 2 fences. Zero disables them by default. */
+    public int frameFenceInterval() {
+        return frameFenceInterval;
+    }
+
+    /**
+     * Inserts a GPU fence after every {@code frames} presentations on newly created WebGL 2
+     * attachments. Zero disables this option. WebGL 1 ignores it.
+     * <p>
+     * Some mobile browsers batch commands across frames and present them unevenly. A fence
+     * can reduce those stalls. Each marker creates a native sync object and releases it
+     * immediately, so measure frame intervals on the target device before enabling it.
+     * This option never waits for completion and does not bound the number of frames in flight.
+     *
+     * @throws IllegalArgumentException if {@code frames} is negative
+     */
+    public WebGLProvider frameFenceInterval(int frames) {
+        if (frames < 0) throw new IllegalArgumentException("Frame fence interval must be non-negative");
+        frameFenceInterval = frames;
+        return this;
+    }
 
     /**
      * Returns the identifier of the provider backing this object.
@@ -95,7 +118,7 @@ public final class WebGLProvider implements GraphicsAttachmentProvider, Graphics
         if (context == null) {
             throw new FdxException("Could not create WebGL context");
         }
-        return new GLGraphicsAttachment(ID, new WebGLApi(context), new WebGLSurface(),
+        return new GLGraphicsAttachment(ID, new WebGLApi(context), new WebGLSurface(context, frameFenceInterval),
                 environment.display().framebufferWidth(), environment.display().framebufferHeight(),
                 TextureFormat.RGBA8_UNORM, null, shaderCache);
     }

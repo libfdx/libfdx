@@ -179,6 +179,30 @@ final class UiLayoutAndWidgetsTest {
     }
 
     @Test
+    void fractionalScrollOriginOnlyShowsScrollbarsForOverflowingAxes() {
+        var root = new UiRoot(null, null, null, null).allowFontFallback(true);
+        var scroll = new UiScrollState();
+        try {
+            root.resize(200, 200);
+            root.setContent(ui -> ui.stack(Ui.modifier().fill(), panel ->
+                    panel.scroll(Ui.modifier().offset(8.1f, 8.1f).size(120, 120), scroll, list ->
+                            list.stack(Ui.modifier().size(120, 120), null))));
+            root.update(0);
+            assertFalse(scroll.canScrollX());
+            assertFalse(scroll.canScrollY());
+
+            root.setContent(ui -> ui.stack(Ui.modifier().fill(), panel ->
+                    panel.scroll(Ui.modifier().offset(8.1f, 8.1f).size(120, 120), scroll, list ->
+                            list.stack(Ui.modifier().size(120, 120.5f), null))));
+            root.update(0);
+            assertFalse(scroll.canScrollX());
+            assertEquals(0.5f, scroll.maxY(), 0.001f);
+        } finally {
+            root.dispose();
+        }
+    }
+
+    @Test
     void visibleExplicitHeightRowDoesNotScrollWhenRequestedIntoView() {
         UiRoot root = new UiRoot(null, new ScaledDisplay(1.5f, false), null, null).allowFontFallback(true);
         UiScrollState scroll = new UiScrollState();

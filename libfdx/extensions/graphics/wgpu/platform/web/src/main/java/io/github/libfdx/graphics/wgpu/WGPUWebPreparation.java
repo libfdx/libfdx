@@ -42,6 +42,8 @@ final class WGPUWebPreparation extends WGPUPreparation {
     private ShaderCompilerRegistry refreshCompilers;
     private ShaderArtifactCache cache;
     private int pipelineLimit, inFlight;
+    private String moduleSource;
+    private WGPUShaderModuleHandle sharedModule;
     private boolean closed;
 
     @Override
@@ -73,6 +75,24 @@ final class WGPUWebPreparation extends WGPUPreparation {
         if (closed) return;
         closed = true;
         for (Job job : new ArrayList<>(jobs)) job.cancel();
+    }
+
+    // A WGSL module includes all entry points. Cache one exact source only while this device
+    // has overlapping jobs. Reflection and failure diagnostics still belong to each request.
+    private WGPUShaderModuleHandle acquireModule(ShaderModuleDescriptor source, boolean refresh) {
+        if (refresh || !source.source().equals(moduleSource)) {
+            clearModule();
+            sharedModule = WGPUGraphicsDevice.createNativeShader(context.nativeDevice(), domain, null, source);
+            moduleSource = source.source();
+        }
+        return sharedModule.share(source.reflection());
+    }
+
+    private void clearModule() {
+        var previous = sharedModule;
+        sharedModule = null;
+        moduleSource = null;
+        if (previous != null) previous.dispose();
     }
 
     private final class Job implements ShaderPreparationOperation {
@@ -167,7 +187,7 @@ final class WGPUWebPreparation extends WGPUPreparation {
                 submitted = true;
                 inFlight++;
                 trace.enter(ShaderPreparationPhase.COMPILATION);
-                module = WGPUGraphicsDevice.createNativeShader(context.nativeDevice(), domain, null, source);
+                module = acquireModule(source, refreshed);
                 inputs = WGPUGraphicsDevice.createRenderPipelineInputs(context.nativeDevice(), domain, null,
                         request.pipelineDescriptor(module), module);
                 callback = new WGPUCreateRenderPipelineAsyncCallback() {
@@ -218,6 +238,8 @@ final class WGPUWebPreparation extends WGPUPreparation {
             if (callback != null) cleanup.run(callback::dispose);
             if (inputs != null) cleanup.run(inputs::close);
             if (module != null) cleanup.run(module::dispose);
+            if (failure != null && source != null && source.source().equals(moduleSource))
+                cleanup.run(WGPUWebPreparation.this::clearModule);
             callback = null;
             inputs = null;
             module = null;
@@ -249,7 +271,11 @@ final class WGPUWebPreparation extends WGPUPreparation {
             if (released) return;
             released = true;
             jobs.remove(this);
-            domain.releasePreparation();
+            try {
+                if (jobs.isEmpty()) clearModule();
+            } finally {
+                domain.releasePreparation();
+            }
         }
 
         private void discard() {

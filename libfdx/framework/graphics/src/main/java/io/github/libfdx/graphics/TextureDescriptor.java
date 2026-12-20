@@ -17,6 +17,7 @@ public final class TextureDescriptor {
     private TextureFilter filter = TextureFilter.LINEAR;
     private TextureFilter magFilter = TextureFilter.LINEAR;
     private TextureMipmapFilter mipmapFilter = TextureMipmapFilter.NONE;
+    private int maxAnisotropy = 1;
     private int mipLevelCount = 1;
     private TextureWrap wrapS = TextureWrap.CLAMP_TO_EDGE;
     private TextureWrap wrapT = TextureWrap.CLAMP_TO_EDGE;
@@ -185,6 +186,21 @@ public final class TextureDescriptor {
     public TextureMipmapFilter mipmapFilter() { return mipmapFilter; }
     public int mipLevelCount() { return mipLevelCount; }
 
+    /** Returns the default sampler's requested anisotropy ratio, one by default. */
+    public int maxAnisotropy() {
+        return maxAnisotropy;
+    }
+
+    /**
+     * Requests a default sampler ratio up to {@link GraphicsLimits#maxSamplerAnisotropy()}.
+     * Values above one require a sampled color texture with linear min, mag and mip filters.
+     * Use {@link #mipLevelCount(int)} and supply the mip chain separately.
+     */
+    public TextureDescriptor maxAnisotropy(int value) {
+        maxAnisotropy = SamplerDescriptor.checkedAnisotropy(value);
+        return this;
+    }
+
     /** Requests exactly this many allocated levels, including level zero. No levels are generated. */
     public TextureDescriptor mipLevelCount(int count) {
         if (count < 1) throw new FdxException("Texture mip count must be positive");
@@ -279,6 +295,11 @@ public final class TextureDescriptor {
             }
         }
         if (filter != magFilter) capabilities.require(GraphicsFeature.TEXTURE_MIN_MAG_FILTERS);
+        if (maxAnisotropy > 1 && !usage.sampled()) {
+            throw new FdxException("Anisotropy requires a sampled texture");
+        }
+        SamplerDescriptor.validateAnisotropy(capabilities, maxAnisotropy, filter, magFilter,
+                mipmapFilter == TextureMipmapFilter.LINEAR);
         if (format.isDepthStencil()) {
             if (!capabilities.supportsDepthStencilFormat(format)) {
                 throw new FdxException("Graphics device does not support depth/stencil format "

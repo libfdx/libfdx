@@ -11,6 +11,7 @@ public final class SamplerDescriptor {
     private TextureFilter minFilter = TextureFilter.LINEAR;
     private TextureFilter magFilter = TextureFilter.LINEAR;
     private TextureFilter mipmapFilter = TextureFilter.LINEAR;
+    private int maxAnisotropy = 1;
     private TextureWrap wrapU = TextureWrap.CLAMP_TO_EDGE;
     private TextureWrap wrapV = TextureWrap.CLAMP_TO_EDGE;
     private TextureWrap wrapW = TextureWrap.CLAMP_TO_EDGE;
@@ -47,6 +48,44 @@ public final class SamplerDescriptor {
         magFilter = require(mag, "magnification");
         mipmapFilter = require(mipmap, "mipmap");
         return this;
+    }
+
+    /** Returns the requested ratio, one by default. */
+    public int maxAnisotropy() {
+        return maxAnisotropy;
+    }
+
+    /**
+     * Requests anisotropic filtering up to {@link GraphicsLimits#maxSamplerAnisotropy()}.
+     * Ratios above one require a filtering sampler and linear minification, magnification
+     * and mip filtering. The exact footprint depends on the device.
+     */
+    public SamplerDescriptor maxAnisotropy(int value) {
+        maxAnisotropy = checkedAnisotropy(value);
+        return this;
+    }
+
+    /** Checks independent sampler support and the requested filter before allocation. */
+    public void validate(GraphicsCapabilities capabilities) {
+        if (capabilities == null) throw new FdxException("Graphics capabilities cannot be null");
+        capabilities.require(GraphicsFeature.SEPARATE_SAMPLERS);
+        validateAnisotropy(capabilities, maxAnisotropy, minFilter, magFilter,
+                kind == ShaderSamplerKind.FILTERING && mipmapFilter == TextureFilter.LINEAR);
+    }
+
+    static int checkedAnisotropy(int value) {
+        if (value < 1) throw new FdxException("Sampler anisotropy must be at least one");
+        return value;
+    }
+
+    static void validateAnisotropy(GraphicsCapabilities capabilities, int value, TextureFilter min,
+            TextureFilter mag, boolean linearMips) {
+        if (value == 1) return;
+        int limit = capabilities.limits().maxSamplerAnisotropy();
+        if (value > limit) throw new FdxException("Requested anisotropy " + value + " exceeds device limit " + limit);
+        if (min != TextureFilter.LINEAR || mag != TextureFilter.LINEAR || !linearMips) {
+            throw new FdxException("Anisotropy requires a filtering sampler with linear min, mag and mip filters");
+        }
     }
 
     public TextureWrap wrapU() {

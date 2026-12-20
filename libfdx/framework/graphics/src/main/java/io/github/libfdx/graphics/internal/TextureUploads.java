@@ -2,6 +2,7 @@ package io.github.libfdx.graphics.internal;
 
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.graphics.Texture;
+import io.github.libfdx.graphics.TextureDescriptor;
 import java.nio.ByteBuffer;
 
 /** Shared validation for complete, tightly packed uncompressed color uploads. */
@@ -14,6 +15,20 @@ public final class TextureUploads {
             throw new FdxException("Texture upload must supply every allocated mip level");
         }
         for (int i = 0; i < levels.length; i++) validateLevel(texture, levels[i], i);
+    }
+
+    /** Checks the base payload before a provider allocates any native storage. */
+    public static int validateBase(TextureDescriptor descriptor, ByteBuffer data) {
+        if (descriptor == null || descriptor.sampleCount() != 1 || descriptor.format() == null
+                || !descriptor.format().isColor() || descriptor.width() <= 0 || descriptor.height() <= 0) {
+            throw new FdxException("Base upload requires a single-sample color texture");
+        }
+        int stride = descriptor.format().bytesPerPixel();
+        long pixels = (long) descriptor.width() * descriptor.height();
+        if (data == null || pixels > data.remaining() / stride) {
+            throw new FdxException("Texture upload data is too small for mip level 0");
+        }
+        return (int) pixels * stride;
     }
 
     public static void validateSingle(Texture texture, ByteBuffer data) {

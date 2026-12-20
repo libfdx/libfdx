@@ -115,6 +115,14 @@ The output is available after a successful `process`, until resize or disposal.
 An incomplete rendering failure invalidates the current output; an allocation
 failure during resize preserves the prior valid output.
 
+When the frame fills the screen and no consumer needs the output texture,
+call `processAndPresent(frame, scene, origin, encoding, destination)` with a
+pass descriptor targeting `frame.colorAttachment()`. It ends the pass before
+returning. At matching dimensions a single-sample RGBA8 or BGRA8 UNORM frame
+receives the last filter directly. Scaling and color conversion still use the
+presentation pass when needed. This path invalidates `color()`. On frames
+that need a screenshot or pixel diagnostics, use `process` and `present`.
+
 Resize allocates replacement targets before publishing them. Equal dimensions
 reuse storage. End all passes before resize/disposal; old borrowed handles become
 invalid after successful replacement. Input textures must not alias the processor's

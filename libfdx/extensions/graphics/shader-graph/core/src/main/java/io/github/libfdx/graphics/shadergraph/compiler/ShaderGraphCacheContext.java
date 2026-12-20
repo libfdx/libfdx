@@ -280,6 +280,7 @@ public final class ShaderGraphCacheContext {
                 .append(limits.maxStorageBuffersPerStage()).append(':')
                 .append(limits.maxSampledTexturesPerStage()).append(':')
                 .append(limits.maxSamplersPerStage()).append(':')
+                .append(limits.maxSamplerAnisotropy()).append(':')
                 .append(limits.maxStorageTexturesPerStage()).append(':')
                 .append(limits.maxColorAttachments()).append(':')
                 .append(limits.maxVertexBuffers()).append(':')

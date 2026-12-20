@@ -98,6 +98,16 @@ public interface GLApi {
     /** Whether all portable raster, blend, depth/stencil and sample-mask state is implemented. */
     default boolean supportsCompletePipelineState() { return false; }
 
+    /** Supports per-channel writes on a single color target without complete pipeline state. */
+    default boolean supportsColorWriteMask() {
+        return false;
+    }
+
+    /** Applies the bits of {@link io.github.libfdx.graphics.ColorWriteMask} to the current target. */
+    default void colorWriteMask(int mask) {
+        throw new UnsupportedOperationException("Color write masks are unavailable");
+    }
+
     /** Applies immutable state for the currently bound single-color render pipeline. */
     default void applyPipelineState(PrimitiveState primitive,
             ColorTargetState color,
@@ -125,6 +135,10 @@ public interface GLApi {
     /** Attaches a DEPTH_COMPONENT32F texture to the bound offscreen framebuffer. */
     default void framebufferDepthTexture2D(int texture) {
         throw new UnsupportedOperationException("Explicit depth textures are not supported by this GL API");
+    }
+
+    /** Optional hint at the end of an offscreen pass whose depth texture will be cleared before reuse. */
+    default void discardFramebufferDepth() {
     }
 
     /** Starts optional per-frame command and GPU diagnostics. */
@@ -437,6 +451,16 @@ public interface GLApi {
 
     default void textureMipRange2D(int levelCount) {
         if (levelCount != 1) throw new FdxException("GL adapter does not implement mip range");
+    }
+
+    /** One unless the active context can set an anisotropic sampler on a bound 2D texture. */
+    default int maxSamplerAnisotropy() {
+        return 1;
+    }
+
+    /** Sets the default sampler ratio on the current 2D texture after capability validation. */
+    default void textureAnisotropy2D(int ratio) {
+        if (ratio != 1) throw new FdxException("GL adapter does not implement anisotropic filtering");
     }
 
     default void textureFilters2D(TextureFilter min, TextureFilter mag, TextureMipmapFilter mip) {

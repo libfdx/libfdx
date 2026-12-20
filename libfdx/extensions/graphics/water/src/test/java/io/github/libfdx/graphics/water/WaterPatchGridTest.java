@@ -78,6 +78,40 @@ final class WaterPatchGridTest {
     }
 
     @Test
+    void flatFanPreservesTheWholeBoundaryAndKeepsItsCenterFixed() {
+        for (int side : new int[]{2, 6, 8, 32}) {
+            var grid = new WaterPatchGrid(side, 3, 1, 1, 0, 0);
+            int[] emitted = {0}, start = new int[2];
+            boolean[][] visited = new boolean[side + 1][side + 1];
+            int mid = side / 2;
+            grid.flatTriangles((x, z, u, v) -> {
+                int corner = emitted[0]++ % 3;
+                if (corner == 0) {
+                    assertEquals(mid, x);
+                    assertEquals(mid, z);
+                    assertEquals(0, u);
+                    assertEquals(0, v);
+                    return;
+                }
+                assertTrue(x == 0 || z == 0 || x == side || z == side);
+                assertEquals(x & 1, u);
+                assertEquals(z & 1, v);
+                if (corner == 1) {
+                    assertFalse(visited[x][z]);
+                    visited[x][z] = true;
+                    start[0] = x;
+                    start[1] = z;
+                } else {
+                    assertEquals(1, Math.abs(x - start[0]) + Math.abs(z - start[1]));
+                    assertEquals(-mid, (start[0] - mid) * (z - mid) - (start[1] - mid) * (x - mid));
+                }
+            });
+            assertEquals(12 * side, emitted[0]);
+            assertEquals(grid.flatVertexCount(), emitted[0]);
+        }
+    }
+
+    @Test
     void triangleParityAndSplitGuards() {
         var grid = new WaterPatchGrid(6, 5, 1, 1, 0, 0);
         int[] count = {0};

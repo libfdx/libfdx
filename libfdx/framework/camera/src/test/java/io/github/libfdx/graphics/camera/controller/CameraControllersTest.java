@@ -44,6 +44,20 @@ class CameraControllersTest {
     }
 
     @Test
+    void freeCameraResumesFromAnExternallyAssignedPose() {
+        Camera camera = perspectiveCamera();
+        FreeCameraController3D controller = new FreeCameraController3D(null, camera);
+        camera.position(5, 6, 7).lookAt(8, 9, 7).update();
+        controller.syncFromCamera().update(.01f);
+        assertEquals(5, camera.position().x());
+        assertEquals(6, camera.position().y());
+        assertEquals(7, camera.position().z());
+        assertEquals(.70710678, camera.direction().x(), .0001);
+        assertEquals(.70710678, camera.direction().y(), .0001);
+        controller.dispose();
+    }
+
+    @Test
     void freeCameraPreservesDiagonalMovementAtFarWorldCoordinates() {
         DefaultInput input = new DefaultInput();
         float diagonal = 0.70710677f;

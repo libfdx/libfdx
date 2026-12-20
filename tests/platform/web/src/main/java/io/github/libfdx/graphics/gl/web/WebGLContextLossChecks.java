@@ -69,6 +69,7 @@ public final class WebGLContextLossChecks {
         check(nativeContext != null, "WebGL2 unavailable");
         probe = instrument(nativeContext);
         check(probe != null, "WEBGL_lose_context unavailable");
+        if (index == 0) checkFrameFences();
         attach();
         originalDomain = attachment.device().resourceDomain();
         if (index == 3) {
@@ -79,9 +80,29 @@ public final class WebGLContextLossChecks {
         } else operation = attachment.device().prepareRenderPipeline(packet());
     }
 
+    private void checkFrameFences() {
+        WebGLProvider provider = new WebGLProvider();
+        check(provider.frameFenceInterval() == 0, "WebGL fences must be opt-in");
+        new WebGLSurface(nativeContext, provider.frameFenceInterval()).swapBuffers();
+        check(fences(probe, 0), "Disabled surface inserted a fence");
+        try {
+            provider.frameFenceInterval(-1);
+            throw new AssertionError("Negative frame fence interval accepted");
+        } catch (IllegalArgumentException expected) {
+            check(provider.frameFenceInterval() == 0, "Invalid interval changed the provider");
+        }
+        provider.frameFenceInterval(2);
+        WebGLSurface surface = new WebGLSurface(nativeContext, provider.frameFenceInterval());
+        provider.frameFenceInterval(0);
+        for (int i = 1; i <= 5; i++) {
+            surface.swapBuffers();
+            check(fences(probe, i / 2), "Wrong fence interval or leaked WebGL sync");
+        }
+    }
+
     private void attach() {
         api = new WebGLApi(nativeContext);
-        attachment = new GLGraphicsAttachment(WebGLProvider.ID, api, new WebGLSurface(), 240, 180,
+        attachment = new GLGraphicsAttachment(WebGLProvider.ID, api, new WebGLSurface(nativeContext, 1), 240, 180,
                 TextureFormat.RGBA8_UNORM);
     }
 
@@ -208,6 +229,7 @@ public final class WebGLContextLossChecks {
         catch (FdxException expected) { }
         attachment.dispose(); attachment.dispose();
         check(deletes(probe) == beforeLossDeletes, "Old native names were deleted after loss/restoration");
+        check(fences(probe, index == 0 ? 2 : 0), "A lost frame submitted a fence");
         if (index != 4) {
             remove(canvas);
             canvas = createCanvas(CASES[index]);
@@ -231,6 +253,7 @@ public final class WebGLContextLossChecks {
                 "Recovery triangle center is not green");
         check((pixels.get(0) & 255) < 10 && (pixels.get(1) & 255) < 10, "Recovery background is not black");
         attachment.endFrame();
+        if (index == 4) check(fences(probe, 1), "Restored canvas did not release its frame fence");
     }
 
     public void dispose() {
@@ -252,7 +275,10 @@ public final class WebGLContextLossChecks {
     private static native WebGLRenderingContext context(HTMLCanvasElement canvas);
     @JSBody(params = "gl", script = """
             var ext=gl.getExtension('WEBGL_lose_context');if(!ext)return null;
-            var p={gl:gl,ext:ext,lost:false,restored:false,deletes:0};
+            var p={gl:gl,ext:ext,lost:false,restored:false,deletes:0,created:0,released:0};
+            var create=gl.fenceSync,release=gl.deleteSync;
+            gl.fenceSync=function(condition,flags){p.created++;return create.call(gl,condition,flags);};
+            gl.deleteSync=function(sync){p.released++;return release.call(gl,sync);};
             gl.canvas.addEventListener('webglcontextlost',function(e){e.preventDefault();p.lost=true;},{once:true});
             gl.canvas.addEventListener('webglcontextrestored',function(){p.restored=true;},{once:true});
             ['deleteProgram','deleteShader'].forEach(function(name){var original=gl[name];
@@ -260,6 +286,10 @@ public final class WebGLContextLossChecks {
             return p;
             """)
     private static native JSObject instrument(WebGLRenderingContext gl);
+
+    @JSBody(params = {"p", "count"}, script = "return p.created===count && p.released===count;")
+    private static native boolean fences(JSObject p, int count);
+
     @JSBody(params = "p", script = "p.ext.loseContext();")
     private static native void lose(JSObject p);
     @JSBody(params = "p", script = "p.ext.restoreContext();")

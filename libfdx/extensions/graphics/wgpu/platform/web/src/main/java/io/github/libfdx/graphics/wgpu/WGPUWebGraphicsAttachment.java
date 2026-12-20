@@ -27,6 +27,7 @@ final class WGPUWebGraphicsAttachment implements GraphicsAttachment, GraphicsAtt
     private final LoadState loadState = new LoadState();
     private final long loadStartMillis;
     private WGPUContext context;
+    private WGPUWebFrameLimiter limiter;
     private int width;
     private int height;
     private boolean disposed;
@@ -83,6 +84,10 @@ final class WGPUWebGraphicsAttachment implements GraphicsAttachment, GraphicsAtt
             context.processEvents();
             if (context.isReady() && context.preparation() == null) {
                 context.initializePreparation(new WGPUWebPreparation(), 0);
+                if (configuration.webMaxFramesInFlight() > 0) {
+                    limiter = new WGPUWebFrameLimiter(context, configuration.webMaxFramesInFlight(),
+                            configuration.webFrameBacklogMillis());
+                }
             }
         }
     }
@@ -125,7 +130,7 @@ final class WGPUWebGraphicsAttachment implements GraphicsAttachment, GraphicsAtt
      */
     @Override
     public boolean beginFrame() {
-        return context != null && context.beginFrame();
+        return context != null && (limiter == null || limiter.available()) && context.beginFrame();
     }
 
     /**
@@ -143,9 +148,8 @@ final class WGPUWebGraphicsAttachment implements GraphicsAttachment, GraphicsAtt
      */
     @Override
     public void endFrame() {
-        if (context != null) {
-            context.endFrame();
-        }
+        if (limiter != null) limiter.endFrame();
+        else if (context != null) context.endFrame();
     }
 
     /**
@@ -218,11 +222,18 @@ final class WGPUWebGraphicsAttachment implements GraphicsAttachment, GraphicsAtt
      */
     @Override
     public void dispose() {
+        if (disposed) return;
         disposed = true;
+        var cleanup = new WGPUCleanup();
+        if (limiter != null) {
+            cleanup.run(limiter::dispose);
+            limiter = null;
+        }
         if (context != null) {
-            context.disposeAfterWebRequests();
+            cleanup.run(context::disposeAfterWebRequests);
             context = null;
         }
+        cleanup.throwIfFailed();
     }
 
     /**

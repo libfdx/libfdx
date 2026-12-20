@@ -135,6 +135,7 @@ public final class WGPUContext implements GraphicsContext, Disposable {
     private WGPUGraphicsFrame currentFrame;
     private boolean surfaceConfigured;
     private boolean frameStarted;
+    private boolean encoderPending;
     private boolean drawChecked;
     private boolean frameTextureAcquired;
     private boolean pendingResize;
@@ -769,20 +770,32 @@ public final class WGPUContext implements GraphicsContext, Disposable {
         commandEncoder.beginFrame();
 
         // Browser canvas textures expire when execution yields to the event loop.
-        if (WGPU.getPlatformType() != WGPUPlatformType.WGPU_Web && !acquireFrameTexture()) {
+        boolean browser = WGPU.getPlatformType() == WGPUPlatformType.WGPU_Web;
+        if (!browser && !acquireFrameTexture()) {
             return false;
         }
 
-        startEncoder();
+        startEncoder(browser);
         return true;
     }
 
-    private void startEncoder() {
-        WGPUCommandEncoderDescriptor encoderDescriptor = WGPUCommandEncoderDescriptor.obtain();
-        encoderDescriptor.setLabel("libfdx frame command encoder");
-        device.createCommandEncoder(encoderDescriptor, frameEncoder);
+    private void startEncoder(boolean defer) {
+        encoderPending = true;
+        if (!defer) recordingEncoder();
         uniformArena.beginFrame();
         frameStarted = true;
+    }
+
+    // A browser loading callback can just poll assets or pipeline jobs. Start recording on
+    // first use, including offscreen passes, copies, readback and the native escape hatch.
+    private WGPUCommandEncoder recordingEncoder() {
+        if (encoderPending) {
+            WGPUCommandEncoderDescriptor descriptor = WGPUCommandEncoderDescriptor.obtain();
+            descriptor.setLabel("libfdx frame command encoder");
+            device.createCommandEncoder(descriptor, frameEncoder);
+            encoderPending = false;
+        }
+        return frameEncoder;
     }
 
     // Submit and map before acquiring a swap-chain texture. Browser textures
@@ -790,7 +803,7 @@ public final class WGPUContext implements GraphicsContext, Disposable {
     private void checkDraws() {
         try (var probe = new DrawProbe()) {
             commandEncoder.beginFrame();
-            startEncoder();
+            startEncoder(false);
             ByteBuffer pixels = readOffscreenRgba8(DrawProbe.WIDTH, DrawProbe.HEIGHT,
                     target -> probe.record(graphicsDevice, commandEncoder, target, DrawProbe.HEIGHT, false));
             DrawProbe.verify(providerId().value(), pixels, DrawProbe.WIDTH * 4, DrawProbe.HEIGHT, false);
@@ -969,7 +982,7 @@ public final class WGPUContext implements GraphicsContext, Disposable {
         passDescriptor.setColorAttachments(colorAttachments);
 
         commandEncoder.ensureNoOpenPass();
-        frameEncoder.beginRenderPass(passDescriptor, clearPassEncoder);
+        recordingEncoder().beginRenderPass(passDescriptor, clearPassEncoder);
         try {
             clearPassEncoder.end();
         } finally {
@@ -981,11 +994,22 @@ public final class WGPUContext implements GraphicsContext, Disposable {
      * Ends frame.
      */
     public void endFrame() {
+        endFrame(null);
+    }
+
+    /** Marks only actual presentations. Offscreen work submits without a presentation marker. */
+    boolean endFrame(WGPUBuffer completion) {
         checkDeviceLoss();
         if (!frameStarted) {
-            return;
+            return false;
+        }
+        boolean mark = completion != null && frameTextureAcquired;
+        if (mark) {
+            commandEncoder.ensurePassesEnded();
+            recordingEncoder().clearBuffer(completion, 0, 4);
         }
         submitCurrentFrame();
+        return mark;
     }
 
     /**
@@ -1091,6 +1115,13 @@ public final class WGPUContext implements GraphicsContext, Disposable {
     private void submitCurrentFrame() {
         checkDeviceLoss();
         commandEncoder.ensurePassesEnded();
+        if (encoderPending && !frameTextureAcquired && submittedBuffers.isEmpty() && recordedResources.size() == 0) {
+            encoderPending = false;
+            frameStarted = false;
+            applyPendingResize();
+            return;
+        }
+        recordingEncoder();
         frameStarted = false;
         Throwable firstFailure = null;
         boolean commandBufferReady = false;
@@ -1174,9 +1205,13 @@ public final class WGPUContext implements GraphicsContext, Disposable {
     }
 
     private WGPUBuffer createReadbackBuffer(int size) {
+        return createReadbackBuffer(size, "libfdx surface readback");
+    }
+
+    WGPUBuffer createReadbackBuffer(int size, String label) {
         WGPUBufferDescriptor descriptor = WGPUBufferDescriptor.obtain();
         descriptor.setNextInChain(WGPUChainedStruct.NULL);
-        descriptor.setLabel("libfdx surface readback");
+        descriptor.setLabel(label);
         descriptor.setSize(size);
         descriptor.setUsage(WGPUBufferUsage.CopyDst.or(WGPUBufferUsage.MapRead));
         descriptor.setMappedAtCreation(false);
@@ -1215,7 +1250,7 @@ public final class WGPUContext implements GraphicsContext, Disposable {
         copySize.setWidth(width);
         copySize.setHeight(height);
         copySize.setDepthOrArrayLayers(1);
-        frameEncoder.copyTextureToBuffer(source, destination, copySize);
+        recordingEncoder().copyTextureToBuffer(source, destination, copySize);
     }
 
     ByteBuffer mapReadbackBuffer(WGPUBuffer readbackBuffer, int offset, int readbackSize) {
@@ -1322,7 +1357,7 @@ public final class WGPUContext implements GraphicsContext, Disposable {
      */
     public WGPUCommandEncoder frameEncoder() {
         requireDeviceUsable("record frame commands");
-        return frameEncoder;
+        return recordingEncoder();
     }
 
     /**
@@ -1819,7 +1854,7 @@ public final class WGPUContext implements GraphicsContext, Disposable {
         }
         disposed = true;
         ready = false;
-        boolean abandoningFrame = frameStarted;
+        boolean abandoningFrame = frameStarted && !encoderPending;
         frameStarted = false;
         WGPUCleanup cleanup = new WGPUCleanup();
         if (preparation != null) cleanup.run(preparation::close);

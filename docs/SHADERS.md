@@ -160,6 +160,11 @@ change that limit. An operation waiting for a slot advances on the next loading
 update with capacity. Cancelling a submitted request holds its slot until the
 native callback drains.
 
+Overlapping browser WebGPU preparations on one device can reuse the last native
+shader module when their WGSL source is identical. Each request keeps its own
+reflection, entry points and diagnostics. A forced refresh creates a new module.
+The provider releases its cached reference when the last job leaves the queue.
+
 A rejected WebGPU browser pipeline or a failed OpenGL or WebGL program link
 during preparation throws `ShaderPipelineException` from `finish()`.
 Use `reason()` for a status line and `getMessage()` for logs and clipboard reports.

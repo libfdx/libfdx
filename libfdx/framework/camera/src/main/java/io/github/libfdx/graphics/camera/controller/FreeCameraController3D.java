@@ -32,10 +32,17 @@ public class FreeCameraController3D extends CameraInputController3D {
 
     public FreeCameraController3D(Input input, Camera camera) {
         super(input, checkedCamera(camera));
+        syncFromCamera();
+    }
+
+    /** Resume free flight at a pose set externally, clearing fractional movement left over from the old pose. */
+    public final FreeCameraController3D syncFromCamera() {
         positionX = camera.position().x();
         positionY = camera.position().y();
         positionZ = camera.position().z();
+        movementRemainderX = movementRemainderY = movementRemainderZ = 0;
         syncAnglesFromCamera();
+        return this;
     }
 
     public FreeCameraController3D position(float x, float y, float z) {
