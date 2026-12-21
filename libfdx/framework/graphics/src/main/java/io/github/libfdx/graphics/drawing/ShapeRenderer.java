@@ -80,7 +80,6 @@ public final class ShapeRenderer implements Disposable {
             """;
 
     private final GraphicsContext graphics;
-    private final boolean heapUploadBuffers;
     private final ShaderModule shader;
     private final RenderPipeline overlayTrianglePipeline;
     private final RenderPipeline overlayLinePipeline;
@@ -135,7 +134,6 @@ public final class ShapeRenderer implements Disposable {
         this.graphics = graphics;
         Matrix4.IDENTITY.copyValues(projection, 0);
         Matrix4.IDENTITY.copyValues(transform, 0);
-        heapUploadBuffers = "psp".equals(graphics.providerId().value());
         triangleVertices = new float[initialMaxVertices
                 * SOURCE_FLOATS_PER_VERTEX];
         lineVertices = new float[initialMaxVertices
@@ -795,8 +793,7 @@ public final class ShapeRenderer implements Disposable {
         while(next < byteCount) {
             next *= 2;
         }
-        uploadBuffer = (heapUploadBuffers ? ByteBuffer.allocate(next)
-                : ByteBuffer.allocateDirect(next)).order(ByteOrder.nativeOrder());
+        uploadBuffer = ByteBuffer.allocateDirect(next).order(ByteOrder.nativeOrder());
     }
 
     private void ensureSegments(int segments) {

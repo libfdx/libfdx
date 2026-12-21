@@ -5,20 +5,13 @@ import io.github.libfdx.application.Application;
 import io.github.libfdx.application.ApplicationAdapter;
 import io.github.libfdx.assets.loaders.image.ImageAssetLoader;
 import io.github.libfdx.assets.loaders.image.ImageData;
-import io.github.libfdx.core.FdxException;
 import io.github.libfdx.display.Display;
-import io.github.libfdx.files.FileSystem;
 import io.github.libfdx.graphics.GraphicsContext;
 import io.github.libfdx.graphics.g2d.Batch2D;
 import io.github.libfdx.graphics.g2d.sprite.SpriteBatch;
 import io.github.libfdx.graphics.pass.LoadOp;
 import io.github.libfdx.graphics.texture.Texture;
 import io.github.libfdx.graphics.texture.TextureDescriptor;
-
-import java.io.ByteArrayOutputStream;
-import java.io.FileInputStream;
-import java.io.IOException;
-
 /**
  * Clears the main display and draws the bundled libFDX logo.
  *
@@ -32,7 +25,6 @@ public final class StarterProjectApplication extends ApplicationAdapter {
     private static final float MAX_LOGO_WIDTH = 1.35f;
     private static final float MAX_LOGO_HEIGHT = 1.00f;
 
-    private final AssetSource assetSource;
     private final long exitAfterFrames;
     private Application application;
     private Display display;
@@ -44,7 +36,7 @@ public final class StarterProjectApplication extends ApplicationAdapter {
      * Creates an application that runs until the platform requests an exit.
      */
     public StarterProjectApplication() {
-        this(new InternalAssetSource(), 0L);
+        this(0L);
     }
 
     /**
@@ -53,37 +45,6 @@ public final class StarterProjectApplication extends ApplicationAdapter {
      * @param exitAfterFrames frames to render before exiting, or zero to keep running
      */
     public StarterProjectApplication(long exitAfterFrames) {
-        this(new InternalAssetSource(), exitAfterFrames);
-    }
-
-    /**
-     * Creates an application that reads assets from a native working directory.
-     *
-     * <p>TeaVM C projects copy assets to the native filesystem rather than a
-     * Java classpath. Desktop C passes {@code "assets"}; iOS C starts inside
-     * the bundled assets directory and passes an empty root.</p>
-     *
-     * @param assetRoot path from the native working directory to the assets
-     * @return the configured application
-     */
-    public static StarterProjectApplication nativeAssets(String assetRoot) {
-        return nativeAssets(assetRoot, 0L);
-    }
-
-    /**
-     * Creates an application that reads assets from a native working directory
-     * and optionally exits after a fixed number of frames.
-     *
-     * @param assetRoot path from the native working directory to the assets
-     * @param exitAfterFrames frames to render before exiting, or zero to keep running
-     * @return the configured application
-     */
-    public static StarterProjectApplication nativeAssets(String assetRoot, long exitAfterFrames) {
-        return new StarterProjectApplication(new LocalAssetSource(assetRoot), exitAfterFrames);
-    }
-
-    private StarterProjectApplication(AssetSource assetSource, long exitAfterFrames) {
-        this.assetSource = assetSource;
         this.exitAfterFrames = exitAfterFrames;
     }
 
@@ -99,7 +60,7 @@ public final class StarterProjectApplication extends ApplicationAdapter {
         GraphicsContext graphics = fdx.graphics().main();
 
         ImageData image = ImageAssetLoader.decode(
-                LOGO_ASSET, assetSource.read(fdx.files(), LOGO_ASSET));
+                LOGO_ASSET, fdx.files().internal(LOGO_ASSET).readBytes().get());
         logo = graphics.device().createTexture(
                 TextureDescriptor.rgba8(LOGO_ASSET, image.width(), image.height()));
         graphics.device().writeTexture(logo, image.rgba());
@@ -170,50 +131,4 @@ public final class StarterProjectApplication extends ApplicationAdapter {
         return width / (float) height;
     }
 
-    private interface AssetSource {
-        byte[] read(FileSystem files, String path);
-    }
-
-    private static final class InternalAssetSource implements AssetSource {
-        @Override
-        public byte[] read(FileSystem files, String path) {
-            return files.internal(path).readBytes().get();
-        }
-    }
-
-    private static final class LocalAssetSource implements AssetSource {
-        private final String root;
-
-        private LocalAssetSource(String root) {
-            String normalized = root != null ? root.replace('\\', '/') : "";
-            while (normalized.startsWith("/")) {
-                normalized = normalized.substring(1);
-            }
-            while (normalized.endsWith("/")) {
-                normalized = normalized.substring(0, normalized.length() - 1);
-            }
-            this.root = normalized;
-        }
-
-        @Override
-        public byte[] read(FileSystem files, String path) {
-            String assetPath = root.length() == 0 ? path : root + "/" + path;
-            try {
-                FileInputStream input = new FileInputStream(assetPath);
-                try {
-                    ByteArrayOutputStream output = new ByteArrayOutputStream();
-                    byte[] buffer = new byte[16 * 1024];
-                    int count;
-                    while ((count = input.read(buffer)) != -1) {
-                        output.write(buffer, 0, count);
-                    }
-                    return output.toByteArray();
-                } finally {
-                    input.close();
-                }
-            } catch (IOException error) {
-                throw new FdxException("Could not read native asset: " + assetPath, error);
-            }
-        }
-    }
 }

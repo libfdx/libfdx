@@ -1,8 +1,5 @@
 package io.github.libfdx.backend.web.project;
 
-import io.github.libfdx.backend.cshared.BuilderException;
-import io.github.libfdx.backend.cshared.TeaVMBuildRunner;
-import io.github.libfdx.backend.cshared.TeaVMOptimization;
 import io.github.libfdx.backend.web.TeaVMAssetProperties;
 import io.github.libfdx.backend.web.WebApp;
 import io.github.libfdx.backend.web.WebAppWriter;
@@ -10,9 +7,19 @@ import io.github.libfdx.backend.web.WebAsset;
 import io.github.libfdx.backend.web.WebAssets;
 import io.github.libfdx.tools.font.BitmapFontGenerator;
 import io.github.libfdx.tools.font.BitmapFontSpec;
+import org.teavm.backend.javascript.JSModuleType;
+import org.teavm.diagnostics.ProblemSeverity;
+import org.teavm.tooling.EmptyTeaVMToolLog;
+import org.teavm.tooling.TeaVMSourceFilePolicy;
 import org.teavm.tooling.TeaVMToolLog;
+import org.teavm.tooling.builder.BuildException;
+import org.teavm.tooling.builder.BuildResult;
+import org.teavm.tooling.builder.BuildStrategy;
+import org.teavm.tooling.builder.InProcessBuildStrategy;
+import org.teavm.tooling.builder.RenderedProblem;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -23,6 +30,7 @@ import java.util.Objects;
 import java.util.Properties;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Builds web instances and related output.
@@ -506,25 +514,7 @@ public final class WebBuilder {
         teaVMProperties.putAll(properties);
         TeaVMAssetProperties.putInto(teaVMProperties, assetEntries);
         TeaVMAssetProperties.putRuntimeClasspath(teaVMProperties, actualRuntimeClasspath, output);
-        Set<Path> generatedFiles = TeaVMBuildRunner.build(new TeaVMBuildRunner.Request(
-                target.teaVMTargetType(),
-                actualClasspath,
-                output,
-                cacheDirectory != null ? cacheDirectory.toAbsolutePath().normalize() : null,
-                actualMainClass,
-                targetFileName,
-                entryPointName,
-                optimization,
-                teaVMProperties,
-                log,
-                obfuscated,
-                strict,
-                debugInformation,
-                sourceMaps,
-                sourceFilesCopied,
-                fastDependencyAnalysis,
-                incremental
-        ), strategy -> strategy.setAsyncEnabled(asyncEnabled), "TeaVM web build failed for " + actualMainClass);
+        Set<Path> generatedFiles = compile(actualMainClass, actualClasspath, output, teaVMProperties);
         try {
             if (target.isWasm()) {
                 WebAppWriter.copyWasmRuntime(output.resolve(targetFileName + "-runtime.js"), wasmRuntimeModular,
@@ -546,6 +536,74 @@ public final class WebBuilder {
             return new WebBuildResult(target, output, output.resolve(targetFileName), copiedAssets, generatedFiles);
         } catch (IOException error) {
             throw new BuilderException("Could not write libfdx web application to " + output, error);
+        }
+    }
+
+    private Set<Path> compile(String actualMainClass, List<Path> actualClasspath, Path output,
+            Properties teaVMProperties) {
+        TeaVMToolLog actualLog = log != null ? log : new EmptyTeaVMToolLog();
+        BuildStrategy strategy = new InProcessBuildStrategy();
+        strategy.init();
+        strategy.setLog(actualLog);
+        strategy.setTargetType(target.teaVMTargetType());
+        strategy.setMainClass(actualMainClass);
+        if (entryPointName != null) {
+            strategy.setEntryPointName(entryPointName);
+        }
+        strategy.setClassPathEntries(actualClasspath.stream().map(Path::toString).toList());
+        strategy.setTargetFileName(targetFileName);
+        strategy.setTargetDirectory(output.toString());
+        strategy.setOptimizationLevel(optimization.teaVMOptimizationLevel());
+        strategy.setObfuscated(obfuscated);
+        strategy.setStrict(strict);
+        strategy.setJsModuleType(JSModuleType.NONE);
+        strategy.setDebugInformationGenerated(debugInformation);
+        strategy.setSourceMapsFileGenerated(sourceMaps);
+        strategy.setSourceFilesCopied(sourceFilesCopied);
+        strategy.setSourceFilePolicy(sourceFilesCopied
+                ? TeaVMSourceFilePolicy.COPY
+                : TeaVMSourceFilePolicy.LINK_LOCAL_FILES);
+        strategy.setFastDependencyAnalysis(fastDependencyAnalysis);
+        strategy.setIncremental(incremental);
+        strategy.setProperties(teaVMProperties);
+        strategy.setClassesToPreserve(new String[0]);
+        if (cacheDirectory != null) {
+            strategy.setCacheDirectory(cacheDirectory.toAbsolutePath().normalize().toString());
+        }
+        strategy.setAsyncEnabled(asyncEnabled);
+        String failureMessage = "TeaVM web build failed for " + actualMainClass;
+        try {
+            BuildResult result = strategy.build();
+            int errorCount = 0;
+            for (RenderedProblem problem : result.getProblems()) {
+                String message = problem.getText() + problem.getStackTrace();
+                if (problem.getSeverity() == ProblemSeverity.ERROR) {
+                    actualLog.error(message);
+                    errorCount++;
+                } else {
+                    actualLog.warning(message);
+                }
+            }
+            if (errorCount > 0) {
+                throw new BuilderException(failureMessage + ": TeaVM reported "
+                        + errorCount + " severe problem(s)");
+            }
+            return generatedFiles(output);
+        } catch (BuildException error) {
+            throw new BuilderException(failureMessage, error);
+        } catch (IOException error) {
+            throw new BuilderException("Could not inspect TeaVM output in " + output, error);
+        }
+    }
+
+    private static Set<Path> generatedFiles(Path targetDirectory) throws IOException {
+        if (!Files.exists(targetDirectory)) {
+            return Set.of();
+        }
+        try (Stream<Path> stream = Files.walk(targetDirectory)) {
+            return stream.filter(Files::isRegularFile)
+                    .map(path -> path.toAbsolutePath().normalize())
+                    .collect(Collectors.toUnmodifiableSet());
         }
     }
 

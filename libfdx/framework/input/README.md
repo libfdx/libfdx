@@ -100,8 +100,7 @@ GLFW trigger ranges are normalized. See the [GLFW input guide](https://www.glfw.
 and [Gamepad specification](https://www.w3.org/TR/gamepad/). Browsers may require
 secure contexts, permission policy, and a user gesture before exposing controllers.
 Browser-provided snapshots may allocate; libFDX reuses Java state between hotplug
-events. Other backends retain their existing capabilities; these polling paths do
-not add Android/native-C/iOS controller support.
+events. Other backends retain their existing controller capabilities.
 
 The `input-actions` scenario demonstrates A/D movement, Space/mouse/touch/controller
 jump, F1 context gating, F2 persistent rebinding to J, and UI consumption of Q.

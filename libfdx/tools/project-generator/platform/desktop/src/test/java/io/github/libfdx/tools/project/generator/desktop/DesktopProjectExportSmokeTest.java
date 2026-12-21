@@ -100,10 +100,6 @@ public final class DesktopProjectExportSmokeTest {
                 "starter-web-only", "org.example.webgame", ProjectPlatform.WEB);
         exportStarterVariant(generator, destination.resolve("starter-android-only"),
                 "starter-android-only", "org.example.androidgame", ProjectPlatform.ANDROID);
-        exportStarterVariant(generator, destination.resolve("starter-desktop-c-only"),
-                "starter-desktop-c-only", "org.example.desktopcgame", ProjectPlatform.DESKTOP_C);
-        exportStarterVariant(generator, destination.resolve("starter-ios-c-only"),
-                "starter-ios-c-only", "org.example.ioscgame", ProjectPlatform.IOS_C);
     }
 
     private static void exportStarterVariant(ProjectGenerator generator, Path destination,

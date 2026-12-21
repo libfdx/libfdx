@@ -11,9 +11,8 @@ precedence over `local.properties`, which takes precedence over
 
 The [libFDX Gradle plugin](../../tools/gradle-plugin/README.md#desktop-c-with-jnative)
 exposes this backend as `desktopCPP`, with named debug/release generation, build,
-and run tasks. The shared `tests:platform:desktop_native` module configures both
-`desktopC` and `desktopCPP`. Its `main` source set contains the TeaVM C launchers;
-`cpp` contains the jNative launchers and their dependencies. The C++ plugin targets
+and run tasks. The `tests:platform:desktop_native` module uses the default `main`
+source set for jNative. Its OpenGL and Vulkan targets
 use `DesktopCPPOpenGLTestLauncher` and `DesktopCPPVulkanTestLauncher`.
 
 From the libFDX root:

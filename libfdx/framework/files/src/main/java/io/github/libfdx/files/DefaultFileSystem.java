@@ -84,8 +84,7 @@ public final class DefaultFileSystem implements FileSystem {
      * Installs the platform-specific classpath resource resolver.
      *
      * <p>The shared file-system implementation deliberately has no direct
-     * dependency on JVM classloader APIs, keeping it reachable from TeaVM C
-     * and browser targets.</p>
+     * dependency on JVM classloader APIs so browser targets can use it.</p>
      *
      * @param resolver platform resource resolver, or {@code null} to clear it
      * @return this default file system for chaining

@@ -8,9 +8,7 @@ package io.github.libfdx.tools.project.generator;
 public enum ProjectPlatform {
     DESKTOP("desktop", "Desktop"),
     ANDROID("android", "Android"),
-    WEB("web", "Web"),
-    DESKTOP_C("desktop_c", "Desktop C"),
-    IOS_C("ios_c", "iOS C");
+    WEB("web", "Web");
 
     private final String directory;
     private final String displayName;

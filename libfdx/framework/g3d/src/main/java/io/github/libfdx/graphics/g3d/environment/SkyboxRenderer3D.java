@@ -156,7 +156,6 @@ public final class SkyboxRenderer3D implements Disposable {
     };
 
     private final GraphicsContext graphics;
-    private final boolean heapUploadBuffers;
     private final ShaderModule shader;
     private final RenderPipeline pipeline;
     private final RenderPassDescriptor renderPassDescriptor =
@@ -188,7 +187,6 @@ public final class SkyboxRenderer3D implements Disposable {
             throw new FdxException("GraphicsContext cannot be null");
         }
         this.graphics = graphics;
-        heapUploadBuffers = usesHeapUploadBuffers(graphics);
         shader = graphics.device().createShaderModule(ShaderModuleDescriptor.wgsl(
                 "skybox renderer 3d", SOURCE));
         pipeline = graphics.device().createRenderPipeline(RenderPipelineDescriptor
@@ -462,13 +460,8 @@ public final class SkyboxRenderer3D implements Disposable {
         target[3] = clamp(alpha, 0.0f, 1.0f);
     }
 
-    private ByteBuffer newUploadBuffer(int byteCount) {
-        ByteBuffer buffer = heapUploadBuffers ? ByteBuffer.allocate(byteCount) : ByteBuffer.allocateDirect(byteCount);
-        return buffer.order(ByteOrder.nativeOrder());
-    }
-
-    private static boolean usesHeapUploadBuffers(GraphicsContext graphics) {
-        return "psp".equals(graphics.providerId().value());
+    private static ByteBuffer newUploadBuffer(int byteCount) {
+        return ByteBuffer.allocateDirect(byteCount).order(ByteOrder.nativeOrder());
     }
 
     private static void validateFinite(float value, String label) {

@@ -102,7 +102,6 @@ public final class FogOfWarRenderer2D implements Disposable {
             """;
 
     private final GraphicsContext graphics;
-    private final boolean heapUploadBuffers;
     private final ShaderModule shader;
     private final RenderPipeline pipeline;
     private final RenderPassDescriptor renderPassDescriptor =
@@ -149,7 +148,6 @@ public final class FogOfWarRenderer2D implements Disposable {
             throw new FdxException("FogOfWarRenderer2D initial quad count must be greater than zero");
         }
         graphics = graphicsSystem;
-        heapUploadBuffers = usesHeapUploadBuffers(graphicsSystem);
         vertices = new float[initialMaxQuads * VERTICES_PER_QUAD * FLOATS_PER_VERTEX];
         shader = graphics.device().createShaderModule(ShaderModuleDescriptor
                 .wgsl("fog of war renderer 2d", FOG_SHADER_SOURCE));
@@ -410,13 +408,8 @@ public final class FogOfWarRenderer2D implements Disposable {
         uploadFloats = uploadBuffer.asFloatBuffer();
     }
 
-    private ByteBuffer newUploadBuffer(int byteCount) {
-        ByteBuffer buffer = heapUploadBuffers ? ByteBuffer.allocate(byteCount) : ByteBuffer.allocateDirect(byteCount);
-        return buffer.order(ByteOrder.nativeOrder());
-    }
-
-    private static boolean usesHeapUploadBuffers(GraphicsContext graphics) {
-        return "psp".equals(graphics.providerId().value());
+    private static ByteBuffer newUploadBuffer(int byteCount) {
+        return ByteBuffer.allocateDirect(byteCount).order(ByteOrder.nativeOrder());
     }
 
     private float[] ensureFloatCapacity(float[] values, int required) {

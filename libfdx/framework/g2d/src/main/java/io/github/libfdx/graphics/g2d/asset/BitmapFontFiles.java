@@ -17,7 +17,6 @@ import io.github.libfdx.runtime.core.RuntimeCore;
 import io.github.libfdx.runtime.core.font.FontRasterizerOptions;
 import io.github.libfdx.runtime.core.font.RasterizedFont;
 import io.github.libfdx.runtime.core.font.RasterizedGlyph;
-import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 
 /**
@@ -28,8 +27,6 @@ import java.nio.charset.StandardCharsets;
  * @author xpenatan
  */
 public final class BitmapFontFiles {
-    private static final String PSP_PROVIDER_ID = "psp";
-
     private BitmapFontFiles() {
     }
 
@@ -138,62 +135,15 @@ public final class BitmapFontFiles {
     }
 
     private static Texture createTexture(GraphicsContext graphics, String label, ImageData image) {
-        ImageData uploadImage = isPsp(graphics) ? powerOfTwoImage(image) : image;
-        Texture texture = graphics.device().createTexture(TextureDescriptor.rgba8(label, uploadImage.width(),
-                uploadImage.height()));
+        Texture texture = graphics.device().createTexture(TextureDescriptor.rgba8(label, image.width(),
+                image.height()));
         try {
-            graphics.device().writeTexture(texture, uploadImage.rgba());
+            graphics.device().writeTexture(texture, image.rgba());
             return texture;
         } catch (RuntimeException | Error failure) {
             try { texture.dispose(); } catch (RuntimeException | Error cleanup) { failure.addSuppressed(cleanup); }
             throw failure;
         }
-    }
-
-    private static ImageData powerOfTwoImage(ImageData image) {
-        int width = image.width();
-        int height = image.height();
-        if (isPowerOfTwo(width) && isPowerOfTwo(height)) {
-            return image;
-        }
-        int paddedWidth = nextPowerOfTwo(width);
-        int paddedHeight = nextPowerOfTwo(height);
-        int sourceRowBytes = width * 4;
-        int targetRowBytes = paddedWidth * 4;
-        int targetBytes = targetRowBytes * paddedHeight;
-        ByteBuffer source = image.rgba();
-        ByteBuffer target = ByteBuffer.allocateDirect(targetBytes);
-        for (int i = 0; i < targetBytes; i++) {
-            target.put((byte) 0);
-        }
-        for (int row = 0; row < height; row++) {
-            source.position(row * sourceRowBytes);
-            target.position(row * targetRowBytes);
-            for (int i = 0; i < sourceRowBytes; i++) {
-                target.put(source.get());
-            }
-        }
-        target.position(0);
-        target.limit(targetBytes);
-        return new ImageData(paddedWidth, paddedHeight, target);
-    }
-
-    private static boolean isPsp(GraphicsContext graphics) {
-        return graphics != null
-                && graphics.providerId() != null
-                && PSP_PROVIDER_ID.equals(graphics.providerId().value());
-    }
-
-    private static boolean isPowerOfTwo(int value) {
-        return value > 0 && (value & (value - 1)) == 0;
-    }
-
-    private static int nextPowerOfTwo(int value) {
-        int power = 1;
-        while (power < value) {
-            power <<= 1;
-        }
-        return power;
     }
 
     static BitmapFont createFont(GraphicsContext graphics, String label, RasterizedFont rasterized) {

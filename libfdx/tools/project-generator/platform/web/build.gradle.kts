@@ -144,7 +144,7 @@ fun runWebBuilder(classpath: FileCollection, target: String, mainClassName: Stri
                 listOf<Any>(mainClassArgs.toTypedArray())
             )
         }
-        val optimizationClass = classLoader.loadClass("io.github.libfdx.backend.cshared.TeaVMOptimization")
+        val optimizationClass = classLoader.loadClass("io.github.libfdx.backend.web.project.TeaVMOptimization")
         builder = invokeBuilder(builder, "optimization", listOf(optimizationClass), listOf(enumValue(optimizationClass, optimization)))
         invokeBuilder(builder, "build", emptyList(), emptyList())
     }

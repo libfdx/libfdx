@@ -105,7 +105,6 @@ public final class SpriteOutlineRenderer2D implements Disposable {
             """;
 
     private final GraphicsContext graphics;
-    private final boolean heapUploadBuffers;
     private final ShaderModule shader;
     private final RenderPipeline pipeline;
     private final RenderPassDescriptor renderPassDescriptor =
@@ -156,7 +155,6 @@ public final class SpriteOutlineRenderer2D implements Disposable {
             throw new FdxException("SpriteOutlineRenderer2D initial sprite count must be greater than zero");
         }
         graphics = graphicsSystem;
-        heapUploadBuffers = usesHeapUploadBuffers(graphicsSystem);
         vertices = new float[initialMaxSprites * VERTICES_PER_SPRITE * FLOATS_PER_VERTEX];
         shader = graphics.device().createShaderModule(ShaderModuleDescriptor
                 .wgsl("sprite outline renderer 2d", OUTLINE_SHADER_SOURCE));
@@ -427,13 +425,8 @@ public final class SpriteOutlineRenderer2D implements Disposable {
         uploadFloats = uploadBuffer.asFloatBuffer();
     }
 
-    private ByteBuffer newUploadBuffer(int byteCount) {
-        ByteBuffer buffer = heapUploadBuffers ? ByteBuffer.allocate(byteCount) : ByteBuffer.allocateDirect(byteCount);
-        return buffer.order(ByteOrder.nativeOrder());
-    }
-
-    private static boolean usesHeapUploadBuffers(GraphicsContext graphics) {
-        return "psp".equals(graphics.providerId().value());
+    private static ByteBuffer newUploadBuffer(int byteCount) {
+        return ByteBuffer.allocateDirect(byteCount).order(ByteOrder.nativeOrder());
     }
 
     private float[] ensureFloatCapacity(float[] values, int required) {

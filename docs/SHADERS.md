@@ -102,16 +102,6 @@ and even link-status queries after completion can stall the owner thread. Preloa
 programs before latency-sensitive gameplay; completion polling alone cannot guarantee smooth
 frames for a cold runtime miss.
 
-Desktop C Vulkan uses explicit loading preparation. TeaVM C does not provide
-parallel Java execution, and its current Tint/Vulkan bridge is synchronous.
-Capabilities report CPU/native `OWNER_THREAD`, zero workers and
-`runtimeNonblocking=false`. Source generation, translation and pipeline creation
-run only when `updateLoading()` advances a request; an individual compiler call
-can block the loading frame. Ordinary `update()` does not compile. Gameplay can
-reuse preloaded pipelines, while new runtime requirements report unsupported.
-Context shutdown cancels queued work and releases unpublished pipelines before
-destroying the native device. This path does not advertise persistent caches.
-
 Desktop WGPU with the JNI or FFM binding and wgpu-native loader uses bounded workers for
 source generation, WGSL validation/reflection, native modules and render pipelines.
 Android WGPU JNI supports the same execution path with the wgpu-native loader and
@@ -1051,7 +1041,7 @@ to the compact slots used by the selected vertex and fragment pair. Textures
 used only by other entry points do not occupy slots. Both stages may sample
 textures. Use an explicit sampler per sampled texture. Desktop JVM Vulkan
 accepts the sampled group and the single uniform group in either order. The
-native C and Android bridges still require textures in group 0 when both
+desktop C++ and Android bridges still require textures in group 0 when both
 groups are present.
 
 Unsupported target, profile, feature, or binding combinations fail during

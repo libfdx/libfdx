@@ -45,7 +45,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
 
-/** Preserves the same non-instanced, indexed 20-float CPU workload across TeaVM C, jNative and GraalVM. */
+/** Preserves the same non-instanced, indexed 20-float CPU workload across the JVM, jNative and GraalVM. */
 final class CpuSpriteBatch {
     private static final String SOURCE = """
             struct Input { @location(0) position: vec2f, @location(1) color: vec4f, @location(2) uv: vec2f };

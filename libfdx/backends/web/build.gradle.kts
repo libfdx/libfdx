@@ -6,7 +6,8 @@ plugins {
 libfdxArtifact("backend_web")
 
 dependencies {
-    implementation(project(":libfdx:backends:c_shared"))
+    implementation(libs.teavm.tooling)
+    implementation(libs.teavm.classlib)
     implementation(project(":libfdx:tools:font"))
 
     api(project(":libfdx:framework:fdx:core"))

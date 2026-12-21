@@ -130,7 +130,6 @@ public final class ShaderGraphCompiledInterface {
     }
 
     private static EntryPoint[] copyEntryPoints(EntryPoint[] values) {
-        // A factory in entryPointsHash collides with EntryPoint in TeaVM's short C filenames on Windows.
         return copySort(values, EntryPoint[]::new, "entry point");
     }
 

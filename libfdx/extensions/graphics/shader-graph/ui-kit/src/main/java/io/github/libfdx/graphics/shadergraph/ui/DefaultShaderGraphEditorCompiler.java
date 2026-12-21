@@ -99,7 +99,6 @@ public final class DefaultShaderGraphEditorCompiler
                         document.graphs()[0].id(), null, null));
             }
         }
-        // A factory lambda here collides with Compilation in TeaVM's short C filenames on Windows.
         return new ShaderGraphEditorCompilation(request.generation(),
                 request.semanticRevision(), document.semanticHash(), wgsl,
                 diagnostics.toArray(new ShaderGraphDiagnostic[diagnostics.size()]), artifacts);

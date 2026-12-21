@@ -14,10 +14,10 @@ import org.gradle.api.provider.MapProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.provider.Provider
 import org.gradle.api.provider.SetProperty
+import org.teavm.gradle.TeaVMPlugin
 import org.teavm.gradle.api.OptimizationLevel
 import org.teavm.gradle.api.SourceFilePolicy
 import org.teavm.gradle.api.TeaVMConfiguration
-import org.teavm.gradle.api.TeaVMCConfiguration
 import org.teavm.gradle.api.TeaVMExtension
 import org.teavm.gradle.api.TeaVMJSConfiguration
 import org.teavm.gradle.api.TeaVMWasmGCConfiguration
@@ -29,10 +29,14 @@ open class LibfdxExtension @Inject constructor(
 ) {
     internal val declaredTargets = linkedSetOf<LibfdxTarget>()
     private val teavm: TeaVMExtension by lazy {
+        project.pluginManager.apply(TeaVMPlugin::class.java)
+        // The upstream plugin registers all targets, even for a web-only build.
+        project.tasks.named(TeaVMPlugin.C_TASK_NAME).configure {
+            enabled = false
+            group = null
+        }
         project.extensions.getByType(TeaVMExtension::class.java)
     }
-    internal val cConfig: TeaVMCConfiguration
-        get() = teavm.getC()
 
     val assets: ConfigurableFileCollection = project.files()
     internal var uiPreviewDeclared = false
@@ -52,10 +56,6 @@ open class LibfdxExtension @Inject constructor(
         objects.newInstance(LibfdxWasmExtension::class.java, project, teavm.getWasmGC())
     }
 
-    val desktopC: LibfdxDesktopCExtension by lazy {
-        objects.newInstance(LibfdxDesktopCExtension::class.java, project, objects)
-    }
-
     val desktopCPP: LibfdxDesktopCppExtension by lazy {
         objects.newInstance(LibfdxDesktopCppExtension::class.java, project, objects)
     }
@@ -66,14 +66,6 @@ open class LibfdxExtension @Inject constructor(
 
     val android: LibfdxAndroidExtension by lazy {
         objects.newInstance(LibfdxAndroidExtension::class.java, objects)
-    }
-
-    val psp: LibfdxPspExtension by lazy {
-        objects.newInstance(LibfdxPspExtension::class.java, project, objects)
-    }
-
-    val iosC: LibfdxIosCExtension by lazy {
-        objects.newInstance(LibfdxIosCExtension::class.java, project, objects)
     }
 
     fun assets(vararg paths: Any) {
@@ -107,11 +99,6 @@ open class LibfdxExtension @Inject constructor(
         action.execute(wasm)
     }
 
-    fun desktopC(action: Action<in LibfdxDesktopCExtension>) {
-        declaredTargets.add(LibfdxTarget.DESKTOP_C)
-        action.execute(desktopC)
-    }
-
     fun desktopCPP(action: Action<in LibfdxDesktopCppExtension>) {
         declaredTargets.add(LibfdxTarget.DESKTOP_CPP)
         action.execute(desktopCPP)
@@ -125,16 +112,6 @@ open class LibfdxExtension @Inject constructor(
     fun android(action: Action<in LibfdxAndroidExtension>) {
         declaredTargets.add(LibfdxTarget.ANDROID)
         action.execute(android)
-    }
-
-    fun psp(action: Action<in LibfdxPspExtension>) {
-        declaredTargets.add(LibfdxTarget.PSP)
-        action.execute(psp)
-    }
-
-    fun iosC(action: Action<in LibfdxIosCExtension>) {
-        declaredTargets.add(LibfdxTarget.IOS_C)
-        action.execute(iosC)
     }
 
     internal fun isDeclared(target: LibfdxTarget): Boolean {
@@ -507,213 +484,10 @@ open class LibfdxWasmExtension @Inject constructor(
         get() = wasmConfig.sourceFilePolicy as Property<SourceFilePolicy>
 }
 
-open class LibfdxDesktopCExtension @Inject constructor(
-    project: Project,
-    objects: ObjectFactory
-) {
-    val outputDir: DirectoryProperty = objects.directoryProperty()
-        .convention(project.layout.buildDirectory.dir("dist/desktop-c"))
-    val mainClass: Property<String> = objects.property(String::class.java)
-    val relativePathInOutputDir: Property<String> = objects.property(String::class.java).convention("c/src")
-    val optimization: Property<OptimizationLevel> = objects.property(OptimizationLevel::class.java)
-        .convention(OptimizationLevel.AGGRESSIVE)
-    val debugInformation: Property<Boolean> = objects.property(Boolean::class.java)
-        .convention(project.providers.gradleProperty("libfdx.desktopC.debugInformation")
-            .map { value -> strictBooleanProperty("libfdx.desktopC.debugInformation", value) }
-            .orElse(false))
-    val fastGlobalAnalysis: Property<Boolean> = objects.property(Boolean::class.java).convention(false)
-    val outOfProcess: Property<Boolean> = objects.property(Boolean::class.java).convention(false)
-    val processMemory: Property<Int> = objects.property(Int::class.javaObjectType).convention(512)
-    val targetFileName: Property<String> = objects.property(String::class.java).convention("app")
-    val buildType: Property<String> = objects.property(String::class.java).convention("Debug")
-    val showConsole: Property<Boolean> = objects.property(Boolean::class.java)
-        .convention(project.providers.gradleProperty("libfdx.desktopC.showConsole")
-            .map { value -> strictBooleanProperty("libfdx.desktopC.showConsole", value) }
-            .orElse(true))
-    val openConsole: Property<Boolean> = objects.property(Boolean::class.java)
-        .convention(project.providers.gradleProperty("libfdx.desktopC.openConsole")
-            .map { value -> strictBooleanProperty("libfdx.desktopC.openConsole", value) }
-            .orElse(true))
-    val releasePath: DirectoryProperty = objects.directoryProperty()
-        .convention(outputDir.map { it.dir("c/release") })
-    val minHeapSize: Property<Int> = objects.property(Int::class.javaObjectType).convention(4)
-    val maxHeapSize: Property<Int> = objects.property(Int::class.javaObjectType).convention(128)
-    val heapDump: Property<Boolean> = objects.property(Boolean::class.java).convention(false)
-    val shortFileNames: Property<Boolean> = objects.property(Boolean::class.java).convention(true)
-    val obfuscated: Property<Boolean> = objects.property(Boolean::class.java).convention(true)
-    val targets: NamedDomainObjectContainer<LibfdxDesktopCTargetExtension> =
-        objects.domainObjectContainer(LibfdxDesktopCTargetExtension::class.java) { name ->
-            objects.newInstance(LibfdxDesktopCTargetExtension::class.java, name, objects)
-        }
-
-    fun target(name: String, action: Action<in LibfdxDesktopCTargetExtension>) {
-        targets.create(name, action)
-    }
-
-    internal fun generatedSourcesDir(): Provider<Directory> {
-        return outputDir.flatMap { output ->
-            relativePathInOutputDir.map { relativePath -> output.dir(relativePath) }
-        }
-    }
-}
-
-private fun strictBooleanProperty(name: String, value: String): Boolean {
-    return value.toBooleanStrictOrNull()
-        ?: throw IllegalArgumentException("$name must be true or false, got '$value'")
-}
-
-open class LibfdxDesktopCTargetExtension @Inject constructor(
-    private val targetName: String,
-    objects: ObjectFactory
-) : Named {
-    val mainClass: Property<String> = objects.property(String::class.java)
-    val targetFileName: Property<String> = objects.property(String::class.java).convention(targetName)
-    val displayName: Property<String> = objects.property(String::class.java).convention(targetName)
-
-    override fun getName(): String {
-        return targetName
-    }
-}
-
-open class LibfdxPspExtension @Inject constructor(
-    project: Project,
-    objects: ObjectFactory
-) {
-    val outputDir: DirectoryProperty = objects.directoryProperty()
-        .convention(project.layout.buildDirectory.dir("dist/psp"))
-    val mainClass: Property<String> = objects.property(String::class.java)
-    val relativePathInOutputDir: Property<String> = objects.property(String::class.java).convention("c/src")
-    val optimization: Property<OptimizationLevel> = objects.property(OptimizationLevel::class.java)
-        .convention(OptimizationLevel.BALANCED)
-    val debugInformation: Property<Boolean> = objects.property(Boolean::class.java).convention(false)
-    val fastGlobalAnalysis: Property<Boolean> = objects.property(Boolean::class.java).convention(false)
-    val outOfProcess: Property<Boolean> = objects.property(Boolean::class.java).convention(false)
-    val processMemory: Property<Int> = objects.property(Int::class.javaObjectType).convention(512)
-    val targetFileName: Property<String> = objects.property(String::class.java).convention("app")
-    val debugMemory: Property<Boolean> = objects.property(Boolean::class.java)
-        .convention(project.providers.gradleProperty("libfdx.psp.debugMemory")
-            .map { value -> value.toBooleanStrictOrNull() ?: value.toBoolean() }
-            .orElse(false))
-    val ppssppExecutable: Property<String> = objects.property(String::class.java)
-        .convention(project.providers.gradleProperty("libfdx.psp.ppssppExecutable")
-            .orElse(project.providers.environmentVariable("PPSSPP_EXECUTABLE"))
-            .orElse(""))
-    val ppssppCaptureDelaySeconds: Property<Int> = objects.property(Int::class.javaObjectType)
-        .convention(project.providers.gradleProperty("libfdx.psp.ppssppCaptureDelaySeconds")
-            .map(String::toInt)
-            .orElse(6))
-    val ppssppAutoDownload: Property<Boolean> = objects.property(Boolean::class.java)
-        .convention(project.providers.gradleProperty("libfdx.psp.ppssppAutoDownload")
-            .map { value -> value.toBooleanStrictOrNull() ?: value.toBoolean() }
-            .orElse(true))
-    val ppssppDownloadUrl: Property<String> = objects.property(String::class.java)
-        .convention(project.providers.gradleProperty("libfdx.psp.ppssppDownloadUrl")
-            .orElse(project.providers.environmentVariable("PPSSPP_DOWNLOAD_URL"))
-            .orElse("https://www.ppsspp.org/files/1_20_4/ppsspp_win.zip"))
-    val releasePath: DirectoryProperty = objects.directoryProperty()
-        .convention(outputDir.map { it.dir("c/release") })
-    val minHeapSize: Property<Int> = objects.property(Int::class.javaObjectType).convention(2)
-    val maxHeapSize: Property<Int> = objects.property(Int::class.javaObjectType).convention(8)
-    val heapDump: Property<Boolean> = objects.property(Boolean::class.java).convention(false)
-    val shortFileNames: Property<Boolean> = objects.property(Boolean::class.java).convention(true)
-    val obfuscated: Property<Boolean> = objects.property(Boolean::class.java).convention(false)
-    val targets: NamedDomainObjectContainer<LibfdxPspTargetExtension> =
-        objects.domainObjectContainer(LibfdxPspTargetExtension::class.java) { name ->
-            objects.newInstance(LibfdxPspTargetExtension::class.java, name, objects)
-        }
-
-    fun target(name: String, action: Action<in LibfdxPspTargetExtension>) {
-        targets.create(name, action)
-    }
-
-    internal fun generatedSourcesDir(): Provider<Directory> {
-        return outputDir.flatMap { output ->
-            relativePathInOutputDir.map { relativePath -> output.dir(relativePath) }
-        }
-    }
-}
-
-open class LibfdxPspTargetExtension @Inject constructor(
-    private val targetName: String,
-    objects: ObjectFactory
-) : Named {
-    val mainClass: Property<String> = objects.property(String::class.java)
-    val targetFileName: Property<String> = objects.property(String::class.java).convention(targetName)
-    val displayName: Property<String> = objects.property(String::class.java).convention(targetName)
-
-    override fun getName(): String {
-        return targetName
-    }
-}
-
-open class LibfdxIosCExtension @Inject constructor(
-    project: Project,
-    objects: ObjectFactory
-) {
-    val outputDir: DirectoryProperty = objects.directoryProperty()
-        .convention(project.layout.buildDirectory.dir("dist/ios-c"))
-    val mainClass: Property<String> = objects.property(String::class.java)
-    val relativePathInOutputDir: Property<String> = objects.property(String::class.java).convention("c/src")
-    val optimization: Property<OptimizationLevel> = objects.property(OptimizationLevel::class.java)
-        .convention(OptimizationLevel.BALANCED)
-    val debugInformation: Property<Boolean> = objects.property(Boolean::class.java).convention(false)
-    val fastGlobalAnalysis: Property<Boolean> = objects.property(Boolean::class.java).convention(false)
-    val outOfProcess: Property<Boolean> = objects.property(Boolean::class.java).convention(false)
-    val processMemory: Property<Int> = objects.property(Int::class.javaObjectType).convention(512)
-    val targetFileName: Property<String> = objects.property(String::class.java).convention("app")
-    val releasePath: DirectoryProperty = objects.directoryProperty()
-        .convention(outputDir.map { it.dir("c/release") })
-    val xcodeProjectDir: DirectoryProperty = objects.directoryProperty()
-        .convention(outputDir.map { it.dir("xcode") })
-    val bundleIdentifier: Property<String> = objects.property(String::class.java)
-        .convention(project.providers.gradleProperty("libfdx.iosC.bundleIdentifier")
-            .orElse("io.github.libfdx.iosc.app"))
-    val graphicsApi: Property<String> = objects.property(String::class.java)
-        .convention(project.providers.gradleProperty("libfdx.iosC.graphicsApi")
-            .orElse("gles"))
-    val minHeapSize: Property<Int> = objects.property(Int::class.javaObjectType).convention(4)
-    val maxHeapSize: Property<Int> = objects.property(Int::class.javaObjectType).convention(128)
-    val heapDump: Property<Boolean> = objects.property(Boolean::class.java).convention(false)
-    val shortFileNames: Property<Boolean> = objects.property(Boolean::class.java).convention(true)
-    val obfuscated: Property<Boolean> = objects.property(Boolean::class.java).convention(true)
-    val targets: NamedDomainObjectContainer<LibfdxIosCTargetExtension> =
-        objects.domainObjectContainer(LibfdxIosCTargetExtension::class.java) { name ->
-            objects.newInstance(LibfdxIosCTargetExtension::class.java, name, objects)
-        }
-
-    fun target(name: String, action: Action<in LibfdxIosCTargetExtension>) {
-        targets.create(name, action)
-    }
-
-    internal fun generatedSourcesDir(): Provider<Directory> {
-        return outputDir.flatMap { output ->
-            relativePathInOutputDir.map { relativePath -> output.dir(relativePath) }
-        }
-    }
-}
-
-open class LibfdxIosCTargetExtension @Inject constructor(
-    private val targetName: String,
-    objects: ObjectFactory
-) : Named {
-    val mainClass: Property<String> = objects.property(String::class.java)
-    val targetFileName: Property<String> = objects.property(String::class.java).convention(targetName)
-    val displayName: Property<String> = objects.property(String::class.java).convention(targetName)
-    val bundleIdentifier: Property<String> = objects.property(String::class.java)
-    val graphicsApi: Property<String> = objects.property(String::class.java)
-
-    override fun getName(): String {
-        return targetName
-    }
-}
-
 internal enum class LibfdxTarget {
     JS,
     WASM,
     DESKTOP_JVM,
     ANDROID,
-    DESKTOP_C,
-    DESKTOP_CPP,
-    IOS_C,
-    PSP
+    DESKTOP_CPP
 }

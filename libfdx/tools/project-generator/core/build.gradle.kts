@@ -27,9 +27,7 @@ val defaultSampleId = "base/starter-project"
 val knownPlatforms = linkedMapOf(
     "desktop" to "DESKTOP",
     "android" to "ANDROID",
-    "web" to "WEB",
-    "desktop_c" to "DESKTOP_C",
-    "ios_c" to "IOS_C"
+    "web" to "WEB"
 )
 
 fun sampleFiles(root: File): List<File> {

@@ -35,17 +35,8 @@ version in the exported catalog both read that property.
 
 The Starter Project is listed first and selected by default. It lets users set
 the Java package before generation. Desktop is the initial platform selection,
-and users can choose any combination the selected starting point provides:
-
-- Desktop;
-- Android;
-- Web;
-- Desktop C; and
-- iOS C.
-
-Only selected platform directories are exported. This keeps a desktop-only
-project free of Android, web, and native modules and their toolchain
-requirements.
+and users can select any combination of Desktop, Android, and Web supported
+by the sample. Only the selected platform directories are exported.
 
 ## Generated layout
 

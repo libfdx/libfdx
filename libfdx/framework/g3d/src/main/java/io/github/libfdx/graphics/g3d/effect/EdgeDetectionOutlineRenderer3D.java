@@ -337,7 +337,7 @@ public final class EdgeDetectionOutlineRenderer3D implements Disposable {
         edgeShader = createdEdgeShader;
         edgePipeline = createdEdgePipeline;
         postVertexBuffer = createdPostVertexBuffer;
-        postUploadBuffer = newUploadBuffer(graphics, POST_BUFFER_SIZE);
+        postUploadBuffer = ByteBuffer.allocateDirect(POST_BUFFER_SIZE).order(ByteOrder.nativeOrder());
         postUploadFloats = postUploadBuffer.asFloatBuffer();
     }
 
@@ -750,14 +750,6 @@ public final class EdgeDetectionOutlineRenderer3D implements Disposable {
         return ShaderStageVariable.of(name, variableName, location, -1, -1,
                 type, ShaderInterpolation.PERSPECTIVE,
                 ShaderInterpolationSampling.CENTER);
-    }
-
-    private static ByteBuffer newUploadBuffer(
-            GraphicsContext graphics, int byteCount) {
-        ByteBuffer buffer = "psp".equals(graphics.providerId().value())
-                ? ByteBuffer.allocate(byteCount)
-                : ByteBuffer.allocateDirect(byteCount);
-        return buffer.order(ByteOrder.nativeOrder());
     }
 
     private void ensureDrawing() {

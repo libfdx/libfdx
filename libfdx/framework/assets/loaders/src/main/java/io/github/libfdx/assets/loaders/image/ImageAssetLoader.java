@@ -7,9 +7,6 @@ import io.github.libfdx.assets.AssetManager;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.core.concurrent.FdxFuture;
 import org.teavm.classlib.PlatformDetector;
-import org.teavm.interop.Address;
-import org.teavm.interop.Import;
-import org.teavm.interop.c.Include;
 import org.teavm.jso.JSBody;
 import org.teavm.jso.JSFunctor;
 import org.teavm.jso.JSObject;
@@ -26,7 +23,6 @@ import java.nio.ByteBuffer;
  *
  * @author xpenatan
  */
-@Include("libfdx_native_image.h")
 public final class ImageAssetLoader implements AssetLoader<ImageData> {
     private final ImageDecoder decoder;
 
@@ -101,10 +97,6 @@ public final class ImageAssetLoader implements AssetLoader<ImageData> {
         if (browserImage != null) {
             return browserImage;
         }
-        ImageData nativeImage = decodeWithNative(bytes);
-        if (nativeImage != null) {
-            return nativeImage;
-        }
         ImageData android = decodeWithAndroid(bytes);
         if (android != null) {
             return android;
@@ -131,8 +123,6 @@ public final class ImageAssetLoader implements AssetLoader<ImageData> {
     public static FdxFuture<ImageData> decodeAsync(String path,byte[] bytes) {
         try {
             if(!isBrowserRuntime()) return FdxFuture.completed(decode(path,bytes));
-            // TeaVM C needs a direct target guard to prune browser interop during dependency analysis.
-            if(PlatformDetector.isLowLevel()) return FdxFuture.completed(decode(path,bytes));
             PngRgbaDecoder.Decoder png = PngRgbaDecoder.begin(bytes);
             if (png != null) {
                 FdxFuture<ImageData> result = FdxFuture.pending();
@@ -300,36 +290,6 @@ public final class ImageAssetLoader implements AssetLoader<ImageData> {
         }
     }
 
-    private static ImageData decodeWithNative(byte[] bytes) {
-        try {
-            if (PlatformDetector.isJavaScript() || PlatformDetector.isWebAssemblyGC()) {
-                return null;
-            }
-            if (bytes == null || bytes.length == 0) {
-                return null;
-            }
-            int[] dimensions = new int[2];
-            if (fdxNativeImageDimensions(bytes, bytes.length, Address.ofData(dimensions)) == 0) {
-                return null;
-            }
-            int width = dimensions[0];
-            int height = dimensions[1];
-            if (width <= 0 || height <= 0) {
-                return null;
-            }
-            int byteCount = width * height * 4;
-            ByteBuffer rgba = ByteBuffer.allocateDirect(byteCount);
-            if (fdxNativeImageDecodeRgba8(bytes, bytes.length, rgba, byteCount) == 0) {
-                return null;
-            }
-            rgba.position(0);
-            rgba.limit(byteCount);
-            return new ImageData(width, height, rgba);
-        } catch (Throwable ignored) {
-            return null;
-        }
-    }
-
     private static ImageData decodeWithAndroid(byte[] bytes) {
         try {
             Class<?> bitmapFactoryClass = Class.forName("android.graphics.BitmapFactory");
@@ -406,12 +366,6 @@ public final class ImageAssetLoader implements AssetLoader<ImageData> {
         rgba.flip();
         return new ImageData(width, height, rgba);
     }
-
-    @Import(name = "fdx_native_image_dimensions")
-    private static native int fdxNativeImageDimensions(byte[] data, int size, Address dimensions);
-
-    @Import(name = "fdx_native_image_decode_rgba8")
-    private static native int fdxNativeImageDecodeRgba8(byte[] data, int size, ByteBuffer target, int targetSize);
 
     @JSBody(params = { "path" }, script =
             "var root = typeof window !== 'undefined' ? window : globalThis;\n" +

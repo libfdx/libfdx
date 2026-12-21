@@ -89,7 +89,7 @@ registered `libfdx-windows-gpu`, `libfdx-macos-gpu`, `libfdx-linux-gpu` or
 `libfdx-android-device` runner. Provision its native build toolchain, graphical
 session and Chrome with Emscripten, or Android SDK and connected device.
 The Mac browser job needs an Apple GPU to exercise the Metal driver.
-The iOS, PSP and standalone desktop C/C++ launchers have no capture job here.
+The standalone desktop C++ launchers have no capture job here.
 Projects with complex shaders need additional fixtures that exercise them.
 
 ## Windows

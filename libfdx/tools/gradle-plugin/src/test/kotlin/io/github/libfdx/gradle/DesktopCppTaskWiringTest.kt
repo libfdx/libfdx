@@ -26,7 +26,7 @@ class DesktopCppTaskWiringTest {
     }
 
     @Test
-    fun `unnamed target wires generation compilation and execution without TeaVM C`() {
+    fun `unnamed target wires generation compilation and execution without applying TeaVM`() {
         val project = project()
         val extension = project.extensions.getByType(LibfdxExtension::class.java)
         extension.desktopCPP {
@@ -48,8 +48,8 @@ class DesktopCppTaskWiringTest {
         assertEquals(listOf("argument with spaces", "--verify"), run.runArgs.get())
         assertTrue(build.taskDependencies.getDependencies(build).contains(generate))
         assertTrue(run.taskDependencies.getDependencies(run).contains(build))
-        assertFalse(project.tasks.names.contains("libfdx_desktop_c_generate"))
-        assertFalse(generate.dependsOn.any { it.toString().contains("generateC") })
+        assertFalse(project.tasks.names.contains("generateC"))
+        assertFalse(project.tasks.names.contains("generateJavaScript"))
     }
 
     @Test
@@ -93,7 +93,6 @@ class DesktopCppTaskWiringTest {
     fun `named targets and build types have independent entry points arguments and outputs`() {
         val project = project()
         val extension = project.extensions.getByType(LibfdxExtension::class.java)
-        extension.desktopC { mainClass.set("example.CMain") }
         extension.desktopCPP {
             mainClass.set("example.SharedMain")
             outputDir.set(project.layout.buildDirectory.dir("short"))
@@ -121,34 +120,29 @@ class DesktopCppTaskWiringTest {
         assertNotEquals(gl.buildRoot.get(), release.buildRoot.get())
         assertTrue(gl.debugInformation.get())
         assertFalse(release.debugInformation.get())
-        assertTrue(project.tasks.names.contains("libfdx_desktop_c_generate"))
         assertFalse(project.tasks.names.contains("libfdx_desktop_cpp_generate_debug"))
     }
 
     @Test
-    fun `C and Cpp source sets keep compiler inputs assets and build dependencies isolated`() {
+    fun `a custom Cpp source set isolates compiler inputs assets and build dependencies`() {
         val project = project()
         val sourceSets = project.extensions.getByType(SourceSetContainer::class.java)
         val main = sourceSets.getByName("main")
         val cpp = sourceSets.create("cpp")
-        project.dependencies.add(main.runtimeOnlyConfigurationName, project.files("c-runtime.jar"))
+        project.dependencies.add(main.runtimeOnlyConfigurationName, project.files("main-runtime.jar"))
         project.dependencies.add(cpp.runtimeOnlyConfigurationName, project.files("cpp-runtime.jar"))
         val extension = project.extensions.getByType(LibfdxExtension::class.java)
-        extension.desktopC { mainClass.set("example.CMain") }
         extension.desktopCPP {
             sourceSet.set(cpp.name)
             mainClass.set("example.CppMain")
         }
         project.evaluate()
 
-        val cProject = project.tasks.getByName("libfdx_desktop_c_generate") as LibfdxDesktopCProjectTask
         val cppGenerate = project.tasks.getByName("libfdx_desktop_cpp_generate_debug") as LibfdxDesktopCppGenerateTask
         val cppAssets = project.tasks.getByName("libfdx_desktop_cpp_assets_debug_internal") as LibfdxDesktopCppAssetsTask
-        assertEquals(main.runtimeClasspath.files, cProject.nativeResourceClasspath.files)
         assertEquals(cpp.runtimeClasspath.files, cppGenerate.applicationClasspath.files)
         assertEquals(cpp.runtimeClasspath.files, cppAssets.applicationClasspath.files)
-        assertFalse(cProject.nativeResourceClasspath.contains(project.file("cpp-runtime.jar")))
-        assertFalse(cppGenerate.applicationClasspath.contains(project.file("c-runtime.jar")))
+        assertFalse(cppGenerate.applicationClasspath.contains(project.file("main-runtime.jar")))
         assertFalse(cppGenerate.applicationClasspath.files.any { it in main.output.classesDirs.files })
         val dependencies = cppGenerate.taskDependencies.getDependencies(cppGenerate).map { it.name }
         assertTrue(dependencies.contains(cpp.classesTaskName))

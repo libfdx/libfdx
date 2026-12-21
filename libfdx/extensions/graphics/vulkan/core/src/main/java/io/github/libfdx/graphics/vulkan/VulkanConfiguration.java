@@ -24,7 +24,7 @@ public final class VulkanConfiguration {
     /** Upper bound for provider workers where background preparation is available.
      * Each platform reports its actual supported strategy through device capabilities. */
     public int preparationWorkerLimit() {
-        // Only worker-capable providers query this default; TeaVM C cannot query processor counts.
+        // Only worker-capable providers query this default.
         return preparationWorkerLimit != 0 ? preparationWorkerLimit
                 : Math.max(1, Math.min(8, Runtime.getRuntime().availableProcessors()));
     }

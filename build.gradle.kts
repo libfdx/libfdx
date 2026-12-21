@@ -145,12 +145,10 @@ val libfdxPublishableProjectPaths = listOf(
     ":libfdx:tools:shader",
     ":libfdx:extensions:graphics:gl:core",
     ":libfdx:extensions:graphics:gl:platform:desktop",
-    ":libfdx:extensions:graphics:gl:platform:desktop_c",
     ":libfdx:extensions:graphics:gl:platform:desktop_cpp",
     ":libfdx:extensions:graphics:gl:platform:web",
     ":libfdx:extensions:graphics:vulkan:core",
     ":libfdx:extensions:graphics:vulkan:platform:desktop",
-    ":libfdx:extensions:graphics:vulkan:platform:desktop_c",
     ":libfdx:extensions:graphics:vulkan:platform:desktop_cpp",
     ":libfdx:extensions:graphics:vulkan:platform:android_jni",
     ":libfdx:extensions:graphics:d3d12:core",
@@ -170,13 +168,9 @@ val libfdxPublishableProjectPaths = listOf(
     ":libfdx:extensions:net:webrtc:platform:web",
     ":libfdx:extensions:net:webrtc:platform:android_jni",
     ":libfdx:backends:desktop",
-    ":libfdx:backends:desktop_c",
     ":libfdx:backends:desktop_cpp",
-    ":libfdx:backends:ios_c",
-    ":libfdx:backends:psp",
     ":libfdx:backends:android",
     ":libfdx:backends:web",
-    ":libfdx:backends:c_shared",
     ":libfdx:backends:cpp_shared"
 )
 
@@ -334,7 +328,7 @@ tasks.register("benchmark_desktop") {
     dependsOn(":benchmark:platform:desktop:benchmark_desktop")
 }
 
-listOf("c", "cpp", "native").forEach { runtime ->
+listOf("cpp", "native").forEach { runtime ->
     listOf("debug", "release").forEach { mode ->
         tasks.register("benchmark_desktop_${runtime}_$mode") {
             group = "benchmark"

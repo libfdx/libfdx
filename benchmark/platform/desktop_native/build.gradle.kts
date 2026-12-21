@@ -1,8 +1,3 @@
-import org.gradle.api.attributes.Bundling
-import org.gradle.api.attributes.Category
-import org.gradle.api.attributes.LibraryElements
-import org.gradle.api.attributes.Usage
-import org.gradle.api.attributes.java.TargetJvmVersion
 import org.gradle.api.file.Directory
 import org.gradle.api.provider.Provider
 import java.util.Properties
@@ -11,47 +6,16 @@ plugins {
     id("java")
 }
 
+java {
+    sourceCompatibility = JavaVersion.toVersion(25)
+    targetCompatibility = JavaVersion.toVersion(25)
+}
 
 base {
     archivesName.set("benchmark_desktop_native")
 }
 
-// Each native runtime consumes only its source set and dependencies.
-val cppSourceSet = sourceSets.create("cpp")
 val graalSourceSet = sourceSets.create("graal")
-tasks.named<JavaCompile>(graalSourceSet.compileJavaTaskName) {
-    sourceCompatibility = "25"
-    targetCompatibility = "25"
-}
-listOf(graalSourceSet.compileClasspathConfigurationName, graalSourceSet.runtimeClasspathConfigurationName).forEach {
-    configurations[it].attributes.attribute(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 25)
-}
-tasks.named<JavaCompile>(cppSourceSet.compileJavaTaskName) {
-    sourceCompatibility = "25"
-    targetCompatibility = "25"
-}
-listOf(cppSourceSet.compileClasspathConfigurationName, cppSourceSet.runtimeClasspathConfigurationName).forEach {
-    configurations[it].attributes.attribute(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 25)
-}
-val cppJar = tasks.register<Jar>("cppJar") {
-    archiveClassifier.set("cpp")
-    from(cppSourceSet.output)
-}
-configurations.create("cppRuntimeElements") {
-    isCanBeConsumed = true
-    isCanBeResolved = false
-    extendsFrom(configurations[cppSourceSet.implementationConfigurationName], configurations[cppSourceSet.runtimeOnlyConfigurationName])
-    attributes {
-        attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_RUNTIME))
-        attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category.LIBRARY))
-        attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements.JAR))
-        attribute(Bundling.BUNDLING_ATTRIBUTE, objects.named(Bundling.EXTERNAL))
-        attribute(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 25)
-    }
-    // Keep ordinary project dependencies on the TeaVM main artifact.
-    outgoing.capability("${project.group}:${project.name}-cpp:${project.version}")
-    outgoing.artifact(cppJar)
-}
 
 dependencies {
     add(graalSourceSet.implementationConfigurationName, project(":benchmark:core"))
@@ -59,13 +23,9 @@ dependencies {
     add(graalSourceSet.runtimeOnlyConfigurationName, project(":libfdx:extensions:graphics:gl:platform:desktop"))
     add(graalSourceSet.runtimeOnlyConfigurationName, project(":libfdx:extensions:graphics:vulkan:platform:desktop"))
     implementation(project(":benchmark:core"))
-    implementation(project(":libfdx:backends:desktop_c"))
-    runtimeOnly(project(":libfdx:extensions:graphics:gl:platform:desktop_c"))
-    runtimeOnly(project(":libfdx:extensions:graphics:vulkan:platform:desktop_c"))
-    add(cppSourceSet.implementationConfigurationName, project(":benchmark:core"))
-    add(cppSourceSet.implementationConfigurationName, project(":libfdx:backends:desktop_cpp"))
-    add(cppSourceSet.runtimeOnlyConfigurationName, project(":libfdx:extensions:graphics:gl:platform:desktop_cpp"))
-    add(cppSourceSet.runtimeOnlyConfigurationName, project(":libfdx:extensions:graphics:vulkan:platform:desktop_cpp"))
+    implementation(project(":libfdx:backends:desktop_cpp"))
+    runtimeOnly(project(":libfdx:extensions:graphics:gl:platform:desktop_cpp"))
+    runtimeOnly(project(":libfdx:extensions:graphics:vulkan:platform:desktop_cpp"))
 }
 
 // native-build-tools creates a self-project dependency during plugin application,
@@ -153,9 +113,8 @@ val graalTrainingTasks = listOf("gl", "vulkan").mapIndexed { index, graphics ->
         group = "benchmark"
         description = "Trains PGO on $graphics for 30 s at 1,500,000 sprites using this host CPU and graphics provider."
         dependsOn(nativeGraalInstrumentedCompile)
-        mustRunAfter(listOf("debug", "release").flatMap { mode ->
-            listOf("desktop_c", "desktop_cpp").map { ":benchmark:platform:plugin:libfdx_${it}_build_$mode" }
-        })
+        mustRunAfter(":benchmark:platform:plugin:libfdx_desktop_cpp_build_debug",
+            ":benchmark:platform:plugin:libfdx_desktop_cpp_build_release")
         if (index > 0) dependsOn("benchmark_desktop_graal_train_gl")
         inputs.dir(graalInstrumentedOutputDirectory).withPropertyName("instrumentedImage")
         inputs.files(graalSourceSet.runtimeClasspath).withPropertyName("trainingClasspath")
@@ -234,7 +193,7 @@ fun benchmarkPluginTask(name: String): String {
 
 tasks.register("benchmark_libfdx_native_gl_release") {
     group = "benchmark"
-    description = "Compares the libFDX CPU sprite benchmark on TeaVM C, jNative and GraalVM through libFDX OpenGL."
+    description = "Compares the libFDX CPU sprite benchmark on jNative and GraalVM through libFDX OpenGL."
     dependsOn(benchmarkPluginTask("benchmark_libfdx_native_gl_release"))
 }
 
@@ -245,55 +204,6 @@ fun registerBenchmarkAlias(name: String, descriptionText: String) {
         dependsOn(benchmarkPluginTask(name))
     }
 }
-
-tasks.register("benchmark_desktop_c_generate_debug") {
-    group = "benchmark"
-    description = "Generates the desktop_c benchmark project for Debug builds."
-    dependsOn(benchmarkPluginTask("libfdx_desktop_c_generate"))
-}
-
-tasks.register("benchmark_desktop_c_generate_release") {
-    group = "benchmark"
-    description = "Generates the desktop_c benchmark project for Release builds."
-    dependsOn(benchmarkPluginTask("libfdx_desktop_c_generate"))
-}
-
-tasks.register("benchmark_desktop_c_build_debug") {
-    group = "benchmark"
-    description = "Builds the desktop_c benchmark Debug executable."
-    dependsOn(benchmarkPluginTask("libfdx_desktop_c_build_debug"))
-}
-
-tasks.register("benchmark_desktop_c_build_release") {
-    group = "benchmark"
-    description = "Builds the desktop_c benchmark Release executable."
-    dependsOn(benchmarkPluginTask("libfdx_desktop_c_build_release"))
-}
-
-registerBenchmarkAlias(
-    "benchmark_desktop_c_gl_debug",
-    "Runs the desktop_c OpenGL benchmark suite in Debug and generates Markdown reports."
-)
-registerBenchmarkAlias(
-    "benchmark_desktop_c_gl_release",
-    "Runs the desktop_c OpenGL benchmark suite in Release and generates Markdown reports."
-)
-registerBenchmarkAlias(
-    "benchmark_desktop_c_vulkan_debug",
-    "Runs the desktop_c Vulkan benchmark suite in Debug and generates Markdown reports."
-)
-registerBenchmarkAlias(
-    "benchmark_desktop_c_vulkan_release",
-    "Runs the desktop_c Vulkan benchmark suite in Release and generates Markdown reports."
-)
-registerBenchmarkAlias(
-    "benchmark_desktop_c_debug",
-    "Runs the full desktop_c Debug benchmark suite and generates Markdown reports."
-)
-registerBenchmarkAlias(
-    "benchmark_desktop_c_release",
-    "Runs the full desktop_c Release benchmark suite and generates Markdown reports."
-)
 
 listOf("gl", "vulkan").forEach { graphics ->
     registerBenchmarkAlias("benchmark_desktop_graal_${graphics}_release",

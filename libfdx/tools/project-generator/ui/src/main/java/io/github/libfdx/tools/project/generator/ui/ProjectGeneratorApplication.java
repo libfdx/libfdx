@@ -46,8 +46,6 @@ public final class ProjectGeneratorApplication extends ApplicationAdapter {
     private final UiBooleanState desktop = Ui.state(true);
     private final UiBooleanState android = Ui.state(false);
     private final UiBooleanState web = Ui.state(false);
-    private final UiBooleanState desktopC = Ui.state(false);
-    private final UiBooleanState iosC = Ui.state(false);
     private final UiState<String> destination;
     private final UiState<String> status = Ui.state("Ready");
     private final UiBooleanState overwriteExisting = Ui.state(false);
@@ -185,10 +183,8 @@ public final class ProjectGeneratorApplication extends ApplicationAdapter {
                             }
                             options.text("Platforms");
                             platformChoices(options, selected);
-                            options.row(Ui.modifier().gap(4.0f), dependency -> {
-                                dependency.text("Dependency: libFDX");
-                                dependency.selectableText(generator.libfdxVersion());
-                            });
+                            options.text("Dependency: libFDX");
+                            options.selectableText(generator.libfdxVersion());
                         });
                     });
                     form.text(selected != null
@@ -238,12 +234,6 @@ public final class ProjectGeneratorApplication extends ApplicationAdapter {
         }
         if (platform == ProjectPlatform.WEB) {
             return web;
-        }
-        if (platform == ProjectPlatform.DESKTOP_C) {
-            return desktopC;
-        }
-        if (platform == ProjectPlatform.IOS_C) {
-            return iosC;
         }
         return desktop;
     }

@@ -73,7 +73,6 @@ public final class BillboardRenderer3D implements Disposable {
             """;
 
     private final GraphicsContext graphics;
-    private final boolean heapUploadBuffers;
     private final ShaderModule shader;
     private final RenderPipeline pipeline;
     private final RenderPassDescriptor renderPassDescriptor =
@@ -120,7 +119,6 @@ public final class BillboardRenderer3D implements Disposable {
             throw new FdxException("BillboardRenderer3D initial billboard count must be greater than zero");
         }
         this.graphics = graphics;
-        heapUploadBuffers = usesHeapUploadBuffers(graphics);
         vertices = new float[initialMaxBillboards * VERTICES_PER_BILLBOARD * FLOATS_PER_VERTEX];
         shader = graphics.device().createShaderModule(ShaderModuleDescriptor.wgsl("billboard renderer 3d", SOURCE));
         pipeline = graphics.device().createRenderPipeline(RenderPipelineDescriptor
@@ -462,13 +460,8 @@ public final class BillboardRenderer3D implements Disposable {
         uploadFloats = uploadBuffer.asFloatBuffer();
     }
 
-    private ByteBuffer newUploadBuffer(int byteCount) {
-        ByteBuffer buffer = heapUploadBuffers ? ByteBuffer.allocate(byteCount) : ByteBuffer.allocateDirect(byteCount);
-        return buffer.order(ByteOrder.nativeOrder());
-    }
-
-    private static boolean usesHeapUploadBuffers(GraphicsContext graphics) {
-        return "psp".equals(graphics.providerId().value());
+    private static ByteBuffer newUploadBuffer(int byteCount) {
+        return ByteBuffer.allocateDirect(byteCount).order(ByteOrder.nativeOrder());
     }
 
     private float[] ensureFloatCapacity(float[] values, int required) {

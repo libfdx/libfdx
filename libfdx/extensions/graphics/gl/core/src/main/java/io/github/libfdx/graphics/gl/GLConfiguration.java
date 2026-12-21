@@ -28,7 +28,7 @@ public final class GLConfiguration {
     /** Upper bound for platform CPU preparation workers and a hint to parallel GL compilers.
      * Actual execution support is reported by the created graphics device. */
     public int preparationWorkerLimit() {
-        // Only worker-capable providers query this default; TeaVM C cannot query processor counts.
+        // Only worker-capable providers query this default.
         return preparationWorkerLimit != 0 ? preparationWorkerLimit
                 : Math.max(1, Math.min(8, Runtime.getRuntime().availableProcessors()));
     }

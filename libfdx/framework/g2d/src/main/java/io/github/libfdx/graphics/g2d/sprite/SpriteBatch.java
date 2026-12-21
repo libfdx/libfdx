@@ -207,7 +207,6 @@ public final class SpriteBatch implements Batch2D {
     private RenderPipeline pipeline;
     private final ShaderModule whiteShader;
     private RenderPipeline whitePipeline;
-    private final boolean heapUploadBuffers;
     private final boolean indexed;
     private final ShaderModule instancedShader;
     private RenderPipeline instancedPipeline;
@@ -358,7 +357,6 @@ public final class SpriteBatch implements Batch2D {
                         ? new SpriteShaderPlan(graphics, config.shaderProvider()) : null;
         if (shaderPlan != null) shaderPlan.requireDomain(graphics.device());
         shaderProvider = shaderPlan != null ? shaderPlan.shaderProvider : null;
-        heapUploadBuffers = usesHeapUploadBuffers(graphicsSystem);
         if (shaderProvider != null) {
             if (!shaderProvider.supportsPassResolution()) {
                 throw new FdxException(
@@ -1619,13 +1617,8 @@ public final class SpriteBatch implements Batch2D {
         compactInstanceUploadFloats = compactInstanceUploadBuffer.asFloatBuffer();
     }
 
-    private ByteBuffer newUploadBuffer(int byteCount) {
-        ByteBuffer buffer = heapUploadBuffers ? ByteBuffer.allocate(byteCount) : ByteBuffer.allocateDirect(byteCount);
-        return buffer.order(ByteOrder.nativeOrder());
-    }
-
-    private static boolean usesHeapUploadBuffers(GraphicsContext graphics) {
-        return "psp".equals(graphics.providerId().value());
+    private static ByteBuffer newUploadBuffer(int byteCount) {
+        return ByteBuffer.allocateDirect(byteCount).order(ByteOrder.nativeOrder());
     }
 
     private float[] ensureFloatCapacity(float[] values, int required) {

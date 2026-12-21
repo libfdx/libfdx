@@ -40,8 +40,8 @@ libfdx {
 }
 ```
 
-Available families are `desktopJvm`, `android`, `js`, `wasm`, `desktopC`, `desktopCPP`,
-`psp`, and `iosC`. Named targets produce named build/run/generate tasks.
+The plugin supports `desktopJvm`, `desktopCPP`, `android`, `js`, and `wasm`.
+Named targets produce named build/run/generate tasks.
 Inspect the tasks created for the current project rather than relying on a
 copied catalog:
 
@@ -52,35 +52,7 @@ copied catalog:
 Target blocks configure generation and launch behavior; they do not add
 backend or provider artifacts. Desktop JVM packaging uses the configured
 runtime classpath. A desktop JVM target can override `mainClass`; the family can
-also set `minHeapSize` and `maxHeapSize` for every generated run task. Desktop C
-generation copies the configured asset roots into the release `assets`
-directory, and its run tasks use that release as their working directory. When
-one project declares several TeaVM C families, request tasks from only one
-native family in a Gradle invocation so the requested target determines TeaVM
-configuration.
-
-For desktop C builds with TeaVM, the tests configure these
-supported compiler options explicitly:
-
-```kotlin
-libfdx {
-    desktopC {
-        fastGlobalAnalysis.set(true)
-        shortFileNames.set(true)
-    }
-}
-```
-
-The fast analyzer avoids a failure in dev-5's precise analysis of static
-synchronized methods. Short filenames keep generated paths smaller for Windows
-builds; libFDX's shader-graph code avoids the two known case-insensitive filename
-collisions between nested classes and generated lambdas. These settings use the
-published compiler unchanged; they do not change the plugin defaults. Fast
-analysis is less precise and may retain more code.
-
-iOS targets generate an Xcode handoff project. `gles` selects an
-OpenGLES/GLKit project and `metal` selects Metal/MetalKit; building or running
-the generated project requires macOS and Xcode.
+also set `minHeapSize` and `maxHeapSize` for every generated run task.
 
 Android application projects apply the Android application plugin before
 `io.github.libfdx`. The Android DSL creates launcher tasks and leaves the
@@ -116,7 +88,7 @@ of string extras.
 
 `desktopCPP` generates C++ with jNative and compiles it with CMake. Declare the
 `backend_desktop_cpp` dependency and the desired C++ graphics platform dependencies
-in the launcher project, then configure it like a desktop C target:
+in the launcher project. This example defines an OpenGL launcher.
 
 ```kotlin
 libfdx {
@@ -146,7 +118,7 @@ CMake project, and `native/<debug|release>` executable directory. Assets and sha
 `libfdx-assets` resources are staged in that executable directory's `assets` folder;
 run tasks use the assets folder as their working directory. Application assets
 override shared resources. Named targets and build types have independent output,
-so multiple C++ tasks can run in one invocation, including alongside desktop C.
+so multiple C++ tasks can run in one invocation.
 
 Set `outputDir`, `cmakeExecutable`, `generator`, `cmakeArguments`,
 `cmakeBuildArguments`, and `buildTimeoutMinutes` to customize the build.
@@ -160,13 +132,9 @@ The build task lets CMake check its native inputs on each invocation; unchanged 
 do not require regeneration. Use JDK 25 and the backend's documented native tools.
 
 `desktopCPP.sourceSet` selects the Java source set used for application classes,
-runtime dependencies, and shared assets; it defaults to `main`. This lets one
-module host both native backends while keeping their compiler and native resources
-separate. Keep desktop C on `main`, create a `cpp` source set with the C++ backend
-and provider dependencies, then set `desktopCPP { sourceSet.set("cpp") }`.
-Each family declares its own launcher. The
-[shared native test project](../../../tests/platform/desktop_native/build.gradle.kts)
-demonstrates this setup with separate OpenGL and Vulkan launchers for both families.
+runtime dependencies, and shared assets. It defaults to `main`. The
+[native test project](../../../tests/platform/desktop_native/build.gradle.kts)
+defines separate OpenGL and Vulkan launchers in that source set.
 
 ## Bitmap Fonts
 

@@ -33,14 +33,6 @@ tasks.processResources {
     from(nativeClasses.output.classesDirs) {
         into("libfdx-native-classes")
     }
-    from(project(":libfdx:backends:c_shared").file("src/main/resources/libfdx-native/desktop/desktop_c")) {
-        include("libfdx_native_image.h", "libfdx_native_image.cpp")
-        into("libfdx-native/desktop/desktop_cpp")
-    }
-    from(project(":libfdx:backends:desktop_c").file("src/main/resources/libfdx-native/desktop/desktop_c")) {
-        include("libfdx_desktop_shaderc.h", "libfdx_desktop_shaderc.cpp")
-        into("libfdx-native/desktop/desktop_cpp")
-    }
     from(rootProject.file("libfdx/framework/fdx/platform/shared/src/main/cpp/runtime_fdx")) {
         include("libfdx_freetype.h", "libfdx_freetype.cpp")
         into("libfdx-native/desktop/desktop_cpp")

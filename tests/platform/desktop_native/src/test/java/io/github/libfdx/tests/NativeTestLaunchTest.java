@@ -1,6 +1,5 @@
 package io.github.libfdx.tests;
 
-import io.github.libfdx.tests.utils.desktopc.DesktopCTestLauncherArgs;
 import io.github.libfdx.tests.utils.nativetestlaunch.NativeTestLaunchArguments;
 import io.github.libfdx.tests.utils.nativetestlaunch.NativeTestLaunchHandler;
 import io.github.libfdx.tests.utils.nativetestlaunchtest.RecordingProcesses;
@@ -37,11 +36,6 @@ final class NativeTestLaunchTest {
             assertTrue(tokens.contains("-Dlibfdx.test.modelAsset=models/caf\u00e9 with spaces.glb"));
             assertFalse(tokens.stream().anyMatch(value -> value.startsWith("-Dlibfdx.test.name=")
                     || value.startsWith("-Dlibfdx.test.frames=")));
-            System.clearProperty(names[0]); System.clearProperty(names[1]);
-            var parsed = DesktopCTestLauncherArgs.apply(child);
-            assertEquals("CircleTest", parsed.testName());
-            assertEquals(0, parsed.frames());
-            assertEquals(1024, parsed.width("CircleTest"));
             assertEquals("auto", NativeTestLaunchArguments.forTest("auto")[0]);
             assertThrows(IllegalArgumentException.class, () -> NativeTestLaunchArguments.forTest("selector"));
         } finally {

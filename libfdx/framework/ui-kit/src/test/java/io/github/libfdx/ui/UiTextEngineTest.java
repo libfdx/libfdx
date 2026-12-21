@@ -3,7 +3,6 @@ package io.github.libfdx.ui;
 import static org.junit.jupiter.api.Assertions.*;
 
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.core.ProviderId;
 import io.github.libfdx.core.concurrent.FdxFuture;
 import io.github.libfdx.files.FileHandle;
 import io.github.libfdx.files.FileSystem;
@@ -12,7 +11,6 @@ import io.github.libfdx.graphics.g2d.asset.BitmapFont;
 import io.github.libfdx.graphics.texture.Texture;
 import io.github.libfdx.ui.style.UiTextStyle;
 import io.github.libfdx.ui.text.UiFont;
-import io.github.libfdx.ui.text.UiFonts;
 import java.lang.reflect.Proxy;
 import org.junit.jupiter.api.Test;
 
@@ -65,18 +63,6 @@ public class UiTextEngineTest {
         assertFalse(narrow.isDisposed());
         assertFalse(wide.isDisposed());
         narrow.dispose(); wide.dispose();
-    }
-
-    @Test
-    void unsupportedProviderUsesConfiguredBitmapOnlyAfterOptIn() {
-        GraphicsContext graphics = proxy(GraphicsContext.class, (method, args) -> ProviderId.of("psp"));
-        UiTextEngine engine = new UiTextEngine(null, graphics);
-        BitmapFont bitmap = font(5);
-        UiFont requested = UiFonts.defaultFont(8).fallback(UiFont.bitmap(bitmap));
-        assertThrows(FdxException.class, () -> engine.resolve(requested, 1));
-        engine.allowFontFallback(true);
-        assertSame(bitmap, engine.resolve(requested, 1));
-        engine.dispose(); bitmap.dispose();
     }
 
     @Test

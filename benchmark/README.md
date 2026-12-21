@@ -17,7 +17,7 @@ dirty and submits them through the batch's ordinary array-copy draw method.
 libFDX supplies the texture and graphics provider. The opt-in vertex packing
 comparison below measures a separate workload.
 
-For the libFDX CPU sprite benchmark, the desktop C and C++ launchers accept
+For the libFDX CPU sprite benchmark, the jNative and GraalVM launchers accept
 `--frameProfile=true` with `--benchmark=sprite_batch_libfdx --sprites=8191`.
 Result properties include unrounded nanosecond totals for coarse frame components,
 paired with the measured frame intervals. This diagnostic excludes capture and
@@ -57,7 +57,6 @@ indexed draw per frame through direct OpenGL calls.
 
 ```powershell
 .\gradlew.bat :benchmark:platform:desktop:benchmark_sprite_batch_libfdx_cpp_jni
-.\gradlew.bat :benchmark:platform:plugin:benchmark_libfdx_desktop_c_gl_release
 .\gradlew.bat :benchmark:platform:plugin:benchmark_libfdx_desktop_cpp_gl_release
 ```
 
@@ -114,15 +113,15 @@ values when collecting a comparison; missing labels remain `unspecified`, and an
 unavailable renderer diagnostic is recorded as such. Repeat comparable runs
 before attributing performance differences to an implementation change.
 
-## Desktop C
+## Native desktop
 
-Run the aggregate debug or release benchmark with:
+The release CPU comparison runs jNative and GraalVM Native Image sequentially
+through libFDX OpenGL. The release stress suite runs both runtimes on OpenGL
+and Vulkan. Debug runs use jNative. GraalVM builds require Windows x64,
+Visual C++ and a GraalVM JDK 25 with Native Image.
 
 ```powershell
-.\gradlew.bat :benchmark:platform:desktop_c:benchmark_desktop_c_debug
-.\gradlew.bat :benchmark:platform:desktop_c:benchmark_desktop_c_release
+.\gradlew.bat :benchmark:platform:desktop_native:benchmark_libfdx_native_gl_release
+.\gradlew.bat benchmark_desktop_native_release
+.\gradlew.bat benchmark_desktop_native_debug
 ```
-
-Native execution requires the matching host toolchain. On Windows, desktop C
-run tasks may open a separate console; inspect the task/build source for the
-current inline/headless option and generated report location.

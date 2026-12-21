@@ -7,13 +7,9 @@ Use this sample as the base for a new project. Application code and asset
 loading live in `core`; each directory under `platform` contains only the
 launcher and build wiring required by that platform.
 
-The repository includes launchers for:
-
-- desktop JVM with OpenGL, WGPU, Vulkan, and Direct3D 12;
-- Android with OpenGL ES, WGPU, Vulkan, and Vulkan-to-OpenGL fallback;
-- web with JavaScript WebGL/WebGPU and WebAssembly WebGL;
-- desktop C with OpenGL; and
-- iOS C with OpenGL ES and Metal.
+The desktop JVM launcher supports OpenGL, WGPU, Vulkan, and Direct3D 12.
+Android supports OpenGL ES, WGPU, Vulkan, and Vulkan-to-OpenGL fallback.
+Web supports JavaScript with WebGL or WebGPU and WebAssembly with WebGL.
 
 For a quick desktop run from the libFDX repository:
 

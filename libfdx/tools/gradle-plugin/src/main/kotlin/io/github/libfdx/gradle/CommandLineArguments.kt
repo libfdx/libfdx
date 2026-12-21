@@ -52,7 +52,7 @@ internal fun parseCommandLineArguments(commandLine: String): List<String> {
         index++
     }
     if(quote != null) {
-        throw GradleException("Unterminated quote in libfdx.desktopC.runArgs")
+        throw GradleException("Unterminated quote in libfdx.desktopCPP.runArgs")
     }
     if(tokenStarted) {
         arguments.add(current.toString())

@@ -14,10 +14,9 @@ else()
 endif()
 
 if(WIN32 AND MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8)
-    # Reuse the GLFW and GLEW libraries shipped with the Windows desktop C backend.
     set(repo "${CMAKE_CURRENT_LIST_DIR}/../../../../../..")
-    set(glfw "${repo}/libfdx/backends/c_shared/src/main/resources/libfdx-native/desktop/glfw")
-    set(glew "${repo}/libfdx/extensions/graphics/gl/platform/desktop_c/src/main/resources/libfdx-native/desktop/glew-2.3.0")
+    set(glfw "${CMAKE_CURRENT_LIST_DIR}/third_party/glfw")
+    set(glew "${CMAKE_CURRENT_LIST_DIR}/third_party/glew-2.3.0")
     set(stb "${repo}/libfdx/framework/fdx/platform/shared/src/main/cpp/common/stb/include")
 
     add_library(libfdx_sprite_native SHARED EXCLUDE_FROM_ALL native_sprite_benchmark.cpp)

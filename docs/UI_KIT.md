@@ -504,8 +504,8 @@ Clipboard behavior is backend-owned:
 - JVM desktop uses the operating-system clipboard, with GLFW available for a
   headless desktop process. It retains the most recent local value if another
   process temporarily prevents system access.
-- Desktop C uses the GLFW system clipboard with explicit UTF-8 conversion,
-  bounded access retries, and the same last-value fallback during contention.
+- Desktop C++ uses the GLFW system clipboard and returns an empty string when
+  GLFW cannot read text.
 - Android uses `ClipboardManager` and preserves the last local value when
   lifecycle or privacy restrictions temporarily deny clipboard access.
 - Desktop browsers edit the focused canvas field directly. An invisible native
@@ -514,9 +514,7 @@ Clipboard behavior is backend-owned:
   Web mirrors programmatic clipboard writes to `navigator.clipboard` and caches
   the last value for synchronous reads. Reading the system clipboard is
   asynchronous and subject to browser permissions.
-- iOS C and PSP currently use `MemoryClipboard`; PSP has no general platform
-  text clipboard. Applications on a backend without a system bridge still get
-  deterministic in-process copy/paste.
+- `MemoryClipboard` provides in-process copy and paste without a system bridge.
 
 Multiline text, caret, hit testing, and selection highlights all use the same
 resolved font line height so their geometry remains aligned after scrolling. A

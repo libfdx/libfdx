@@ -32,7 +32,6 @@ final class UiTextEngine implements Disposable {
     private static final float MIN_RASTER_SCALE = 1.0f;
     private static final float MAX_RASTER_SCALE = 4.0f;
     private static final float RASTER_SCALE_STEP = 0.25f;
-    private static final String PSP_PROVIDER_ID = "psp";
 
     private final FileSystem files;
     private final GraphicsContext graphics;
@@ -141,9 +140,6 @@ final class UiTextEngine implements Disposable {
             return BitmapFontFiles.loadBitmap(graphics, files, font.path());
         }
         if (font.kind() == UiFontKind.FREETYPE_FILE) {
-            if (!supportsFreeType()) {
-                throw new FdxException("Runtime FreeType fonts are unavailable on provider " + PSP_PROVIDER_ID);
-            }
             FreeTypeFontOptions options = freeTypeOptions(font, rasterScale);
             if (font.characters() != null) {
                 options = options.characters(font.characters());
@@ -158,12 +154,6 @@ final class UiTextEngine implements Disposable {
 
     private String fontSource(UiFont font) {
         return font.kind() == UiFontKind.FAMILY ? font.family() : font.path();
-    }
-
-    private boolean supportsFreeType() {
-        return graphics == null
-                || graphics.providerId() == null
-                || !PSP_PROVIDER_ID.equals(graphics.providerId().value());
     }
 
     private FreeTypeFontOptions freeTypeOptions(UiFont font, float rasterScale) {

@@ -1,6 +1,4 @@
-
 import org.gradle.api.tasks.TaskProvider
-import org.gradle.api.attributes.java.TargetJvmVersion
 import java.time.Instant
 import java.time.Duration
 import java.util.Locale
@@ -11,40 +9,24 @@ plugins {
     id("io.github.libfdx")
 }
 
+java {
+    sourceCompatibility = JavaVersion.toVersion(25)
+    targetCompatibility = JavaVersion.toVersion(25)
+}
 
 base {
     archivesName.set("benchmark_plugin")
 }
 
-val cppSourceSet = sourceSets.create("cpp")
-tasks.named<JavaCompile>(cppSourceSet.compileJavaTaskName) {
-    sourceCompatibility = "25"
-    targetCompatibility = "25"
-}
-listOf(cppSourceSet.compileClasspathConfigurationName, cppSourceSet.runtimeClasspathConfigurationName).forEach {
-    configurations[it].attributes.attribute(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 25)
-}
 dependencies {
     implementation(project(":benchmark:platform:desktop_native"))
-    add(cppSourceSet.implementationConfigurationName,
-        project(path = ":benchmark:platform:desktop_native", configuration = "cppRuntimeElements"))
 }
 
-val nativeTargetFileName = "libfdx-benchmark-desktop-c"
 val cppTargetFileName = "libfdx-benchmark-desktop-cpp"
 val cppOutputDir = rootProject.layout.buildDirectory.dir("benchmark-cpp")
 
 libfdx {
-    desktopC {
-        mainClass.set("io.github.libfdx.benchmark.desktopc.DesktopCBenchmarkLauncher")
-        targetFileName.set(nativeTargetFileName)
-        buildType.set("Release")
-        obfuscated.set(false)
-        minHeapSize.set(64)
-        maxHeapSize.set(1024)
-    }
     desktopCPP {
-        sourceSet.set(cppSourceSet.name)
         mainClass.set("io.github.libfdx.benchmark.desktopcpp.DesktopCppBenchmarkLauncher")
         targetFileName.set(cppTargetFileName)
         // Keep generated object paths within jNative's portable path budget.
@@ -63,13 +45,8 @@ fun nativeExecutable(runtime: NativeBenchmarkRuntime, modeSuffix: String): File 
             .file("native/nativeGraalCompile/libfdx-benchmark-desktop-graal" +
                 if (isWindowsHost()) ".exe" else "").get().asFile
     }
-    if (runtime.taskId == "desktop_cpp") {
-        return cppOutputDir.get().file("$suffix/native/$suffix/$cppTargetFileName" +
-            if (isWindowsHost()) ".exe" else "").asFile
-    }
-    return layout.buildDirectory.file(
-        "dist/desktop-c/c/release/${nativeTargetFileName}_$suffix" + if (isWindowsHost()) ".exe" else ""
-    ).get().asFile
+    return cppOutputDir.get().file("$suffix/native/$suffix/$cppTargetFileName" +
+        if (isWindowsHost()) ".exe" else "").asFile
 }
 
 fun windowsPowerShellStartCommand(executable: File, args: List<String>, workingDirectory: File): List<String> {
@@ -96,7 +73,6 @@ data class NativeBenchmarkGraphicsOption(
 data class NativeBenchmarkRuntime(val taskId: String, val pathId: String, val displayName: String, val consoleProperty: String)
 
 val nativeBenchmarkRuntimes = listOf(
-    NativeBenchmarkRuntime("desktop_c", "desktop-c", "Desktop C (TeaVM)", "libfdx.desktopC.openConsole"),
     NativeBenchmarkRuntime("desktop_cpp", "desktop-cpp", "Desktop C++ (jNative)", "libfdx.desktopCPP.openConsole"),
     NativeBenchmarkRuntime("desktop_graal", "desktop-graal", "Desktop GraalVM Native Image", "libfdx.desktopGraal.openConsole")
 )
@@ -142,21 +118,17 @@ fun registerLibfdxCpuRun(runtimeId: String, buildTask: String): TaskProvider<Exe
     }
 }
 
-val libfdxCpuC = registerLibfdxCpuRun("desktop_c", "libfdx_desktop_c_build_release")
 val libfdxCpuCpp = registerLibfdxCpuRun("desktop_cpp", "libfdx_desktop_cpp_build_release")
 val libfdxCpuGraal = registerLibfdxCpuRun("desktop_graal",
     ":benchmark:platform:desktop_native:benchmark_desktop_graal_cpu_build_release")
-libfdxCpuC.configure {
-    mustRunAfter("libfdx_desktop_cpp_build_release", ":benchmark:platform:desktop_native:benchmark_desktop_graal_cpu_build_release")
-}
 libfdxCpuCpp.configure {
-    mustRunAfter(libfdxCpuC, ":benchmark:platform:desktop_native:benchmark_desktop_graal_cpu_build_release")
+    mustRunAfter(":benchmark:platform:desktop_native:benchmark_desktop_graal_cpu_build_release")
 }
-libfdxCpuGraal.configure { mustRunAfter(libfdxCpuC, libfdxCpuCpp) }
+libfdxCpuGraal.configure { mustRunAfter(libfdxCpuCpp) }
 tasks.register("benchmark_libfdx_native_gl_release") {
     group = "benchmark"
-    description = "Builds all three runtimes, then compares the libFDX CPU sprite benchmark sequentially."
-    dependsOn(libfdxCpuC, libfdxCpuCpp, libfdxCpuGraal)
+    description = "Builds jNative and GraalVM, then compares the libFDX CPU sprite benchmark sequentially."
+    dependsOn(libfdxCpuCpp, libfdxCpuGraal)
 }
 
 fun nativeBenchmarkGraphicsOptions(runtime: NativeBenchmarkRuntime) = listOf(
@@ -324,9 +296,7 @@ nativeBenchmarkRuntimes.forEach { runtime ->
     registerNativeBenchmarkMode(runtime, "release", "Release")
 }
 // Finish every selected runtime build before any measured native run starts, including --parallel builds.
-val nativeBuildTasks = listOf("debug", "release").flatMap { mode ->
-    listOf("desktop_c", "desktop_cpp").map { "libfdx_${it}_build_$mode" }
-} + listOf("nativeGraalInstrumentedCompile", "benchmark_desktop_graal_train_gl",
+val nativeBuildTasks = listOf("libfdx_desktop_cpp_build_debug", "libfdx_desktop_cpp_build_release") + listOf("nativeGraalInstrumentedCompile", "benchmark_desktop_graal_train_gl",
     "benchmark_desktop_graal_train_vulkan", "nativeGraalCompile").map { ":benchmark:platform:desktop_native:$it" }
 nativeBenchmarkRunTasks.forEach { run ->
     run.configure { mustRunAfter(nativeBuildTasks) }
