@@ -1,5 +1,7 @@
 package io.github.libfdx.ui;
 
+import io.github.libfdx.ui.layout.UiRect;
+
 /** Reused scanline mask for a drawable and any shaped clipping ancestors. */
 final class UiSurfaceClip {
     private UiRoot root;

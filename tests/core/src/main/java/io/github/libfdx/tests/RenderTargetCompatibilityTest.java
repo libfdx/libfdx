@@ -1,34 +1,33 @@
 package io.github.libfdx.tests;
 
-import io.github.libfdx.tests.utils.shared.GraphicsParityTest;
-
 import io.github.libfdx.Fdx;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.graphics.ColorTargetState;
-import io.github.libfdx.graphics.CompareFunction;
-import io.github.libfdx.graphics.CullMode;
-import io.github.libfdx.graphics.DepthStencilState;
-import io.github.libfdx.graphics.FrontFace;
 import io.github.libfdx.graphics.GraphicsFeature;
 import io.github.libfdx.graphics.GraphicsFrame;
-import io.github.libfdx.graphics.LoadOp;
-import io.github.libfdx.graphics.MultisampleState;
-import io.github.libfdx.graphics.PrimitiveState;
-import io.github.libfdx.graphics.PrimitiveTopology;
-import io.github.libfdx.graphics.RenderPass;
-import io.github.libfdx.graphics.RenderPassColorAttachment;
-import io.github.libfdx.graphics.RenderPassDepthStencilAttachment;
-import io.github.libfdx.graphics.RenderPassDescriptor;
-import io.github.libfdx.graphics.RenderPipeline;
-import io.github.libfdx.graphics.RenderPipelineDescriptor;
-import io.github.libfdx.graphics.RenderTargetLayout;
+import io.github.libfdx.graphics.pass.LoadOp;
+import io.github.libfdx.graphics.pass.RenderPass;
+import io.github.libfdx.graphics.pass.RenderPassDescriptor;
+import io.github.libfdx.graphics.pass.StoreOp;
+import io.github.libfdx.graphics.pipeline.RenderPipeline;
+import io.github.libfdx.graphics.pipeline.RenderPipelineDescriptor;
+import io.github.libfdx.graphics.pipeline.RenderTargetLayout;
+import io.github.libfdx.graphics.pipeline.state.ColorTargetState;
+import io.github.libfdx.graphics.pipeline.state.CompareFunction;
+import io.github.libfdx.graphics.pipeline.state.CullMode;
+import io.github.libfdx.graphics.pipeline.state.DepthStencilState;
+import io.github.libfdx.graphics.pipeline.state.FrontFace;
+import io.github.libfdx.graphics.pipeline.state.MultisampleState;
+import io.github.libfdx.graphics.pipeline.state.PrimitiveState;
+import io.github.libfdx.graphics.pipeline.state.PrimitiveTopology;
 import io.github.libfdx.graphics.shader.ShaderModule;
 import io.github.libfdx.graphics.shader.ShaderModuleDescriptor;
-import io.github.libfdx.graphics.StoreOp;
-import io.github.libfdx.graphics.Texture;
-import io.github.libfdx.graphics.TextureDescriptor;
-import io.github.libfdx.graphics.TextureFormat;
-import io.github.libfdx.graphics.TextureUsage;
+import io.github.libfdx.graphics.target.RenderPassColorAttachment;
+import io.github.libfdx.graphics.target.RenderPassDepthStencilAttachment;
+import io.github.libfdx.graphics.texture.Texture;
+import io.github.libfdx.graphics.texture.TextureDescriptor;
+import io.github.libfdx.graphics.texture.TextureFormat;
+import io.github.libfdx.graphics.texture.TextureUsage;
+import io.github.libfdx.tests.utils.shared.GraphicsParityTest;
 
 /**
  * Exercises exact MRT, resolve, depth, sample-count, and pipeline-state

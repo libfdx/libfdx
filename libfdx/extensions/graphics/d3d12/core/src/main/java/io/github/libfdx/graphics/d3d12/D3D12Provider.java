@@ -2,13 +2,13 @@ package io.github.libfdx.graphics.d3d12;
 
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.core.ProviderId;
-import io.github.libfdx.graphics.GraphicsAttachment;
-import io.github.libfdx.graphics.GraphicsAttachmentProvider;
-import io.github.libfdx.graphics.GraphicsAttachmentRequirements;
 import io.github.libfdx.graphics.GraphicsContext;
 import io.github.libfdx.graphics.GraphicsEnvironment;
-import io.github.libfdx.graphics.NativeWindow;
-import io.github.libfdx.graphics.NativeWindowPlatform;
+import io.github.libfdx.graphics.attachment.GraphicsAttachment;
+import io.github.libfdx.graphics.attachment.GraphicsAttachmentProvider;
+import io.github.libfdx.graphics.attachment.GraphicsAttachmentRequirements;
+import io.github.libfdx.graphics.attachment.NativeWindow;
+import io.github.libfdx.graphics.attachment.NativeWindowPlatform;
 
 /**
  * Provides Direct3D 12 graphics through Java 25 FFM on Windows desktop.

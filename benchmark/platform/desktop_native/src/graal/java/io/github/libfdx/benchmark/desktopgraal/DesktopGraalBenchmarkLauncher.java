@@ -3,11 +3,11 @@ package io.github.libfdx.benchmark.desktopgraal;
 import io.github.libfdx.application.ApplicationListener;
 import io.github.libfdx.backend.desktop.DesktopApplicationBackend;
 import io.github.libfdx.backend.desktop.DesktopApplicationConfig;
-import io.github.libfdx.backend.desktop.DesktopOpenGLProvider;
-import io.github.libfdx.backend.desktop.DesktopVulkanProvider;
+import io.github.libfdx.backend.desktop.gl.DesktopOpenGLProvider;
+import io.github.libfdx.backend.desktop.vulkan.DesktopVulkanProvider;
 import io.github.libfdx.benchmark.graphics.SpriteBatchStressBenchmark;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.graphics.GraphicsAttachmentProvider;
+import io.github.libfdx.graphics.attachment.GraphicsAttachmentProvider;
 
 public final class DesktopGraalBenchmarkLauncher {
     private DesktopGraalBenchmarkLauncher() {

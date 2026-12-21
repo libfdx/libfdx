@@ -2,8 +2,12 @@ package io.github.libfdx.graphics.meshoptimizer;
 
 import io.github.libfdx.core.Disposable;
 import io.github.libfdx.graphics.GraphicsContext;
-import io.github.libfdx.graphics.g3d.*;
+import io.github.libfdx.graphics.g3d.animation.CpuMorphModelAnimator;
+import io.github.libfdx.graphics.g3d.animation.DefaultModelInstance;
 import io.github.libfdx.graphics.g3d.lod.*;
+import io.github.libfdx.graphics.g3d.model.Model;
+import io.github.libfdx.graphics.g3d.model.ModelInstance;
+import io.github.libfdx.graphics.g3d.model.ModelNode;
 
 /** Owns only generated models/meshes; borrows unchanged base meshes, materials and textures. Detach bindings before disposal. */
 public final class GeneratedModelLods implements Disposable {
@@ -40,7 +44,7 @@ public final class GeneratedModelLods implements Disposable {
         requireLive();if (base==null || base.model()!=source) throw new IllegalArgumentException("Binding must use the captured base model");
         return new AnimatedModelLods(graphics,this,base,baseMorph);
     }
-    private static boolean hasMorph(io.github.libfdx.collections.ArrayView<ModelNode> nodes) {
+    private static boolean hasMorph(io.github.libfdx.collections.array.ArrayView<ModelNode> nodes) {
         for (int n=0;n<nodes.size();n++) {
             ModelNode node=nodes.get(n);
             for (int p=0;p<node.parts().size();p++) if (node.parts().get(p).morphTargetCount()>0) return true;
@@ -49,7 +53,7 @@ public final class GeneratedModelLods implements Disposable {
         return false;
     }
     private void requireLive() { if (disposed || source.isDisposed()) throw new IllegalStateException("Generated LODs or their base were disposed"); }
-    private static boolean hasSkin(io.github.libfdx.collections.ArrayView<ModelNode> nodes) {
+    private static boolean hasSkin(io.github.libfdx.collections.array.ArrayView<ModelNode> nodes) {
         for (int n=0;n<nodes.size();n++) {
             ModelNode node=nodes.get(n);
             for (int p=0;p<node.parts().size();p++) if (node.parts().get(p).skin()!=null) return true;

@@ -4,12 +4,12 @@ import io.github.libfdx.Fdx;
 import io.github.libfdx.display.Display;
 import io.github.libfdx.input.InputAdapter;
 import io.github.libfdx.input.InputRouter;
-import io.github.libfdx.input.KeyEvent;
-import io.github.libfdx.input.PointerEvent;
-import io.github.libfdx.input.TextInputEvent;
-import io.github.libfdx.ui.UiRect;
+import io.github.libfdx.input.event.KeyEvent;
+import io.github.libfdx.input.event.PointerEvent;
+import io.github.libfdx.input.event.TextInputEvent;
 import io.github.libfdx.ui.UiRoot;
 import io.github.libfdx.ui.UiToolkit;
+import io.github.libfdx.ui.layout.UiRect;
 import java.util.List;
 import java.util.function.IntConsumer;
 

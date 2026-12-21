@@ -1,8 +1,8 @@
 package io.github.libfdx.net.websocket;
 
 import io.github.libfdx.core.Disposable;
-import io.github.libfdx.core.FdxFuture;
 import io.github.libfdx.core.ProviderHandle;
+import io.github.libfdx.core.concurrent.FdxFuture;
 
 /**
  * Represents an active WebSocket connection.

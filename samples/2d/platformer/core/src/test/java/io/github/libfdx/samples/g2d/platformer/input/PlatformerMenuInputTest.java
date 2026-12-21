@@ -1,9 +1,14 @@
 package io.github.libfdx.samples.g2d.platformer.input;
 
-import io.github.libfdx.input.*;
-import io.github.libfdx.ui.*;
 import io.github.libfdx.display.Display;
+import io.github.libfdx.input.DefaultInput;
+import io.github.libfdx.input.InputRouter;
+import io.github.libfdx.input.Key;
+import io.github.libfdx.input.MouseButton;
+import io.github.libfdx.input.action.InputBinding;
 import io.github.libfdx.samples.g2d.platformer.render.PlatformerHud;
+import io.github.libfdx.ui.UiRoot;
+import io.github.libfdx.ui.UiToolkit;
 import java.lang.reflect.Proxy;
 import io.github.libfdx.samples.g2d.platformer.PlatformerView;
 import org.junit.jupiter.api.Test;

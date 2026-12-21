@@ -1,7 +1,11 @@
 package io.github.libfdx.tests.utils.shared;
 
-import io.github.libfdx.graphics.*;
-import io.github.libfdx.graphics.g2d.*;
+import io.github.libfdx.graphics.g2d.Batch2D;
+import io.github.libfdx.graphics.g2d.TextureRegion;
+import io.github.libfdx.graphics.g2d.sprite.SpriteBatch;
+import io.github.libfdx.graphics.pass.LoadOp;
+import io.github.libfdx.graphics.pass.RenderPass;
+import io.github.libfdx.graphics.texture.Texture;
 
 /** Sample-owned pixel-to-clip adapter; borrows the SpriteBatch and owns no resources. */
 public final class PixelBatch implements Batch2D {

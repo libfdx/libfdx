@@ -1,7 +1,11 @@
 package io.github.libfdx.audio;
 
+import io.github.libfdx.audio.music.Music;
+import io.github.libfdx.audio.music.MusicBuffering;
+import io.github.libfdx.audio.music.MusicState;
+import io.github.libfdx.audio.pcm.PcmStream;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.core.FdxFuture;
+import io.github.libfdx.core.concurrent.FdxFuture;
 
 /**
  * Provider support for a fixed buffer queue. Provider hooks run on the application

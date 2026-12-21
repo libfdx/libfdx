@@ -1,8 +1,8 @@
 package io.github.libfdx.files;
 
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.core.FdxFuture;
-import io.github.libfdx.core.FdxTask;
+import io.github.libfdx.core.concurrent.FdxFuture;
+import io.github.libfdx.core.concurrent.FdxTask;
 import java.io.InputStream;
 
 /** Synchronous bounded stream adapter. Its private lock never guards application callbacks. */

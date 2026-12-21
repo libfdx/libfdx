@@ -1,29 +1,28 @@
 package io.github.libfdx.graphics.shadergraph.runtime;
 
+import io.github.libfdx.graphics.shader.ShaderProfile;
+import io.github.libfdx.graphics.shader.ShaderStage;
 import io.github.libfdx.graphics.shader.reflection.ShaderBinding;
 import io.github.libfdx.graphics.shader.reflection.ShaderEntryPoint;
 import io.github.libfdx.graphics.shader.reflection.ShaderParameter;
-import io.github.libfdx.graphics.shader.runtime.ShaderParameterBlock;
 import io.github.libfdx.graphics.shader.reflection.ShaderParameterLayout;
-import io.github.libfdx.graphics.shader.ShaderProfile;
 import io.github.libfdx.graphics.shader.reflection.ShaderReflection;
 import io.github.libfdx.graphics.shader.reflection.ShaderResourceAccess;
 import io.github.libfdx.graphics.shader.reflection.ShaderResourceKind;
 import io.github.libfdx.graphics.shader.reflection.ShaderResourceLayout;
 import io.github.libfdx.graphics.shader.reflection.ShaderResourceUse;
 import io.github.libfdx.graphics.shader.reflection.ShaderScalarType;
-import io.github.libfdx.graphics.shader.ShaderStage;
 import io.github.libfdx.graphics.shader.reflection.ShaderStageVisibility;
 import io.github.libfdx.graphics.shader.reflection.ShaderValueType;
-import io.github.libfdx.graphics.shadergraph.model.ShaderGraph;
-import io.github.libfdx.graphics.shadergraph.model.ShaderGraphBuilder;
+import io.github.libfdx.graphics.shader.runtime.ShaderParameterBlock;
 import io.github.libfdx.graphics.shadergraph.compiler.ShaderGraphCompileOptions;
 import io.github.libfdx.graphics.shadergraph.compiler.ShaderGraphCompiler;
+import io.github.libfdx.graphics.shadergraph.model.ShaderGraphBuilder;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphKind;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphLiteral;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphParameter;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphParameterKind;
-import io.github.libfdx.graphics.shadergraph.model.ShaderGraphType;
+import io.github.libfdx.graphics.shadergraph.model.type.ShaderGraphType;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

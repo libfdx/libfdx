@@ -12,16 +12,15 @@ import com.github.xpenatan.webgpu.WGPUSampler;
 import com.github.xpenatan.webgpu.WGPUVectorBindGroupEntry;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.core.ProviderId;
-import io.github.libfdx.graphics.BufferUsage;
-import io.github.libfdx.graphics.ComputePass;
-import io.github.libfdx.graphics.ComputePipeline;
+import io.github.libfdx.graphics.buffer.BufferUsage;
+import io.github.libfdx.graphics.pass.ComputePass;
+import io.github.libfdx.graphics.pipeline.ComputePipeline;
 import io.github.libfdx.graphics.shader.reflection.ShaderBinding;
-import io.github.libfdx.graphics.shader.runtime.ShaderParameterBlock;
 import io.github.libfdx.graphics.shader.reflection.ShaderResourceKind;
-import io.github.libfdx.graphics.shader.runtime.ShaderResourceSet;
-import io.github.libfdx.graphics.shader.runtime.ShaderResourceValue;
-import io.github.libfdx.graphics.shader.runtime.ShaderResourceValueKind;
 import io.github.libfdx.graphics.shader.reflection.ShaderSamplerKind;
+import io.github.libfdx.graphics.shader.runtime.ShaderParameterBlock;
+import io.github.libfdx.graphics.shader.runtime.resource.ShaderResourceSet;
+import io.github.libfdx.graphics.shader.runtime.resource.ShaderResourceValue;
 
 import java.util.Arrays;
 

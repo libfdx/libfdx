@@ -3,8 +3,8 @@ package io.github.libfdx.validation.scenario.ui.kit;
 import io.github.libfdx.ui.UiNode;
 import io.github.libfdx.ui.UiNodeType;
 import io.github.libfdx.ui.UiRoot;
-import io.github.libfdx.validation.scenario.ScenarioAssertion;
-import io.github.libfdx.validation.scenario.ScenarioAssertions;
+import io.github.libfdx.validation.scenario.assertion.ScenarioAssertion;
+import io.github.libfdx.validation.scenario.assertion.ScenarioAssertions;
 
 /**
  * Represents an ui scenario assertions.

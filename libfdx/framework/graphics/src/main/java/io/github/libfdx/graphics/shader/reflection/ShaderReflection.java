@@ -1,12 +1,12 @@
 package io.github.libfdx.graphics.shader.reflection;
 
-import io.github.libfdx.graphics.VertexLayout;
+import io.github.libfdx.core.FdxException;
+import io.github.libfdx.graphics.internal.PortableSha256;
 import io.github.libfdx.graphics.shader.ShaderOverride;
 import io.github.libfdx.graphics.shader.ShaderProfile;
 import io.github.libfdx.graphics.shader.ShaderStage;
 import io.github.libfdx.graphics.shader.target.ShaderSemanticOverlay;
-import io.github.libfdx.core.FdxException;
-import io.github.libfdx.graphics.internal.PortableSha256;
+import io.github.libfdx.graphics.vertex.VertexLayout;
 import io.github.libfdx.runtime.core.shader.RuntimeShaderReflection;
 
 import java.util.Arrays;

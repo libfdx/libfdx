@@ -1,13 +1,30 @@
 package io.github.libfdx.tests.utils.fogofwar3dtest;
 
-import io.github.libfdx.tests.utils.fog.FogExploration;
 import io.github.libfdx.core.Disposable;
-import io.github.libfdx.graphics.*;
+import io.github.libfdx.graphics.GraphicsContext;
+import io.github.libfdx.graphics.GraphicsFrame;
+import io.github.libfdx.graphics.buffer.Buffer;
+import io.github.libfdx.graphics.buffer.BufferDescriptor;
+import io.github.libfdx.graphics.pass.LoadOp;
+import io.github.libfdx.graphics.pass.RenderPass;
+import io.github.libfdx.graphics.pass.RenderPassDescriptor;
+import io.github.libfdx.graphics.pass.StoreOp;
+import io.github.libfdx.graphics.pipeline.RenderPipeline;
+import io.github.libfdx.graphics.pipeline.RenderPipelineDescriptor;
+import io.github.libfdx.graphics.pipeline.state.ColorTargetState;
 import io.github.libfdx.graphics.shader.ShaderModule;
 import io.github.libfdx.graphics.shader.ShaderModuleDescriptor;
-import io.github.libfdx.graphics.shader.reflection.ShaderParameterLayout;
 import io.github.libfdx.graphics.shader.reflection.ShaderParameterHandle;
+import io.github.libfdx.graphics.shader.reflection.ShaderParameterLayout;
 import io.github.libfdx.graphics.shader.runtime.ShaderParameterBlock;
+import io.github.libfdx.graphics.texture.Texture;
+import io.github.libfdx.graphics.texture.TextureDescriptor;
+import io.github.libfdx.graphics.texture.TextureFilter;
+import io.github.libfdx.graphics.texture.TextureOrigin;
+import io.github.libfdx.graphics.vertex.VertexAttribute;
+import io.github.libfdx.graphics.vertex.VertexFormat;
+import io.github.libfdx.graphics.vertex.VertexLayout;
+import io.github.libfdx.tests.utils.fog.FogExploration;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 

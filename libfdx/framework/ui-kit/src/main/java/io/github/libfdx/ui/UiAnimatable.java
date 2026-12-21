@@ -1,5 +1,10 @@
 package io.github.libfdx.ui;
 
+import io.github.libfdx.ui.animation.UiAnimationSpec;
+import io.github.libfdx.ui.layout.UiRect;
+import io.github.libfdx.ui.layout.UiSize;
+import io.github.libfdx.ui.style.UiColor;
+
 /**
  * Represents an ui animatable.
  *

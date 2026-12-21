@@ -1,10 +1,10 @@
 package io.github.libfdx.json;
 
-import io.github.libfdx.collections.Array;
-import io.github.libfdx.collections.ArrayView;
-import io.github.libfdx.collections.ObjectIterator;
-import io.github.libfdx.collections.ObjectMapEntry;
-import io.github.libfdx.collections.ObjectMapView;
+import io.github.libfdx.collections.array.Array;
+import io.github.libfdx.collections.array.ArrayView;
+import io.github.libfdx.collections.iteration.ObjectIterator;
+import io.github.libfdx.collections.map.ObjectMapEntry;
+import io.github.libfdx.collections.map.ObjectMapView;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;

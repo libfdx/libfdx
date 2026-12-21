@@ -2,7 +2,7 @@ package io.github.libfdx.files;
 
 import io.github.libfdx.core.Disposable;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.core.FdxFuture;
+import io.github.libfdx.core.concurrent.FdxFuture;
 
 /**
  * Owned bounded file input, independent of whole-file loading. One read may be in

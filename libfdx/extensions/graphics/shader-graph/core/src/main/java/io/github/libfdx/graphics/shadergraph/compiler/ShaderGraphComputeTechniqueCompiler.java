@@ -1,15 +1,10 @@
 package io.github.libfdx.graphics.shadergraph.compiler;
 
-import io.github.libfdx.graphics.shadergraph.compiler.ShaderGraphCompiledComputePass;
-import io.github.libfdx.graphics.shadergraph.compiler.ShaderGraphCompiledComputeVariant;
-import io.github.libfdx.graphics.shadergraph.compiler.ShaderGraphComputeCompileResult;
+import io.github.libfdx.core.FdxException;
+import io.github.libfdx.graphics.shadergraph.compiler.diagnostic.ShaderGraphDiagnostic;
 import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphComputeTechnique;
-import io.github.libfdx.graphics.shadergraph.compiler.ShaderGraphComputeTechniqueCompileResult;
 import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphComputeTechniquePass;
 import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphComputeVariant;
-import io.github.libfdx.graphics.shadergraph.compiler.ShaderGraphCompileOptions;
-import io.github.libfdx.graphics.shadergraph.compiler.ShaderGraphDiagnostic;
-import io.github.libfdx.core.FdxException;
 
 import java.util.ArrayList;
 import java.util.HashMap;

@@ -1,10 +1,10 @@
 package io.github.libfdx.graphics.internal;
 
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.graphics.Buffer;
-import io.github.libfdx.graphics.RenderPipelineDescriptor;
-import io.github.libfdx.graphics.VertexLayout;
-import io.github.libfdx.graphics.VertexStepMode;
+import io.github.libfdx.graphics.buffer.Buffer;
+import io.github.libfdx.graphics.pipeline.RenderPipelineDescriptor;
+import io.github.libfdx.graphics.vertex.VertexLayout;
+import io.github.libfdx.graphics.vertex.VertexStepMode;
 
 /**
  * Immutable fetch requirements captured at pipeline creation. Providers own

@@ -1,7 +1,7 @@
 package io.github.libfdx.tools.project.generator.desktop;
 
-import io.github.libfdx.tools.project.generator.GeneratedFile;
-import io.github.libfdx.tools.project.generator.GeneratedProject;
+import io.github.libfdx.tools.project.generator.output.GeneratedFile;
+import io.github.libfdx.tools.project.generator.output.GeneratedProject;
 import io.github.libfdx.tools.project.generator.ui.ProjectExportRequest;
 import io.github.libfdx.tools.project.generator.ui.ProjectExportResult;
 import io.github.libfdx.tools.project.generator.ui.ProjectExportTarget;

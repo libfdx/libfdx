@@ -1,8 +1,8 @@
 package io.github.libfdx.graphics.d3d12;
 
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.graphics.RenderPassDescriptor;
-import io.github.libfdx.graphics.RenderPipelineDescriptor;
+import io.github.libfdx.graphics.pass.RenderPassDescriptor;
+import io.github.libfdx.graphics.pipeline.RenderPipelineDescriptor;
 import java.lang.foreign.MemorySegment;
 import java.nio.ByteBuffer;
 import java.util.Arrays;

@@ -1,6 +1,7 @@
 package io.github.libfdx.ui;
 
-import io.github.libfdx.collections.ArrayView;
+import io.github.libfdx.collections.array.ArrayView;
+import io.github.libfdx.ui.animation.UiAnimationSpec;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;

@@ -1,22 +1,39 @@
 package io.github.libfdx.tests;
 
-import io.github.libfdx.tests.utils.shared.GraphicsParityTest;
-
 import io.github.libfdx.Fdx;
-import io.github.libfdx.graphics.*;
+import io.github.libfdx.graphics.ColorTransfer;
+import io.github.libfdx.graphics.GraphicsFrame;
 import io.github.libfdx.graphics.camera.Camera;
 import io.github.libfdx.graphics.camera.CameraProjection;
 import io.github.libfdx.graphics.g2d.PixelArtViewport;
-import io.github.libfdx.graphics.g2d.SpriteBatch;
-import io.github.libfdx.graphics.g3d.*;
+import io.github.libfdx.graphics.g2d.sprite.SpriteBatch;
+import io.github.libfdx.graphics.g3d.animation.DefaultModelInstance;
+import io.github.libfdx.graphics.g3d.material.Material;
+import io.github.libfdx.graphics.g3d.material.MaterialAttributes;
+import io.github.libfdx.graphics.g3d.material.ShadingModel;
+import io.github.libfdx.graphics.g3d.model.Model;
+import io.github.libfdx.graphics.g3d.model.ModelBuilder;
+import io.github.libfdx.graphics.g3d.model.ModelVertexUsage;
+import io.github.libfdx.graphics.g3d.pipeline.ModelBatch;
+import io.github.libfdx.graphics.g3d.pipeline.ModelBatchConfig;
+import io.github.libfdx.graphics.g3d.render.ForwardRenderGraph3D;
+import io.github.libfdx.graphics.pass.LoadOp;
+import io.github.libfdx.graphics.pass.RenderPass;
+import io.github.libfdx.graphics.pass.RenderPassDescriptor;
+import io.github.libfdx.graphics.pass.StoreOp;
+import io.github.libfdx.graphics.texture.Texture;
+import io.github.libfdx.graphics.texture.TextureDescriptor;
+import io.github.libfdx.graphics.texture.TextureFilter;
+import io.github.libfdx.graphics.texture.TextureFormat;
 import io.github.libfdx.math.Matrix4;
+import io.github.libfdx.tests.utils.shared.GraphicsParityTest;
 import java.nio.ByteBuffer;
 
 /** Pixel-grid and equivalent PBR color encodings, including sRGB offscreen output. */
 public final class PixelColorTest extends GraphicsParityTest {
     private static final LoadOp CLEAR = LoadOp.clear(0, 0, 0, 1);
     private final PixelArtViewport viewport = new PixelArtViewport(160, 120).camera(.25f, .25f);
-    private final io.github.libfdx.collections.Array<DefaultModelInstance> targetInstances = new io.github.libfdx.collections.Array<>(3);
+    private final io.github.libfdx.collections.array.Array<DefaultModelInstance> targetInstances = new io.github.libfdx.collections.array.Array<>(3);
     private final RenderPassDescriptor pixelPass = new RenderPassDescriptor().label("pixel grid");
     private final Model[] models = new Model[3];
     private final DefaultModelInstance[] instances = new DefaultModelInstance[3];

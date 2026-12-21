@@ -7,16 +7,16 @@ import io.github.libfdx.core.Disposable;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.files.FileSystem;
 import io.github.libfdx.graphics.GraphicsContext;
-import io.github.libfdx.graphics.g3d.DefaultModelInstance;
-import io.github.libfdx.graphics.g3d.DefaultRenderQueue3D;
-import io.github.libfdx.graphics.g3d.G3DAssetLoaders;
-import io.github.libfdx.graphics.g3d.Material;
-import io.github.libfdx.graphics.g3d.Model;
-import io.github.libfdx.graphics.g3d.ModelBuilder;
-import io.github.libfdx.graphics.g3d.ModelNode;
-import io.github.libfdx.graphics.g3d.ModelVertexUsage;
-import io.github.libfdx.math.BoundingBox;
+import io.github.libfdx.graphics.g3d.animation.DefaultModelInstance;
+import io.github.libfdx.graphics.g3d.asset.G3DAssetLoaders;
+import io.github.libfdx.graphics.g3d.material.Material;
+import io.github.libfdx.graphics.g3d.model.Model;
+import io.github.libfdx.graphics.g3d.model.ModelBuilder;
+import io.github.libfdx.graphics.g3d.model.ModelNode;
+import io.github.libfdx.graphics.g3d.model.ModelVertexUsage;
+import io.github.libfdx.graphics.g3d.render.DefaultRenderQueue3D;
 import io.github.libfdx.math.Vector3;
+import io.github.libfdx.math.spatial.BoundingBox;
 
 /** One turntable subject. Imported meshes and their buffers and textures belong to their asset manager. */
 final class PreviewModel implements Disposable {

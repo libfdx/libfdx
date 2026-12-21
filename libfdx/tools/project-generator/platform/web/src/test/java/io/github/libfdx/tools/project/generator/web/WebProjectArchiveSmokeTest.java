@@ -1,10 +1,10 @@
 package io.github.libfdx.tools.project.generator.web;
 
-import io.github.libfdx.tools.project.generator.GeneratedProject;
-import io.github.libfdx.tools.project.generator.ProjectGenerationResult;
 import io.github.libfdx.tools.project.generator.ProjectGenerationSettings;
 import io.github.libfdx.tools.project.generator.ProjectGenerator;
 import io.github.libfdx.tools.project.generator.ProjectPlatform;
+import io.github.libfdx.tools.project.generator.output.GeneratedProject;
+import io.github.libfdx.tools.project.generator.output.ProjectGenerationResult;
 import java.io.ByteArrayInputStream;
 import java.util.LinkedHashSet;
 import java.util.Set;

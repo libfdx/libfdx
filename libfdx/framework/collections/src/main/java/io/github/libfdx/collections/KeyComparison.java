@@ -1,5 +1,7 @@
 package io.github.libfdx.collections;
 
+import io.github.libfdx.collections.map.ObjectMap;
+
 /**
  * Defines how an {@link ObjectMap} compares and hashes keys.
  *

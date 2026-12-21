@@ -1,14 +1,14 @@
 package io.github.libfdx.graphics.g2d;
 
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.maps.MapLayer;
-import io.github.libfdx.maps.GroupLayer;
-import io.github.libfdx.maps.ImageLayer;
 import io.github.libfdx.maps.MapObject;
-import io.github.libfdx.maps.ObjectLayer;
-import io.github.libfdx.maps.ChunkedTileLayer;
-import io.github.libfdx.maps.TileChunk;
-import io.github.libfdx.maps.TileChunkQuery;
+import io.github.libfdx.maps.chunk.ChunkedTileLayer;
+import io.github.libfdx.maps.chunk.TileChunk;
+import io.github.libfdx.maps.chunk.TileChunkQuery;
+import io.github.libfdx.maps.layer.GroupLayer;
+import io.github.libfdx.maps.layer.ImageLayer;
+import io.github.libfdx.maps.layer.MapLayer;
+import io.github.libfdx.maps.layer.ObjectLayer;
 
 /**
  * Draws canonical maps through a caller-owned, active batch. Coordinates and the
@@ -124,7 +124,7 @@ public final class TileMapRenderer {
         }
         originX += referenceX * (1 - parallaxX); originY += referenceY * (1 - parallaxY);
         if (!Double.isFinite(originX) || !Double.isFinite(originY)) { throw new FdxException("Layer transform overflow"); }
-        if (layer instanceof io.github.libfdx.maps.TileLayer grid) {
+        if (layer instanceof io.github.libfdx.maps.layer.TileLayer grid) {
             float tw = map.tileWidth(), th = map.tileHeight();
             int startX = 0, endX = grid.width(), startY = 0, endY = grid.height();
             if (cull) {

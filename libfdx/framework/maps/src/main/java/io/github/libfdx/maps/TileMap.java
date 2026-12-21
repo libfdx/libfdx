@@ -1,8 +1,15 @@
 package io.github.libfdx.maps;
 
-import io.github.libfdx.collections.Array;
-import io.github.libfdx.collections.IntArray;
+import io.github.libfdx.collections.array.Array;
+import io.github.libfdx.collections.array.IntArray;
 import io.github.libfdx.core.FdxException;
+import io.github.libfdx.maps.chunk.ChunkedTileLayer;
+import io.github.libfdx.maps.layer.GroupLayer;
+import io.github.libfdx.maps.layer.ImageLayer;
+import io.github.libfdx.maps.layer.MapLayer;
+import io.github.libfdx.maps.layer.ObjectLayer;
+import io.github.libfdx.maps.layer.TileLayer;
+import io.github.libfdx.maps.property.MapProperties;
 
 /**
  * Owns the dimensions and layers for a 2D tile map.

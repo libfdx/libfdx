@@ -2,7 +2,11 @@ package io.github.libfdx.graphics.shader.runtime;
 
 import io.github.libfdx.core.Disposable;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.core.FdxFuture;
+import io.github.libfdx.core.concurrent.FdxFuture;
+import io.github.libfdx.graphics.shader.runtime.preload.ShaderPreloadImportReport;
+import io.github.libfdx.graphics.shader.runtime.preload.ShaderPreloadManifest;
+import io.github.libfdx.graphics.shader.runtime.preload.ShaderPreloadRecipe;
+import io.github.libfdx.graphics.shader.runtime.preload.ShaderPreloadResolver;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;

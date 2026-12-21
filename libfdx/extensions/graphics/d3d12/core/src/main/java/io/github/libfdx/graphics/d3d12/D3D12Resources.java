@@ -1,25 +1,24 @@
 package io.github.libfdx.graphics.d3d12;
 import io.github.libfdx.core.FdxException;
-
 import io.github.libfdx.core.ProviderId;
-import io.github.libfdx.graphics.Buffer;
-import io.github.libfdx.graphics.BufferUsage;
-import io.github.libfdx.graphics.CommandEncoder;
-import io.github.libfdx.graphics.FrameBuffer;
 import io.github.libfdx.graphics.GraphicsFrame;
-import io.github.libfdx.graphics.RenderPipeline;
-import io.github.libfdx.graphics.RenderTargetLayout;
+import io.github.libfdx.graphics.buffer.Buffer;
+import io.github.libfdx.graphics.buffer.BufferUsage;
 import io.github.libfdx.graphics.internal.DrawValidation;
 import io.github.libfdx.graphics.internal.ShaderRenderBindings;
+import io.github.libfdx.graphics.pass.CommandEncoder;
+import io.github.libfdx.graphics.pipeline.RenderPipeline;
+import io.github.libfdx.graphics.pipeline.RenderTargetLayout;
 import io.github.libfdx.graphics.shader.ShaderLanguage;
 import io.github.libfdx.graphics.shader.ShaderModule;
 import io.github.libfdx.graphics.shader.reflection.ShaderReflection;
-import io.github.libfdx.graphics.Texture;
-import io.github.libfdx.graphics.TextureFilter;
-import io.github.libfdx.graphics.TextureFormat;
-import io.github.libfdx.graphics.TextureUsage;
-import io.github.libfdx.graphics.TextureView;
-import io.github.libfdx.graphics.TextureWrap;
+import io.github.libfdx.graphics.target.FrameBuffer;
+import io.github.libfdx.graphics.texture.Texture;
+import io.github.libfdx.graphics.texture.TextureFilter;
+import io.github.libfdx.graphics.texture.TextureFormat;
+import io.github.libfdx.graphics.texture.TextureUsage;
+import io.github.libfdx.graphics.texture.TextureView;
+import io.github.libfdx.graphics.texture.TextureWrap;
 
 import java.lang.foreign.MemorySegment;
 import java.nio.ByteBuffer;

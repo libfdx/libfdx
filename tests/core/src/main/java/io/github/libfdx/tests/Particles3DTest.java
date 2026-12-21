@@ -1,29 +1,38 @@
 package io.github.libfdx.tests;
 
-import io.github.libfdx.tests.utils.shared.FramebufferCapture;
-import io.github.libfdx.tests.utils.particles3dtest.ParticleAnchorFixture;
-import io.github.libfdx.tests.utils.particles3dtest.ParticleSolidOcclusionFixture;
-import io.github.libfdx.tests.utils.shared.ParticleTestTiming;
-import io.github.libfdx.tests.utils.shared.TestCameraControllers;
-
 import io.github.libfdx.Fdx;
 import io.github.libfdx.application.Application;
 import io.github.libfdx.application.ApplicationAdapter;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.core.Logger;
+import io.github.libfdx.core.logging.Logger;
 import io.github.libfdx.display.Display;
-import io.github.libfdx.graphics.*;
+import io.github.libfdx.graphics.GraphicsContext;
+import io.github.libfdx.graphics.GraphicsFrame;
 import io.github.libfdx.graphics.camera.Camera;
 import io.github.libfdx.graphics.camera.CameraProjection;
 import io.github.libfdx.graphics.camera.controller.OrbitCameraController3D;
-import io.github.libfdx.graphics.g3d.ParticleEmitter3D;
-import io.github.libfdx.graphics.g3d.ParticlePresets3D;
-import io.github.libfdx.graphics.g3d.*;
-import io.github.libfdx.graphics.particles.ParticleVolume;
+import io.github.libfdx.graphics.g3d.animation.DefaultModelInstance;
+import io.github.libfdx.graphics.g3d.material.Material;
+import io.github.libfdx.graphics.g3d.material.MaterialAttributes;
+import io.github.libfdx.graphics.g3d.model.Model;
+import io.github.libfdx.graphics.g3d.model.ModelBuilder;
+import io.github.libfdx.graphics.g3d.particle.ParticleEmitter3D;
+import io.github.libfdx.graphics.g3d.particle.ParticlePresets3D;
+import io.github.libfdx.graphics.g3d.pipeline.ModelBatch;
 import io.github.libfdx.graphics.particles.ParticleSolidRenderer;
+import io.github.libfdx.graphics.particles.ParticleVolume;
 import io.github.libfdx.graphics.particles.ParticleVolumeRenderer;
-import io.github.libfdx.math.Matrix4;
+import io.github.libfdx.graphics.pass.LoadOp;
+import io.github.libfdx.graphics.pass.RenderPass;
+import io.github.libfdx.graphics.pass.RenderPassDescriptor;
+import io.github.libfdx.graphics.pass.StoreOp;
 import io.github.libfdx.math.ClipDepthRange;
+import io.github.libfdx.math.Matrix4;
+import io.github.libfdx.tests.utils.particles3dtest.ParticleAnchorFixture;
+import io.github.libfdx.tests.utils.particles3dtest.ParticleSolidOcclusionFixture;
+import io.github.libfdx.tests.utils.shared.FramebufferCapture;
+import io.github.libfdx.tests.utils.shared.ParticleTestTiming;
+import io.github.libfdx.tests.utils.shared.TestCameraControllers;
 import io.github.libfdx.tests.utils.shared.TestFpsLogger;
 
 /** 3D particles deposited into a density field and integrated without sprite artwork. */

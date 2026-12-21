@@ -1,7 +1,7 @@
 package io.github.libfdx.samples.starter.android;
 
 import io.github.libfdx.backend.android.AndroidGlesProvider;
-import io.github.libfdx.graphics.GraphicsAttachmentProvider;
+import io.github.libfdx.graphics.attachment.GraphicsAttachmentProvider;
 
 /**
  * Runs the Starter Project sample with Vulkan and an OpenGL ES fallback.

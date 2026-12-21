@@ -8,8 +8,8 @@ import io.github.libfdx.input.DefaultInput;
 import io.github.libfdx.input.MouseButton;
 import io.github.libfdx.tests.utils.uikittest.showcase.UiKitShowcase;
 import io.github.libfdx.ui.UiNode;
-import io.github.libfdx.ui.UiRect;
 import io.github.libfdx.ui.UiRoot;
+import io.github.libfdx.ui.layout.UiRect;
 
 /** Checks floating window movement, resize bounds, and stacking. */
 final class UiKitWindowChecks {

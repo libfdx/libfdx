@@ -4,15 +4,28 @@ import io.github.libfdx.Fdx;
 import io.github.libfdx.assets.AssetDescriptor;
 import io.github.libfdx.assets.DefaultAssetManager;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.graphics.LoadOp;
 import io.github.libfdx.graphics.camera.Camera;
 import io.github.libfdx.graphics.camera.CameraProjection;
 import io.github.libfdx.graphics.camera.controller.OrbitCameraController3D;
-import io.github.libfdx.graphics.g3d.*;
+import io.github.libfdx.graphics.g3d.animation.DefaultModelInstance;
+import io.github.libfdx.graphics.g3d.asset.G3DAssetLoaders;
+import io.github.libfdx.graphics.g3d.environment.Environment;
+import io.github.libfdx.graphics.g3d.lighting.ImageBasedLighting3D;
+import io.github.libfdx.graphics.g3d.material.Material;
+import io.github.libfdx.graphics.g3d.material.MaterialAttributes;
+import io.github.libfdx.graphics.g3d.material.PbrAttributes;
+import io.github.libfdx.graphics.g3d.model.Model;
+import io.github.libfdx.graphics.g3d.model.ModelBuilder;
+import io.github.libfdx.graphics.g3d.model.ModelVertexUsage;
+import io.github.libfdx.graphics.g3d.pipeline.ModelBatch;
+import io.github.libfdx.graphics.pass.LoadOp;
 import io.github.libfdx.math.Color;
 import io.github.libfdx.tests.utils.shared.GraphicsParityTest;
 import io.github.libfdx.tests.utils.shared.TestCameraControllers;
-import io.github.libfdx.ui.*;
+import io.github.libfdx.ui.Ui;
+import io.github.libfdx.ui.UiRoot;
+import io.github.libfdx.ui.UiScope;
+import io.github.libfdx.ui.UiToolkit;
 
 /**
  * Perspective material studio lit only by a prepared HDR environment.

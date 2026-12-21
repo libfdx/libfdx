@@ -2,7 +2,15 @@ package io.github.libfdx.tests.utils.fogofwar3dtest;
 
 import io.github.libfdx.Fdx;
 import io.github.libfdx.core.Disposable;
-import io.github.libfdx.ui.*;
+import io.github.libfdx.ui.Ui;
+import io.github.libfdx.ui.UiBooleanState;
+import io.github.libfdx.ui.UiRoot;
+import io.github.libfdx.ui.UiToolkit;
+import io.github.libfdx.ui.style.UiColor;
+import io.github.libfdx.ui.style.UiDrawable;
+import io.github.libfdx.ui.style.UiStyle;
+import io.github.libfdx.ui.style.UiTextStyle;
+import io.github.libfdx.ui.text.UiFont;
 
 /** Compact controls for exploration and the third-person camera. */
 public final class FogOfWarControls3D implements Disposable {

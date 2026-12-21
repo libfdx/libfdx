@@ -8,7 +8,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.libfdx.input.MouseButton;
-import io.github.libfdx.input.PointerEvent;
+import io.github.libfdx.input.event.PointerEvent;
+import io.github.libfdx.ui.layout.UiRect;
+import io.github.libfdx.ui.style.UiColor;
+import io.github.libfdx.ui.style.UiStyle;
+import io.github.libfdx.ui.style.UiTextStyle;
 import org.junit.jupiter.api.Test;
 
 final class UiCustomizationTest {

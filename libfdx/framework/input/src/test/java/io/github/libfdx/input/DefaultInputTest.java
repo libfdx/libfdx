@@ -1,5 +1,11 @@
 package io.github.libfdx.input;
 
+import io.github.libfdx.input.action.InputAction;
+import io.github.libfdx.input.action.InputActions;
+import io.github.libfdx.input.action.InputBinding;
+import io.github.libfdx.input.event.KeyEvent;
+import io.github.libfdx.input.event.PointerEvent;
+import io.github.libfdx.input.event.TextInputEvent;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;

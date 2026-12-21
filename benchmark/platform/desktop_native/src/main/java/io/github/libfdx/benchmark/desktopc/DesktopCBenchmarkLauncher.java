@@ -4,10 +4,10 @@ import io.github.libfdx.application.ApplicationListener;
 import io.github.libfdx.backend.desktopc.DesktopCApplicationBackend;
 import io.github.libfdx.backend.desktopc.DesktopCApplicationConfig;
 import io.github.libfdx.backend.desktopc.DesktopCOpenGLProvider;
-import io.github.libfdx.backend.desktopc.DesktopCVulkanProvider;
+import io.github.libfdx.backend.desktopc.vulkan.DesktopCVulkanProvider;
 import io.github.libfdx.benchmark.graphics.SpriteBatchStressBenchmark;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.graphics.GraphicsAttachmentProvider;
+import io.github.libfdx.graphics.attachment.GraphicsAttachmentProvider;
 
 public final class DesktopCBenchmarkLauncher {
     private DesktopCBenchmarkLauncher() {

@@ -1,6 +1,6 @@
 package io.github.libfdx.tests.utils.desktopcpp;
 
-import io.github.libfdx.backend.desktopcpp.DesktopCppVulkanProvider;
+import io.github.libfdx.backend.desktopcpp.vulkan.DesktopCppVulkanProvider;
 import io.github.libfdx.graphics.vulkan.VulkanConfiguration;
 import io.github.libfdx.tests.utils.performance.PerformanceApplication;
 

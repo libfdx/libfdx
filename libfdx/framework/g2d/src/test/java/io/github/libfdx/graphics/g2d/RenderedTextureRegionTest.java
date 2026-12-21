@@ -1,7 +1,9 @@
 package io.github.libfdx.graphics.g2d;
 
-import io.github.libfdx.graphics.*;
 import io.github.libfdx.core.FdxException;
+import io.github.libfdx.graphics.texture.Texture;
+import io.github.libfdx.graphics.texture.TextureOrigin;
+import io.github.libfdx.graphics.texture.TextureUsage;
 import java.lang.reflect.Proxy;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;

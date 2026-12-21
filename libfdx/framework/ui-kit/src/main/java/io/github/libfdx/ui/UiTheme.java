@@ -1,7 +1,13 @@
 package io.github.libfdx.ui;
 
-import io.github.libfdx.collections.ObjectMapView;
-import io.github.libfdx.collections.OrderedMap;
+import io.github.libfdx.collections.map.ObjectMapView;
+import io.github.libfdx.collections.map.OrderedMap;
+import io.github.libfdx.ui.layout.UiInsets;
+import io.github.libfdx.ui.style.UiColor;
+import io.github.libfdx.ui.style.UiDrawable;
+import io.github.libfdx.ui.style.UiStyle;
+import io.github.libfdx.ui.style.UiTextStyle;
+import io.github.libfdx.ui.text.UiFont;
 
 /**
  * Represents an ui theme.

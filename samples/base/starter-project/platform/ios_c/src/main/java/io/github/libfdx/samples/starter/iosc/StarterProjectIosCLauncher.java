@@ -2,7 +2,7 @@ package io.github.libfdx.samples.starter.iosc;
 
 import io.github.libfdx.backend.iosc.IosCApplicationBackend;
 import io.github.libfdx.backend.iosc.IosCApplicationConfig;
-import io.github.libfdx.backend.iosc.IosCOpenGLESProvider;
+import io.github.libfdx.backend.iosc.gles.IosCOpenGLESProvider;
 import io.github.libfdx.samples.starter.StarterProjectApplication;
 
 /**

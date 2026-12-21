@@ -2,8 +2,10 @@ package io.github.libfdx.ui;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import io.github.libfdx.graphics.Texture;
 import io.github.libfdx.graphics.g2d.TextureRegion;
+import io.github.libfdx.graphics.texture.Texture;
+import io.github.libfdx.ui.layout.UiRect;
+import io.github.libfdx.ui.style.UiNinePatch;
 import java.lang.reflect.Proxy;
 import org.junit.jupiter.api.Test;
 

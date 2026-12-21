@@ -1,5 +1,14 @@
 package io.github.libfdx.graphics.shadergraph.standard;
 
+import io.github.libfdx.graphics.pipeline.state.ColorTargetState;
+import io.github.libfdx.graphics.pipeline.state.PrimitiveState;
+import io.github.libfdx.graphics.shader.ShaderProfile;
+import io.github.libfdx.graphics.shader.reflection.ShaderSamplerKind;
+import io.github.libfdx.graphics.shader.reflection.ShaderScalarType;
+import io.github.libfdx.graphics.shader.reflection.ShaderTextureDimension;
+import io.github.libfdx.graphics.shader.reflection.ShaderTextureSampleType;
+import io.github.libfdx.graphics.shader.runtime.ShaderPassId;
+import io.github.libfdx.graphics.shadergraph.compiler.ShaderGraphTechniqueCompiler;
 import io.github.libfdx.graphics.shadergraph.model.ShaderExpression;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraph;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphBuilder;
@@ -8,22 +17,13 @@ import io.github.libfdx.graphics.shadergraph.model.ShaderGraphLiteral;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphParameter;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphParameterKind;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphResource;
-import io.github.libfdx.graphics.shadergraph.model.ShaderGraphType;
+import io.github.libfdx.graphics.shadergraph.model.type.ShaderGraphType;
 import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphPipelineState;
 import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphProgram;
 import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphTechnique;
-import io.github.libfdx.graphics.shadergraph.compiler.ShaderGraphTechniqueCompiler;
 import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphTechniquePass;
 import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphVariant;
-import io.github.libfdx.graphics.ColorTargetState;
-import io.github.libfdx.graphics.PrimitiveState;
-import io.github.libfdx.graphics.shader.runtime.ShaderPassId;
-import io.github.libfdx.graphics.shader.ShaderProfile;
-import io.github.libfdx.graphics.shader.reflection.ShaderSamplerKind;
-import io.github.libfdx.graphics.shader.reflection.ShaderScalarType;
-import io.github.libfdx.graphics.shader.reflection.ShaderTextureDimension;
-import io.github.libfdx.graphics.shader.reflection.ShaderTextureSampleType;
-import io.github.libfdx.graphics.TextureFormat;
+import io.github.libfdx.graphics.texture.TextureFormat;
 
 /**
  * Standard complete fullscreen and post-processing graph programs.

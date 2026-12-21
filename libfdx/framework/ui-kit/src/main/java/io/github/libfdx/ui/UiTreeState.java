@@ -1,8 +1,8 @@
 package io.github.libfdx.ui;
 
-import io.github.libfdx.collections.Array;
-import io.github.libfdx.collections.ArrayView;
-import io.github.libfdx.collections.ObjectMap;
+import io.github.libfdx.collections.array.Array;
+import io.github.libfdx.collections.array.ArrayView;
+import io.github.libfdx.collections.map.ObjectMap;
 
 /** Application-owned selection, expansion, and scroll position for one tree. Use on the UI thread. */
 public final class UiTreeState extends UiObservableState {

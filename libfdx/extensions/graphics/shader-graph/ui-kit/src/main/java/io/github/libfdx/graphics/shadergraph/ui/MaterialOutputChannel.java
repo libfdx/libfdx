@@ -2,7 +2,7 @@ package io.github.libfdx.graphics.shadergraph.ui;
 
 import io.github.libfdx.graphics.shader.reflection.ShaderScalarType;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphOutput;
-import io.github.libfdx.graphics.shadergraph.model.ShaderGraphType;
+import io.github.libfdx.graphics.shadergraph.model.type.ShaderGraphType;
 
 /** Ordered PBR input sockets and their existing surface output semantics. */
 enum MaterialOutputChannel {

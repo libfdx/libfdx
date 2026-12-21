@@ -1,5 +1,31 @@
 package io.github.libfdx.collections;
 
+import io.github.libfdx.collections.array.Array;
+import io.github.libfdx.collections.array.ArrayView;
+import io.github.libfdx.collections.array.BooleanArray;
+import io.github.libfdx.collections.array.FloatArray;
+import io.github.libfdx.collections.array.IntArray;
+import io.github.libfdx.collections.array.LongArray;
+import io.github.libfdx.collections.internal.CollectionHash;
+import io.github.libfdx.collections.iteration.BooleanIterator;
+import io.github.libfdx.collections.iteration.FloatIterable;
+import io.github.libfdx.collections.iteration.FloatIterator;
+import io.github.libfdx.collections.iteration.IntIterable;
+import io.github.libfdx.collections.iteration.IntIterator;
+import io.github.libfdx.collections.iteration.LongIterable;
+import io.github.libfdx.collections.iteration.LongIterator;
+import io.github.libfdx.collections.iteration.ObjectIterable;
+import io.github.libfdx.collections.iteration.ObjectIterator;
+import io.github.libfdx.collections.map.FloatMap;
+import io.github.libfdx.collections.map.IntMap;
+import io.github.libfdx.collections.map.IntMapView;
+import io.github.libfdx.collections.map.LongMap;
+import io.github.libfdx.collections.map.LongMapView;
+import io.github.libfdx.collections.map.ObjectMap;
+import io.github.libfdx.collections.map.ObjectMapView;
+import io.github.libfdx.collections.map.OrderedMap;
+import io.github.libfdx.collections.set.IntSet;
+import io.github.libfdx.collections.set.ObjectSet;
 import org.junit.jupiter.api.Test;
 
 import java.util.Iterator;

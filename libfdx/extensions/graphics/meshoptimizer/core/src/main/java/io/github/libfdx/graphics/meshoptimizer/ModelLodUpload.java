@@ -1,11 +1,18 @@
 package io.github.libfdx.graphics.meshoptimizer;
 
-import io.github.libfdx.collections.Array;
+import io.github.libfdx.collections.array.Array;
 import io.github.libfdx.core.Disposable;
 import io.github.libfdx.graphics.GraphicsContext;
-import io.github.libfdx.graphics.Mesh;
-import io.github.libfdx.graphics.PrimitiveTopology;
-import io.github.libfdx.graphics.g3d.*;
+import io.github.libfdx.graphics.g3d.animation.AnimationClip;
+import io.github.libfdx.graphics.g3d.animation.ModelNodePart;
+import io.github.libfdx.graphics.g3d.material.Material;
+import io.github.libfdx.graphics.g3d.model.DefaultModel;
+import io.github.libfdx.graphics.g3d.model.MeshPart;
+import io.github.libfdx.graphics.g3d.model.Model;
+import io.github.libfdx.graphics.g3d.model.ModelNode;
+import io.github.libfdx.graphics.g3d.skinning.Skin;
+import io.github.libfdx.graphics.mesh.Mesh;
+import io.github.libfdx.graphics.pipeline.state.PrimitiveTopology;
 import java.util.IdentityHashMap;
 
 /** Incremental graphics-thread upload. Generated levels become visible to the caller together, at take(). */

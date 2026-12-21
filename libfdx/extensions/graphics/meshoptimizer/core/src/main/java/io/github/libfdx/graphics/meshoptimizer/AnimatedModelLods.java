@@ -2,11 +2,13 @@ package io.github.libfdx.graphics.meshoptimizer;
 
 import io.github.libfdx.core.Disposable;
 import io.github.libfdx.graphics.GraphicsContext;
-import io.github.libfdx.graphics.g3d.*;
-import io.github.libfdx.graphics.g3d.lod.*;
 import io.github.libfdx.graphics.camera.ProjectedBounds;
-import io.github.libfdx.math.BoundingBox;
+import io.github.libfdx.graphics.g3d.animation.CpuMorphModelAnimator;
+import io.github.libfdx.graphics.g3d.animation.DefaultModelInstance;
+import io.github.libfdx.graphics.g3d.lod.*;
+import io.github.libfdx.graphics.g3d.model.ModelInstance;
 import io.github.libfdx.math.Vector3;
+import io.github.libfdx.math.spatial.BoundingBox;
 
 /** Owns per-instance CPU morph geometry for a generated chain. Borrows generated/source models.
  * One controller animates binding().base(); select() computes current bounds and deforms the

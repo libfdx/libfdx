@@ -1,6 +1,6 @@
 package io.github.libfdx.graphics.g2d;
 
-import io.github.libfdx.graphics.RenderPass;
+import io.github.libfdx.graphics.pass.RenderPass;
 
 /**
  * Application-owned, allocation-free logical-pixel to clip-space mapping for Batch2D.

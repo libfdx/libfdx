@@ -1,5 +1,10 @@
 package io.github.libfdx.ui;
 
+import io.github.libfdx.ui.input.UiPointerResult;
+import io.github.libfdx.ui.input.UiSurfaceInput;
+import io.github.libfdx.ui.layout.UiMeasureFunction;
+import io.github.libfdx.ui.layout.UiRect;
+import io.github.libfdx.ui.render.UiDrawFunction;
 import java.util.Objects;
 import java.util.function.Function;
 

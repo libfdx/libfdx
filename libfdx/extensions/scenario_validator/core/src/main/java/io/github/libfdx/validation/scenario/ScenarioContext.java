@@ -1,5 +1,6 @@
 package io.github.libfdx.validation.scenario;
 
+import io.github.libfdx.validation.scenario.capture.ScenarioCapture;
 import java.util.Objects;
 
 /**

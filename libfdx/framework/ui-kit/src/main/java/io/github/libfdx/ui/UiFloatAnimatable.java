@@ -1,5 +1,7 @@
 package io.github.libfdx.ui;
 
+import io.github.libfdx.ui.animation.UiAnimationSpec;
+
 /**
  * Represents an ui float animatable.
  *

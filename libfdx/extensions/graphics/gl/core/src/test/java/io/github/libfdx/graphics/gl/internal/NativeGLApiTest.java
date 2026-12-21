@@ -1,7 +1,7 @@
 package io.github.libfdx.graphics.gl.internal;
 
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.graphics.PrimitiveTopology;
+import io.github.libfdx.graphics.pipeline.state.PrimitiveTopology;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.InvocationHandler;

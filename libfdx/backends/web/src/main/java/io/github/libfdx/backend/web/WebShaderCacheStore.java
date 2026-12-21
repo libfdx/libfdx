@@ -2,9 +2,9 @@ package io.github.libfdx.backend.web;
 
 import io.github.libfdx.core.Disposable;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.core.FdxFuture;
+import io.github.libfdx.core.concurrent.FdxFuture;
 import io.github.libfdx.graphics.shader.runtime.ShaderArtifactCache;
-import io.github.libfdx.graphics.shader.runtime.ShaderCacheStore;
+import io.github.libfdx.graphics.shader.runtime.cache.ShaderCacheStore;
 import org.teavm.jso.JSBody;
 import org.teavm.jso.JSFunctor;
 import org.teavm.jso.JSObject;

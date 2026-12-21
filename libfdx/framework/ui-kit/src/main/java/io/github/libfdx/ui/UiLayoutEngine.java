@@ -1,6 +1,11 @@
 package io.github.libfdx.ui;
 
-import io.github.libfdx.collections.ArrayView;
+import io.github.libfdx.collections.array.ArrayView;
+import io.github.libfdx.ui.layout.UiAlign;
+import io.github.libfdx.ui.layout.UiInsets;
+import io.github.libfdx.ui.layout.UiRect;
+import io.github.libfdx.ui.layout.UiSize;
+import io.github.libfdx.ui.overlay.UiTooltip;
 
 /** Places retained nodes using their reusable bounds and measured sizes. */
 final class UiLayoutEngine {

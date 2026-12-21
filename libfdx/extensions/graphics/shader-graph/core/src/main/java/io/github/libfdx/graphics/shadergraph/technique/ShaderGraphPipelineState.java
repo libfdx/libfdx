@@ -1,17 +1,17 @@
 package io.github.libfdx.graphics.shadergraph.technique;
 
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.graphics.BlendComponent;
-import io.github.libfdx.graphics.BlendState;
-import io.github.libfdx.graphics.ColorTargetState;
-import io.github.libfdx.graphics.DepthStencilState;
 import io.github.libfdx.graphics.GraphicsCapabilities;
-import io.github.libfdx.graphics.MultisampleState;
-import io.github.libfdx.graphics.PrimitiveState;
-import io.github.libfdx.graphics.RenderTargetLayout;
-import io.github.libfdx.graphics.TextureFormat;
-import io.github.libfdx.graphics.VertexLayout;
 import io.github.libfdx.graphics.internal.PortableSha256;
+import io.github.libfdx.graphics.pipeline.RenderTargetLayout;
+import io.github.libfdx.graphics.pipeline.state.BlendComponent;
+import io.github.libfdx.graphics.pipeline.state.BlendState;
+import io.github.libfdx.graphics.pipeline.state.ColorTargetState;
+import io.github.libfdx.graphics.pipeline.state.DepthStencilState;
+import io.github.libfdx.graphics.pipeline.state.MultisampleState;
+import io.github.libfdx.graphics.pipeline.state.PrimitiveState;
+import io.github.libfdx.graphics.texture.TextureFormat;
+import io.github.libfdx.graphics.vertex.VertexLayout;
 
 import java.util.Arrays;
 import java.util.Objects;

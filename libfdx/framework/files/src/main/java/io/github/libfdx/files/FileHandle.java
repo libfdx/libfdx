@@ -1,7 +1,7 @@
 package io.github.libfdx.files;
 
-import io.github.libfdx.core.FdxFuture;
 import io.github.libfdx.core.FdxException;
+import io.github.libfdx.core.concurrent.FdxFuture;
 
 import java.nio.charset.Charset;
 

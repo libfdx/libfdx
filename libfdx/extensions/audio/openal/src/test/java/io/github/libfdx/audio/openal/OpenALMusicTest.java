@@ -1,8 +1,13 @@
 package io.github.libfdx.audio.openal;
 
 import io.github.libfdx.audio.*;
+import io.github.libfdx.audio.music.Music;
+import io.github.libfdx.audio.music.MusicBuffering;
+import io.github.libfdx.audio.music.MusicState;
+import io.github.libfdx.audio.pcm.PcmData;
+import io.github.libfdx.audio.pcm.PcmStream;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.core.FdxFuture;
+import io.github.libfdx.core.concurrent.FdxFuture;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;

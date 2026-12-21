@@ -2,7 +2,7 @@ package io.github.libfdx.graphics.shader;
 
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.graphics.shader.reflection.ShaderReflection;
-import io.github.libfdx.graphics.shader.target.ShaderTargetArtifact;
+import io.github.libfdx.graphics.shader.target.artifact.ShaderTargetArtifact;
 
 /**
  * Describes the values used to create or identify a shader module.

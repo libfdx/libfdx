@@ -1,5 +1,8 @@
 package io.github.libfdx.tools.project.generator;
 
+import io.github.libfdx.tools.project.generator.output.GeneratedFile;
+import io.github.libfdx.tools.project.generator.output.GeneratedProject;
+import io.github.libfdx.tools.project.generator.output.ProjectValidationResult;
 import java.util.List;
 
 /**

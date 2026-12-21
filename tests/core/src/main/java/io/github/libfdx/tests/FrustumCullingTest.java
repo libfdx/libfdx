@@ -1,19 +1,43 @@
 package io.github.libfdx.tests;
 
-import io.github.libfdx.tests.utils.shared.GraphicsParityTest;
-
 import io.github.libfdx.Fdx;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.graphics.*;
+import io.github.libfdx.graphics.GraphicsFrame;
 import io.github.libfdx.graphics.camera.Camera;
 import io.github.libfdx.graphics.camera.CameraProjection;
 import io.github.libfdx.graphics.camera.controller.CameraInputBindings3D;
 import io.github.libfdx.graphics.camera.controller.OrbitCameraController3D;
 import io.github.libfdx.graphics.g2d.TextureBlitter;
-import io.github.libfdx.graphics.g3d.*;
+import io.github.libfdx.graphics.g3d.animation.DefaultModelInstance;
+import io.github.libfdx.graphics.g3d.environment.Environment;
+import io.github.libfdx.graphics.g3d.lighting.DirectionalLight;
+import io.github.libfdx.graphics.g3d.material.Material;
+import io.github.libfdx.graphics.g3d.material.MaterialAlphaMode;
+import io.github.libfdx.graphics.g3d.material.MaterialAttributes;
+import io.github.libfdx.graphics.g3d.material.PbrAttributes;
+import io.github.libfdx.graphics.g3d.model.Model;
+import io.github.libfdx.graphics.g3d.model.ModelBuilder;
+import io.github.libfdx.graphics.g3d.model.ModelVertexUsage;
+import io.github.libfdx.graphics.g3d.pipeline.ModelBatch;
+import io.github.libfdx.graphics.g3d.shadow.DirectionalShadowMap3D;
+import io.github.libfdx.graphics.pass.LoadOp;
+import io.github.libfdx.graphics.pass.RenderPass;
+import io.github.libfdx.graphics.pass.RenderPassDescriptor;
+import io.github.libfdx.graphics.pass.StoreOp;
+import io.github.libfdx.graphics.target.OffscreenTarget;
 import io.github.libfdx.input.MouseButton;
 import io.github.libfdx.math.Color;
-import io.github.libfdx.ui.*;
+import io.github.libfdx.tests.utils.shared.GraphicsParityTest;
+import io.github.libfdx.ui.Ui;
+import io.github.libfdx.ui.UiBooleanState;
+import io.github.libfdx.ui.UiFloatState;
+import io.github.libfdx.ui.UiIntState;
+import io.github.libfdx.ui.UiRoot;
+import io.github.libfdx.ui.UiToolkit;
+import io.github.libfdx.ui.style.UiColor;
+import io.github.libfdx.ui.style.UiStyle;
+import io.github.libfdx.ui.style.UiTextStyle;
+import io.github.libfdx.ui.text.UiFont;
 
 /** Interactive comparison of identical scenes with and without CPU frustum culling. */
 public final class FrustumCullingTest extends GraphicsParityTest {

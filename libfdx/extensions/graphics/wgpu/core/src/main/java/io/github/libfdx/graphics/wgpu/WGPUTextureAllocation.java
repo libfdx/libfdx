@@ -3,7 +3,7 @@ package io.github.libfdx.graphics.wgpu;
 import com.github.xpenatan.webgpu.WGPUSampler;
 import com.github.xpenatan.webgpu.WGPUTexture;
 import com.github.xpenatan.webgpu.WGPUTextureView;
-import io.github.libfdx.collections.Array;
+import io.github.libfdx.collections.array.Array;
 
 /**
  * Owns one native texture/view/sampler allocation used by a logical WGPU texture.

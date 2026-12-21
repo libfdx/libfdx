@@ -1,9 +1,22 @@
 package io.github.libfdx.samples.g2d.platformer.render;
 
+import io.github.libfdx.graphics.g2d.TextureRegion;
 import io.github.libfdx.samples.g2d.platformer.*;
 import io.github.libfdx.samples.g2d.platformer.input.*;
-import io.github.libfdx.graphics.g2d.TextureRegion;
-import io.github.libfdx.ui.*;
+import io.github.libfdx.ui.Ui;
+import io.github.libfdx.ui.UiBooleanState;
+import io.github.libfdx.ui.UiContent;
+import io.github.libfdx.ui.UiIntState;
+import io.github.libfdx.ui.UiModifier;
+import io.github.libfdx.ui.UiRoot;
+import io.github.libfdx.ui.UiScope;
+import io.github.libfdx.ui.UiState;
+import io.github.libfdx.ui.style.UiColor;
+import io.github.libfdx.ui.style.UiDrawable;
+import io.github.libfdx.ui.style.UiStyle;
+import io.github.libfdx.ui.style.UiTextStyle;
+import io.github.libfdx.ui.text.UiFonts;
+import io.github.libfdx.ui.text.UiTextAlign;
 import static io.github.libfdx.samples.g2d.platformer.input.PlatformerMenuInput.*;
 
 /** Responsive field guide and touch controls in display units, independent of the world camera. */

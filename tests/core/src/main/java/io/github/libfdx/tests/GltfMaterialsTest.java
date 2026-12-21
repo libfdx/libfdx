@@ -1,19 +1,33 @@
 package io.github.libfdx.tests;
 
-import io.github.libfdx.tests.utils.shared.GraphicsParityTest;
-import io.github.libfdx.tests.utils.gltfmaterialstest.MaterialInspectionBay;
-import io.github.libfdx.tests.utils.shared.ShowcaseHud;
-
 import io.github.libfdx.Fdx;
 import io.github.libfdx.assets.*;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.graphics.*;
+import io.github.libfdx.graphics.GraphicsFrame;
 import io.github.libfdx.graphics.camera.*;
-import io.github.libfdx.graphics.g2d.*;
-import io.github.libfdx.graphics.g3d.*;
+import io.github.libfdx.graphics.g2d.TextureBlitter;
+import io.github.libfdx.graphics.g2d.asset.BitmapFont;
+import io.github.libfdx.graphics.g2d.asset.G2DAssetLoaders;
+import io.github.libfdx.graphics.g2d.asset.TextureLoadOptions;
+import io.github.libfdx.graphics.g3d.animation.DefaultModelInstance;
+import io.github.libfdx.graphics.g3d.asset.G3DAssetLoaders;
+import io.github.libfdx.graphics.g3d.environment.Environment;
+import io.github.libfdx.graphics.g3d.lighting.DirectionalLight;
+import io.github.libfdx.graphics.g3d.model.Model;
+import io.github.libfdx.graphics.g3d.pipeline.ModelBatch;
+import io.github.libfdx.graphics.pass.LoadOp;
+import io.github.libfdx.graphics.pass.RenderPass;
+import io.github.libfdx.graphics.pass.RenderPassDescriptor;
+import io.github.libfdx.graphics.pass.StoreOp;
+import io.github.libfdx.graphics.target.OffscreenTarget;
+import io.github.libfdx.graphics.texture.Texture;
+import io.github.libfdx.input.Input;
+import io.github.libfdx.input.Key;
 import io.github.libfdx.math.Color;
 import io.github.libfdx.math.Vector3;
-import io.github.libfdx.input.*;
+import io.github.libfdx.tests.utils.gltfmaterialstest.MaterialInspectionBay;
+import io.github.libfdx.tests.utils.shared.GraphicsParityTest;
+import io.github.libfdx.tests.utils.shared.ShowcaseHud;
 
 /** Resizable inspection bay for imported UV transforms and normals versus CPU-baked fixtures. */
 public final class GltfMaterialsTest extends GraphicsParityTest {

@@ -6,9 +6,11 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.libfdx.input.Key;
-import io.github.libfdx.input.KeyEvent;
 import io.github.libfdx.input.MouseButton;
-import io.github.libfdx.input.PointerEvent;
+import io.github.libfdx.input.event.KeyEvent;
+import io.github.libfdx.input.event.PointerEvent;
+import io.github.libfdx.ui.layout.UiRect;
+import io.github.libfdx.ui.style.UiStyle;
 import org.junit.jupiter.api.Test;
 
 final class UiPressAnimationTest {

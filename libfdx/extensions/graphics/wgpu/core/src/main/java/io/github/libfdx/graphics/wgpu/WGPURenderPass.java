@@ -1,20 +1,19 @@
 package io.github.libfdx.graphics.wgpu;
 
-import io.github.libfdx.graphics.shader.reflection.ShaderSamplerKind;
 import com.github.xpenatan.webgpu.WGPURenderPassEncoder;
 import com.github.xpenatan.webgpu.WGPUIndexFormat;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.core.ProviderId;
-import io.github.libfdx.graphics.Buffer;
+import io.github.libfdx.graphics.buffer.Buffer;
+import io.github.libfdx.graphics.buffer.BufferUsage;
 import io.github.libfdx.graphics.internal.DrawValidation;
-import io.github.libfdx.graphics.BufferUsage;
-import io.github.libfdx.graphics.RenderPass;
-import io.github.libfdx.graphics.RenderPassCompatibility;
-import io.github.libfdx.graphics.RenderPipeline;
-import io.github.libfdx.graphics.Sampler;
-import io.github.libfdx.graphics.shader.runtime.ShaderParameterBlock;
+import io.github.libfdx.graphics.pass.RenderPass;
+import io.github.libfdx.graphics.pipeline.RenderPassCompatibility;
+import io.github.libfdx.graphics.pipeline.RenderPipeline;
 import io.github.libfdx.graphics.shader.reflection.ShaderParameterHandle;
-import io.github.libfdx.graphics.Texture;
+import io.github.libfdx.graphics.shader.runtime.ShaderParameterBlock;
+import io.github.libfdx.graphics.texture.Sampler;
+import io.github.libfdx.graphics.texture.Texture;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;

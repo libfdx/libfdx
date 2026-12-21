@@ -30,7 +30,7 @@ public final class NativeBuilder {
         builder.generator(defaultGenerator());
         try {
             Path classes = buildRoot.resolve("native-classes");
-            String replacement = "io/github/libfdx/assets/loaders/ImageAssetLoader.class";
+            String replacement = "io/github/libfdx/assets/loaders/image/ImageAssetLoader.class";
             Path target = classes.resolve(replacement);
             try (var input =
                     NativeBuilder.class.getResourceAsStream(

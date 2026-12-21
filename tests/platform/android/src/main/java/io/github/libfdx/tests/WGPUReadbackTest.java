@@ -3,9 +3,9 @@ package io.github.libfdx.tests;
 import io.github.libfdx.Fdx;
 import io.github.libfdx.application.Application;
 import io.github.libfdx.application.ApplicationAdapter;
-import io.github.libfdx.graphics.FrameBuffer;
 import io.github.libfdx.graphics.GraphicsContext;
 import io.github.libfdx.graphics.GraphicsFrame;
+import io.github.libfdx.graphics.target.FrameBuffer;
 import java.nio.ByteBuffer;
 
 /** Verifies readback capability, safe rejection, and continued native submission on Android WGPU. */

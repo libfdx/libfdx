@@ -2,18 +2,18 @@ package io.github.libfdx.graphics.d3d12;
 
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.core.ProviderId;
-import io.github.libfdx.graphics.ComputePass;
-import io.github.libfdx.graphics.ComputePipeline;
-import io.github.libfdx.graphics.ComputePipelineDescriptor;
+import io.github.libfdx.graphics.pass.ComputePass;
+import io.github.libfdx.graphics.pipeline.ComputePipeline;
+import io.github.libfdx.graphics.pipeline.ComputePipelineDescriptor;
 import io.github.libfdx.graphics.shader.ShaderLanguage;
 import io.github.libfdx.graphics.shader.ShaderModule;
 import io.github.libfdx.graphics.shader.ShaderModuleDescriptor;
 import io.github.libfdx.graphics.shader.reflection.ShaderReflection;
 import io.github.libfdx.graphics.shader.reflection.ShaderResourceAccess;
 import io.github.libfdx.graphics.shader.reflection.ShaderResourceLayout;
-import io.github.libfdx.graphics.shader.runtime.ShaderResourceSet;
-import io.github.libfdx.graphics.shader.runtime.ShaderResourceValueKind;
-import io.github.libfdx.graphics.shader.target.ShaderArtifactStage;
+import io.github.libfdx.graphics.shader.runtime.resource.ShaderResourceSet;
+import io.github.libfdx.graphics.shader.runtime.resource.ShaderResourceValueKind;
+import io.github.libfdx.graphics.shader.target.artifact.ShaderArtifactStage;
 import java.util.Arrays;
 
 final class D3D12Compute {

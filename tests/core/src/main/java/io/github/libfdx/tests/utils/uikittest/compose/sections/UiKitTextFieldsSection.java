@@ -6,8 +6,8 @@ import io.github.libfdx.ui.UiBooleanState;
 import io.github.libfdx.ui.UiContent;
 import io.github.libfdx.ui.UiScope;
 import io.github.libfdx.ui.UiState;
-import io.github.libfdx.ui.UiTextAreaOptions;
-import io.github.libfdx.ui.UiTextInputFilter;
+import io.github.libfdx.ui.text.UiTextAreaOptions;
+import io.github.libfdx.ui.text.UiTextInputFilter;
 
 /** Demonstrates text fields, Unicode input, and text areas. */
 public final class UiKitTextFieldsSection implements UiContent {

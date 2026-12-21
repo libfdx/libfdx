@@ -1,5 +1,10 @@
 package io.github.libfdx.graphics.shadergraph.compiler;
 
+import io.github.libfdx.core.FdxException;
+import io.github.libfdx.graphics.pipeline.state.ColorTargetState;
+import io.github.libfdx.graphics.shader.reflection.ShaderScalarType;
+import io.github.libfdx.graphics.shader.runtime.ShaderPassId;
+import io.github.libfdx.graphics.shadergraph.compiler.diagnostic.ShaderGraphDiagnostic;
 import io.github.libfdx.graphics.shadergraph.model.ShaderExpression;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphBuilder;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphKind;
@@ -7,20 +12,14 @@ import io.github.libfdx.graphics.shadergraph.model.ShaderGraphLiteral;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphParameter;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphParameterKind;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphStageSemantic;
-import io.github.libfdx.graphics.shadergraph.model.ShaderGraphType;
+import io.github.libfdx.graphics.shadergraph.model.type.ShaderGraphType;
 import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphPipelineState;
 import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphProgram;
 import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphTechnique;
-import io.github.libfdx.graphics.shadergraph.compiler.ShaderGraphTechniqueCompileResult;
-import io.github.libfdx.graphics.shadergraph.compiler.ShaderGraphTechniqueCompiler;
 import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphTechniquePass;
 import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphVariant;
 import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphVariantExpansion;
-import io.github.libfdx.core.FdxException;
-import io.github.libfdx.graphics.ColorTargetState;
-import io.github.libfdx.graphics.shader.runtime.ShaderPassId;
-import io.github.libfdx.graphics.shader.reflection.ShaderScalarType;
-import io.github.libfdx.graphics.TextureFormat;
+import io.github.libfdx.graphics.texture.TextureFormat;
 import org.junit.jupiter.api.Test;
 
 import java.util.Locale;

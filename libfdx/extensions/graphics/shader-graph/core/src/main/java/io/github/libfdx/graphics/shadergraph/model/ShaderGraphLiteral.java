@@ -3,6 +3,8 @@ package io.github.libfdx.graphics.shadergraph.model;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.graphics.shader.reflection.ShaderScalarType;
 import io.github.libfdx.graphics.shader.reflection.ShaderValueKind;
+import io.github.libfdx.graphics.shadergraph.model.type.ShaderGraphType;
+import io.github.libfdx.graphics.shadergraph.model.type.ShaderGraphTypeKind;
 
 import java.util.Arrays;
 import java.util.Objects;

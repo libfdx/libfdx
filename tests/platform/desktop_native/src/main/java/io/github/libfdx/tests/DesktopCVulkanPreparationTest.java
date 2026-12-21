@@ -2,10 +2,10 @@ package io.github.libfdx.tests;
 
 import io.github.libfdx.Fdx;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.graphics.LoadOp;
-import io.github.libfdx.graphics.RenderPassDescriptor;
-import io.github.libfdx.graphics.RenderPipelineDescriptor;
-import io.github.libfdx.graphics.RenderTargetLayout;
+import io.github.libfdx.graphics.pass.LoadOp;
+import io.github.libfdx.graphics.pass.RenderPassDescriptor;
+import io.github.libfdx.graphics.pipeline.RenderPipelineDescriptor;
+import io.github.libfdx.graphics.pipeline.RenderTargetLayout;
 import io.github.libfdx.graphics.shader.ShaderModuleDescriptor;
 import io.github.libfdx.graphics.shader.ShaderModuleDescriptors;
 import io.github.libfdx.graphics.shader.ShaderModuleSource;

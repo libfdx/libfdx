@@ -6,6 +6,7 @@ import io.github.libfdx.graphics.shadergraph.cache.ShaderGraphCompiledArtifact;
 import io.github.libfdx.graphics.shadergraph.cache.ShaderGraphCompiledCache;
 import io.github.libfdx.graphics.shadergraph.cache.ShaderGraphCompiledCacheEntry;
 import io.github.libfdx.graphics.shadergraph.cache.ShaderGraphCompiledInterface;
+import io.github.libfdx.graphics.shadergraph.compiler.diagnostic.ShaderGraphDiagnostic;
 import io.github.libfdx.graphics.shadergraph.document.ShaderGraphDocument;
 import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphComputeTechniquePass;
 import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphComputeVariant;

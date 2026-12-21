@@ -11,18 +11,18 @@ import static io.github.libfdx.tests.utils.uikittest.validation.UiKitTestInput.c
 import static io.github.libfdx.tests.utils.uikittest.validation.UiKitTestInput.find;
 
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.core.Logger;
+import io.github.libfdx.core.logging.Logger;
 import io.github.libfdx.display.Display;
 import io.github.libfdx.input.DefaultInput;
 import io.github.libfdx.input.Key;
 import io.github.libfdx.input.MouseButton;
-import io.github.libfdx.input.TextInputRequest;
-import io.github.libfdx.input.TextInputType;
+import io.github.libfdx.input.text.TextInputRequest;
+import io.github.libfdx.input.text.TextInputType;
 import io.github.libfdx.tests.utils.uikittest.showcase.UiKitShowcase;
 import io.github.libfdx.ui.UiNode;
 import io.github.libfdx.ui.UiNodeType;
-import io.github.libfdx.ui.UiRect;
 import io.github.libfdx.ui.UiRoot;
+import io.github.libfdx.ui.layout.UiRect;
 
 /** Checks text input, clipboard, selection, and scroll gestures. */
 final class UiKitTextChecks {

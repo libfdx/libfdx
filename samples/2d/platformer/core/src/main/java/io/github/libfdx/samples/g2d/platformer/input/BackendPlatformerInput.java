@@ -1,7 +1,14 @@
 package io.github.libfdx.samples.g2d.platformer.input;
 
 import io.github.libfdx.core.Disposable;
-import io.github.libfdx.input.*;
+import io.github.libfdx.input.Input;
+import io.github.libfdx.input.InputRouter;
+import io.github.libfdx.input.Key;
+import io.github.libfdx.input.action.InputAction;
+import io.github.libfdx.input.action.InputActions;
+import io.github.libfdx.input.action.InputBinding;
+import io.github.libfdx.input.gamepad.GamepadAxis;
+import io.github.libfdx.input.gamepad.GamepadButton;
 import io.github.libfdx.ui.UiHoldState;
 
 /** Owns the sample's rebindable controls and detaches its processor on disposal. */

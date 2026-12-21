@@ -2,8 +2,8 @@ package io.github.libfdx.graphics.wgpu;
 
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.core.ProviderId;
-import io.github.libfdx.graphics.Sampler;
 import io.github.libfdx.graphics.shader.reflection.ShaderSamplerKind;
+import io.github.libfdx.graphics.texture.Sampler;
 
 /**
  * Persistent independently bindable WGPU sampler.

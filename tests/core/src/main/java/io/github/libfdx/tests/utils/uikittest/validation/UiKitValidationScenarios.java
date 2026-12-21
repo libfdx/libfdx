@@ -1,10 +1,10 @@
 package io.github.libfdx.tests.utils.uikittest.validation;
 
-import io.github.libfdx.collections.ArrayView;
+import io.github.libfdx.collections.array.ArrayView;
 import io.github.libfdx.validation.scenario.Scenario;
-import io.github.libfdx.validation.scenario.ScenarioCapturePolicy;
 import io.github.libfdx.validation.scenario.ScenarioCatalog;
 import io.github.libfdx.validation.scenario.ScenarioValidationMode;
+import io.github.libfdx.validation.scenario.capture.ScenarioCapturePolicy;
 import java.util.ArrayList;
 
 /**

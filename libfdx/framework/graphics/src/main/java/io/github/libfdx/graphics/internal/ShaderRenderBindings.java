@@ -1,8 +1,7 @@
 package io.github.libfdx.graphics.internal;
 
-import io.github.libfdx.graphics.shader.runtime.ShaderParameterBlock;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.graphics.RenderPipelineDescriptor;
+import io.github.libfdx.graphics.pipeline.RenderPipelineDescriptor;
 import io.github.libfdx.graphics.shader.reflection.ShaderBinding;
 import io.github.libfdx.graphics.shader.reflection.ShaderResourceKind;
 import io.github.libfdx.graphics.shader.reflection.ShaderResourceLayout;

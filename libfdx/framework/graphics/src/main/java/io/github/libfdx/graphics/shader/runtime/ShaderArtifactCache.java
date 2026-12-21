@@ -1,7 +1,10 @@
 package io.github.libfdx.graphics.shader.runtime;
 
-import io.github.libfdx.core.FdxFuture;
+import io.github.libfdx.core.concurrent.FdxFuture;
 import io.github.libfdx.graphics.internal.PortableSha256;
+import io.github.libfdx.graphics.shader.runtime.cache.ShaderCacheKey;
+import io.github.libfdx.graphics.shader.runtime.cache.ShaderCacheLayer;
+import io.github.libfdx.graphics.shader.runtime.cache.ShaderCacheStore;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.function.BinaryOperator;

@@ -1,25 +1,24 @@
 package io.github.libfdx.tests;
 
-import io.github.libfdx.tests.utils.shared.GraphicsParityTest;
-
 import io.github.libfdx.Fdx;
-import io.github.libfdx.graphics.Buffer;
-import io.github.libfdx.graphics.BufferDescriptor;
 import io.github.libfdx.graphics.GraphicsFrame;
-import io.github.libfdx.graphics.LoadOp;
-import io.github.libfdx.graphics.RenderPass;
-import io.github.libfdx.graphics.RenderPassDescriptor;
-import io.github.libfdx.graphics.RenderPipeline;
-import io.github.libfdx.graphics.RenderPipelineDescriptor;
+import io.github.libfdx.graphics.buffer.Buffer;
+import io.github.libfdx.graphics.buffer.BufferDescriptor;
+import io.github.libfdx.graphics.pass.LoadOp;
+import io.github.libfdx.graphics.pass.RenderPass;
+import io.github.libfdx.graphics.pass.RenderPassDescriptor;
+import io.github.libfdx.graphics.pass.StoreOp;
+import io.github.libfdx.graphics.pipeline.RenderPipeline;
+import io.github.libfdx.graphics.pipeline.RenderPipelineDescriptor;
 import io.github.libfdx.graphics.shader.ShaderModule;
 import io.github.libfdx.graphics.shader.ShaderModuleDescriptor;
-import io.github.libfdx.graphics.StoreOp;
-import io.github.libfdx.graphics.Texture;
-import io.github.libfdx.graphics.TextureDescriptor;
-import io.github.libfdx.graphics.TextureFilter;
-import io.github.libfdx.graphics.VertexAttribute;
-import io.github.libfdx.graphics.VertexFormat;
-import io.github.libfdx.graphics.VertexLayout;
+import io.github.libfdx.graphics.texture.Texture;
+import io.github.libfdx.graphics.texture.TextureDescriptor;
+import io.github.libfdx.graphics.texture.TextureFilter;
+import io.github.libfdx.graphics.vertex.VertexAttribute;
+import io.github.libfdx.graphics.vertex.VertexFormat;
+import io.github.libfdx.graphics.vertex.VertexLayout;
+import io.github.libfdx.tests.utils.shared.GraphicsParityTest;
 
 import java.nio.ByteBuffer;
 
@@ -111,7 +110,7 @@ public final class RecordedResourceRewriteTest extends GraphicsParityTest
                 .filter(TextureFilter.NEAREST);
         boolean mips = graphics.device().capabilities().supports(io.github.libfdx.graphics.GraphicsFeature.TEXTURE_MIP_LEVELS);
         if (mips) textureDescriptor.mipLevelCount(2).filters(TextureFilter.NEAREST, TextureFilter.NEAREST,
-                io.github.libfdx.graphics.TextureMipmapFilter.NEAREST);
+                io.github.libfdx.graphics.texture.TextureMipmapFilter.NEAREST);
         redLevels = mips ? new ByteBuffer[] {redPixels, redPixels.duplicate().limit(4)} : new ByteBuffer[] {redPixels};
         blueLevels = mips ? new ByteBuffer[] {bluePixels, bluePixels.duplicate().limit(4)} : new ByteBuffer[] {bluePixels};
         texture = graphics.device().createTexture(textureDescriptor);

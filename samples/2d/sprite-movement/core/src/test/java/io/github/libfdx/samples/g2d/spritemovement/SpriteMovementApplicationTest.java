@@ -6,11 +6,11 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import io.github.libfdx.assets.loaders.AtlasData;
-import io.github.libfdx.samples.g2d.spritemovement.render.SpriteMovementTextures;
-import io.github.libfdx.graphics.RenderPass;
+import io.github.libfdx.assets.loaders.atlas.AtlasData;
 import io.github.libfdx.graphics.g2d.Batch2D;
+import io.github.libfdx.graphics.pass.RenderPass;
 import io.github.libfdx.samples.g2d.spritemovement.input.MovementInput;
+import io.github.libfdx.samples.g2d.spritemovement.render.SpriteMovementTextures;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;

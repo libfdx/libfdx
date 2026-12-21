@@ -1,11 +1,11 @@
 package io.github.libfdx.assets;
 
-import io.github.libfdx.core.FdxFuture;
-import io.github.libfdx.core.FdxTask;
 import io.github.libfdx.core.Disposable;
+import io.github.libfdx.core.concurrent.FdxFuture;
+import io.github.libfdx.core.concurrent.FdxTask;
 import java.util.function.Supplier;
-import io.github.libfdx.files.FileSystem;
 import io.github.libfdx.files.FileHandle;
+import io.github.libfdx.files.FileSystem;
 
 /**
  * Defines the contract for asset load context implementations.

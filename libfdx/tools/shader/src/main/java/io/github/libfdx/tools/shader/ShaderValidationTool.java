@@ -1,9 +1,9 @@
 package io.github.libfdx.tools.shader;
 
 import io.github.libfdx.graphics.shader.ShaderProfile;
-import io.github.libfdx.graphics.shader.ShaderProfileValidator;
-import io.github.libfdx.graphics.shader.ShaderValidationDiagnostic;
-import io.github.libfdx.graphics.shader.ShaderValidationSeverity;
+import io.github.libfdx.graphics.shader.validation.ShaderProfileValidator;
+import io.github.libfdx.graphics.shader.validation.ShaderValidationDiagnostic;
+import io.github.libfdx.graphics.shader.validation.ShaderValidationSeverity;
 
 import java.io.IOException;
 import java.io.Reader;

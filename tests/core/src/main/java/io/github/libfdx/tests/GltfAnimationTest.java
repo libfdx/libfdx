@@ -1,19 +1,35 @@
 package io.github.libfdx.tests;
 
-import io.github.libfdx.tests.utils.shared.GraphicsParityTest;
-import io.github.libfdx.tests.utils.gltfanimationtest.AnimationDroneGeometry;
-import io.github.libfdx.tests.utils.shared.ShowcaseHud;
-import io.github.libfdx.tests.utils.shared.ShowcaseFont;
-
 import io.github.libfdx.Fdx;
 import io.github.libfdx.assets.*;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.graphics.*;
+import io.github.libfdx.graphics.GraphicsFrame;
 import io.github.libfdx.graphics.camera.*;
-import io.github.libfdx.graphics.g2d.*;
-import io.github.libfdx.graphics.g3d.*;
-import io.github.libfdx.math.Matrix4;
+import io.github.libfdx.graphics.g2d.TextureBlitter;
+import io.github.libfdx.graphics.g2d.asset.G2DAssetLoaders;
+import io.github.libfdx.graphics.g3d.animation.AnimationController;
+import io.github.libfdx.graphics.g3d.animation.DefaultModelInstance;
+import io.github.libfdx.graphics.g3d.asset.G3DAssetLoaders;
+import io.github.libfdx.graphics.g3d.environment.Environment;
+import io.github.libfdx.graphics.g3d.lighting.DirectionalLight;
+import io.github.libfdx.graphics.g3d.material.Material;
+import io.github.libfdx.graphics.g3d.material.MaterialAttributes;
+import io.github.libfdx.graphics.g3d.material.PbrAttributes;
+import io.github.libfdx.graphics.g3d.model.Model;
+import io.github.libfdx.graphics.g3d.model.ModelBuilder;
+import io.github.libfdx.graphics.g3d.model.ModelVertexUsage;
+import io.github.libfdx.graphics.g3d.pipeline.ModelBatch;
+import io.github.libfdx.graphics.pass.LoadOp;
+import io.github.libfdx.graphics.pass.RenderPass;
+import io.github.libfdx.graphics.pass.RenderPassDescriptor;
+import io.github.libfdx.graphics.pass.StoreOp;
+import io.github.libfdx.graphics.target.OffscreenTarget;
 import io.github.libfdx.math.Color;
+import io.github.libfdx.math.Matrix4;
+import io.github.libfdx.tests.utils.gltfanimationtest.AnimationDroneGeometry;
+import io.github.libfdx.tests.utils.shared.GraphicsParityTest;
+import io.github.libfdx.tests.utils.shared.ShowcaseFont;
+import io.github.libfdx.tests.utils.shared.ShowcaseHud;
 
 /** Three interpolation stations comparing imported glTF poses with independent analytic transforms. */
 public final class GltfAnimationTest extends GraphicsParityTest {

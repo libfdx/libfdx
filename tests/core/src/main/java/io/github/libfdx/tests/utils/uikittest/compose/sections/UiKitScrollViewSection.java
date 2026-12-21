@@ -5,7 +5,7 @@ import io.github.libfdx.ui.UiContent;
 import io.github.libfdx.ui.UiScope;
 import io.github.libfdx.ui.UiScrollState;
 import io.github.libfdx.ui.UiState;
-import io.github.libfdx.ui.UiTextInputFilter;
+import io.github.libfdx.ui.text.UiTextInputFilter;
 
 /** Demonstrates a fixed-height scroll view with interactive children. */
 public final class UiKitScrollViewSection implements UiContent {

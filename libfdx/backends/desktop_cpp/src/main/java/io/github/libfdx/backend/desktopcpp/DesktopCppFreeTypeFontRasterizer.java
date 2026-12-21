@@ -1,12 +1,12 @@
 package io.github.libfdx.backend.desktopcpp;
 
-import io.github.libfdx.collections.IntMap;
-import io.github.libfdx.collections.LongMap;
-import io.github.libfdx.runtime.core.FontRasterizer;
-import io.github.libfdx.runtime.core.FontRasterizerOptions;
-import io.github.libfdx.runtime.core.RasterizedFont;
-import io.github.libfdx.runtime.core.RasterizedGlyph;
+import io.github.libfdx.collections.map.IntMap;
+import io.github.libfdx.collections.map.LongMap;
 import io.github.libfdx.runtime.core.RuntimeCoreException;
+import io.github.libfdx.runtime.core.font.FontRasterizer;
+import io.github.libfdx.runtime.core.font.FontRasterizerOptions;
+import io.github.libfdx.runtime.core.font.RasterizedFont;
+import io.github.libfdx.runtime.core.font.RasterizedGlyph;
 import java.nio.ByteBuffer;
 import com.github.xpenatan.jnative.interop.NativeImport;
 import com.github.xpenatan.jnative.interop.NativeInclude;

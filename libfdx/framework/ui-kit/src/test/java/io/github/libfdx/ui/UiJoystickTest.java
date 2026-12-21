@@ -2,12 +2,15 @@ package io.github.libfdx.ui;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import io.github.libfdx.graphics.Texture;
 import io.github.libfdx.graphics.g2d.TextureRegion;
+import io.github.libfdx.graphics.texture.Texture;
 import io.github.libfdx.input.DefaultInput;
 import io.github.libfdx.input.MouseButton;
 import io.github.libfdx.ui.UiJoystickConfig.Gate;
 import io.github.libfdx.ui.UiJoystickConfig.Mode;
+import io.github.libfdx.ui.layout.UiRect;
+import io.github.libfdx.ui.style.UiDrawable;
+import io.github.libfdx.ui.style.UiStyle;
 import java.lang.reflect.Proxy;
 import org.junit.jupiter.api.Test;
 

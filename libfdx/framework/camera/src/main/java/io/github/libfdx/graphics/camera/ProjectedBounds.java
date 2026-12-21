@@ -1,8 +1,8 @@
 package io.github.libfdx.graphics.camera;
 
-import io.github.libfdx.math.BoundingBox;
 import io.github.libfdx.math.ClipDepthRange;
 import io.github.libfdx.math.Matrix4;
+import io.github.libfdx.math.spatial.BoundingBox;
 
 /**
  * Application-owned, allocation-free projected extent of conservative bounds.

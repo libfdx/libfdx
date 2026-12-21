@@ -1,7 +1,7 @@
 package io.github.libfdx.tests.utils.uikittest.validation;
 
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.core.Logger;
+import io.github.libfdx.core.logging.Logger;
 import io.github.libfdx.graphics.GraphicsContext;
 import io.github.libfdx.tests.utils.uikittest.validation.UiKitFrameCapture.CapturedFrame;
 import java.io.File;

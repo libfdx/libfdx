@@ -1,11 +1,11 @@
 package io.github.libfdx.graphics.shadergraph.compiler;
 
-import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphComputeProgram;
-import io.github.libfdx.graphics.shadergraph.compiler.ShaderGraphDiagnostic;
-import io.github.libfdx.graphics.shadergraph.compiler.ShaderGraphDiagnosticSeverity;
-import io.github.libfdx.graphics.shadergraph.compiler.ShaderSourceSpan;
-import io.github.libfdx.graphics.shadergraph.ir.ShaderIrModule;
 import io.github.libfdx.core.FdxException;
+import io.github.libfdx.graphics.shadergraph.compiler.diagnostic.ShaderGraphDiagnostic;
+import io.github.libfdx.graphics.shadergraph.compiler.diagnostic.ShaderGraphDiagnosticSeverity;
+import io.github.libfdx.graphics.shadergraph.compiler.diagnostic.ShaderSourceSpan;
+import io.github.libfdx.graphics.shadergraph.ir.ShaderIrModule;
+import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphComputeProgram;
 
 /**
  * Complete deterministic compute-program compilation result.

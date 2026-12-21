@@ -1,8 +1,11 @@
 package io.github.libfdx.graphics.effects;
 
 import io.github.libfdx.core.*;
-import io.github.libfdx.graphics.*;
+import io.github.libfdx.graphics.GraphicsDevice;
+import io.github.libfdx.graphics.pass.RenderPass;
 import io.github.libfdx.graphics.shader.reflection.ShaderParameterHandle;
+import io.github.libfdx.graphics.texture.Texture;
+import io.github.libfdx.graphics.texture.TextureOrigin;
 
 /**
  * Application-owned ambient and bounded point lighting for an opaque 2D scene.

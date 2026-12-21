@@ -1,5 +1,6 @@
 package io.github.libfdx.backend.web;
 
+import io.github.libfdx.backend.web.project.WebGeneratedAssets;
 import java.util.Arrays;
 import org.teavm.dependency.AbstractDependencyListener;
 import org.teavm.dependency.DependencyAgent;
@@ -97,9 +98,9 @@ public final class WebTeaVMPlugin implements TeaVMPlugin {
         var context = ValueType.object("io.github.libfdx.assets.AssetLoadContext");
         String worker = "io.github.libfdx.backend.web.WebAssetPreparation";
         switch (cls.getName()) {
-            case "io.github.libfdx.graphics.meshoptimizer.ModelLodExecutors" -> {
+            case "io.github.libfdx.graphics.meshoptimizer.execution.ModelLodExecutors" -> {
                 var method = cls.getMethod(new MethodDescriptor("create", ValueType.INTEGER,
-                        ValueType.object("io.github.libfdx.graphics.meshoptimizer.ModelLodExecutor")));
+                        ValueType.object("io.github.libfdx.graphics.meshoptimizer.execution.ModelLodExecutor")));
                 var program = new Program(); program.createVariable();
                 var count = program.createVariable(); var result = program.createVariable();
                 var block = program.createBasicBlock();
@@ -129,15 +130,15 @@ public final class WebTeaVMPlugin implements TeaVMPlugin {
                 var exit = new ExitInstruction(); exit.setValueToReturn(result); block.add(exit);
                 method.setProgram(program);
             }
-            case "io.github.libfdx.assets.loaders.ImageDecoder" -> bindManagerWorker(cls,
+            case "io.github.libfdx.assets.loaders.image.ImageDecoder" -> bindManagerWorker(cls,
                     new MethodDescriptor("platformDecoder", context,
-                            ValueType.object("io.github.libfdx.assets.loaders.ImageDecoder")), worker, context);
-            case "io.github.libfdx.graphics.g3d.G3DAssetLoaders" -> bindManagerWorker(cls,
+                            ValueType.object("io.github.libfdx.assets.loaders.image.ImageDecoder")), worker, context);
+            case "io.github.libfdx.graphics.g3d.asset.G3DAssetLoaders" -> bindManagerWorker(cls,
                     new MethodDescriptor("defaultMipmaps", context,
-                            ValueType.object("io.github.libfdx.graphics.TextureMipmapPreparer")), worker, context);
-            case "io.github.libfdx.graphics.g3d.ModelShaderPlan" -> {
+                            ValueType.object("io.github.libfdx.graphics.texture.TextureMipmapPreparer")), worker, context);
+            case "io.github.libfdx.graphics.g3d.pipeline.ModelShaderPlan" -> {
                 var method = cls.getMethod(new MethodDescriptor("defaultSources",
-                        ValueType.object("io.github.libfdx.graphics.g3d.StandardPbrSourcePreparer$Owned")));
+                        ValueType.object("io.github.libfdx.graphics.g3d.pipeline.StandardPbrSourcePreparer$Owned")));
                 if (method == null) throw new IllegalStateException("Missing ModelShaderPlan.defaultSources hook");
                 String sourceWorker = "io.github.libfdx.backend.web.WebPbrSourcePreparation";
                 var program = new Program(); program.createVariable();

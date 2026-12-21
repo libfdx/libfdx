@@ -1,14 +1,14 @@
 package io.github.libfdx.tests.utils.desktopc;
 
-import io.github.libfdx.tests.DesktopCArrayCloneTest;
-import io.github.libfdx.tests.DesktopCGarbageCollectionTest;
-import io.github.libfdx.tests.DesktopCVulkanPreparationTest;
 import io.github.libfdx.application.ApplicationListener;
 import io.github.libfdx.backend.desktopc.DesktopCApplicationBackend;
 import io.github.libfdx.backend.desktopc.DesktopCApplicationConfig;
-import io.github.libfdx.backend.desktopc.DesktopCAudioProvider;
-import io.github.libfdx.backend.desktopc.DesktopCVulkanProvider;
+import io.github.libfdx.backend.desktopc.audio.DesktopCAudioProvider;
+import io.github.libfdx.backend.desktopc.vulkan.DesktopCVulkanProvider;
 import io.github.libfdx.graphics.vulkan.VulkanConfiguration;
+import io.github.libfdx.tests.DesktopCArrayCloneTest;
+import io.github.libfdx.tests.DesktopCGarbageCollectionTest;
+import io.github.libfdx.tests.DesktopCVulkanPreparationTest;
 import io.github.libfdx.tests.utils.performance.PerformanceApplication;
 
 /**

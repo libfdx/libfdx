@@ -1,5 +1,9 @@
 package io.github.libfdx.ui;
 
+import io.github.libfdx.ui.layout.UiRect;
+import io.github.libfdx.ui.layout.UiSize;
+import io.github.libfdx.ui.style.UiDrawable;
+import io.github.libfdx.ui.style.UiStyle;
 import java.util.Objects;
 
 /**

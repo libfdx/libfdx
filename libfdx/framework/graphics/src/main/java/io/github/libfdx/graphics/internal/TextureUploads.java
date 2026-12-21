@@ -1,8 +1,8 @@
 package io.github.libfdx.graphics.internal;
 
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.graphics.Texture;
-import io.github.libfdx.graphics.TextureDescriptor;
+import io.github.libfdx.graphics.texture.Texture;
+import io.github.libfdx.graphics.texture.TextureDescriptor;
 import java.nio.ByteBuffer;
 
 /** Shared validation for complete, tightly packed uncompressed color uploads. */

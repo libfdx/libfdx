@@ -1,8 +1,12 @@
 package io.github.libfdx.samples.g2d.platformer;
 
-import io.github.libfdx.samples.g2d.platformer.input.PlatformerInput;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.maps.*;
+import io.github.libfdx.maps.layer.GroupLayer;
+import io.github.libfdx.maps.layer.MapLayer;
+import io.github.libfdx.maps.layer.ObjectLayer;
+import io.github.libfdx.maps.property.MapProperty;
+import io.github.libfdx.samples.g2d.platformer.input.PlatformerInput;
 
 /**
  * Builds the fixed sample level into ordinary application-owned game state.

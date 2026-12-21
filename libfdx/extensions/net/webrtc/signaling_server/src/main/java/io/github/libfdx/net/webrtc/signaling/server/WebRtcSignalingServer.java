@@ -6,6 +6,8 @@ import io.github.libfdx.json.JsonValue;
 import io.github.libfdx.net.webrtc.signaling.WebRtcSignalingCodec;
 import io.github.libfdx.net.webrtc.signaling.WebRtcSignalingMessage;
 import io.github.libfdx.net.webrtc.signaling.WebRtcSignalingMessageType;
+import io.github.libfdx.net.webrtc.signaling.server.auth.WebRtcSignalingAccessDecision;
+import io.github.libfdx.net.webrtc.signaling.server.auth.WebRtcSignalingAuthResult;
 import java.io.UnsupportedEncodingException;
 import java.net.InetSocketAddress;
 import java.net.URLDecoder;

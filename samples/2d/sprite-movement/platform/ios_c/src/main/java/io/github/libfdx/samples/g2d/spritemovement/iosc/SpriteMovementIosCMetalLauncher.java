@@ -2,7 +2,7 @@ package io.github.libfdx.samples.g2d.spritemovement.iosc;
 
 import io.github.libfdx.backend.iosc.IosCApplicationBackend;
 import io.github.libfdx.backend.iosc.IosCApplicationConfig;
-import io.github.libfdx.backend.iosc.IosCMetalProvider;
+import io.github.libfdx.backend.iosc.metal.IosCMetalProvider;
 import io.github.libfdx.samples.g2d.spritemovement.SpriteMovementApplication;
 
 /**

@@ -1,6 +1,6 @@
 package io.github.libfdx.graphics.meshoptimizer;
 
-import io.github.libfdx.graphics.g3d.MorphTarget;
+import io.github.libfdx.graphics.g3d.model.MorphTarget;
 
 /** Resumable remapping of influences and morph deltas into one uploaded mesh chunk. */
 final class LodDeformationPackingTask {

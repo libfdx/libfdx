@@ -1,9 +1,10 @@
 package io.github.libfdx.ui;
 
-import io.github.libfdx.collections.Array;
-import io.github.libfdx.collections.ArrayView;
+import io.github.libfdx.collections.array.Array;
+import io.github.libfdx.collections.array.ArrayView;
 import io.github.libfdx.input.Input;
 import io.github.libfdx.input.Key;
+import io.github.libfdx.ui.input.UiSurfaceInput;
 
 /** Keyboard traversal, modal focus restoration and platform editor ownership for one root. */
 final class UiFocusManager {

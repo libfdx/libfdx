@@ -1,9 +1,9 @@
 package io.github.libfdx.tests.utils.uikittest.validation;
 
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.input.TextInputController;
-import io.github.libfdx.input.TextInputRequest;
-import io.github.libfdx.input.TextInputType;
+import io.github.libfdx.input.text.TextInputController;
+import io.github.libfdx.input.text.TextInputRequest;
+import io.github.libfdx.input.text.TextInputType;
 
 /**
  * Represents a recording text input controller.

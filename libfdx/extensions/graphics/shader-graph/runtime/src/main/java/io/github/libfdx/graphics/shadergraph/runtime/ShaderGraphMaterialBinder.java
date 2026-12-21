@@ -1,18 +1,18 @@
 package io.github.libfdx.graphics.shadergraph.runtime;
 
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.graphics.RenderPass;
+import io.github.libfdx.graphics.pass.RenderPass;
 import io.github.libfdx.graphics.shader.reflection.ShaderBinding;
-import io.github.libfdx.graphics.shader.runtime.ShaderParameterBlock;
 import io.github.libfdx.graphics.shader.reflection.ShaderParameterHandle;
 import io.github.libfdx.graphics.shader.reflection.ShaderResourceKind;
 import io.github.libfdx.graphics.shader.reflection.ShaderResourceLayout;
 import io.github.libfdx.graphics.shader.reflection.ShaderScalarType;
 import io.github.libfdx.graphics.shader.reflection.ShaderValueKind;
+import io.github.libfdx.graphics.shader.runtime.ShaderParameterBlock;
+import io.github.libfdx.graphics.shadergraph.compiler.ShaderGraphSymbols;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphLiteral;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphResource;
-import io.github.libfdx.graphics.shadergraph.compiler.ShaderGraphSymbols;
-import io.github.libfdx.graphics.shadergraph.model.ShaderGraphTypeKind;
+import io.github.libfdx.graphics.shadergraph.model.type.ShaderGraphTypeKind;
 
 /**
  * Reusable binder for one graph material schema and reflected program

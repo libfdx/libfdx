@@ -1,10 +1,10 @@
 package io.github.libfdx.graphics.wgpu;
 
-import io.github.libfdx.graphics.RenderPipelineDescriptor;
-import io.github.libfdx.graphics.TextureFormat;
+import io.github.libfdx.graphics.pipeline.RenderPipelineDescriptor;
 import io.github.libfdx.graphics.shader.ShaderModuleDescriptor;
 import io.github.libfdx.graphics.shader.runtime.ShaderPassId;
 import io.github.libfdx.graphics.shader.runtime.ShaderPipelineRequest;
+import io.github.libfdx.graphics.texture.TextureFormat;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 

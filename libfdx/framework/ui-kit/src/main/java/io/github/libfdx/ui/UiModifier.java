@@ -1,5 +1,11 @@
 package io.github.libfdx.ui;
 
+import io.github.libfdx.ui.animation.UiAnimationSpec;
+import io.github.libfdx.ui.animation.UiTransition;
+import io.github.libfdx.ui.layout.UiAlign;
+import io.github.libfdx.ui.layout.UiInsets;
+import io.github.libfdx.ui.style.UiStyle;
+
 /**
  * Represents an ui modifier.
  *

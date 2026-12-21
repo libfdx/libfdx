@@ -1,16 +1,16 @@
 package io.github.libfdx.audio.loaders;
 
 import io.github.libfdx.assets.AssetDescriptor;
+import io.github.libfdx.assets.AssetExecutor;
 import io.github.libfdx.assets.AssetLoadContext;
 import io.github.libfdx.assets.AssetLoader;
 import io.github.libfdx.assets.AssetManager;
-import io.github.libfdx.assets.AssetExecutor;
 import io.github.libfdx.audio.Audio;
-import io.github.libfdx.audio.PcmData;
 import io.github.libfdx.audio.Sound;
-import io.github.libfdx.audio.Music;
-import io.github.libfdx.audio.MusicBuffering;
-import io.github.libfdx.core.FdxFuture;
+import io.github.libfdx.audio.music.Music;
+import io.github.libfdx.audio.music.MusicBuffering;
+import io.github.libfdx.audio.pcm.PcmData;
+import io.github.libfdx.core.concurrent.FdxFuture;
 
 /** Dependency-aware WAV preparation and application-thread sound creation. */
 public final class AudioAssetLoaders {

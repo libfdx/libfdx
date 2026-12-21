@@ -2,9 +2,12 @@ package io.github.libfdx.ui;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import io.github.libfdx.graphics.Texture;
-import io.github.libfdx.graphics.g2d.BitmapFont;
-import io.github.libfdx.graphics.g2d.BitmapFontLayout;
+import io.github.libfdx.graphics.g2d.asset.BitmapFont;
+import io.github.libfdx.graphics.g2d.asset.BitmapFontLayout;
+import io.github.libfdx.graphics.texture.Texture;
+import io.github.libfdx.ui.style.UiStyle;
+import io.github.libfdx.ui.style.UiTextStyle;
+import io.github.libfdx.ui.text.UiFont;
 import java.lang.reflect.Proxy;
 import org.junit.jupiter.api.Test;
 

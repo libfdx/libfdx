@@ -1,8 +1,12 @@
 package io.github.libfdx.audio;
 
+import io.github.libfdx.audio.music.Music;
+import io.github.libfdx.audio.music.MusicBuffering;
+import io.github.libfdx.audio.pcm.PcmData;
+import io.github.libfdx.audio.pcm.PcmStream;
 import io.github.libfdx.core.Disposable;
-import io.github.libfdx.core.FdxFuture;
 import io.github.libfdx.core.ProviderHandle;
+import io.github.libfdx.core.concurrent.FdxFuture;
 
 /**
  * Optional backend-owned playback service. All operations, including sound disposal,

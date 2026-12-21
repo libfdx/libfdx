@@ -6,13 +6,13 @@ import io.github.libfdx.graphics.g2d.TextureRegion;
 import io.github.libfdx.tests.utils.uikittest.showcase.UiKitValidationIds;
 import io.github.libfdx.ui.Ui;
 import io.github.libfdx.ui.UiBooleanState;
-import io.github.libfdx.ui.UiColor;
 import io.github.libfdx.ui.UiContent;
-import io.github.libfdx.ui.UiDrawable;
-import io.github.libfdx.ui.UiEasing;
 import io.github.libfdx.ui.UiIntState;
 import io.github.libfdx.ui.UiScope;
-import io.github.libfdx.ui.UiStyle;
+import io.github.libfdx.ui.animation.UiEasing;
+import io.github.libfdx.ui.style.UiColor;
+import io.github.libfdx.ui.style.UiDrawable;
+import io.github.libfdx.ui.style.UiStyle;
 import java.util.function.BooleanSupplier;
 
 /** Demonstrates button variants, constrained layout, and transitions. */

@@ -1,5 +1,7 @@
 package io.github.libfdx.ui;
 
+import io.github.libfdx.ui.layout.UiAlign;
+
 /**
  * Represents an ui popup.
  *

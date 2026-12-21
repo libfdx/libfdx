@@ -1,5 +1,6 @@
 package io.github.libfdx.backend.web;
 
+import io.github.libfdx.backend.web.project.WebGeneratedAsset;
 import org.teavm.model.MethodReference;
 import org.teavm.platform.metadata.MetadataGenerator;
 import org.teavm.platform.metadata.MetadataGeneratorContext;

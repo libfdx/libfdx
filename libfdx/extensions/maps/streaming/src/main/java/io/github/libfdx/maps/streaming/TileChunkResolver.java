@@ -1,7 +1,7 @@
 package io.github.libfdx.maps.streaming;
 
 import io.github.libfdx.assets.AssetDescriptor;
-import io.github.libfdx.maps.TileChunk;
+import io.github.libfdx.maps.chunk.TileChunk;
 
 /** Maps signed fixed-grid chunk indices to descriptors in the borrowed manager.
  * Called on its application thread only when starting a new request, never for resident cells.

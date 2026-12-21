@@ -1,7 +1,15 @@
 package io.github.libfdx.tests.utils.shared;
 
 import io.github.libfdx.Fdx;
-import io.github.libfdx.ui.*;
+import io.github.libfdx.ui.Ui;
+import io.github.libfdx.ui.UiFloatState;
+import io.github.libfdx.ui.UiRoot;
+import io.github.libfdx.ui.UiToolkit;
+import io.github.libfdx.ui.style.UiColor;
+import io.github.libfdx.ui.style.UiDrawable;
+import io.github.libfdx.ui.style.UiStyle;
+import io.github.libfdx.ui.style.UiTextStyle;
+import io.github.libfdx.ui.text.UiFont;
 
 /** Shared pixel-width control for the outline demonstrations. */
 public final class OutlineControls {

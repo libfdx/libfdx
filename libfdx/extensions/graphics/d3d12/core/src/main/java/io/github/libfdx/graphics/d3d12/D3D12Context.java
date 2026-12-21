@@ -1,22 +1,22 @@
 package io.github.libfdx.graphics.d3d12;
 
-import io.github.libfdx.collections.Array;
+import io.github.libfdx.collections.array.Array;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.graphics.internal.DrawProbe;
 import io.github.libfdx.core.ProviderId;
-import io.github.libfdx.graphics.Buffer;
-import io.github.libfdx.graphics.GraphicsAttachment;
 import io.github.libfdx.graphics.GraphicsDevice;
 import io.github.libfdx.graphics.GraphicsFrame;
-import io.github.libfdx.graphics.LoadOp;
-import io.github.libfdx.graphics.RenderPass;
-import io.github.libfdx.graphics.RenderPassDescriptor;
-import io.github.libfdx.graphics.RenderPipeline;
+import io.github.libfdx.graphics.attachment.GraphicsAttachment;
+import io.github.libfdx.graphics.buffer.Buffer;
+import io.github.libfdx.graphics.internal.DrawProbe;
+import io.github.libfdx.graphics.pass.LoadOp;
+import io.github.libfdx.graphics.pass.RenderPass;
+import io.github.libfdx.graphics.pass.RenderPassDescriptor;
+import io.github.libfdx.graphics.pass.StoreOp;
+import io.github.libfdx.graphics.pipeline.RenderPipeline;
 import io.github.libfdx.graphics.shader.ShaderModule;
-import io.github.libfdx.graphics.StoreOp;
-import io.github.libfdx.graphics.Texture;
-import io.github.libfdx.graphics.TextureFormat;
-import io.github.libfdx.graphics.TextureView;
+import io.github.libfdx.graphics.texture.Texture;
+import io.github.libfdx.graphics.texture.TextureFormat;
+import io.github.libfdx.graphics.texture.TextureView;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 

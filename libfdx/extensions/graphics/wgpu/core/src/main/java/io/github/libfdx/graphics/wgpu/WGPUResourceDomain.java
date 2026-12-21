@@ -1,6 +1,6 @@
 package io.github.libfdx.graphics.wgpu;
 
-import io.github.libfdx.collections.Array;
+import io.github.libfdx.collections.array.Array;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.graphics.GraphicsContextLostException;
 

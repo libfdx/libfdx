@@ -1,6 +1,6 @@
 package io.github.libfdx.graphics.g3d.terrain;
 
-import io.github.libfdx.math.BoundingBox;
+import io.github.libfdx.math.spatial.BoundingBox;
 import java.util.Arrays;
 
 /**
@@ -187,39 +187,53 @@ public final class TerrainHorizon3D {
 
     /** Whether the complete bounds are occluded. Unknown, nearby or partially covered boxes stay visible. */
     public boolean hidden(BoundingBox bounds, boolean second) {
-        if (!ready || second && !paired) return false;
+        return bounds != null && bounds.max().y() < occlusionHeight(bounds, second, bounds.max().y());
+    }
+
+    /**
+     * World Y below which geometry inside the supplied bounds is fully hidden. A child can be
+     * skipped only when its highest point is strictly below the result. Returns negative infinity
+     * when no common height is guaranteed. Valid only for this horizon and the specified eye.
+     */
+    public double occlusionHeight(BoundingBox bounds, boolean second) {
+        return bounds == null ? Double.NEGATIVE_INFINITY : occlusionHeight(bounds, second, bounds.min().y());
+    }
+
+    private double occlusionHeight(BoundingBox bounds, boolean second, double minimumUsefulHeight) {
+        if (!ready || second && !paired) return Double.NEGATIVE_INFINITY;
         var lo = bounds.min();
         var hi = bounds.max();
-        if (!(lo.x() <= hi.x() && lo.y() <= hi.y() && lo.z() <= hi.z())) return false;
+        if (!(lo.x() <= hi.x() && lo.y() <= hi.y() && lo.z() <= hi.z())
+                || !Float.isFinite(lo.y()) || !Float.isFinite(hi.y())) return Double.NEGATIVE_INFINITY;
         // Enlarge the footprint by the full allowed eye travel. A circumscribed sphere can
         // include the viewer even when a long, narrow patch lies entirely beyond the ridge.
         double x0 = lo.x() - x - marginXZ, x1 = hi.x() - x + marginXZ;
         double z0 = lo.z() - z - marginXZ, z1 = hi.z() - z + marginXZ;
         double dx = Math.max(0, Math.max(x0, -x1)), dz = Math.max(0, Math.max(z0, -z1));
         double squared = dx * dx + dz * dz;
-        if (!(squared > nearestBand * nearestBand)) return false;
+        if (!(squared > nearestBand * nearestBand)) return Double.NEGATIVE_INFINITY;
         double near = Math.sqrt(squared);
         double far = Math.sqrt(Math.max(x0 * x0, x1 * x1) + Math.max(z0 * z0, z1 * z1));
-        if (!Double.isFinite(far)) return false;
+        if (!Double.isFinite(far)) return Double.NEGATIVE_INFINITY;
         int band = 0;
         while (band + 1 < ranges.length && ranges[band + 1] < near) band++;
         double eye = second ? secondY : y;
         double low = (lo.y() - marginY - eye) / far;
         if (second) {
             double lowerLimit = Double.isFinite(solidBase) ? Math.max(clipHeight, solidBase) : clipHeight;
-            if (!(low > 0) || eye - marginY + (clipStart - marginXZ) * low <= lowerLimit) return false;
+            if (!(low > 0) || eye - marginY + (clipStart - marginXZ) * low <= lowerLimit) return Double.NEGATIVE_INFINITY;
         } else if (Double.isFinite(solidBase) && eye - marginY < solidBase) {
             // Even rising rays might pass underneath the surveyed volume.
-            return false;
+            return Double.NEGATIVE_INFINITY;
         } else if (!(low > 0)) {
             // The blocker lies no farther away than ranges[band]. Interpolate along the
             // lowest possible descending segment, including targets straddling the base.
             double bottom = eye - marginY;
             if (bottom < solidBase || bottom + Math.min(0, lo.y() - bottom) * ranges[band] / near < solidBase)
-                return false;
+                return Double.NEGATIVE_INFINITY;
         }
-        double rise = hi.y() + marginY - eye;
-        double high = rise / (rise < 0 ? far : near);
+        double rise = minimumUsefulHeight + marginY - eye;
+        double required = rise / (rise < 0 ? far : near);
         // The two tangent corners bound every ray. When the box straddles the X axis
         // both corners lie on the nearer edge. Unwrap the interval across negative X.
         double startX = z0 >= 0 ? x1 : z1 <= 0 ? x0 : x0 > 0 ? x0 : x1;
@@ -230,11 +244,15 @@ public final class TerrainHorizon3D {
         int first = (int) Math.floor(start * toBin), last = (int) Math.floor(end * toBin);
         double[] horizon = second ? secondary : tops;
         int base = band * bins, bin = Math.floorMod(first, bins);
+        double slope = Double.POSITIVE_INFINITY;
         for (int i = first; i <= last; i++) {
-            if (high >= horizon[base + bin]) return false;
+            slope = Math.min(slope, horizon[base + bin]);
+            if (required >= slope) return Double.NEGATIVE_INFINITY;
             if (++bin == bins) bin = 0;
         }
-        return true;
+        // Each direction can have a different blocker. Use the lowest silhouette over
+        // the entire box and the nearer (rising) or farther (falling) end of its footprint.
+        return eye - marginY + slope * (slope < 0 ? far : near);
     }
 
 }

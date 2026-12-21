@@ -1,8 +1,5 @@
 package io.github.libfdx.tests.utils.autotest;
 
-import io.github.libfdx.tests.utils.shared.TestFpsLogger;
-import io.github.libfdx.tests.utils.shared.TestReadiness;
-import io.github.libfdx.tests.utils.testselector.TestSelector;
 import io.github.libfdx.Fdx;
 import io.github.libfdx.application.Application;
 import io.github.libfdx.application.ApplicationAdapter;
@@ -10,17 +7,19 @@ import io.github.libfdx.application.ApplicationListener;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.display.Display;
 import io.github.libfdx.graphics.GraphicsContext;
+import io.github.libfdx.tests.utils.shared.TestFpsLogger;
+import io.github.libfdx.tests.utils.shared.TestReadiness;
+import io.github.libfdx.tests.utils.testselector.TestSelector;
 import io.github.libfdx.ui.Ui;
-import io.github.libfdx.ui.UiColor;
-import io.github.libfdx.ui.UiDrawable;
-import io.github.libfdx.ui.UiFont;
-import io.github.libfdx.ui.UiModifier;
 import io.github.libfdx.ui.UiRoot;
 import io.github.libfdx.ui.UiScope;
-import io.github.libfdx.ui.UiStyle;
-import io.github.libfdx.ui.UiTextStyle;
 import io.github.libfdx.ui.UiTheme;
 import io.github.libfdx.ui.UiToolkit;
+import io.github.libfdx.ui.style.UiColor;
+import io.github.libfdx.ui.style.UiDrawable;
+import io.github.libfdx.ui.style.UiStyle;
+import io.github.libfdx.ui.style.UiTextStyle;
+import io.github.libfdx.ui.text.UiFont;
 import java.util.ArrayList;
 import java.util.List;
 

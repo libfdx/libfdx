@@ -16,6 +16,41 @@ tasks.register<Exec>("test_ci_gradle") {
     commandLine("bash", ".github/scripts/test-gradle.sh")
 }
 
+val checkPackageLayout = tasks.register("check_package_layout") {
+    group = "verification"
+    description = "Checks libFDX Java package paths and the g3d and camera package rules."
+    val sources = fileTree("libfdx") {
+        include("**/src/*/java/**/*.java")
+        exclude("**/build/**", "**/module-info.java")
+    }
+    inputs.files(sources).withPathSensitivity(PathSensitivity.RELATIVE)
+    doLast {
+        val sourceRoot = Regex("""^.*/src/[^/]+/java/""")
+        val declaration = Regex("""^\s*package\s+([\w.]+)\s*;""")
+        val problems = mutableListOf<String>()
+        for (source in sources) {
+            val expected = source.invariantSeparatorsPath
+                .replaceFirst(sourceRoot, "")
+                .substringBeforeLast('/', "").replace('/', '.')
+            val actual = source.useLines { lines ->
+                lines.firstNotNullOfOrNull { declaration.find(it)?.groupValues?.get(1) }
+            }
+            if (actual != expected) {
+                problems.add("$source should declare package $expected")
+            } else if (actual == "io.github.libfdx.graphics.g3d" && source.name != "package-info.java") {
+                problems.add("$source belongs in a g3d topic subpackage")
+            } else if (actual == "io.github.libfdx.graphics.camera" && "Viewport" in source.nameWithoutExtension) {
+                problems.add("$source belongs in graphics.camera.viewport")
+            }
+        }
+        check(problems.isEmpty()) { problems.sorted().joinToString("\n") }
+    }
+}
+
+tasks.named("check") {
+    dependsOn(checkPackageLayout)
+}
+
 // Platform adapters have their own toolchains and launch tasks.
 val jvmTestProjects = project(":libfdx:framework").subprojects +
     project(":libfdx:extensions").subprojects +
@@ -25,6 +60,7 @@ val jvmTestProjects = project(":libfdx:framework").subprojects +
 
 tasks.register("test_jvm") {
     group = "verification"
+    dependsOn(checkPackageLayout)
     description = "Runs framework, extension and desktop JVM tests without the GPU lifecycle suite."
     // Use task paths so Gradle discovers the suites even with configuration on demand.
     val suites = jvmTestProjects

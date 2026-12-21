@@ -1,6 +1,6 @@
 package io.github.libfdx.backend.web;
 
-import io.github.libfdx.core.FdxFuture;
+import io.github.libfdx.core.concurrent.FdxFuture;
 import io.github.libfdx.runtime.core.shader.*;
 import io.github.libfdx.runtime.core.shader.internal.NativeRuntimeShaderResultEnvelope;
 import java.util.ArrayDeque;

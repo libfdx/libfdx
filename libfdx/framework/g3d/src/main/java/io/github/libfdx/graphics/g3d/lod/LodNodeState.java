@@ -1,9 +1,9 @@
 package io.github.libfdx.graphics.g3d.lod;
 
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.graphics.g3d.DefaultModelInstance;
-import io.github.libfdx.graphics.g3d.ModelNode;
-import io.github.libfdx.graphics.g3d.ModelNodePart;
+import io.github.libfdx.graphics.g3d.animation.DefaultModelInstance;
+import io.github.libfdx.graphics.g3d.animation.ModelNodePart;
+import io.github.libfdx.graphics.g3d.model.ModelNode;
 import io.github.libfdx.math.Matrix4;
 
 /** Snapshot of a node's identity, topology and default pose; root motion remains unrestricted. */
@@ -29,7 +29,7 @@ final class LodNodeState {
     }
 
     boolean unchanged(DefaultModelInstance instance, Matrix4 scratch, float[] values,
-            java.util.function.BiPredicate<io.github.libfdx.graphics.g3d.Material,io.github.libfdx.graphics.g3d.Material> replacement) {
+            java.util.function.BiPredicate<io.github.libfdx.graphics.g3d.material.Material,io.github.libfdx.graphics.g3d.material.Material> replacement) {
         if (!supported || id.isEmpty() || !instance.hasNode(id)
                 || node.children().size() != children.length || node.parts().size() != parts.length) return false;
         for (int i = 0; i < children.length; i++) if (node.children().get(i) != children[i]) return false;

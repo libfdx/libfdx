@@ -2,7 +2,7 @@ package io.github.libfdx.graphics.shadergraph.ui;
 
 import io.github.libfdx.graphics.shader.reflection.ShaderValueKind;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphPort;
-import io.github.libfdx.graphics.shadergraph.model.ShaderGraphTypeKind;
+import io.github.libfdx.graphics.shadergraph.model.type.ShaderGraphTypeKind;
 import io.github.libfdx.graphics.shadergraph.node.ShaderNode;
 import io.github.libfdx.graphics.shadergraph.node.ShaderNodePropertyKind;
 import io.github.libfdx.graphics.shadergraph.standard.StandardShaderNodes;

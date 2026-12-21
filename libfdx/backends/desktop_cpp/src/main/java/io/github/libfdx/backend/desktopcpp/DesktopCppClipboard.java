@@ -1,6 +1,6 @@
 package io.github.libfdx.backend.desktopcpp;
 
-import io.github.libfdx.input.Clipboard;
+import io.github.libfdx.input.clipboard.Clipboard;
 
 /** GLFW clipboard with managed UTF-8 conversion at the native boundary. */
 final class DesktopCppClipboard implements Clipboard {

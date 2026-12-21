@@ -3,13 +3,13 @@ package io.github.libfdx.tests.utils.uikittest.showcase;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.graphics.g2d.TextureRegion;
 import io.github.libfdx.ui.Ui;
-import io.github.libfdx.ui.UiColor;
-import io.github.libfdx.ui.UiDrawable;
-import io.github.libfdx.ui.UiFont;
-import io.github.libfdx.ui.UiNinePatch;
-import io.github.libfdx.ui.UiStyle;
-import io.github.libfdx.ui.UiTextStyle;
 import io.github.libfdx.ui.UiTheme;
+import io.github.libfdx.ui.style.UiColor;
+import io.github.libfdx.ui.style.UiDrawable;
+import io.github.libfdx.ui.style.UiNinePatch;
+import io.github.libfdx.ui.style.UiStyle;
+import io.github.libfdx.ui.style.UiTextStyle;
+import io.github.libfdx.ui.text.UiFont;
 
 /** Defines the showcase palettes and verifies their text contrast. */
 public final class UiKitShowcaseThemes {

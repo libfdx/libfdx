@@ -1,6 +1,7 @@
 package io.github.libfdx.graphics.shader.target;
 
 import io.github.libfdx.core.FdxException;
+import io.github.libfdx.graphics.shader.target.artifact.ShaderArtifactFormats;
 
 /**
  * Exact built-in provider consumer environments.

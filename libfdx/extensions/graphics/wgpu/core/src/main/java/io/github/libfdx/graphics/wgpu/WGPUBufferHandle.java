@@ -3,8 +3,8 @@ package io.github.libfdx.graphics.wgpu;
 import com.github.xpenatan.webgpu.WGPUBuffer;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.core.ProviderId;
-import io.github.libfdx.graphics.Buffer;
-import io.github.libfdx.graphics.BufferUsage;
+import io.github.libfdx.graphics.buffer.Buffer;
+import io.github.libfdx.graphics.buffer.BufferUsage;
 
 /**
  * Represents a WGPU buffer handle.

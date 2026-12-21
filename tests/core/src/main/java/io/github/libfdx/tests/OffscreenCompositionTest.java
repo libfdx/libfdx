@@ -1,12 +1,29 @@
 package io.github.libfdx.tests;
 
-import io.github.libfdx.tests.utils.shared.GraphicsParityTest;
-
 import io.github.libfdx.Fdx;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.graphics.*;
+import io.github.libfdx.graphics.GraphicsFrame;
+import io.github.libfdx.graphics.buffer.Buffer;
+import io.github.libfdx.graphics.buffer.BufferDescriptor;
 import io.github.libfdx.graphics.g2d.TextureBlitter;
+import io.github.libfdx.graphics.pass.LoadOp;
+import io.github.libfdx.graphics.pass.RenderPass;
+import io.github.libfdx.graphics.pass.RenderPassDescriptor;
+import io.github.libfdx.graphics.pass.StoreOp;
+import io.github.libfdx.graphics.pipeline.RenderPipeline;
+import io.github.libfdx.graphics.pipeline.RenderPipelineDescriptor;
+import io.github.libfdx.graphics.pipeline.RenderTargetLayout;
 import io.github.libfdx.graphics.shader.*;
+import io.github.libfdx.graphics.target.OffscreenTarget;
+import io.github.libfdx.graphics.target.RenderPassColorAttachment;
+import io.github.libfdx.graphics.target.RenderPassDepthStencilAttachment;
+import io.github.libfdx.graphics.texture.Texture;
+import io.github.libfdx.graphics.texture.TextureFilter;
+import io.github.libfdx.graphics.texture.TextureFormat;
+import io.github.libfdx.graphics.vertex.VertexAttribute;
+import io.github.libfdx.graphics.vertex.VertexFormat;
+import io.github.libfdx.graphics.vertex.VertexLayout;
+import io.github.libfdx.tests.utils.shared.GraphicsParityTest;
 
 /** Asymmetric translucent quadrants, explicit clear, stored depth, chained composition, resolve and repeated resize. */
 public final class OffscreenCompositionTest extends GraphicsParityTest

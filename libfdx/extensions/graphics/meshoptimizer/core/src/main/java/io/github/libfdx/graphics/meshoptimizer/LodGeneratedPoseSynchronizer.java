@@ -1,7 +1,13 @@
 package io.github.libfdx.graphics.meshoptimizer;
 
-import io.github.libfdx.graphics.g3d.*;
+import io.github.libfdx.graphics.g3d.animation.CpuMorphModelAnimator;
+import io.github.libfdx.graphics.g3d.animation.DefaultModelInstance;
+import io.github.libfdx.graphics.g3d.animation.ModelNodePart;
 import io.github.libfdx.graphics.g3d.lod.ModelLodSynchronizer;
+import io.github.libfdx.graphics.g3d.model.ModelInstance;
+import io.github.libfdx.graphics.g3d.model.ModelNode;
+import io.github.libfdx.graphics.g3d.skinning.Bone;
+import io.github.libfdx.graphics.g3d.skinning.Skin;
 
 /** Validates generated hierarchy/skin mappings and copies instance pose/material state, not playback. */
 final class LodGeneratedPoseSynchronizer implements ModelLodSynchronizer {

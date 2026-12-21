@@ -1,13 +1,13 @@
 package io.github.libfdx.graphics.g3d.lod;
 
-import io.github.libfdx.collections.Array;
-import io.github.libfdx.collections.ArrayView;
-import io.github.libfdx.collections.ObjectSet;
-import io.github.libfdx.graphics.g3d.DefaultModelInstance;
-import io.github.libfdx.graphics.g3d.Material;
-import io.github.libfdx.graphics.g3d.Model;
-import io.github.libfdx.graphics.g3d.ModelInstance;
-import io.github.libfdx.graphics.g3d.ModelNode;
+import io.github.libfdx.collections.array.Array;
+import io.github.libfdx.collections.array.ArrayView;
+import io.github.libfdx.collections.set.ObjectSet;
+import io.github.libfdx.graphics.g3d.animation.DefaultModelInstance;
+import io.github.libfdx.graphics.g3d.material.Material;
+import io.github.libfdx.graphics.g3d.model.Model;
+import io.github.libfdx.graphics.g3d.model.ModelInstance;
+import io.github.libfdx.graphics.g3d.model.ModelNode;
 import io.github.libfdx.math.Matrix4;
 
 /** Default safety guard; custom pose/material mappings opt into an explicit synchronizer. */

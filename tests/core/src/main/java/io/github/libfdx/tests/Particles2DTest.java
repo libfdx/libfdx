@@ -1,24 +1,28 @@
 package io.github.libfdx.tests;
 
-import io.github.libfdx.tests.utils.shared.FramebufferCapture;
-import io.github.libfdx.tests.utils.shared.ParticleTestTiming;
-
 import io.github.libfdx.Fdx;
 import io.github.libfdx.application.Application;
 import io.github.libfdx.application.ApplicationAdapter;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.core.Logger;
+import io.github.libfdx.core.logging.Logger;
 import io.github.libfdx.display.Display;
-import io.github.libfdx.graphics.*;
+import io.github.libfdx.graphics.GraphicsContext;
+import io.github.libfdx.graphics.GraphicsFrame;
 import io.github.libfdx.graphics.camera.Camera;
 import io.github.libfdx.graphics.camera.CameraProjection;
-import io.github.libfdx.graphics.g2d.ParticleEmitter2D;
-import io.github.libfdx.graphics.g2d.ParticlePresets2D;
-import io.github.libfdx.graphics.particles.ParticleVolume;
+import io.github.libfdx.graphics.g2d.particle.ParticleEmitter2D;
+import io.github.libfdx.graphics.g2d.particle.ParticlePresets2D;
 import io.github.libfdx.graphics.particles.ParticleSolidRenderer;
+import io.github.libfdx.graphics.particles.ParticleVolume;
 import io.github.libfdx.graphics.particles.ParticleVolumeRenderer;
-import io.github.libfdx.math.Matrix4;
+import io.github.libfdx.graphics.pass.LoadOp;
+import io.github.libfdx.graphics.pass.RenderPass;
+import io.github.libfdx.graphics.pass.RenderPassDescriptor;
+import io.github.libfdx.graphics.pass.StoreOp;
 import io.github.libfdx.math.ClipDepthRange;
+import io.github.libfdx.math.Matrix4;
+import io.github.libfdx.tests.utils.shared.FramebufferCapture;
+import io.github.libfdx.tests.utils.shared.ParticleTestTiming;
 import io.github.libfdx.tests.utils.shared.TestFpsLogger;
 
 /** 2D particles deposited into a density field and integrated without sprite artwork. */

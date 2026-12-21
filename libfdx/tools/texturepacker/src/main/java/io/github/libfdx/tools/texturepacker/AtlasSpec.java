@@ -1,6 +1,6 @@
 package io.github.libfdx.tools.texturepacker;
 
-import io.github.libfdx.assets.loaders.AtlasData;
+import io.github.libfdx.assets.loaders.atlas.AtlasData;
 import java.nio.file.Path;
 
 /**

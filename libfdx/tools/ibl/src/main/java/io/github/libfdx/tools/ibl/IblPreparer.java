@@ -1,6 +1,6 @@
 package io.github.libfdx.tools.ibl;
 
-import io.github.libfdx.graphics.g3d.ImageBasedLightingData;
+import io.github.libfdx.graphics.g3d.lighting.ImageBasedLightingData;
 
 /** Deterministic offline cosine/GGX environment convolution and correlated Smith split-sum integration.
  * All inputs use linear RGB with the application's working primaries. This CPU tool allocates and can

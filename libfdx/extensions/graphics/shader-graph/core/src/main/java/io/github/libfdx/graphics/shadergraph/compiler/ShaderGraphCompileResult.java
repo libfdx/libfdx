@@ -1,7 +1,10 @@
 package io.github.libfdx.graphics.shadergraph.compiler;
 
-import io.github.libfdx.graphics.shadergraph.ir.ShaderIrModule;
 import io.github.libfdx.core.FdxException;
+import io.github.libfdx.graphics.shadergraph.compiler.diagnostic.ShaderGraphDiagnostic;
+import io.github.libfdx.graphics.shadergraph.compiler.diagnostic.ShaderGraphDiagnosticSeverity;
+import io.github.libfdx.graphics.shadergraph.compiler.diagnostic.ShaderSourceSpan;
+import io.github.libfdx.graphics.shadergraph.ir.ShaderIrModule;
 
 /**
  * Immutable result of graph semantic compilation and canonical WGSL emission.

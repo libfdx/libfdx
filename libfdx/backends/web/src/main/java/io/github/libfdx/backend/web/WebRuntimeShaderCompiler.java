@@ -8,7 +8,7 @@ import io.github.libfdx.runtime.core.shader.RuntimeShaderCompileTarget;
 import io.github.libfdx.runtime.core.shader.RuntimeShaderCompiler;
 import io.github.libfdx.runtime.core.shader.internal.NativeRuntimeShaderResultEnvelope;
 import org.teavm.jso.JSBody;
-import io.github.libfdx.core.FdxFuture;
+import io.github.libfdx.core.concurrent.FdxFuture;
 import java.util.function.Consumer;
 
 /**

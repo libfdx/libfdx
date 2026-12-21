@@ -2,9 +2,9 @@ package io.github.libfdx.backend.web;
 
 import io.github.libfdx.input.DefaultInput;
 import io.github.libfdx.input.Key;
-import io.github.libfdx.input.TextInputController;
-import io.github.libfdx.input.TextInputRequest;
-import io.github.libfdx.input.TextInputType;
+import io.github.libfdx.input.text.TextInputController;
+import io.github.libfdx.input.text.TextInputRequest;
+import io.github.libfdx.input.text.TextInputType;
 import org.teavm.jso.JSBody;
 import org.teavm.jso.JSFunctor;
 import org.teavm.jso.JSObject;

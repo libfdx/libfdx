@@ -3,12 +3,12 @@ package io.github.libfdx.graphics.wgpu;
 import com.github.xpenatan.webgpu.WGPUPipelineLayout;
 import com.github.xpenatan.webgpu.WGPUBindGroupLayout;
 import com.github.xpenatan.webgpu.WGPURenderPipeline;
-import io.github.libfdx.collections.Array;
+import io.github.libfdx.collections.array.Array;
 import io.github.libfdx.core.ProviderId;
-import io.github.libfdx.graphics.RenderPipeline;
-import io.github.libfdx.graphics.RenderTargetLayout;
 import io.github.libfdx.graphics.internal.DrawValidation;
 import io.github.libfdx.graphics.internal.ShaderRenderBindings;
+import io.github.libfdx.graphics.pipeline.RenderPipeline;
+import io.github.libfdx.graphics.pipeline.RenderTargetLayout;
 
 /**
  * Represents a WGPU render pipeline handle.

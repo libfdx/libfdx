@@ -1,6 +1,6 @@
 package io.github.libfdx.tools.ibl;
 
-import io.github.libfdx.graphics.g3d.ImageBasedLightingData;
+import io.github.libfdx.graphics.g3d.lighting.ImageBasedLightingData;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;

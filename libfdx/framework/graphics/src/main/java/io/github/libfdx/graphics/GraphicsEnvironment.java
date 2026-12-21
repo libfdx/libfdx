@@ -1,6 +1,7 @@
 package io.github.libfdx.graphics;
 
 import io.github.libfdx.display.Display;
+import io.github.libfdx.graphics.attachment.NativeWindow;
 
 /**
  * Defines the contract for graphics environment implementations.

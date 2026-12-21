@@ -17,7 +17,7 @@
 // Adapted from libGDX Sprite, MathUtils and SpriteBatch for the libFDX CPU benchmark.
 package io.github.libfdx.benchmark.graphics;
 
-import io.github.libfdx.graphics.Texture;
+import io.github.libfdx.graphics.texture.Texture;
 
 /** Per-object, dirty-vertex workload for the libFDX CPU sprite benchmark. */
 final class CpuSprite {

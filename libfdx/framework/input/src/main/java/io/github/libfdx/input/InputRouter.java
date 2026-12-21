@@ -1,5 +1,11 @@
 package io.github.libfdx.input;
 
+import io.github.libfdx.input.event.InputEvent;
+import io.github.libfdx.input.event.KeyEvent;
+import io.github.libfdx.input.event.PointerEvent;
+import io.github.libfdx.input.event.TextInputEvent;
+import io.github.libfdx.input.event.TouchEvent;
+
 /**
  * Opt-in ordered routing. Register this processor with Input, then put UI before
  * gameplay inside this router. A handled event stops traversal, except key,

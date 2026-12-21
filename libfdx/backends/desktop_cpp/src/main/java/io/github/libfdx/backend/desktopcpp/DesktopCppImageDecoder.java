@@ -2,7 +2,7 @@ package io.github.libfdx.backend.desktopcpp;
 
 import com.github.xpenatan.jnative.interop.NativeImport;
 import com.github.xpenatan.jnative.interop.NativeInclude;
-import io.github.libfdx.assets.loaders.ImageData;
+import io.github.libfdx.assets.loaders.image.ImageData;
 import io.github.libfdx.core.FdxException;
 import java.nio.ByteBuffer;
 

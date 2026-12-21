@@ -1,13 +1,13 @@
 package io.github.libfdx.audio.web;
 
-import io.github.libfdx.audio.PcmData;
-import io.github.libfdx.audio.PooledAudio;
 import io.github.libfdx.audio.BufferedMusic;
-import io.github.libfdx.audio.MusicBuffering;
-import io.github.libfdx.audio.PcmStream;
+import io.github.libfdx.audio.PooledAudio;
+import io.github.libfdx.audio.music.MusicBuffering;
+import io.github.libfdx.audio.pcm.PcmData;
+import io.github.libfdx.audio.pcm.PcmStream;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.core.FdxFuture;
 import io.github.libfdx.core.ProviderId;
+import io.github.libfdx.core.concurrent.FdxFuture;
 import org.teavm.jso.JSBody;
 import org.teavm.jso.JSFunctor;
 import org.teavm.jso.JSObject;

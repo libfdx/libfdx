@@ -1,7 +1,7 @@
 package io.github.libfdx.graphics.shader.internal;
 
-import io.github.libfdx.core.FdxFuture;
-import io.github.libfdx.core.FdxTask;
+import io.github.libfdx.core.concurrent.FdxFuture;
+import io.github.libfdx.core.concurrent.FdxTask;
 import java.util.function.Consumer;
 import java.util.function.Function;
 

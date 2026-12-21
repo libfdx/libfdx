@@ -5,6 +5,9 @@ import io.github.libfdx.core.ProviderId;
 import io.github.libfdx.graphics.shader.*;
 import io.github.libfdx.graphics.shader.reflection.ShaderReflection;
 import io.github.libfdx.graphics.shader.target.*;
+import io.github.libfdx.graphics.shader.target.artifact.ShaderArtifactFormats;
+import io.github.libfdx.graphics.shader.target.artifact.ShaderArtifactStage;
+import io.github.libfdx.graphics.shader.target.verification.ShaderVerificationRequirement;
 import io.github.libfdx.runtime.core.RuntimeCore;
 
 /** Individually linked compute entry points with the same retained-program lifetime as render modules. */

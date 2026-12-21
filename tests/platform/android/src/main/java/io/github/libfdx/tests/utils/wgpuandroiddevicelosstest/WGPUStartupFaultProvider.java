@@ -3,10 +3,10 @@ package io.github.libfdx.tests.utils.wgpuandroiddevicelosstest;
 import android.os.Process;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.core.ProviderId;
-import io.github.libfdx.graphics.GraphicsAttachment;
-import io.github.libfdx.graphics.GraphicsAttachmentProvider;
-import io.github.libfdx.graphics.GraphicsAttachmentRequirements;
 import io.github.libfdx.graphics.GraphicsEnvironment;
+import io.github.libfdx.graphics.attachment.GraphicsAttachment;
+import io.github.libfdx.graphics.attachment.GraphicsAttachmentProvider;
+import io.github.libfdx.graphics.attachment.GraphicsAttachmentRequirements;
 import java.util.concurrent.CountDownLatch;
 
 /** Launcher-only fault injection after a real native context/surface has been initialized. */

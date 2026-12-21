@@ -1,8 +1,8 @@
 package io.github.libfdx.samples.orbitscene;
 
-import io.github.libfdx.graphics.Texture;
 import io.github.libfdx.graphics.camera.Camera;
-import io.github.libfdx.graphics.g3d.BillboardRenderer3D;
+import io.github.libfdx.graphics.g3d.effect.BillboardRenderer3D;
+import io.github.libfdx.graphics.texture.Texture;
 import io.github.libfdx.math.Matrix4;
 import io.github.libfdx.math.Vector3;
 import java.nio.ByteBuffer;

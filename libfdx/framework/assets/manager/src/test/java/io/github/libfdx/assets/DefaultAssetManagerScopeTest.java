@@ -2,7 +2,7 @@ package io.github.libfdx.assets;
 
 import io.github.libfdx.core.Disposable;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.core.FdxFuture;
+import io.github.libfdx.core.concurrent.FdxFuture;
 import io.github.libfdx.files.FileHandle;
 import io.github.libfdx.files.FileSystem;
 import org.junit.jupiter.api.AfterEach;

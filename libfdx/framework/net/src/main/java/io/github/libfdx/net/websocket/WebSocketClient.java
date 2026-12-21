@@ -1,6 +1,6 @@
 package io.github.libfdx.net.websocket;
 
-import io.github.libfdx.core.FdxFuture;
+import io.github.libfdx.core.concurrent.FdxFuture;
 
 /**
  * Opens WebSocket connections asynchronously.

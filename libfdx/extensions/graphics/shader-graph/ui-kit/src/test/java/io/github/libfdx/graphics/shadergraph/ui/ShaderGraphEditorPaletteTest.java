@@ -5,7 +5,7 @@ import io.github.libfdx.graphics.shadergraph.model.ShaderGraphBuilder;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphId;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphKind;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphPort;
-import io.github.libfdx.graphics.shadergraph.model.ShaderGraphType;
+import io.github.libfdx.graphics.shadergraph.model.type.ShaderGraphType;
 import io.github.libfdx.graphics.shadergraph.node.ShaderNode;
 import java.util.Arrays;
 import java.util.List;

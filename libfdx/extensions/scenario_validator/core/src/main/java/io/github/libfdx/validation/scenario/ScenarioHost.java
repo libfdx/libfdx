@@ -1,10 +1,13 @@
 package io.github.libfdx.validation.scenario;
 
-import io.github.libfdx.collections.Array;
-import io.github.libfdx.collections.ArrayView;
-import io.github.libfdx.collections.ObjectIterator;
-import io.github.libfdx.collections.ObjectMap;
-import io.github.libfdx.collections.OrderedMap;
+import io.github.libfdx.collections.array.Array;
+import io.github.libfdx.collections.array.ArrayView;
+import io.github.libfdx.collections.iteration.ObjectIterator;
+import io.github.libfdx.collections.map.ObjectMap;
+import io.github.libfdx.collections.map.OrderedMap;
+import io.github.libfdx.validation.scenario.capture.ScenarioCapture;
+import io.github.libfdx.validation.scenario.capture.ScenarioCaptureDriver;
+import io.github.libfdx.validation.scenario.capture.ScenarioCapturePolicy;
 
 /**
  * Represents a scenario host.

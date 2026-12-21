@@ -5,7 +5,7 @@ import io.github.libfdx.application.ApplicationAdapter;
 import io.github.libfdx.backend.web.WebApplicationBackend;
 import io.github.libfdx.backend.web.WebApplicationConfig;
 import io.github.libfdx.backend.web.WebDiagnostics;
-import io.github.libfdx.backend.web.WebGeneratedAssets;
+import io.github.libfdx.backend.web.project.WebGeneratedAssets;
 import io.github.libfdx.runtime.core.RuntimeCore;
 import org.teavm.jso.JSBody;
 import org.teavm.jso.JSFunctor;

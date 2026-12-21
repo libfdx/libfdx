@@ -1,5 +1,7 @@
 package io.github.libfdx.backend.psp;
 
+import io.github.libfdx.backend.psp.project.PspProject;
+import io.github.libfdx.backend.psp.project.PspProjectWriter;
 import java.io.IOException;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;

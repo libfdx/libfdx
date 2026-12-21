@@ -1,6 +1,8 @@
 package io.github.libfdx.graphics;
 
 import io.github.libfdx.core.FdxException;
+import io.github.libfdx.graphics.attachment.GraphicsAttachment;
+import io.github.libfdx.graphics.attachment.GraphicsAttachmentReadiness;
 import io.github.libfdx.math.ClipDepthRange;
 
 /**

@@ -1,6 +1,6 @@
 package io.github.libfdx.tools.project.generator.web;
 
-import io.github.libfdx.tools.project.generator.GeneratedProject;
+import io.github.libfdx.tools.project.generator.output.GeneratedProject;
 import io.github.libfdx.tools.project.generator.ui.ProjectExportRequest;
 import io.github.libfdx.tools.project.generator.ui.ProjectExportResult;
 import io.github.libfdx.tools.project.generator.ui.ProjectExportTarget;

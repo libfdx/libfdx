@@ -3,11 +3,11 @@ package io.github.libfdx.backend.desktopcpp;
 import com.github.xpenatan.jnative.interop.NativeImport;
 import com.github.xpenatan.jnative.interop.NativeInclude;
 
-import io.github.libfdx.input.Cursor;
-import io.github.libfdx.input.CursorShape;
 import io.github.libfdx.input.DefaultInput;
 import io.github.libfdx.input.Key;
 import io.github.libfdx.input.MouseButton;
+import io.github.libfdx.input.cursor.Cursor;
+import io.github.libfdx.input.cursor.CursorShape;
 
 /** Drains GLFW events on the application thread and owns its native cursor. */
 @NativeInclude("libfdx_jnative.hpp")

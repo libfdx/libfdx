@@ -2,6 +2,7 @@ package io.github.libfdx.graphics.shader.target;
 
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.graphics.internal.PortableSha256;
+import io.github.libfdx.graphics.shader.target.verification.ShaderVerifierId;
 
 /**
  * Canonical cache-key construction for target compilation and verification.

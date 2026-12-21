@@ -1,7 +1,7 @@
 package io.github.libfdx.tools.project.generator.web;
 
-import io.github.libfdx.tools.project.generator.GeneratedFile;
-import io.github.libfdx.tools.project.generator.GeneratedProject;
+import io.github.libfdx.tools.project.generator.output.GeneratedFile;
+import io.github.libfdx.tools.project.generator.output.GeneratedProject;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;

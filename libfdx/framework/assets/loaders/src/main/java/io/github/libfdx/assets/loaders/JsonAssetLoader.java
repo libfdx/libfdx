@@ -4,7 +4,7 @@ import io.github.libfdx.assets.AssetDescriptor;
 import io.github.libfdx.assets.AssetLoadContext;
 import io.github.libfdx.assets.AssetLoader;
 import io.github.libfdx.assets.AssetManager;
-import io.github.libfdx.core.FdxFuture;
+import io.github.libfdx.core.concurrent.FdxFuture;
 import io.github.libfdx.json.JsonReader;
 import io.github.libfdx.json.JsonValue;
 

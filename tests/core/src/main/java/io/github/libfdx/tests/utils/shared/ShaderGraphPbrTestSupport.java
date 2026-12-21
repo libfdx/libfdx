@@ -1,8 +1,8 @@
 package io.github.libfdx.tests.utils.shared;
 
-import io.github.libfdx.graphics.g3d.StandardPbrTechnique;
 import io.github.libfdx.core.Disposable;
 import io.github.libfdx.graphics.GraphicsContext;
+import io.github.libfdx.graphics.g3d.pipeline.StandardPbrTechnique;
 import io.github.libfdx.graphics.shader.runtime.ShaderProvider;
 import io.github.libfdx.graphics.shadergraph.runtime.ShaderGraphProvider;
 

@@ -1,6 +1,6 @@
 package io.github.libfdx.tools.uipreview;
 
-import io.github.libfdx.graphics.GraphicsAttachmentProvider;
+import io.github.libfdx.graphics.attachment.GraphicsAttachmentProvider;
 import io.github.libfdx.ui.UiTheme;
 import java.nio.file.Path;
 import java.util.ArrayList;

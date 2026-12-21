@@ -1,5 +1,7 @@
 package io.github.libfdx.graphics.shader.runtime;
 
+import io.github.libfdx.graphics.shader.runtime.cache.ShaderCacheLayer;
+
 /**
  * Immutable, explicitly allocated diagnostic snapshot. Durations are wall-clock nanoseconds,
  * not CPU time or render stalls. Phase residence includes asynchronous waits; cache operations

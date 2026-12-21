@@ -4,7 +4,7 @@ import com.github.xpenatan.webgpu.WGPUBindGroupLayout;
 import com.github.xpenatan.webgpu.WGPUComputePipeline;
 import com.github.xpenatan.webgpu.WGPUPipelineLayout;
 import io.github.libfdx.core.ProviderId;
-import io.github.libfdx.graphics.ComputePipeline;
+import io.github.libfdx.graphics.pipeline.ComputePipeline;
 import io.github.libfdx.graphics.shader.reflection.ShaderResourceLayout;
 
 /**

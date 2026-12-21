@@ -1,6 +1,6 @@
 package io.github.libfdx.net.http;
 
-import io.github.libfdx.core.FdxFuture;
+import io.github.libfdx.core.concurrent.FdxFuture;
 
 /**
  * Sends HTTP requests asynchronously.

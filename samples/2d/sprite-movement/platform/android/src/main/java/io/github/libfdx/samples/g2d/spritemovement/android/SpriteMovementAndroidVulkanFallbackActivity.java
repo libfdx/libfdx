@@ -1,7 +1,7 @@
 package io.github.libfdx.samples.g2d.spritemovement.android;
 
 import io.github.libfdx.backend.android.AndroidGlesProvider;
-import io.github.libfdx.graphics.GraphicsAttachmentProvider;
+import io.github.libfdx.graphics.attachment.GraphicsAttachmentProvider;
 
 /**
  * Runs the 2D Sprite Movement sample with Vulkan and an OpenGL ES fallback.

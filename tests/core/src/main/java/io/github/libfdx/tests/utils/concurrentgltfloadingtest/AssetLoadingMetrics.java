@@ -2,6 +2,9 @@ package io.github.libfdx.tests.utils.concurrentgltfloadingtest;
 
 import io.github.libfdx.assets.*;
 import io.github.libfdx.core.*;
+import io.github.libfdx.core.concurrent.FdxFuture;
+import io.github.libfdx.core.concurrent.FdxTask;
+import io.github.libfdx.core.logging.Logger;
 import io.github.libfdx.files.*;
 import java.util.ArrayList;
 import java.util.Comparator;

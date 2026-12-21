@@ -2,16 +2,16 @@ package io.github.libfdx.tests.utils.spotlight3dtest;
 
 import io.github.libfdx.core.Disposable;
 import io.github.libfdx.graphics.GraphicsContext;
-import io.github.libfdx.graphics.g3d.DefaultModelInstance;
-import io.github.libfdx.graphics.g3d.Environment;
-import io.github.libfdx.graphics.g3d.Material;
-import io.github.libfdx.graphics.g3d.MaterialAttributes;
-import io.github.libfdx.graphics.g3d.Model;
-import io.github.libfdx.graphics.g3d.ModelBatch;
-import io.github.libfdx.graphics.g3d.ModelBuilder;
-import io.github.libfdx.graphics.g3d.ModelVertexUsage;
-import io.github.libfdx.graphics.g3d.PbrAttributes;
-import io.github.libfdx.graphics.g3d.SpotLight;
+import io.github.libfdx.graphics.g3d.animation.DefaultModelInstance;
+import io.github.libfdx.graphics.g3d.environment.Environment;
+import io.github.libfdx.graphics.g3d.lighting.SpotLight;
+import io.github.libfdx.graphics.g3d.material.Material;
+import io.github.libfdx.graphics.g3d.material.MaterialAttributes;
+import io.github.libfdx.graphics.g3d.material.PbrAttributes;
+import io.github.libfdx.graphics.g3d.model.Model;
+import io.github.libfdx.graphics.g3d.model.ModelBuilder;
+import io.github.libfdx.graphics.g3d.model.ModelVertexUsage;
+import io.github.libfdx.graphics.g3d.pipeline.ModelBatch;
 import io.github.libfdx.math.Color;
 
 import java.util.ArrayList;

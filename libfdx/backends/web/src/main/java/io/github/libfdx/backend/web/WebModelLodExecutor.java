@@ -1,9 +1,9 @@
 package io.github.libfdx.backend.web;
 
-import io.github.libfdx.graphics.meshoptimizer.ModelLodExecutor;
 import io.github.libfdx.graphics.meshoptimizer.ModelLodInput;
 import io.github.libfdx.graphics.meshoptimizer.ModelLodJob;
 import io.github.libfdx.graphics.meshoptimizer.ModelLodSettings;
+import io.github.libfdx.graphics.meshoptimizer.execution.ModelLodExecutor;
 
 /** Application-owned browser worker pool. One admitted model per slot, lazy worker startup,
  * termination on cancellation. No cooperative or caller-runs optimizer fallback. The browser

@@ -1,5 +1,6 @@
 package io.github.libfdx.graphics.shadergraph.standard;
 
+import io.github.libfdx.graphics.shader.reflection.ShaderScalarType;
 import io.github.libfdx.graphics.shadergraph.model.ShaderExpression;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraph;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphBuilder;
@@ -8,8 +9,7 @@ import io.github.libfdx.graphics.shadergraph.model.ShaderGraphLibrary;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphLiteral;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphParameter;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphParameterKind;
-import io.github.libfdx.graphics.shadergraph.model.ShaderGraphType;
-import io.github.libfdx.graphics.shader.reflection.ShaderScalarType;
+import io.github.libfdx.graphics.shadergraph.model.type.ShaderGraphType;
 
 /**
  * Provider-neutral standard function graphs used by renderer adapters and

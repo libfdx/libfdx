@@ -2,16 +2,16 @@ package io.github.libfdx.graphics.shadergraph.runtime;
 
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.graphics.shader.reflection.ShaderScalarType;
+import io.github.libfdx.graphics.shadergraph.compiler.ShaderGraphCompileOptions;
+import io.github.libfdx.graphics.shadergraph.compiler.ShaderGraphCompiler;
 import io.github.libfdx.graphics.shadergraph.model.ShaderExpression;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraph;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphBuilder;
-import io.github.libfdx.graphics.shadergraph.compiler.ShaderGraphCompileOptions;
-import io.github.libfdx.graphics.shadergraph.compiler.ShaderGraphCompiler;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphKind;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphLiteral;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphParameter;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphParameterKind;
-import io.github.libfdx.graphics.shadergraph.model.ShaderGraphType;
+import io.github.libfdx.graphics.shadergraph.model.type.ShaderGraphType;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

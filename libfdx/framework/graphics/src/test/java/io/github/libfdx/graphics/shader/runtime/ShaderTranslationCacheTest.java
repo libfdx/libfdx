@@ -1,8 +1,11 @@
 package io.github.libfdx.graphics.shader.runtime;
 
-import io.github.libfdx.core.FdxFuture;
+import io.github.libfdx.core.concurrent.FdxFuture;
 import io.github.libfdx.graphics.shader.internal.ShaderTranslationCache;
 import io.github.libfdx.graphics.shader.reflection.ShaderReflectionDecoderTest;
+import io.github.libfdx.graphics.shader.runtime.cache.ShaderCacheKey;
+import io.github.libfdx.graphics.shader.runtime.cache.ShaderCacheLayer;
+import io.github.libfdx.graphics.shader.runtime.cache.ShaderCacheStore;
 import io.github.libfdx.runtime.core.shader.*;
 import org.junit.jupiter.api.Test;
 import java.util.ArrayDeque;

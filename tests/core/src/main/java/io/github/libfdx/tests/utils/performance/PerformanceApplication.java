@@ -1,10 +1,10 @@
 package io.github.libfdx.tests.utils.performance;
 
-import io.github.libfdx.tests.utils.shared.TestReadiness;
-import io.github.libfdx.tests.utils.testselector.TestSelector;
 import io.github.libfdx.Fdx;
 import io.github.libfdx.application.ApplicationListener;
 import io.github.libfdx.core.FdxException;
+import io.github.libfdx.tests.utils.shared.TestReadiness;
+import io.github.libfdx.tests.utils.testselector.TestSelector;
 
 /** Optional, bounded measurement of an unchanged shared test scene. */
 public final class PerformanceApplication implements ApplicationListener {
@@ -166,7 +166,7 @@ public final class PerformanceApplication implements ApplicationListener {
         for (var feature : io.github.libfdx.graphics.GraphicsFeature.values())
             value.append(capabilities.supports(feature) ? '1' : '0');
         value.append(";formats=");
-        for (var format : io.github.libfdx.graphics.TextureFormat.values()) {
+        for (var format : io.github.libfdx.graphics.texture.TextureFormat.values()) {
             value.append(capabilities.supportsColorFormat(format) ? '1' : '0')
                     .append(capabilities.supportsDepthStencilFormat(format) ? '1' : '0')
                     .append(capabilities.supportsColorFiltering(format) ? '1' : '0')

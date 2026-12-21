@@ -4,16 +4,16 @@ import io.github.libfdx.Fdx;
 import io.github.libfdx.application.ApplicationAdapter;
 import io.github.libfdx.storage.KeyValueStore;
 import io.github.libfdx.ui.Ui;
-import io.github.libfdx.ui.UiAlign;
-import io.github.libfdx.ui.UiColor;
-import io.github.libfdx.ui.UiFonts;
 import io.github.libfdx.ui.UiIntState;
 import io.github.libfdx.ui.UiRoot;
 import io.github.libfdx.ui.UiScope;
-import io.github.libfdx.ui.UiStyle;
-import io.github.libfdx.ui.UiTextStyle;
 import io.github.libfdx.ui.UiTheme;
 import io.github.libfdx.ui.UiToolkit;
+import io.github.libfdx.ui.layout.UiAlign;
+import io.github.libfdx.ui.style.UiColor;
+import io.github.libfdx.ui.style.UiStyle;
+import io.github.libfdx.ui.style.UiTextStyle;
+import io.github.libfdx.ui.text.UiFonts;
 
 /** A two-team scoreboard that restores the match when the application reopens. */
 public final class ScoreboardApplication extends ApplicationAdapter {

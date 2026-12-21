@@ -1,23 +1,22 @@
 package io.github.libfdx.tests;
 
-import io.github.libfdx.tests.utils.shared.GraphicsParityTest;
-
 import io.github.libfdx.Fdx;
-import io.github.libfdx.ui.UiColor;
+import io.github.libfdx.tests.utils.shared.GraphicsParityTest;
 import io.github.libfdx.ui.UiCustomContent;
 import io.github.libfdx.ui.UiCustomContext;
-import io.github.libfdx.ui.UiDrawContext;
-import io.github.libfdx.ui.UiDrawFunction;
 import io.github.libfdx.ui.UiModifier;
 import io.github.libfdx.ui.UiPath;
 import io.github.libfdx.ui.UiPointerEvent;
-import io.github.libfdx.ui.UiPointerPhase;
-import io.github.libfdx.ui.UiPointerResult;
-import io.github.libfdx.ui.UiRect;
 import io.github.libfdx.ui.UiRoot;
 import io.github.libfdx.ui.UiScope;
-import io.github.libfdx.ui.UiSurfaceInput;
 import io.github.libfdx.ui.UiToolkit;
+import io.github.libfdx.ui.input.UiPointerPhase;
+import io.github.libfdx.ui.input.UiPointerResult;
+import io.github.libfdx.ui.input.UiSurfaceInput;
+import io.github.libfdx.ui.layout.UiRect;
+import io.github.libfdx.ui.render.UiDrawContext;
+import io.github.libfdx.ui.render.UiDrawFunction;
+import io.github.libfdx.ui.style.UiColor;
 
 /**
  * Renders the generic custom-surface, clipping, line, and path primitives

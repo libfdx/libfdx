@@ -1,7 +1,7 @@
 package io.github.libfdx.assets;
 
 import io.github.libfdx.core.Disposable;
-import io.github.libfdx.core.FdxFuture;
+import io.github.libfdx.core.concurrent.FdxFuture;
 
 /**
  * Application-owned asset loading driven by updates on the application thread.

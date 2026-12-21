@@ -13,16 +13,16 @@ import com.github.xpenatan.webgpu.WGPUTextureView;
 import com.github.xpenatan.webgpu.WGPUVectorRenderPassColorAttachment;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.core.ProviderId;
-import io.github.libfdx.graphics.CommandEncoder;
-import io.github.libfdx.graphics.Buffer;
-import io.github.libfdx.graphics.BufferUsage;
-import io.github.libfdx.graphics.ComputePass;
 import io.github.libfdx.graphics.GraphicsFeature;
-import io.github.libfdx.graphics.RenderPass;
-import io.github.libfdx.graphics.RenderPassColorAttachment;
-import io.github.libfdx.graphics.RenderPassCompatibility;
-import io.github.libfdx.graphics.RenderPassDepthStencilAttachment;
-import io.github.libfdx.graphics.RenderPassDescriptor;
+import io.github.libfdx.graphics.buffer.Buffer;
+import io.github.libfdx.graphics.buffer.BufferUsage;
+import io.github.libfdx.graphics.pass.CommandEncoder;
+import io.github.libfdx.graphics.pass.ComputePass;
+import io.github.libfdx.graphics.pass.RenderPass;
+import io.github.libfdx.graphics.pass.RenderPassDescriptor;
+import io.github.libfdx.graphics.pipeline.RenderPassCompatibility;
+import io.github.libfdx.graphics.target.RenderPassColorAttachment;
+import io.github.libfdx.graphics.target.RenderPassDepthStencilAttachment;
 
 /**
  * Represents a WGPU command encoder handle.
@@ -209,7 +209,7 @@ final class WGPUCommandEncoderHandle implements CommandEncoder {
 
     @Override
     public ComputePass beginComputePass(
-            io.github.libfdx.graphics.ComputePassDescriptor descriptor) {
+            io.github.libfdx.graphics.pass.ComputePassDescriptor descriptor) {
         if (descriptor == null) {
             throw new FdxException("ComputePassDescriptor cannot be null");
         }

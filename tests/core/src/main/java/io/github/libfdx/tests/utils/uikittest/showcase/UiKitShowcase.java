@@ -8,12 +8,12 @@ import io.github.libfdx.assets.AssetManager;
 import io.github.libfdx.core.Disposable;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.display.Display;
-import io.github.libfdx.graphics.Texture;
 import io.github.libfdx.graphics.g2d.TextureRegion;
+import io.github.libfdx.graphics.texture.Texture;
 import io.github.libfdx.input.Input;
 import io.github.libfdx.input.MouseButton;
-import io.github.libfdx.tests.utils.uikittest.compose.UiKitSettingsPanel;
 import io.github.libfdx.tests.utils.uikittest.compose.UiKitSectionContent;
+import io.github.libfdx.tests.utils.uikittest.compose.UiKitSettingsPanel;
 import io.github.libfdx.tests.utils.uikittest.compose.UiKitShowcaseContent;
 import io.github.libfdx.tests.utils.uikittest.compose.sections.UiKitButtonsSection;
 import io.github.libfdx.tests.utils.uikittest.compose.sections.UiKitCheckboxesSection;
@@ -38,11 +38,11 @@ import io.github.libfdx.ui.UiContent;
 import io.github.libfdx.ui.UiFloatState;
 import io.github.libfdx.ui.UiIntState;
 import io.github.libfdx.ui.UiListState;
-import io.github.libfdx.ui.UiRect;
 import io.github.libfdx.ui.UiRoot;
 import io.github.libfdx.ui.UiScrollState;
 import io.github.libfdx.ui.UiState;
 import io.github.libfdx.ui.UiTheme;
+import io.github.libfdx.ui.layout.UiRect;
 
 /** Owns the showcase state, assets, and root setup. */
 public final class UiKitShowcase {

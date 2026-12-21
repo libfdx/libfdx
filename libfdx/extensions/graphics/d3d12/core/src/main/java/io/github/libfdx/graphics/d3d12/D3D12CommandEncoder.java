@@ -2,20 +2,20 @@ package io.github.libfdx.graphics.d3d12;
 
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.core.ProviderId;
-import io.github.libfdx.graphics.Buffer;
+import io.github.libfdx.graphics.buffer.Buffer;
+import io.github.libfdx.graphics.buffer.BufferUsage;
 import io.github.libfdx.graphics.internal.DrawValidation;
-import io.github.libfdx.graphics.BufferUsage;
-import io.github.libfdx.graphics.CommandEncoder;
-import io.github.libfdx.graphics.LoadOp;
-import io.github.libfdx.graphics.RenderPass;
-import io.github.libfdx.graphics.RenderPassDescriptor;
-import io.github.libfdx.graphics.RenderPassCompatibility;
-import io.github.libfdx.graphics.RenderPipeline;
-import io.github.libfdx.graphics.Sampler;
-import io.github.libfdx.graphics.shader.runtime.ShaderParameterBlock;
+import io.github.libfdx.graphics.pass.CommandEncoder;
+import io.github.libfdx.graphics.pass.LoadOp;
+import io.github.libfdx.graphics.pass.RenderPass;
+import io.github.libfdx.graphics.pass.RenderPassDescriptor;
+import io.github.libfdx.graphics.pass.StoreOp;
+import io.github.libfdx.graphics.pipeline.RenderPassCompatibility;
+import io.github.libfdx.graphics.pipeline.RenderPipeline;
 import io.github.libfdx.graphics.shader.reflection.ShaderParameterHandle;
-import io.github.libfdx.graphics.StoreOp;
-import io.github.libfdx.graphics.Texture;
+import io.github.libfdx.graphics.shader.runtime.ShaderParameterBlock;
+import io.github.libfdx.graphics.texture.Sampler;
+import io.github.libfdx.graphics.texture.Texture;
 
 import java.lang.foreign.MemorySegment;
 import java.nio.ByteBuffer;
@@ -50,7 +50,7 @@ final class D3D12CommandEncoder implements CommandEncoder {
     }
 
     @Override
-    public io.github.libfdx.graphics.ComputePass beginComputePass(io.github.libfdx.graphics.ComputePassDescriptor descriptor) {
+    public io.github.libfdx.graphics.pass.ComputePass beginComputePass(io.github.libfdx.graphics.pass.ComputePassDescriptor descriptor) {
         context.requireFrame("begin a compute pass"); requireEnded();
         if (descriptor == null) throw new FdxException("Compute descriptor cannot be null");
         passActive = true; computePass.begin(); return computePass;
@@ -111,7 +111,7 @@ final class D3D12CommandEncoder implements CommandEncoder {
         return renderPass;
     }
 
-    private void requireOffscreen(io.github.libfdx.graphics.TextureView view) {
+    private void requireOffscreen(io.github.libfdx.graphics.texture.TextureView view) {
         D3D12TextureView target = context.requireTextureView(view, "Render attachment");
         if (target.texture() == null || !target.texture().usage().renderAttachment()) {
             throw new FdxException("Direct3D 12 multiple targets require offscreen attachment textures");
@@ -137,8 +137,8 @@ final class D3D12RenderPass implements RenderPass {
     private MemorySegment uniformMemory;
     private ShaderParameterBlock compatibilityUniformBlock;
     private D3D12TextureView colorAttachment;
-    io.github.libfdx.graphics.RenderPassColorAttachment[] multipleAttachments;
-    io.github.libfdx.graphics.TextureView explicitDepth;
+    io.github.libfdx.graphics.target.RenderPassColorAttachment[] multipleAttachments;
+    io.github.libfdx.graphics.texture.TextureView explicitDepth;
     private D3D12Pipeline pipeline;
     private RenderPassCompatibility compatibility;
     private D3D12Buffer indexBuffer;

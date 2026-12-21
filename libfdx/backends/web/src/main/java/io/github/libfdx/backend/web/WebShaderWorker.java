@@ -1,7 +1,7 @@
 package io.github.libfdx.backend.web;
 
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.core.FdxFuture;
+import io.github.libfdx.core.concurrent.FdxFuture;
 import io.github.libfdx.runtime.core.shader.RuntimeShaderCompileRequest;
 import io.github.libfdx.runtime.core.shader.RuntimeShaderCompileResult;
 import io.github.libfdx.runtime.core.shader.internal.NativeRuntimeShaderResultEnvelope;

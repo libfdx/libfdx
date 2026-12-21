@@ -1,6 +1,6 @@
 package io.github.libfdx.backend.web.internal;
 
-import io.github.libfdx.graphics.g3d.StandardPbrSources;
+import io.github.libfdx.graphics.g3d.pipeline.StandardPbrSources;
 import io.github.libfdx.graphics.shader.ShaderProfile;
 import org.teavm.jso.JSBody;
 import org.teavm.jso.JSFunctor;

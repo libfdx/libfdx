@@ -4,7 +4,7 @@ import io.github.libfdx.Fdx;
 import io.github.libfdx.application.Application;
 import io.github.libfdx.application.ApplicationAdapter;
 import io.github.libfdx.backend.web.WebShaderCacheStore;
-import io.github.libfdx.core.FdxFuture;
+import io.github.libfdx.core.concurrent.FdxFuture;
 import io.github.libfdx.graphics.shader.runtime.ShaderArtifactCache;
 
 /** Actual IndexedDB transaction/budget/lifetime checks on JS and Wasm, selected by the web launcher. */

@@ -1,9 +1,9 @@
 package io.github.libfdx.graphics.wgpu;
 
 import io.github.libfdx.core.ProviderId;
-import io.github.libfdx.graphics.FrameBuffer;
-import io.github.libfdx.graphics.TextureFormat;
-import io.github.libfdx.graphics.TextureView;
+import io.github.libfdx.graphics.target.FrameBuffer;
+import io.github.libfdx.graphics.texture.TextureFormat;
+import io.github.libfdx.graphics.texture.TextureView;
 
 import java.nio.ByteBuffer;
 

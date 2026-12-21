@@ -1,7 +1,12 @@
 package io.github.libfdx.backend.desktop;
 
 import io.github.libfdx.core.Disposable;
-import io.github.libfdx.input.*;
+import io.github.libfdx.input.gamepad.DefaultGamepad;
+import io.github.libfdx.input.gamepad.DefaultGamepads;
+import io.github.libfdx.input.gamepad.GamepadAxis;
+import io.github.libfdx.input.gamepad.GamepadButton;
+import io.github.libfdx.input.gamepad.GamepadMapping;
+import io.github.libfdx.input.gamepad.GamepadState;
 import org.lwjgl.glfw.GLFWGamepadState;
 import org.lwjgl.glfw.GLFWJoystickCallback;
 import static org.lwjgl.glfw.GLFW.*;

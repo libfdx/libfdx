@@ -1,20 +1,33 @@
 package io.github.libfdx.ui;
 
-import io.github.libfdx.collections.Array;
-import io.github.libfdx.collections.ArrayView;
+import io.github.libfdx.collections.array.Array;
+import io.github.libfdx.collections.array.ArrayView;
 import io.github.libfdx.graphics.GraphicsContext;
 import io.github.libfdx.graphics.GraphicsFrame;
-import io.github.libfdx.graphics.LoadOp;
-import io.github.libfdx.graphics.RenderPass;
-import io.github.libfdx.graphics.RenderPassDescriptor;
-import io.github.libfdx.graphics.StoreOp;
-import io.github.libfdx.graphics.Texture;
-import io.github.libfdx.graphics.g2d.BitmapFont;
-import io.github.libfdx.graphics.g2d.BitmapFontGlyph;
-import io.github.libfdx.graphics.g2d.BitmapFontLayout;
-import io.github.libfdx.graphics.ShapeRenderer;
-import io.github.libfdx.graphics.g2d.SpriteBatch;
+import io.github.libfdx.graphics.drawing.ShapeRenderer;
 import io.github.libfdx.graphics.g2d.TextureRegion;
+import io.github.libfdx.graphics.g2d.asset.BitmapFont;
+import io.github.libfdx.graphics.g2d.asset.BitmapFontGlyph;
+import io.github.libfdx.graphics.g2d.asset.BitmapFontLayout;
+import io.github.libfdx.graphics.g2d.sprite.SpriteBatch;
+import io.github.libfdx.graphics.pass.LoadOp;
+import io.github.libfdx.graphics.pass.RenderPass;
+import io.github.libfdx.graphics.pass.RenderPassDescriptor;
+import io.github.libfdx.graphics.pass.StoreOp;
+import io.github.libfdx.graphics.texture.Texture;
+import io.github.libfdx.ui.layout.UiInsets;
+import io.github.libfdx.ui.layout.UiRange;
+import io.github.libfdx.ui.layout.UiRect;
+import io.github.libfdx.ui.overlay.UiModal;
+import io.github.libfdx.ui.render.UiDrawContext;
+import io.github.libfdx.ui.render.UiRenderer;
+import io.github.libfdx.ui.style.UiColor;
+import io.github.libfdx.ui.style.UiDrawable;
+import io.github.libfdx.ui.style.UiDrawableType;
+import io.github.libfdx.ui.style.UiNinePatch;
+import io.github.libfdx.ui.style.UiStyle;
+import io.github.libfdx.ui.style.UiTextStyle;
+import io.github.libfdx.ui.text.UiTextAlign;
 
 /**
  * Renders UI nodes using the libFDX 2D graphics pipeline.

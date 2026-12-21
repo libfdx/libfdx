@@ -2,15 +2,15 @@ package io.github.libfdx.graphics.wgpu;
 
 import com.github.xpenatan.webgpu.WGPUBindGroupLayout;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.graphics.BufferUsage;
+import io.github.libfdx.graphics.buffer.BufferUsage;
 import io.github.libfdx.graphics.shader.ShaderLanguage;
 import io.github.libfdx.graphics.shader.reflection.ShaderAttribute;
 import io.github.libfdx.graphics.shader.reflection.ShaderBinding;
 import io.github.libfdx.graphics.shader.reflection.ShaderReflection;
-import io.github.libfdx.graphics.TextureFilter;
-import io.github.libfdx.graphics.TextureFormat;
-import io.github.libfdx.graphics.TextureUsage;
-import io.github.libfdx.graphics.TextureWrap;
+import io.github.libfdx.graphics.texture.TextureFilter;
+import io.github.libfdx.graphics.texture.TextureFormat;
+import io.github.libfdx.graphics.texture.TextureUsage;
+import io.github.libfdx.graphics.texture.TextureWrap;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

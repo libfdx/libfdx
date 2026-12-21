@@ -1,10 +1,10 @@
 package io.github.libfdx.graphics.shader.internal;
 
-import io.github.libfdx.core.FdxFuture;
+import io.github.libfdx.core.concurrent.FdxFuture;
 import io.github.libfdx.graphics.shader.reflection.ShaderReflection;
 import io.github.libfdx.graphics.shader.runtime.ShaderArtifactCache;
-import io.github.libfdx.graphics.shader.runtime.ShaderCacheKey;
-import io.github.libfdx.graphics.shader.runtime.ShaderCacheLayer;
+import io.github.libfdx.graphics.shader.runtime.cache.ShaderCacheKey;
+import io.github.libfdx.graphics.shader.runtime.cache.ShaderCacheLayer;
 import io.github.libfdx.runtime.core.shader.RuntimeShaderCompileOutputKind;
 import io.github.libfdx.runtime.core.shader.RuntimeShaderCompileRequest;
 import io.github.libfdx.runtime.core.shader.RuntimeShaderCompileResult;

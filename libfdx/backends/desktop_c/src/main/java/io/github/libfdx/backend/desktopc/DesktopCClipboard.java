@@ -1,6 +1,6 @@
 package io.github.libfdx.backend.desktopc;
 
-import io.github.libfdx.input.Clipboard;
+import io.github.libfdx.input.clipboard.Clipboard;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import org.teavm.interop.Address;

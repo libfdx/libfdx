@@ -2,8 +2,8 @@ package io.github.libfdx.graphics.wgpu;
 
 import com.github.xpenatan.webgpu.WGPUTextureView;
 import io.github.libfdx.core.ProviderId;
-import io.github.libfdx.graphics.TextureFormat;
-import io.github.libfdx.graphics.TextureView;
+import io.github.libfdx.graphics.texture.TextureFormat;
+import io.github.libfdx.graphics.texture.TextureView;
 
 /**
  * Represents a WGPU texture view handle.

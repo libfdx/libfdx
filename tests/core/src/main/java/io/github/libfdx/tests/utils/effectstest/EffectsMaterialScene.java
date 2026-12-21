@@ -1,7 +1,10 @@
 package io.github.libfdx.tests.utils.effectstest;
 
 import io.github.libfdx.core.Disposable;
-import io.github.libfdx.graphics.*;
+import io.github.libfdx.graphics.GraphicsDevice;
+import io.github.libfdx.graphics.texture.Texture;
+import io.github.libfdx.graphics.texture.TextureDescriptor;
+import io.github.libfdx.graphics.texture.TextureFilter;
 import java.nio.ByteBuffer;
 
 /** Opaque material study shared by all effect panels. Generated only when their dimensions change. */

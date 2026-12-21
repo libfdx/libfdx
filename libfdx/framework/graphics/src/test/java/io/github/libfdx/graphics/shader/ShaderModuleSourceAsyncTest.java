@@ -1,6 +1,6 @@
 package io.github.libfdx.graphics.shader;
 
-import io.github.libfdx.core.FdxFuture;
+import io.github.libfdx.core.concurrent.FdxFuture;
 import java.util.ArrayDeque;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;

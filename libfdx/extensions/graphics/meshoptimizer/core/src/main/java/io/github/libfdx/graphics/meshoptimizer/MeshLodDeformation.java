@@ -1,6 +1,6 @@
 package io.github.libfdx.graphics.meshoptimizer;
 
-import io.github.libfdx.graphics.g3d.MorphTarget;
+import io.github.libfdx.graphics.g3d.model.MorphTarget;
 
 /** Immutable vertex-domain deformation data. Construction copies influences and sampled positions;
  * morph targets are immutable. Samples are XYZ positions after morphing/skinning in one common frame.

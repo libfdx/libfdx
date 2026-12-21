@@ -2,8 +2,20 @@ package io.github.libfdx.samples.g2d.platformer.input;
 
 import io.github.libfdx.audio.Audio;
 import io.github.libfdx.core.Disposable;
-import io.github.libfdx.core.Logger;
-import io.github.libfdx.input.*;
+import io.github.libfdx.core.logging.Logger;
+import io.github.libfdx.input.Input;
+import io.github.libfdx.input.InputAdapter;
+import io.github.libfdx.input.Key;
+import io.github.libfdx.input.PointerType;
+import io.github.libfdx.input.action.InputAction;
+import io.github.libfdx.input.action.InputActions;
+import io.github.libfdx.input.action.InputBinding;
+import io.github.libfdx.input.event.KeyEvent;
+import io.github.libfdx.input.event.PointerEvent;
+import io.github.libfdx.input.event.TouchEvent;
+import io.github.libfdx.input.gamepad.Gamepad;
+import io.github.libfdx.input.gamepad.GamepadAxis;
+import io.github.libfdx.input.gamepad.GamepadButton;
 import io.github.libfdx.ui.Ui;
 import io.github.libfdx.ui.UiBooleanState;
 

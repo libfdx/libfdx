@@ -2,6 +2,7 @@ package io.github.libfdx.graphics;
 
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.display.Display;
+import io.github.libfdx.graphics.attachment.GraphicsAttachmentProvider;
 
 /**
  * Stores configuration values for a graphics.

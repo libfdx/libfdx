@@ -7,9 +7,9 @@ import io.github.libfdx.graphics.camera.CameraProjection;
 import io.github.libfdx.input.Input;
 import io.github.libfdx.input.InputAdapter;
 import io.github.libfdx.input.MouseButton;
-import io.github.libfdx.input.PointerEvent;
-import io.github.libfdx.input.TouchEvent;
-import io.github.libfdx.input.TouchPoint;
+import io.github.libfdx.input.event.PointerEvent;
+import io.github.libfdx.input.event.TouchEvent;
+import io.github.libfdx.input.event.TouchPoint;
 
 /**
  * Provides reusable 2D camera pan and zoom input.

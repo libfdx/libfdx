@@ -1,6 +1,8 @@
 package io.github.libfdx.graphics.shadergraph.model;
 
 import io.github.libfdx.core.FdxException;
+import io.github.libfdx.graphics.shadergraph.model.type.ShaderGraphType;
+import io.github.libfdx.graphics.shadergraph.model.type.ShaderGraphTypeKind;
 
 import java.util.Objects;
 

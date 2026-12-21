@@ -5,7 +5,7 @@ import io.github.libfdx.assets.DefaultAssetManager;
 import io.github.libfdx.core.Disposable;
 import io.github.libfdx.files.FileSystem;
 import io.github.libfdx.graphics.GraphicsContext;
-import io.github.libfdx.graphics.g2d.G2DAssetLoaders;
+import io.github.libfdx.graphics.g2d.asset.G2DAssetLoaders;
 import io.github.libfdx.ui.UiRoot;
 import java.util.ArrayList;
 

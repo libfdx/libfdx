@@ -37,7 +37,7 @@ tasks.register<JavaExec>("validate_graph_pbr_tint") {
     dependsOn(tasks.named("testClasses"),
         ":libfdx:framework:fdx:fdx-build:build_runtime_fdx_host_reflect_cli")
     classpath = sourceSets["test"].runtimeClasspath
-    mainClass.set("io.github.libfdx.graphics.g3d.PbrGraphTintTool")
+    mainClass.set("io.github.libfdx.graphics.g3d.pipeline.PbrGraphTintTool")
     inputs.file(hostReflectCli)
     doFirst {
         args = listOf(hostReflectCli.get().asFile.absolutePath)

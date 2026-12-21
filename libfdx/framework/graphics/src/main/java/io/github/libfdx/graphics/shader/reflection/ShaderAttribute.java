@@ -1,7 +1,7 @@
 package io.github.libfdx.graphics.shader.reflection;
 
-import io.github.libfdx.graphics.VertexFormat;
 import io.github.libfdx.core.FdxException;
+import io.github.libfdx.graphics.vertex.VertexFormat;
 
 import java.util.Objects;
 

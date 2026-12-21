@@ -5,7 +5,7 @@ import io.github.libfdx.application.Application;
 import io.github.libfdx.application.ApplicationAdapter;
 import io.github.libfdx.core.Disposable;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.core.Logger;
+import io.github.libfdx.core.logging.Logger;
 import io.github.libfdx.display.Display;
 import io.github.libfdx.graphics.GraphicsContext;
 

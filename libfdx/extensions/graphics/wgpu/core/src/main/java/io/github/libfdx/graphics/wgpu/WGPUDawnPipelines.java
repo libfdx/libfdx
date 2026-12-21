@@ -5,7 +5,7 @@ import com.github.xpenatan.webgpu.WGPUCreatePipelineAsyncStatus;
 import com.github.xpenatan.webgpu.WGPUCreateRenderPipelineAsyncCallback;
 import com.github.xpenatan.webgpu.WGPURenderPipeline;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.core.FdxFuture;
+import io.github.libfdx.core.concurrent.FdxFuture;
 import java.util.ArrayList;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ScheduledThreadPoolExecutor;

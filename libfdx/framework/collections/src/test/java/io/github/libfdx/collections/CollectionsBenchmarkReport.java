@@ -1,5 +1,6 @@
 package io.github.libfdx.collections;
 
+import io.github.libfdx.collections.array.Array;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
 import java.io.IOException;

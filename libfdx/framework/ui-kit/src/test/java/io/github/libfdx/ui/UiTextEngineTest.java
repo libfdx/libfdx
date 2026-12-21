@@ -3,13 +3,16 @@ package io.github.libfdx.ui;
 import static org.junit.jupiter.api.Assertions.*;
 
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.core.FdxFuture;
 import io.github.libfdx.core.ProviderId;
+import io.github.libfdx.core.concurrent.FdxFuture;
 import io.github.libfdx.files.FileHandle;
 import io.github.libfdx.files.FileSystem;
 import io.github.libfdx.graphics.GraphicsContext;
-import io.github.libfdx.graphics.Texture;
-import io.github.libfdx.graphics.g2d.BitmapFont;
+import io.github.libfdx.graphics.g2d.asset.BitmapFont;
+import io.github.libfdx.graphics.texture.Texture;
+import io.github.libfdx.ui.style.UiTextStyle;
+import io.github.libfdx.ui.text.UiFont;
+import io.github.libfdx.ui.text.UiFonts;
 import java.lang.reflect.Proxy;
 import org.junit.jupiter.api.Test;
 

@@ -68,21 +68,21 @@ import com.github.xpenatan.webgpu.WGPUVectorFeatureName;
 import com.github.xpenatan.webgpu.WGPUVectorTextureFormat;
 import io.github.libfdx.core.Disposable;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.core.FdxFuture;
 import io.github.libfdx.core.ProviderId;
-import io.github.libfdx.graphics.TextureDescriptor;
-import io.github.libfdx.graphics.TextureView;
-import io.github.libfdx.graphics.internal.DrawProbe;
+import io.github.libfdx.core.concurrent.FdxFuture;
 import io.github.libfdx.graphics.GraphicsContext;
 import io.github.libfdx.graphics.GraphicsDevice;
 import io.github.libfdx.graphics.GraphicsFrame;
-import io.github.libfdx.graphics.NativeWindow;
-import io.github.libfdx.graphics.TextureFormat;
+import io.github.libfdx.graphics.attachment.NativeWindow;
+import io.github.libfdx.graphics.internal.DrawProbe;
+import io.github.libfdx.graphics.texture.TextureDescriptor;
+import io.github.libfdx.graphics.texture.TextureFormat;
+import io.github.libfdx.graphics.texture.TextureView;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.function.Consumer;
-import io.github.libfdx.collections.Array;
+import io.github.libfdx.collections.array.Array;
 
 /**
  * Represents a WGPU context.

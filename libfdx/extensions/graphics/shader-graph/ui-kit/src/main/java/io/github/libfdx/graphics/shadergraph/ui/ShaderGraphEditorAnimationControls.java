@@ -10,7 +10,7 @@ import io.github.libfdx.ui.UiBooleanState;
 import io.github.libfdx.ui.UiModifier;
 import io.github.libfdx.ui.UiScope;
 import io.github.libfdx.ui.UiState;
-import io.github.libfdx.ui.UiTextInputFilter;
+import io.github.libfdx.ui.text.UiTextInputFilter;
 
 import java.util.Objects;
 

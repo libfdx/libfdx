@@ -1,20 +1,22 @@
 package io.github.libfdx.graphics.d3d12;
 
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.core.FdxFuture;
 import io.github.libfdx.core.ProviderId;
+import io.github.libfdx.core.concurrent.FdxFuture;
 import io.github.libfdx.graphics.GraphicsCapabilities;
-import io.github.libfdx.graphics.RenderPipelineDescriptor;
 import io.github.libfdx.graphics.internal.DrawValidation;
 import io.github.libfdx.graphics.internal.ShaderRenderBindings;
-import io.github.libfdx.graphics.shader.internal.ShaderCompilationTasks;
-import io.github.libfdx.graphics.shader.reflection.ShaderReflection;
-import io.github.libfdx.graphics.shader.runtime.*;
+import io.github.libfdx.graphics.pipeline.RenderPipelineDescriptor;
 import io.github.libfdx.graphics.shader.ShaderLanguage;
 import io.github.libfdx.graphics.shader.ShaderModule;
 import io.github.libfdx.graphics.shader.ShaderModuleDescriptor;
 import io.github.libfdx.graphics.shader.ShaderModuleDescriptors;
+import io.github.libfdx.graphics.shader.internal.ShaderCompilationTasks;
+import io.github.libfdx.graphics.shader.reflection.ShaderReflection;
+import io.github.libfdx.graphics.shader.runtime.*;
+import io.github.libfdx.graphics.shader.runtime.cache.ShaderCacheKey;
 import io.github.libfdx.graphics.shader.target.*;
+import io.github.libfdx.graphics.shader.target.verification.ShaderVerificationRequirement;
 import java.lang.foreign.MemorySegment;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.atomic.AtomicReference;

@@ -2,15 +2,16 @@ package io.github.libfdx.graphics.shadergraph.ui;
 
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.graphics.GraphicsCapabilities;
-import io.github.libfdx.graphics.shader.target.ShaderArtifactFormat;
-import io.github.libfdx.graphics.shader.target.ShaderArtifactFormats;
-import io.github.libfdx.graphics.shader.target.ShaderCompilerId;
 import io.github.libfdx.graphics.shader.ShaderProfile;
+import io.github.libfdx.graphics.shader.target.ShaderCompilerId;
 import io.github.libfdx.graphics.shader.target.ShaderTargetEnvironment;
 import io.github.libfdx.graphics.shader.target.ShaderTargetEnvironments;
 import io.github.libfdx.graphics.shader.target.ShaderTargetId;
 import io.github.libfdx.graphics.shader.target.ShaderTargets;
-import io.github.libfdx.graphics.shader.target.ShaderVerifierId;
+import io.github.libfdx.graphics.shader.target.artifact.ShaderArtifactFormat;
+import io.github.libfdx.graphics.shader.target.artifact.ShaderArtifactFormats;
+import io.github.libfdx.graphics.shader.target.verification.ShaderVerifierId;
+import io.github.libfdx.graphics.shadergraph.ui.preview.ShaderGraphEditorPreviewMode;
 import java.util.Objects;
 
 /**

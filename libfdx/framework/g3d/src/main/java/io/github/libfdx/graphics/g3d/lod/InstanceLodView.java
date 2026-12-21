@@ -2,9 +2,9 @@ package io.github.libfdx.graphics.g3d.lod;
 
 import io.github.libfdx.graphics.camera.Camera;
 import io.github.libfdx.graphics.camera.ProjectedBounds;
-import io.github.libfdx.graphics.g3d.FrustumCuller3D;
-import io.github.libfdx.math.BoundingBox;
+import io.github.libfdx.graphics.g3d.culling.FrustumCuller3D;
 import io.github.libfdx.math.Matrix4;
+import io.github.libfdx.math.spatial.BoundingBox;
 import java.util.Arrays;
 import java.util.Objects;
 

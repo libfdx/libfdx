@@ -1,8 +1,8 @@
 package io.github.libfdx.graphics.g3d.lod;
 
 import io.github.libfdx.graphics.camera.ProjectedBounds;
-import io.github.libfdx.graphics.g3d.ModelInstance;
-import io.github.libfdx.math.BoundingBox;
+import io.github.libfdx.graphics.g3d.model.ModelInstance;
+import io.github.libfdx.math.spatial.BoundingBox;
 
 /**
  * Explicit, application-owned LOD selection before ordinary ModelBatch rendering.

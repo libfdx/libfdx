@@ -2,10 +2,12 @@ package io.github.libfdx.graphics.gl;
 
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.core.ProviderId;
-import io.github.libfdx.graphics.*;
+import io.github.libfdx.graphics.GraphicsLimits;
+import io.github.libfdx.graphics.pass.ComputePass;
+import io.github.libfdx.graphics.pipeline.ComputePipeline;
 import io.github.libfdx.graphics.shader.reflection.ShaderResourceKind;
-import io.github.libfdx.graphics.shader.runtime.ShaderResourceSet;
-import io.github.libfdx.graphics.shader.runtime.ShaderResourceValueKind;
+import io.github.libfdx.graphics.shader.runtime.resource.ShaderResourceSet;
+import io.github.libfdx.graphics.shader.runtime.resource.ShaderResourceValueKind;
 import java.nio.ByteBuffer;
 import java.util.Arrays;
 

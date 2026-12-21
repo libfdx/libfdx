@@ -1,7 +1,7 @@
 package io.github.libfdx.assets;
 
-import io.github.libfdx.collections.ObjectMap;
-import io.github.libfdx.collections.ObjectMapView;
+import io.github.libfdx.collections.map.ObjectMap;
+import io.github.libfdx.collections.map.ObjectMapView;
 import io.github.libfdx.core.FdxException;
 
 /**

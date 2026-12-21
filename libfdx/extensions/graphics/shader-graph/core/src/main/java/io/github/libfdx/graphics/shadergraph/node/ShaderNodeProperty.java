@@ -1,9 +1,9 @@
 package io.github.libfdx.graphics.shadergraph.node;
 
+import io.github.libfdx.core.FdxException;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphId;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphLiteral;
-import io.github.libfdx.graphics.shadergraph.model.ShaderGraphType;
-import io.github.libfdx.core.FdxException;
+import io.github.libfdx.graphics.shadergraph.model.type.ShaderGraphType;
 
 import java.util.Arrays;
 import java.util.Objects;

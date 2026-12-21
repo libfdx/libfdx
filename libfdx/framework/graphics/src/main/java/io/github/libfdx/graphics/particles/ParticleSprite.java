@@ -2,8 +2,8 @@ package io.github.libfdx.graphics.particles;
 
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.graphics.GraphicsDevice;
-import io.github.libfdx.graphics.Texture;
-import io.github.libfdx.graphics.TextureDescriptor;
+import io.github.libfdx.graphics.texture.Texture;
+import io.github.libfdx.graphics.texture.TextureDescriptor;
 import java.nio.ByteBuffer;
 
 /** Optional procedural artwork usable by either particle emitter or any sprite renderer. */

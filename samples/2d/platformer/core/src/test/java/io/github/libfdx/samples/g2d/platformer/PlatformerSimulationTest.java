@@ -19,7 +19,7 @@ final class PlatformerSimulationTest {
         game.update(FRAME); assertTrue(game.playerVelocityY()>0);
         float velocity=game.playerVelocityY(); game.update(FRAME); assertTrue(game.playerVelocityY()<velocity);
         var jump=controls.actions().find("jump");
-        controls.actions().clearBindings(jump).bind(jump,io.github.libfdx.input.InputBinding.key(io.github.libfdx.input.Key.J));
+        controls.actions().clearBindings(jump).bind(jump,io.github.libfdx.input.action.InputBinding.key(io.github.libfdx.input.Key.J));
         input.dispatchKeyDown(io.github.libfdx.input.Key.SPACE); assertFalse(controls.consumeJumpPress());
         input.dispatchKeyDown(io.github.libfdx.input.Key.J); assertTrue(controls.consumeJumpPress());
         controls.dispose(); assertTrue(controls.isDisposed());

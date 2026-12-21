@@ -5,7 +5,7 @@ import io.github.libfdx.graphics.shadergraph.model.ShaderEndpoint;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraph;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphId;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphPort;
-import io.github.libfdx.graphics.shadergraph.model.ShaderGraphType;
+import io.github.libfdx.graphics.shadergraph.model.type.ShaderGraphType;
 
 /** A canvas wire can end at a node port or at a surface output binding. */
 record ShaderGraphWireSocket(ShaderEndpoint endpoint, MaterialOutputChannel channel, boolean input, ShaderGraphType type) {

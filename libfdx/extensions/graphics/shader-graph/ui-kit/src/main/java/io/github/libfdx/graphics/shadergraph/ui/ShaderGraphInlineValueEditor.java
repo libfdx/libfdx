@@ -6,11 +6,11 @@ import io.github.libfdx.input.MouseButton;
 import io.github.libfdx.ui.Ui;
 import io.github.libfdx.ui.UiBooleanState;
 import io.github.libfdx.ui.UiCustomContext;
-import io.github.libfdx.ui.UiDrawable;
 import io.github.libfdx.ui.UiPointerEvent;
 import io.github.libfdx.ui.UiScope;
-import io.github.libfdx.ui.UiStyle;
 import io.github.libfdx.ui.UiTapSequence;
+import io.github.libfdx.ui.style.UiDrawable;
+import io.github.libfdx.ui.style.UiStyle;
 
 /** UI Kit fields anchored over a node's value row. */
 final class ShaderGraphInlineValueEditor {

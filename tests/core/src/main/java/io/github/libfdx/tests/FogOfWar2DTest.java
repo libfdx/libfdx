@@ -1,16 +1,29 @@
 package io.github.libfdx.tests;
 
+import io.github.libfdx.Fdx;
+import io.github.libfdx.graphics.camera.Camera;
+import io.github.libfdx.graphics.camera.controller.CameraController2D;
+import io.github.libfdx.input.Input;
+import io.github.libfdx.input.InputAdapter;
+import io.github.libfdx.input.Key;
+import io.github.libfdx.input.MouseButton;
+import io.github.libfdx.input.event.KeyEvent;
+import io.github.libfdx.input.event.PointerEvent;
+import io.github.libfdx.input.event.TouchEvent;
+import io.github.libfdx.input.event.TouchPoint;
 import io.github.libfdx.tests.utils.fog.FogCourtyard2D;
 import io.github.libfdx.tests.utils.fog.FogExploration;
 import io.github.libfdx.tests.utils.fog.FogMovement;
 import io.github.libfdx.tests.utils.fog.FogSceneLayout;
 import io.github.libfdx.tests.utils.shared.GraphicsParityTest;
-
-import io.github.libfdx.Fdx;
-import io.github.libfdx.graphics.camera.Camera;
-import io.github.libfdx.graphics.camera.controller.CameraController2D;
-import io.github.libfdx.input.*;
-import io.github.libfdx.ui.*;
+import io.github.libfdx.ui.Ui;
+import io.github.libfdx.ui.UiBooleanState;
+import io.github.libfdx.ui.UiRoot;
+import io.github.libfdx.ui.UiToolkit;
+import io.github.libfdx.ui.style.UiColor;
+import io.github.libfdx.ui.style.UiStyle;
+import io.github.libfdx.ui.style.UiTextStyle;
+import io.github.libfdx.ui.text.UiFont;
 
 /**
  * Top-down counterpart of the 3D courtyard. Both scenes use the same map,

@@ -2,8 +2,8 @@ package io.github.libfdx.graphics.wgpu;
 
 import com.github.xpenatan.webgpu.WGPUTextureFormat;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.graphics.TextureFormat;
 import io.github.libfdx.graphics.shader.reflection.ShaderStorageTextureFormat;
+import io.github.libfdx.graphics.texture.TextureFormat;
 
 /**
  * Represents a WGPU texture formats.

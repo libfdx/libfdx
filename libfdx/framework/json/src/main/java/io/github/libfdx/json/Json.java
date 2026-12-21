@@ -1,7 +1,7 @@
 package io.github.libfdx.json;
 
+import io.github.libfdx.collections.map.ObjectMap;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.collections.ObjectMap;
 
 /**
  * Represents a json.

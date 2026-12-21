@@ -6,11 +6,11 @@ import io.github.libfdx.graphics.shadergraph.model.ShaderGraph;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphLiteral;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphParameter;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphParameterKind;
-import io.github.libfdx.graphics.shadergraph.model.ShaderGraphType;
-import io.github.libfdx.graphics.shadergraph.model.ShaderGraphTypeKind;
+import io.github.libfdx.graphics.shadergraph.model.type.ShaderGraphType;
+import io.github.libfdx.graphics.shadergraph.model.type.ShaderGraphTypeKind;
 import io.github.libfdx.graphics.shadergraph.node.ShaderNode;
-import io.github.libfdx.graphics.shadergraph.node.ShaderNodePropertyKind;
 import io.github.libfdx.graphics.shadergraph.node.ShaderNodeProperty;
+import io.github.libfdx.graphics.shadergraph.node.ShaderNodePropertyKind;
 import io.github.libfdx.graphics.shadergraph.standard.StandardShaderNodes;
 import java.util.StringJoiner;
 

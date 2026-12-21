@@ -2,10 +2,17 @@ package io.github.libfdx.tests.utils.multipleshaderstest;
 
 import io.github.libfdx.core.Disposable;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.graphics.*;
-import io.github.libfdx.graphics.shader.runtime.*;
+import io.github.libfdx.graphics.GraphicsContext;
+import io.github.libfdx.graphics.GraphicsDevice;
+import io.github.libfdx.graphics.pipeline.RenderPassCompatibility;
+import io.github.libfdx.graphics.pipeline.RenderPipeline;
+import io.github.libfdx.graphics.pipeline.RenderPipelineDescriptor;
+import io.github.libfdx.graphics.pipeline.RenderTargetLayout;
 import io.github.libfdx.graphics.shader.ShaderModuleDescriptor;
 import io.github.libfdx.graphics.shader.ShaderModuleSource;
+import io.github.libfdx.graphics.shader.runtime.*;
+import io.github.libfdx.graphics.shader.runtime.cache.ShaderCacheLayer;
+import io.github.libfdx.graphics.vertex.VertexLayout;
 
 /** Immutable scenario inputs and owned preparation leases, separate from executable tests. */
 public final class MultipleShadersPreparation implements ShaderProvider, Disposable {

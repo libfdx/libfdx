@@ -1,5 +1,7 @@
 package io.github.libfdx.backend.web;
 
+import io.github.libfdx.backend.web.project.WebGeneratedAsset;
+import io.github.libfdx.backend.web.project.WebGeneratedAssets;
 import io.github.libfdx.core.FdxException;
 import org.teavm.jso.JSBody;
 import org.teavm.jso.core.JSPromise;

@@ -2,7 +2,7 @@ package io.github.libfdx.backend.android;
 
 import io.github.libfdx.application.ApplicationConfig;
 import io.github.libfdx.display.DisplayConfig;
-import io.github.libfdx.graphics.GraphicsAttachmentProvider;
+import io.github.libfdx.graphics.attachment.GraphicsAttachmentProvider;
 
 /**
  * Stores configuration values for an android application.

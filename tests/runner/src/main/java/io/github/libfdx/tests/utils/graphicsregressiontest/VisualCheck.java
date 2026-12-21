@@ -1,8 +1,8 @@
 package io.github.libfdx.tests.utils.graphicsregressiontest;
 
 import io.github.libfdx.tests.utils.runner.GraphicsMatrixRunner;
-import io.github.libfdx.validation.scenario.VisualRegression;
-import io.github.libfdx.validation.scenario.VisualRegression.Image;
+import io.github.libfdx.validation.scenario.capture.VisualRegression.Image;
+import io.github.libfdx.validation.scenario.capture.VisualRegression;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;

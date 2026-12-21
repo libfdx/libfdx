@@ -1,12 +1,23 @@
 package io.github.libfdx.tests;
 
-import io.github.libfdx.tests.utils.shared.GraphicsParityTest;
-
 import io.github.libfdx.Fdx;
 import io.github.libfdx.application.FixedStepClock;
-import io.github.libfdx.input.*;
-import io.github.libfdx.graphics.*;
-import io.github.libfdx.graphics.g2d.SpriteBatch;
+import io.github.libfdx.graphics.g2d.sprite.SpriteBatch;
+import io.github.libfdx.graphics.pass.LoadOp;
+import io.github.libfdx.graphics.texture.Texture;
+import io.github.libfdx.graphics.texture.TextureDescriptor;
+import io.github.libfdx.input.Input;
+import io.github.libfdx.input.InputAdapter;
+import io.github.libfdx.input.InputRouter;
+import io.github.libfdx.input.Key;
+import io.github.libfdx.input.MouseButton;
+import io.github.libfdx.input.action.InputAction;
+import io.github.libfdx.input.action.InputActions;
+import io.github.libfdx.input.action.InputBinding;
+import io.github.libfdx.input.event.KeyEvent;
+import io.github.libfdx.input.gamepad.GamepadAxis;
+import io.github.libfdx.input.gamepad.GamepadButton;
+import io.github.libfdx.tests.utils.shared.GraphicsParityTest;
 import java.nio.ByteBuffer;
 
 /** Keyboard/mouse/touch/controller action exercise with UI routing and persisted rebinding. */

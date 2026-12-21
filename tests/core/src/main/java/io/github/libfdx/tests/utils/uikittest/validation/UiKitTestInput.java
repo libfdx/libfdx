@@ -7,8 +7,8 @@ import io.github.libfdx.input.MouseButton;
 import io.github.libfdx.ui.UiIntState;
 import io.github.libfdx.ui.UiNode;
 import io.github.libfdx.ui.UiNodeType;
-import io.github.libfdx.ui.UiRect;
 import io.github.libfdx.ui.UiRoot;
+import io.github.libfdx.ui.layout.UiRect;
 import io.github.libfdx.validation.scenario.ScenarioInputDriver;
 
 /** Dispatches scenario input and locates rendered targets. */

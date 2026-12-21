@@ -2,16 +2,16 @@ package io.github.libfdx.backend.psp;
 
 import io.github.libfdx.backend.psp.natives.PSPInputApi;
 import io.github.libfdx.core.ProviderId;
-import io.github.libfdx.input.DefaultCursor;
-import io.github.libfdx.input.DefaultGamepad;
-import io.github.libfdx.input.DefaultGamepads;
 import io.github.libfdx.input.DefaultInput;
 import io.github.libfdx.input.DefaultInputCapabilities;
-import io.github.libfdx.input.GamepadAxis;
-import io.github.libfdx.input.GamepadButton;
-import io.github.libfdx.input.GamepadMapping;
-import io.github.libfdx.input.GamepadState;
 import io.github.libfdx.input.Key;
+import io.github.libfdx.input.cursor.DefaultCursor;
+import io.github.libfdx.input.gamepad.DefaultGamepad;
+import io.github.libfdx.input.gamepad.DefaultGamepads;
+import io.github.libfdx.input.gamepad.GamepadAxis;
+import io.github.libfdx.input.gamepad.GamepadButton;
+import io.github.libfdx.input.gamepad.GamepadMapping;
+import io.github.libfdx.input.gamepad.GamepadState;
 
 /**
  * Represents a psp input controller.

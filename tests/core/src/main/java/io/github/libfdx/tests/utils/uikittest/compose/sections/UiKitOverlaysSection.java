@@ -5,11 +5,11 @@ import static io.github.libfdx.tests.utils.uikittest.compose.UiKitShowcaseWidget
 
 import io.github.libfdx.tests.utils.uikittest.showcase.UiKitValidationIds;
 import io.github.libfdx.ui.Ui;
-import io.github.libfdx.ui.UiAlign;
 import io.github.libfdx.ui.UiBooleanState;
-import io.github.libfdx.ui.UiColor;
 import io.github.libfdx.ui.UiContent;
 import io.github.libfdx.ui.UiScope;
+import io.github.libfdx.ui.layout.UiAlign;
+import io.github.libfdx.ui.style.UiColor;
 
 /** Demonstrates the centered popup and modal layers. */
 public final class UiKitOverlaysSection implements UiContent {

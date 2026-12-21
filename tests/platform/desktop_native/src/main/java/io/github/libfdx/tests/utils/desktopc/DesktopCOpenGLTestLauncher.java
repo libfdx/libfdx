@@ -1,17 +1,17 @@
 package io.github.libfdx.tests.utils.desktopc;
 
-import io.github.libfdx.tests.DesktopCArrayCloneTest;
-import io.github.libfdx.tests.DesktopCGarbageCollectionTest;
 import io.github.libfdx.application.ApplicationListener;
 import io.github.libfdx.backend.desktopc.DesktopCApplicationBackend;
 import io.github.libfdx.backend.desktopc.DesktopCApplicationConfig;
-import io.github.libfdx.backend.desktopc.DesktopCAudioProvider;
 import io.github.libfdx.backend.desktopc.DesktopCOpenGLProvider;
-import io.github.libfdx.tests.utils.performance.PerformanceApplication;
+import io.github.libfdx.backend.desktopc.audio.DesktopCAudioProvider;
+import io.github.libfdx.tests.DesktopCArrayCloneTest;
+import io.github.libfdx.tests.DesktopCGarbageCollectionTest;
 import io.github.libfdx.tests.utils.autotest.AutoTestApplication;
+import io.github.libfdx.tests.utils.nativetestlaunch.NativeTestLaunchHandler;
+import io.github.libfdx.tests.utils.performance.PerformanceApplication;
 import io.github.libfdx.tests.utils.testselector.TestChooserApplication;
 import io.github.libfdx.tests.utils.testselector.TestSelector;
-import io.github.libfdx.tests.utils.nativetestlaunch.NativeTestLaunchHandler;
 
 /**
  * Launches the desktop C OpenGL test entry point.

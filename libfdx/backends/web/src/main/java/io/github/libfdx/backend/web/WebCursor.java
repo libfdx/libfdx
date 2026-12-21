@@ -1,7 +1,7 @@
 package io.github.libfdx.backend.web;
 
-import io.github.libfdx.input.Cursor;
-import io.github.libfdx.input.CursorShape;
+import io.github.libfdx.input.cursor.Cursor;
+import io.github.libfdx.input.cursor.CursorShape;
 import org.teavm.jso.JSBody;
 import org.teavm.jso.dom.html.HTMLCanvasElement;
 

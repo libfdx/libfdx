@@ -2,7 +2,16 @@ package io.github.libfdx.tests.utils.fog;
 
 import io.github.libfdx.Fdx;
 import io.github.libfdx.core.Disposable;
-import io.github.libfdx.ui.*;
+import io.github.libfdx.ui.Ui;
+import io.github.libfdx.ui.UiBooleanState;
+import io.github.libfdx.ui.UiFloatState;
+import io.github.libfdx.ui.UiRoot;
+import io.github.libfdx.ui.UiToolkit;
+import io.github.libfdx.ui.style.UiColor;
+import io.github.libfdx.ui.style.UiDrawable;
+import io.github.libfdx.ui.style.UiStyle;
+import io.github.libfdx.ui.style.UiTextStyle;
+import io.github.libfdx.ui.text.UiFont;
 
 /** Matching comparison controls for the two atmospheric fog demonstrations. */
 public final class AtmosphericFogControls implements Disposable {

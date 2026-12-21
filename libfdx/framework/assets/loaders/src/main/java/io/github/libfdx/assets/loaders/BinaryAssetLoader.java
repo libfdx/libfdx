@@ -4,7 +4,7 @@ import io.github.libfdx.assets.AssetDescriptor;
 import io.github.libfdx.assets.AssetLoadContext;
 import io.github.libfdx.assets.AssetLoader;
 import io.github.libfdx.assets.AssetManager;
-import io.github.libfdx.core.FdxFuture;
+import io.github.libfdx.core.concurrent.FdxFuture;
 
 /** Loads shared, immutable encoded bytes through the manager's acquisition queue. */
 public final class BinaryAssetLoader implements AssetLoader<byte[]> {

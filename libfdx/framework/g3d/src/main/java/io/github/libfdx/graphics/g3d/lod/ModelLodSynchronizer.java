@@ -1,6 +1,6 @@
 package io.github.libfdx.graphics.g3d.lod;
 
-import io.github.libfdx.graphics.g3d.ModelInstance;
+import io.github.libfdx.graphics.g3d.model.ModelInstance;
 
 /** Optional application-specific pose/material mapping, replacing the static compatibility guard. */
 @FunctionalInterface

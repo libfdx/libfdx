@@ -2,13 +2,20 @@ package io.github.libfdx.graphics.particles;
 
 import io.github.libfdx.core.Disposable;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.graphics.*;
-import io.github.libfdx.graphics.Buffer;
+import io.github.libfdx.graphics.GraphicsContext;
+import io.github.libfdx.graphics.buffer.Buffer;
+import io.github.libfdx.graphics.buffer.BufferDescriptor;
+import io.github.libfdx.graphics.pass.RenderPass;
+import io.github.libfdx.graphics.pipeline.RenderPipeline;
+import io.github.libfdx.graphics.pipeline.RenderPipelineDescriptor;
 import io.github.libfdx.graphics.shader.ShaderModule;
 import io.github.libfdx.graphics.shader.ShaderModuleDescriptor;
 import io.github.libfdx.graphics.shader.runtime.ShaderParameterBlock;
-import io.github.libfdx.math.Matrix4;
+import io.github.libfdx.graphics.vertex.VertexAttribute;
+import io.github.libfdx.graphics.vertex.VertexFormat;
+import io.github.libfdx.graphics.vertex.VertexLayout;
 import io.github.libfdx.math.ClipDepthRange;
+import io.github.libfdx.math.Matrix4;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 

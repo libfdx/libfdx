@@ -8,21 +8,21 @@ import io.github.libfdx.application.ApplicationConfig;
 import io.github.libfdx.application.ApplicationLifecycle;
 import io.github.libfdx.application.ApplicationListener;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.core.Logger;
 import io.github.libfdx.core.ProviderId;
+import io.github.libfdx.core.logging.Logger;
 import io.github.libfdx.display.DefaultDisplays;
 import io.github.libfdx.display.Display;
 import io.github.libfdx.display.DisplayConfig;
 import io.github.libfdx.files.DefaultFileSystem;
 import io.github.libfdx.graphics.DefaultGraphics;
-import io.github.libfdx.graphics.GraphicsAttachment;
-import io.github.libfdx.graphics.GraphicsAttachmentProvider;
 import io.github.libfdx.graphics.GraphicsEnvironment;
-import io.github.libfdx.graphics.GraphicsProviderSupport;
-import io.github.libfdx.input.DefaultCursor;
-import io.github.libfdx.input.DefaultGamepads;
+import io.github.libfdx.graphics.attachment.GraphicsAttachment;
+import io.github.libfdx.graphics.attachment.GraphicsAttachmentProvider;
+import io.github.libfdx.graphics.attachment.GraphicsProviderSupport;
 import io.github.libfdx.input.DefaultInput;
 import io.github.libfdx.input.DefaultInputCapabilities;
+import io.github.libfdx.input.cursor.DefaultCursor;
+import io.github.libfdx.input.gamepad.DefaultGamepads;
 import io.github.libfdx.runtime.core.RuntimeCore;
 import org.teavm.interop.Export;
 import org.teavm.interop.Import;
@@ -536,7 +536,7 @@ public final class IosCApplicationBackend implements ApplicationBackend, Applica
          * @return the native window
          */
         @Override
-        public io.github.libfdx.graphics.NativeWindow nativeWindow() {
+        public io.github.libfdx.graphics.attachment.NativeWindow nativeWindow() {
             return null;
         }
     }

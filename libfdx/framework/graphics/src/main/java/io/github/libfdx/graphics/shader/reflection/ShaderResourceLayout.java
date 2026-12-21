@@ -1,13 +1,13 @@
 package io.github.libfdx.graphics.shader.reflection;
 
+import io.github.libfdx.core.FdxException;
 import io.github.libfdx.graphics.GraphicsCapabilities;
 import io.github.libfdx.graphics.GraphicsFeature;
 import io.github.libfdx.graphics.GraphicsLimits;
-import io.github.libfdx.graphics.shader.ShaderStage;
-import io.github.libfdx.graphics.shader.target.ShaderArtifactStage;
-import io.github.libfdx.graphics.shader.target.ShaderEntryPointSelection;
-import io.github.libfdx.core.FdxException;
 import io.github.libfdx.graphics.internal.PortableSha256;
+import io.github.libfdx.graphics.shader.ShaderStage;
+import io.github.libfdx.graphics.shader.target.ShaderEntryPointSelection;
+import io.github.libfdx.graphics.shader.target.artifact.ShaderArtifactStage;
 
 import java.util.concurrent.atomic.AtomicLong;
 

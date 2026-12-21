@@ -1,8 +1,9 @@
 package io.github.libfdx.audio;
 
+import io.github.libfdx.audio.pcm.PcmData;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.core.FdxFuture;
 import io.github.libfdx.core.ProviderId;
+import io.github.libfdx.core.concurrent.FdxFuture;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 

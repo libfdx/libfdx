@@ -7,6 +7,7 @@ import io.github.libfdx.json.Json;
 import io.github.libfdx.json.JsonCodec;
 import io.github.libfdx.json.JsonValue;
 import io.github.libfdx.json.JsonWriter;
+import io.github.libfdx.storage.backend.StorageBackend;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 

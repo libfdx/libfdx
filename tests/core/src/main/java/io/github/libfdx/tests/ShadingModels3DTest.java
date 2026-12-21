@@ -1,31 +1,30 @@
 package io.github.libfdx.tests;
 
-import io.github.libfdx.tests.utils.shared.FramebufferCapture;
-import io.github.libfdx.tests.utils.shared.TestCameraControllers;
-
 import io.github.libfdx.Fdx;
 import io.github.libfdx.application.Application;
 import io.github.libfdx.application.ApplicationAdapter;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.core.Logger;
+import io.github.libfdx.core.logging.Logger;
 import io.github.libfdx.display.Display;
 import io.github.libfdx.graphics.GraphicsContext;
-import io.github.libfdx.graphics.LoadOp;
 import io.github.libfdx.graphics.camera.Camera;
 import io.github.libfdx.graphics.camera.CameraProjection;
 import io.github.libfdx.graphics.camera.controller.OrbitCameraController3D;
-import io.github.libfdx.graphics.g3d.DefaultModelInstance;
-import io.github.libfdx.graphics.g3d.DirectionalLight;
-import io.github.libfdx.graphics.g3d.Environment;
-import io.github.libfdx.graphics.g3d.Material;
-import io.github.libfdx.graphics.g3d.MaterialAttributes;
-import io.github.libfdx.graphics.g3d.Model;
-import io.github.libfdx.graphics.g3d.ModelBatch;
-import io.github.libfdx.graphics.g3d.ModelBuilder;
-import io.github.libfdx.graphics.g3d.ModelVertexUsage;
-import io.github.libfdx.graphics.g3d.PbrAttributes;
-import io.github.libfdx.graphics.g3d.ShadingModel;
+import io.github.libfdx.graphics.g3d.animation.DefaultModelInstance;
+import io.github.libfdx.graphics.g3d.environment.Environment;
+import io.github.libfdx.graphics.g3d.lighting.DirectionalLight;
+import io.github.libfdx.graphics.g3d.material.Material;
+import io.github.libfdx.graphics.g3d.material.MaterialAttributes;
+import io.github.libfdx.graphics.g3d.material.PbrAttributes;
+import io.github.libfdx.graphics.g3d.material.ShadingModel;
+import io.github.libfdx.graphics.g3d.model.Model;
+import io.github.libfdx.graphics.g3d.model.ModelBuilder;
+import io.github.libfdx.graphics.g3d.model.ModelVertexUsage;
+import io.github.libfdx.graphics.g3d.pipeline.ModelBatch;
+import io.github.libfdx.graphics.pass.LoadOp;
 import io.github.libfdx.math.Color;
+import io.github.libfdx.tests.utils.shared.FramebufferCapture;
+import io.github.libfdx.tests.utils.shared.TestCameraControllers;
 import io.github.libfdx.tests.utils.shared.TestFpsLogger;
 
 import java.nio.ByteBuffer;

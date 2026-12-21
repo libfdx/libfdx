@@ -1,16 +1,16 @@
 package io.github.libfdx.graphics.gl.web;
 
-import io.github.libfdx.collections.IntMap;
+import io.github.libfdx.collections.map.IntMap;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.graphics.ColorWriteMask;
-import io.github.libfdx.graphics.PrimitiveTopology;
-import io.github.libfdx.graphics.TextureFilter;
-import io.github.libfdx.graphics.TextureFormat;
-import io.github.libfdx.graphics.TextureMipmapFilter;
-import io.github.libfdx.graphics.TextureWrap;
-import io.github.libfdx.graphics.VertexFormat;
 import io.github.libfdx.graphics.gl.GLApi;
 import io.github.libfdx.graphics.gl.GLShaderType;
+import io.github.libfdx.graphics.pipeline.state.ColorWriteMask;
+import io.github.libfdx.graphics.pipeline.state.PrimitiveTopology;
+import io.github.libfdx.graphics.texture.TextureFilter;
+import io.github.libfdx.graphics.texture.TextureFormat;
+import io.github.libfdx.graphics.texture.TextureMipmapFilter;
+import io.github.libfdx.graphics.texture.TextureWrap;
+import io.github.libfdx.graphics.vertex.VertexFormat;
 import org.teavm.jso.JSBody;
 import org.teavm.jso.JSClass;
 import org.teavm.jso.JSObject;

@@ -4,10 +4,10 @@ import io.github.libfdx.Fdx;
 import io.github.libfdx.application.Application;
 import io.github.libfdx.application.ApplicationAdapter;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.core.Logger;
+import io.github.libfdx.core.logging.Logger;
 import io.github.libfdx.graphics.GraphicsContext;
-import io.github.libfdx.graphics.LoadOp;
-import io.github.libfdx.graphics.ShapeRenderer;
+import io.github.libfdx.graphics.drawing.ShapeRenderer;
+import io.github.libfdx.graphics.pass.LoadOp;
 import io.github.libfdx.math.Matrix4;
 
 /**

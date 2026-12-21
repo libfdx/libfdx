@@ -2,13 +2,23 @@ package io.github.libfdx.graphics;
 
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.core.ProviderHandle;
+import io.github.libfdx.graphics.buffer.Buffer;
+import io.github.libfdx.graphics.buffer.BufferDescriptor;
 import io.github.libfdx.graphics.internal.TextureUploads;
+import io.github.libfdx.graphics.pipeline.ComputePipeline;
+import io.github.libfdx.graphics.pipeline.ComputePipelineDescriptor;
+import io.github.libfdx.graphics.pipeline.RenderPipeline;
+import io.github.libfdx.graphics.pipeline.RenderPipelineDescriptor;
+import io.github.libfdx.graphics.shader.ShaderModule;
+import io.github.libfdx.graphics.shader.ShaderModuleDescriptor;
 import io.github.libfdx.graphics.shader.runtime.ShaderPipelineRequest;
 import io.github.libfdx.graphics.shader.runtime.ShaderPreparationCapabilities;
 import io.github.libfdx.graphics.shader.runtime.ShaderPreparationOperation;
-import io.github.libfdx.graphics.shader.ShaderModule;
-import io.github.libfdx.graphics.shader.ShaderModuleDescriptor;
 import io.github.libfdx.graphics.shader.target.ShaderTargetSupport;
+import io.github.libfdx.graphics.texture.Sampler;
+import io.github.libfdx.graphics.texture.SamplerDescriptor;
+import io.github.libfdx.graphics.texture.Texture;
+import io.github.libfdx.graphics.texture.TextureDescriptor;
 import java.nio.ByteBuffer;
 import java.util.Objects;
 

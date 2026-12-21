@@ -1,10 +1,13 @@
 package io.github.libfdx.ui;
 
-import io.github.libfdx.collections.Array;
+import io.github.libfdx.collections.array.Array;
 import io.github.libfdx.display.Display;
 import io.github.libfdx.input.MouseButton;
-import io.github.libfdx.input.PointerEvent;
 import io.github.libfdx.input.PointerType;
+import io.github.libfdx.input.event.PointerEvent;
+import io.github.libfdx.ui.input.UiPointerPhase;
+import io.github.libfdx.ui.input.UiPointerResult;
+import io.github.libfdx.ui.input.UiSurfaceInput;
 
 /** Tracks per-pointer holds and the custom surface that owns pointer delivery. */
 final class UiPointerCapture {

@@ -1,5 +1,6 @@
 package io.github.libfdx.collections;
 
+import io.github.libfdx.collections.array.Array;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;

@@ -1,5 +1,12 @@
 package io.github.libfdx.graphics.shadergraph.compiler;
 
+import io.github.libfdx.graphics.shader.reflection.ShaderResourceAccess;
+import io.github.libfdx.graphics.shader.reflection.ShaderSamplerKind;
+import io.github.libfdx.graphics.shader.reflection.ShaderScalarType;
+import io.github.libfdx.graphics.shader.reflection.ShaderTextureSampleType;
+import io.github.libfdx.graphics.shader.reflection.ShaderValueKind;
+import io.github.libfdx.graphics.shader.reflection.ShaderValueType;
+import io.github.libfdx.graphics.shadergraph.compiler.diagnostic.ShaderSourceSpan;
 import io.github.libfdx.graphics.shadergraph.ir.ShaderIrFunction;
 import io.github.libfdx.graphics.shadergraph.ir.ShaderIrInstruction;
 import io.github.libfdx.graphics.shadergraph.ir.ShaderIrModule;
@@ -12,17 +19,10 @@ import io.github.libfdx.graphics.shadergraph.model.ShaderGraphLiteral;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphParameter;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphResource;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphStageSemantic;
-import io.github.libfdx.graphics.shadergraph.model.ShaderGraphType;
-import io.github.libfdx.graphics.shadergraph.model.ShaderGraphTypeKind;
-import io.github.libfdx.graphics.shadergraph.model.ShaderStructField;
-import io.github.libfdx.graphics.shadergraph.model.ShaderStructType;
-import io.github.libfdx.graphics.shader.reflection.ShaderSamplerKind;
-import io.github.libfdx.graphics.shader.reflection.ShaderResourceAccess;
-import io.github.libfdx.graphics.shader.reflection.ShaderScalarType;
-import io.github.libfdx.graphics.shader.reflection.ShaderTextureDimension;
-import io.github.libfdx.graphics.shader.reflection.ShaderTextureSampleType;
-import io.github.libfdx.graphics.shader.reflection.ShaderValueKind;
-import io.github.libfdx.graphics.shader.reflection.ShaderValueType;
+import io.github.libfdx.graphics.shadergraph.model.type.ShaderGraphType;
+import io.github.libfdx.graphics.shadergraph.model.type.ShaderGraphTypeKind;
+import io.github.libfdx.graphics.shadergraph.model.type.ShaderStructField;
+import io.github.libfdx.graphics.shadergraph.model.type.ShaderStructType;
 
 import java.util.ArrayList;
 import java.util.List;

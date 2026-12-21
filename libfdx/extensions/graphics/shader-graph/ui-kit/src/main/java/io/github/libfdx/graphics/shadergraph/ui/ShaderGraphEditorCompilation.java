@@ -1,8 +1,8 @@
 package io.github.libfdx.graphics.shadergraph.ui;
 
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.graphics.shadergraph.compiler.ShaderGraphDiagnostic;
-import io.github.libfdx.graphics.shadergraph.compiler.ShaderGraphDiagnosticSeverity;
+import io.github.libfdx.graphics.shadergraph.compiler.diagnostic.ShaderGraphDiagnostic;
+import io.github.libfdx.graphics.shadergraph.compiler.diagnostic.ShaderGraphDiagnosticSeverity;
 import java.util.Arrays;
 
 /**

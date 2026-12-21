@@ -1,11 +1,11 @@
 package io.github.libfdx.graphics.shadergraph.ui;
 
-import io.github.libfdx.ui.UiColor;
-import io.github.libfdx.ui.UiDrawable;
 import io.github.libfdx.ui.UiShape;
-import io.github.libfdx.ui.UiStyle;
-import io.github.libfdx.ui.UiTextStyle;
 import io.github.libfdx.ui.UiTheme;
+import io.github.libfdx.ui.style.UiColor;
+import io.github.libfdx.ui.style.UiDrawable;
+import io.github.libfdx.ui.style.UiStyle;
+import io.github.libfdx.ui.style.UiTextStyle;
 
 /** Dark gray canvas and control colors for the shader graph editor. */
 public final class ShaderGraphEditorTheme {

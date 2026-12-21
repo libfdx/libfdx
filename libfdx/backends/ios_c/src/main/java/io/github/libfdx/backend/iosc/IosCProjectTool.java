@@ -1,5 +1,7 @@
 package io.github.libfdx.backend.iosc;
 
+import io.github.libfdx.backend.iosc.project.IosCProject;
+import io.github.libfdx.backend.iosc.project.IosCProjectWriter;
 import java.io.IOException;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;

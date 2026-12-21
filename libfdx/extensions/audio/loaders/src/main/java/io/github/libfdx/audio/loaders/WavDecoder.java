@@ -1,6 +1,6 @@
 package io.github.libfdx.audio.loaders;
 
-import io.github.libfdx.audio.PcmData;
+import io.github.libfdx.audio.pcm.PcmData;
 import static io.github.libfdx.audio.loaders.WavFormat.*;
 
 /** Strict RIFF/WAVE PCM decoder. Supports unsigned 8-bit or signed 16-bit mono/stereo. */

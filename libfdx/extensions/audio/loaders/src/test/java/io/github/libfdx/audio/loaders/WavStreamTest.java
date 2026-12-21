@@ -1,9 +1,9 @@
 package io.github.libfdx.audio.loaders;
 
 import io.github.libfdx.assets.AssetExecutor;
-import io.github.libfdx.audio.PcmStream;
+import io.github.libfdx.audio.pcm.PcmStream;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.core.FdxFuture;
+import io.github.libfdx.core.concurrent.FdxFuture;
 import io.github.libfdx.files.FileDataSource;
 import org.junit.jupiter.api.Test;
 import java.util.Arrays;

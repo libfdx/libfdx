@@ -1,6 +1,6 @@
 package io.github.libfdx.tools.project.generator.ui;
 
-import io.github.libfdx.tools.project.generator.GeneratedProject;
+import io.github.libfdx.tools.project.generator.output.GeneratedProject;
 
 /**
  * Represents a project export request.

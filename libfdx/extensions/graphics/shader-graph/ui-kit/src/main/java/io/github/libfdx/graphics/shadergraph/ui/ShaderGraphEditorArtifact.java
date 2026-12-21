@@ -1,7 +1,7 @@
 package io.github.libfdx.graphics.shadergraph.ui;
 
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.graphics.shader.target.ShaderArtifactEncoding;
+import io.github.libfdx.graphics.shader.target.artifact.ShaderArtifactEncoding;
 import java.nio.charset.StandardCharsets;
 
 /**

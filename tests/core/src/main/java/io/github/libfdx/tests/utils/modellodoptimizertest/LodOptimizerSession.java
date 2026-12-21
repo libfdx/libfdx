@@ -3,10 +3,14 @@ package io.github.libfdx.tests.utils.modellodoptimizertest;
 import io.github.libfdx.Fdx;
 import io.github.libfdx.assets.*;
 import io.github.libfdx.core.Disposable;
-import io.github.libfdx.core.FdxFuture;
+import io.github.libfdx.core.concurrent.FdxFuture;
 import io.github.libfdx.graphics.GraphicsContext;
-import io.github.libfdx.graphics.g3d.*;
+import io.github.libfdx.graphics.g3d.animation.AnimationController;
+import io.github.libfdx.graphics.g3d.animation.CpuMorphModelAnimator;
+import io.github.libfdx.graphics.g3d.animation.DefaultModelInstance;
+import io.github.libfdx.graphics.g3d.asset.G3DAssetLoaders;
 import io.github.libfdx.graphics.g3d.lod.ModelLodBinding;
+import io.github.libfdx.graphics.g3d.model.Model;
 import io.github.libfdx.graphics.meshoptimizer.*;
 
 /** Owns loaded assets and generated meshes. Only detached CPU preparation runs on the worker. */

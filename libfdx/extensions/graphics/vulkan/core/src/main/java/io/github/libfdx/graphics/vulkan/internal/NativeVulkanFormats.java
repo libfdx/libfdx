@@ -1,23 +1,23 @@
 package io.github.libfdx.graphics.vulkan.internal;
 
-import io.github.libfdx.graphics.BlendComponent;
-import io.github.libfdx.graphics.BlendFactor;
-import io.github.libfdx.graphics.BufferUsage;
-import io.github.libfdx.graphics.ColorTargetState;
-import io.github.libfdx.graphics.DepthStencilState;
-import io.github.libfdx.graphics.FrontFace;
-import io.github.libfdx.graphics.PrimitiveTopology;
-import io.github.libfdx.graphics.RenderPipelineDescriptor;
-import io.github.libfdx.graphics.RenderTargetLayout;
-import io.github.libfdx.graphics.StencilFaceState;
-import io.github.libfdx.graphics.StencilOperation;
-import io.github.libfdx.graphics.TextureFilter;
-import io.github.libfdx.graphics.TextureFormat;
-import io.github.libfdx.graphics.TextureWrap;
-import io.github.libfdx.graphics.VertexAttribute;
-import io.github.libfdx.graphics.VertexFormat;
-import io.github.libfdx.graphics.VertexLayout;
-import io.github.libfdx.graphics.VertexStepMode;
+import io.github.libfdx.graphics.buffer.BufferUsage;
+import io.github.libfdx.graphics.pipeline.RenderPipelineDescriptor;
+import io.github.libfdx.graphics.pipeline.RenderTargetLayout;
+import io.github.libfdx.graphics.pipeline.state.BlendComponent;
+import io.github.libfdx.graphics.pipeline.state.BlendFactor;
+import io.github.libfdx.graphics.pipeline.state.ColorTargetState;
+import io.github.libfdx.graphics.pipeline.state.DepthStencilState;
+import io.github.libfdx.graphics.pipeline.state.FrontFace;
+import io.github.libfdx.graphics.pipeline.state.PrimitiveTopology;
+import io.github.libfdx.graphics.pipeline.state.StencilFaceState;
+import io.github.libfdx.graphics.pipeline.state.StencilOperation;
+import io.github.libfdx.graphics.texture.TextureFilter;
+import io.github.libfdx.graphics.texture.TextureFormat;
+import io.github.libfdx.graphics.texture.TextureWrap;
+import io.github.libfdx.graphics.vertex.VertexAttribute;
+import io.github.libfdx.graphics.vertex.VertexFormat;
+import io.github.libfdx.graphics.vertex.VertexLayout;
+import io.github.libfdx.graphics.vertex.VertexStepMode;
 
 /** Packs vertex layouts, render state and format codes for the desktop Vulkan bridge. */
 final class NativeVulkanFormats {

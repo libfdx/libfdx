@@ -2,9 +2,9 @@ package io.github.libfdx.samples.shadergraph.desktop;
 
 import io.github.libfdx.backend.desktop.DesktopApplicationBackend;
 import io.github.libfdx.backend.desktop.DesktopApplicationConfig;
-import io.github.libfdx.backend.desktop.DesktopOpenGLProvider;
-import io.github.libfdx.backend.desktop.DesktopVulkanProvider;
-import io.github.libfdx.graphics.GraphicsAttachmentProvider;
+import io.github.libfdx.backend.desktop.gl.DesktopOpenGLProvider;
+import io.github.libfdx.backend.desktop.vulkan.DesktopVulkanProvider;
+import io.github.libfdx.graphics.attachment.GraphicsAttachmentProvider;
 import io.github.libfdx.graphics.d3d12.D3D12Provider;
 import io.github.libfdx.graphics.wgpu.WGPUProvider;
 import io.github.libfdx.samples.shadergraph.ShaderGraphSampleApplication;

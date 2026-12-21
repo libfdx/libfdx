@@ -1,27 +1,29 @@
 package io.github.libfdx.tests;
 
-import io.github.libfdx.tests.utils.shared.GraphicsParityTest;
-import io.github.libfdx.tests.utils.assetloadingtest.AssetLoadingScene;
-import io.github.libfdx.tests.utils.assetloadingtest.AssetLoadingFixtures.*;
-import io.github.libfdx.input.*;
-
 import io.github.libfdx.Fdx;
 import io.github.libfdx.assets.AssetDescriptor;
 import io.github.libfdx.assets.AssetExecutor;
 import io.github.libfdx.assets.AssetHandle;
 import io.github.libfdx.assets.AssetLease;
-import io.github.libfdx.assets.AssetScope;
-import io.github.libfdx.assets.AssetStatus;
 import io.github.libfdx.assets.AssetLoadContext;
 import io.github.libfdx.assets.AssetLoader;
+import io.github.libfdx.assets.AssetScope;
+import io.github.libfdx.assets.AssetStatus;
 import io.github.libfdx.assets.DefaultAssetManager;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.core.FdxFuture;
-import io.github.libfdx.graphics.Texture;
-import io.github.libfdx.graphics.TextureDescriptor;
-import io.github.libfdx.graphics.g2d.G2DAssetLoaders;
-import io.github.libfdx.graphics.g2d.BitmapFont;
+import io.github.libfdx.core.concurrent.FdxFuture;
 import io.github.libfdx.graphics.g2d.TextureRegion;
+import io.github.libfdx.graphics.g2d.asset.BitmapFont;
+import io.github.libfdx.graphics.g2d.asset.G2DAssetLoaders;
+import io.github.libfdx.graphics.texture.Texture;
+import io.github.libfdx.graphics.texture.TextureDescriptor;
+import io.github.libfdx.input.Input;
+import io.github.libfdx.input.InputAdapter;
+import io.github.libfdx.input.Key;
+import io.github.libfdx.input.event.KeyEvent;
+import io.github.libfdx.tests.utils.assetloadingtest.AssetLoadingFixtures.*;
+import io.github.libfdx.tests.utils.assetloadingtest.AssetLoadingScene;
+import io.github.libfdx.tests.utils.shared.GraphicsParityTest;
 
 import java.nio.ByteBuffer;
 
@@ -240,7 +242,7 @@ public final class AssetLoadingTest extends GraphicsParityTest {
             throw new FdxException("Final level release leaked or duplicated a dependency");
         }
         if (!sharedFont.isDisposed() || assets.find(FONT, BitmapFont.class) != null
-                || assets.find(FONT_PAGE, io.github.libfdx.assets.loaders.ImageData.class) != null) {
+                || assets.find(FONT_PAGE, io.github.libfdx.assets.loaders.image.ImageData.class) != null) {
             throw new FdxException("Final level release leaked a deferred font dependency");
         }
         scopesReleased = true;

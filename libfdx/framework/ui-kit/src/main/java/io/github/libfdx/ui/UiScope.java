@@ -1,8 +1,15 @@
 package io.github.libfdx.ui;
 
-import io.github.libfdx.collections.ArrayView;
-import io.github.libfdx.collections.ObjectIterable;
+import io.github.libfdx.collections.array.ArrayView;
+import io.github.libfdx.collections.iteration.ObjectIterable;
 import io.github.libfdx.graphics.g2d.TextureRegion;
+import io.github.libfdx.ui.animation.UiAnimationSpec;
+import io.github.libfdx.ui.input.UiKey;
+import io.github.libfdx.ui.layout.UiRange;
+import io.github.libfdx.ui.overlay.UiModal;
+import io.github.libfdx.ui.overlay.UiTooltip;
+import io.github.libfdx.ui.text.UiTextAreaOptions;
+import io.github.libfdx.ui.text.UiTextInputFilter;
 import java.util.Arrays;
 import java.util.Objects;
 import java.util.function.Consumer;

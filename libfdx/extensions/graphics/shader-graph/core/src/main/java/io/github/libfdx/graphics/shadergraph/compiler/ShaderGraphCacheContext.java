@@ -4,7 +4,6 @@ import io.github.libfdx.core.FdxException;
 import io.github.libfdx.graphics.GraphicsCapabilities;
 import io.github.libfdx.graphics.GraphicsFeature;
 import io.github.libfdx.graphics.GraphicsLimits;
-import io.github.libfdx.graphics.TextureFormat;
 import io.github.libfdx.graphics.internal.PortableSha256;
 import io.github.libfdx.graphics.shader.ShaderProfile;
 import io.github.libfdx.graphics.shadergraph.cache.ShaderGraphCacheKey;
@@ -17,6 +16,7 @@ import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphComputeTechniq
 import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphComputeVariant;
 import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphTechniquePass;
 import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphVariant;
+import io.github.libfdx.graphics.texture.TextureFormat;
 
 import java.util.Map;
 import java.util.TreeMap;

@@ -99,6 +99,17 @@ and resume after an interruption or lost chat context.
 - Prefer primitives and reusable storage in frame, render, input/UI, upload,
   game, and network loops. Do not add steady-state allocation without a measured
   reason.
+- Organize Java classes by the feature they implement. Reuse a focused
+  subpackage when one exists. Reserve a module's root for shared entry points
+  and tightly coupled core contracts. Apply this rule to every module,
+  including smaller ones. Keep the `graphics.g3d` root free of classes and
+  put camera viewport strategies in `graphics.camera.viewport`.
+  See [package organization](docs/ARCHITECTURE.md#package-organization).
+- Keep package-private helpers with their callers. Mirror the production
+  package in module tests and follow the separate `tests` project layout below.
+  When moving types, migrate callers, generated source templates, runtime
+  lookups, build entry points and documentation. Run `check_package_layout`
+  and compile the affected consumers.
 
 Use the architecture and common API documents for the complete durable rules.
 

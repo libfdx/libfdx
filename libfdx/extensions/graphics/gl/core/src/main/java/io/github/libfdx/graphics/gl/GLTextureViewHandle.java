@@ -1,8 +1,8 @@
 package io.github.libfdx.graphics.gl;
 
 import io.github.libfdx.core.ProviderId;
-import io.github.libfdx.graphics.TextureFormat;
-import io.github.libfdx.graphics.TextureView;
+import io.github.libfdx.graphics.texture.TextureFormat;
+import io.github.libfdx.graphics.texture.TextureView;
 
 /**
  * Represents a GL texture view handle.

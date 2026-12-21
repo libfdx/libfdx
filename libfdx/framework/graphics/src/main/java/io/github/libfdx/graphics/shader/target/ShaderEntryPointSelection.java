@@ -1,7 +1,8 @@
 package io.github.libfdx.graphics.shader.target;
 
-import io.github.libfdx.graphics.shader.ShaderStage;
 import io.github.libfdx.core.FdxException;
+import io.github.libfdx.graphics.shader.ShaderStage;
+import io.github.libfdx.graphics.shader.target.artifact.ShaderArtifactStage;
 
 /**
  * Selects one canonical shader entry point for target compilation.

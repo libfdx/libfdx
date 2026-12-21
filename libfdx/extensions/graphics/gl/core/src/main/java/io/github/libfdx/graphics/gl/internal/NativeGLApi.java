@@ -1,20 +1,20 @@
 package io.github.libfdx.graphics.gl.internal;
 
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.graphics.BlendComponent;
-import io.github.libfdx.graphics.ColorTargetState;
-import io.github.libfdx.graphics.DepthStencilState;
-import io.github.libfdx.graphics.MultisampleState;
-import io.github.libfdx.graphics.PrimitiveState;
-import io.github.libfdx.graphics.PrimitiveTopology;
-import io.github.libfdx.graphics.StencilFaceState;
-import io.github.libfdx.graphics.TextureFilter;
-import io.github.libfdx.graphics.TextureFormat;
-import io.github.libfdx.graphics.TextureMipmapFilter;
-import io.github.libfdx.graphics.TextureWrap;
-import io.github.libfdx.graphics.VertexFormat;
 import io.github.libfdx.graphics.gl.GLApi;
 import io.github.libfdx.graphics.gl.GLShaderType;
+import io.github.libfdx.graphics.pipeline.state.BlendComponent;
+import io.github.libfdx.graphics.pipeline.state.ColorTargetState;
+import io.github.libfdx.graphics.pipeline.state.DepthStencilState;
+import io.github.libfdx.graphics.pipeline.state.MultisampleState;
+import io.github.libfdx.graphics.pipeline.state.PrimitiveState;
+import io.github.libfdx.graphics.pipeline.state.PrimitiveTopology;
+import io.github.libfdx.graphics.pipeline.state.StencilFaceState;
+import io.github.libfdx.graphics.texture.TextureFilter;
+import io.github.libfdx.graphics.texture.TextureFormat;
+import io.github.libfdx.graphics.texture.TextureMipmapFilter;
+import io.github.libfdx.graphics.texture.TextureWrap;
+import io.github.libfdx.graphics.vertex.VertexFormat;
 
 import java.nio.ByteBuffer;
 
@@ -517,7 +517,7 @@ public abstract class NativeGLApi implements GLApi {
 
     @Override
     public void texImage2D(int width, int height, ByteBuffer data) {
-        texImage2D(io.github.libfdx.graphics.TextureFormat.RGBA8_UNORM, width, height, data);
+        texImage2D(io.github.libfdx.graphics.texture.TextureFormat.RGBA8_UNORM, width, height, data);
     }
 
     @Override
@@ -528,7 +528,7 @@ public abstract class NativeGLApi implements GLApi {
 
     @Override
     public void texImage2D(
-            io.github.libfdx.graphics.TextureFormat format,
+            io.github.libfdx.graphics.texture.TextureFormat format,
             int width,
             int height,
             ByteBuffer data) {

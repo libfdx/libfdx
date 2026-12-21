@@ -1,8 +1,8 @@
 package io.github.libfdx.audio.openal;
 
-import io.github.libfdx.audio.PcmData;
 import io.github.libfdx.audio.Sound;
 import io.github.libfdx.audio.VoiceState;
+import io.github.libfdx.audio.pcm.PcmData;
 import io.github.libfdx.core.FdxException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;

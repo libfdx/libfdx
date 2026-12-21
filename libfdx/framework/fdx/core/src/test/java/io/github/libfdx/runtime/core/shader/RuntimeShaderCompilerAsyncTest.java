@@ -1,6 +1,6 @@
 package io.github.libfdx.runtime.core.shader;
 
-import io.github.libfdx.core.FdxFuture;
+import io.github.libfdx.core.concurrent.FdxFuture;
 import java.util.ArrayDeque;
 import java.util.concurrent.RejectedExecutionException;
 import org.junit.jupiter.api.Test;

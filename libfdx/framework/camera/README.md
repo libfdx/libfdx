@@ -1,6 +1,6 @@
 # Camera viewports
 
-Create a [Viewport](src/main/java/io/github/libfdx/graphics/camera/Viewport.java) once per view. It converts between the game's world, logical pointer positions and the render target. Each layout is reusable and holds no camera, display or GPU resource.
+Create a [Viewport](src/main/java/io/github/libfdx/graphics/camera/viewport/Viewport.java) once per view. It converts between the game's world, logical pointer positions and the render target. Each layout is reusable and holds no camera, display or GPU resource.
 
 | Factory | Result on a different aspect ratio |
 | --- | --- |
@@ -34,7 +34,7 @@ Before the first update, `strategy(next)` only selects the strategy. Selecting t
 
 ## Define a custom layout
 
-Implement [ViewportStrategy](src/main/java/io/github/libfdx/graphics/camera/ViewportStrategy.java) in a class or lambda. This example gives the right player half the target and keeps the world 540 units tall.
+Implement [ViewportStrategy](src/main/java/io/github/libfdx/graphics/camera/viewport/ViewportStrategy.java) in a class or lambda. This example gives the right player half the target and keeps the world 540 units tall.
 
 ```java
 ViewportStrategy rightPlayer = (layout, displayWidth, displayHeight, targetWidth, targetHeight) -> {
@@ -47,7 +47,7 @@ camera.viewport(right, true).update();
 right.apply(pass);
 ```
 
-The render thread passes a borrowed [ViewportLayout](src/main/java/io/github/libfdx/graphics/camera/ViewportLayout.java) to the strategy. Use `set` to specify world dimensions and a bottom-left rectangle in physical pixels, or `fit` to center the world at a uniform scale. Both reset optional overrides. Chain `center`, `perspectiveAspect` or `referenceHeight` to change the camera framing. Never retain this output. The viewport derives the logical input region from the same pixel edges.
+The render thread passes a borrowed [ViewportLayout](src/main/java/io/github/libfdx/graphics/camera/viewport/ViewportLayout.java) to the strategy. Use `set` to specify world dimensions and a bottom-left rectangle in physical pixels, or `fit` to center the world at a uniform scale. Both reset optional overrides. Chain `center`, `perspectiveAspect` or `referenceHeight` to change the camera framing. Never retain this output. The viewport derives the logical input region from the same pixel edges.
 
 An invalid rectangle, invalid framing or a thrown exception leaves the last successful mapping and strategy in place. Use `view.strategy()` to inspect the active instance. The existing `style()` label defaults to `CUSTOM` for application strategies.
 

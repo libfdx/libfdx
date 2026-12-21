@@ -1,7 +1,8 @@
 package io.github.libfdx.graphics.shader.target;
 
-import io.github.libfdx.graphics.shader.ShaderValidationSeverity;
 import io.github.libfdx.core.FdxException;
+import io.github.libfdx.graphics.shader.target.artifact.ShaderArtifactStage;
+import io.github.libfdx.graphics.shader.validation.ShaderValidationSeverity;
 
 /**
  * Structured target compiler or verifier diagnostic.

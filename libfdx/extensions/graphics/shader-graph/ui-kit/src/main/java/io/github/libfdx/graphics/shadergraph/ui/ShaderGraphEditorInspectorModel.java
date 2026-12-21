@@ -1,21 +1,19 @@
 package io.github.libfdx.graphics.shadergraph.ui;
 
-import io.github.libfdx.graphics.shader.target.ShaderArtifactEncoding;
-import io.github.libfdx.graphics.shadergraph.model.ShaderGraphId;
 import io.github.libfdx.graphics.GraphicsFeature;
 import io.github.libfdx.graphics.shader.target.ShaderTargets;
+import io.github.libfdx.graphics.shadergraph.compiler.diagnostic.ShaderGraphDiagnostic;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraph;
-import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphComputeTechniquePass;
-import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphComputeVariant;
-import io.github.libfdx.graphics.shadergraph.compiler.ShaderGraphDiagnostic;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphOutput;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphParameter;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphResource;
+import io.github.libfdx.graphics.shadergraph.node.ShaderNode;
+import io.github.libfdx.graphics.shadergraph.node.ShaderNodeProperty;
+import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphComputeTechniquePass;
+import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphComputeVariant;
 import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphStaticValue;
 import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphTechniquePass;
 import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphVariant;
-import io.github.libfdx.graphics.shadergraph.node.ShaderNode;
-import io.github.libfdx.graphics.shadergraph.node.ShaderNodeProperty;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -316,7 +314,7 @@ public final class ShaderGraphEditorInspectorModel {
                                         ? " - verified"
                                         : " - unverified"),
                         artifact.encoding()
-                                == io.github.libfdx.graphics.shader.target.ShaderArtifactEncoding.TEXT
+                                == io.github.libfdx.graphics.shader.target.artifact.ShaderArtifactEncoding.TEXT
                                         ? ShaderGraphEditorInspectorKind.CODE
                                         : ShaderGraphEditorInspectorKind.SUMMARY,
                         false));

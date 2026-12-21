@@ -12,10 +12,10 @@ import com.github.xpenatan.webgpu.WGPULimits;
 import com.github.xpenatan.webgpu.WGPURenderPassEncoder;
 import com.github.xpenatan.webgpu.WGPUVectorBindGroupEntry;
 import com.github.xpenatan.webgpu.WGPUVectorInt;
-import io.github.libfdx.collections.Array;
 import io.github.libfdx.collections.KeyComparison;
-import io.github.libfdx.collections.ObjectIterator;
-import io.github.libfdx.collections.ObjectMap;
+import io.github.libfdx.collections.array.Array;
+import io.github.libfdx.collections.iteration.ObjectIterator;
+import io.github.libfdx.collections.map.ObjectMap;
 import io.github.libfdx.core.FdxException;
 
 import java.nio.ByteBuffer;

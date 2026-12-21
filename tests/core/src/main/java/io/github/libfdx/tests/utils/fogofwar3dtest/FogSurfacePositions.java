@@ -1,14 +1,33 @@
 package io.github.libfdx.tests.utils.fogofwar3dtest;
 
-import io.github.libfdx.tests.utils.fog.FogExploration;
 import io.github.libfdx.core.Disposable;
-import io.github.libfdx.graphics.*;
+import io.github.libfdx.graphics.GraphicsContext;
+import io.github.libfdx.graphics.GraphicsFrame;
 import io.github.libfdx.graphics.camera.Camera;
-import io.github.libfdx.graphics.g3d.*;
+import io.github.libfdx.graphics.g3d.animation.Renderable3D;
+import io.github.libfdx.graphics.g3d.model.MeshPart;
+import io.github.libfdx.graphics.g3d.model.ModelInstance;
+import io.github.libfdx.graphics.g3d.pipeline.ModelBatch;
+import io.github.libfdx.graphics.g3d.pipeline.ModelBatchConfig;
+import io.github.libfdx.graphics.g3d.pipeline.RenderContext3D;
+import io.github.libfdx.graphics.g3d.shader.Shader3D;
+import io.github.libfdx.graphics.g3d.shader.ShaderProvider3D;
+import io.github.libfdx.graphics.mesh.Mesh;
+import io.github.libfdx.graphics.pass.LoadOp;
+import io.github.libfdx.graphics.pass.RenderPass;
+import io.github.libfdx.graphics.pass.RenderPassDescriptor;
+import io.github.libfdx.graphics.pipeline.RenderPipeline;
+import io.github.libfdx.graphics.pipeline.RenderPipelineDescriptor;
+import io.github.libfdx.graphics.pipeline.state.ColorTargetState;
 import io.github.libfdx.graphics.shader.*;
 import io.github.libfdx.graphics.shader.reflection.*;
 import io.github.libfdx.graphics.shader.runtime.ShaderParameterBlock;
+import io.github.libfdx.graphics.target.OffscreenTarget;
+import io.github.libfdx.graphics.texture.Texture;
+import io.github.libfdx.graphics.texture.TextureFilter;
+import io.github.libfdx.graphics.texture.TextureFormat;
 import io.github.libfdx.math.ClipDepthRange;
+import io.github.libfdx.tests.utils.fog.FogExploration;
 
 /** Records the nearest opaque surface's world XZ, including canopy and wall faces. */
 public final class FogSurfacePositions implements Disposable {

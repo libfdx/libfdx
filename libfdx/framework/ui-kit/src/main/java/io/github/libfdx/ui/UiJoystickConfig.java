@@ -1,5 +1,6 @@
 package io.github.libfdx.ui;
 
+import io.github.libfdx.ui.animation.UiAnimationSpec;
 import java.util.Objects;
 
 /**

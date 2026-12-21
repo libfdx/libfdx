@@ -1,8 +1,8 @@
 package io.github.libfdx.graphics.meshoptimizer;
 
-import io.github.libfdx.graphics.Mesh;
-import io.github.libfdx.math.BoundingBox;
+import io.github.libfdx.graphics.mesh.Mesh;
 import io.github.libfdx.math.Vector3;
+import io.github.libfdx.math.spatial.BoundingBox;
 import java.util.ArrayList;
 import java.util.function.BooleanSupplier;
 

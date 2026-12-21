@@ -2,7 +2,8 @@ package io.github.libfdx.maps.tiled;
 
 import io.github.libfdx.assets.*;
 import io.github.libfdx.core.*;
-import io.github.libfdx.maps.TileChunk;
+import io.github.libfdx.core.concurrent.FdxFuture;
+import io.github.libfdx.maps.chunk.TileChunk;
 
 /** Loads a standalone Tiled JSON chunk object (x/y/width/height/data), using bounded CPU preparation.
  * Tiled Y-down coordinates become canonical Y-up coordinates around origin zero. Only unsigned GID arrays

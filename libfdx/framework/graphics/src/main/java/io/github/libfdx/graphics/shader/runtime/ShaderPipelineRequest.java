@@ -1,7 +1,7 @@
 package io.github.libfdx.graphics.shader.runtime;
 
-import io.github.libfdx.graphics.RenderPipelineDescriptor;
-import io.github.libfdx.graphics.RenderTargetLayout;
+import io.github.libfdx.graphics.pipeline.RenderPipelineDescriptor;
+import io.github.libfdx.graphics.pipeline.RenderTargetLayout;
 import io.github.libfdx.graphics.shader.ShaderModule;
 import io.github.libfdx.graphics.shader.ShaderModuleDescriptor;
 import io.github.libfdx.graphics.shader.ShaderModuleSource;
@@ -35,7 +35,7 @@ public final class ShaderPipelineRequest {
     /** Invokes source generation on the provider's CPU preparation execution path. */
     public ShaderModuleDescriptor sourceDescriptor() { return source.generate(); }
     /** Async source preparation; continuations still belong to the provider's executor. */
-    public io.github.libfdx.core.FdxFuture<ShaderModuleDescriptor> sourceDescriptorAsync(
+    public io.github.libfdx.core.concurrent.FdxFuture<ShaderModuleDescriptor> sourceDescriptorAsync(
             java.util.function.Consumer<Runnable> execute) { return source.generateAsync(execute); }
     public RenderPipelineDescriptor pipelineDescriptor(ShaderModule preparedModule) {
         return state.snapshotState().shaderModule(Objects.requireNonNull(preparedModule, "preparedModule"));

@@ -2,6 +2,10 @@ package io.github.libfdx.input;
 
 import io.github.libfdx.core.FdxService;
 import io.github.libfdx.core.ProviderHandle;
+import io.github.libfdx.input.clipboard.Clipboard;
+import io.github.libfdx.input.cursor.Cursor;
+import io.github.libfdx.input.gamepad.Gamepads;
+import io.github.libfdx.input.text.TextInputRequest;
 
 /**
  * Exposes current input state and delivers events on the application thread.

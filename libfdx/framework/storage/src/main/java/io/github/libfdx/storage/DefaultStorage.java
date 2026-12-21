@@ -3,6 +3,8 @@ package io.github.libfdx.storage;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.core.ProviderId;
 import io.github.libfdx.files.FileSystem;
+import io.github.libfdx.storage.backend.FileStorageBackend;
+import io.github.libfdx.storage.backend.StorageBackend;
 
 /**
  * Provides persistent key/value storage.

@@ -1,9 +1,5 @@
 package io.github.libfdx.tests;
 
-import io.github.libfdx.tests.utils.shared.TestReadiness;
-
-import io.github.libfdx.tests.utils.shared.FramebufferCapture;
-
 import io.github.libfdx.Fdx;
 import io.github.libfdx.application.Application;
 import io.github.libfdx.application.ApplicationAdapter;
@@ -11,17 +7,9 @@ import io.github.libfdx.assets.AssetDescriptor;
 import io.github.libfdx.assets.AssetManager;
 import io.github.libfdx.assets.DefaultAssetManager;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.core.Logger;
+import io.github.libfdx.core.logging.Logger;
 import io.github.libfdx.display.Display;
 import io.github.libfdx.graphics.GraphicsContext;
-import io.github.libfdx.graphics.LoadOp;
-import io.github.libfdx.graphics.Mesh;
-import io.github.libfdx.graphics.RenderPass;
-import io.github.libfdx.graphics.RenderPassDescriptor;
-import io.github.libfdx.graphics.StoreOp;
-import io.github.libfdx.graphics.Texture;
-import io.github.libfdx.graphics.TextureDescriptor;
-import io.github.libfdx.graphics.TextureWrap;
 import io.github.libfdx.graphics.camera.Camera;
 import io.github.libfdx.graphics.camera.CameraProjection;
 import io.github.libfdx.graphics.camera.controller.CameraAnchor2D;
@@ -35,44 +23,54 @@ import io.github.libfdx.graphics.camera.controller.KeyframeCinematicCameraPath3D
 import io.github.libfdx.graphics.camera.controller.OrbitCameraController3D;
 import io.github.libfdx.graphics.camera.controller.OrthographicCameraController3D;
 import io.github.libfdx.graphics.camera.controller.ThirdPersonCameraController3D;
-import io.github.libfdx.graphics.g2d.SpriteBatch;
-import io.github.libfdx.graphics.g3d.DefaultModel;
-import io.github.libfdx.graphics.g3d.DefaultModelInstance;
-import io.github.libfdx.graphics.g3d.DirectionalLight;
-import io.github.libfdx.graphics.g3d.DirectionalShadowMap3D;
-import io.github.libfdx.graphics.g3d.Environment;
-import io.github.libfdx.graphics.g3d.G3DAssetLoaders;
-import io.github.libfdx.graphics.g3d.MeshPart;
-import io.github.libfdx.graphics.g3d.Model;
-import io.github.libfdx.graphics.g3d.ModelBatch;
-import io.github.libfdx.graphics.g3d.Material;
-import io.github.libfdx.graphics.g3d.MaterialAttributes;
-import io.github.libfdx.graphics.g3d.PbrAttributes;
-import io.github.libfdx.graphics.g3d.SkyEnvironment3D;
-import io.github.libfdx.graphics.g3d.SkyboxRenderer3D;
+import io.github.libfdx.graphics.g2d.sprite.SpriteBatch;
+import io.github.libfdx.graphics.g3d.animation.DefaultModelInstance;
+import io.github.libfdx.graphics.g3d.asset.G3DAssetLoaders;
+import io.github.libfdx.graphics.g3d.environment.Environment;
+import io.github.libfdx.graphics.g3d.environment.SkyEnvironment3D;
+import io.github.libfdx.graphics.g3d.environment.SkyboxRenderer3D;
+import io.github.libfdx.graphics.g3d.lighting.DirectionalLight;
+import io.github.libfdx.graphics.g3d.material.Material;
+import io.github.libfdx.graphics.g3d.material.MaterialAttributes;
+import io.github.libfdx.graphics.g3d.material.PbrAttributes;
+import io.github.libfdx.graphics.g3d.model.DefaultModel;
+import io.github.libfdx.graphics.g3d.model.MeshPart;
+import io.github.libfdx.graphics.g3d.model.Model;
+import io.github.libfdx.graphics.g3d.pipeline.ModelBatch;
+import io.github.libfdx.graphics.g3d.shadow.DirectionalShadowMap3D;
+import io.github.libfdx.graphics.mesh.Mesh;
+import io.github.libfdx.graphics.pass.LoadOp;
+import io.github.libfdx.graphics.pass.RenderPass;
+import io.github.libfdx.graphics.pass.RenderPassDescriptor;
+import io.github.libfdx.graphics.pass.StoreOp;
+import io.github.libfdx.graphics.texture.Texture;
+import io.github.libfdx.graphics.texture.TextureDescriptor;
+import io.github.libfdx.graphics.texture.TextureWrap;
 import io.github.libfdx.input.Input;
 import io.github.libfdx.input.InputAdapter;
 import io.github.libfdx.input.Key;
-import io.github.libfdx.input.KeyEvent;
 import io.github.libfdx.input.MouseButton;
-import io.github.libfdx.input.PointerEvent;
+import io.github.libfdx.input.event.KeyEvent;
+import io.github.libfdx.input.event.PointerEvent;
 import io.github.libfdx.math.Color;
 import io.github.libfdx.math.Matrix4;
 import io.github.libfdx.math.Vector2;
 import io.github.libfdx.math.Vector3;
+import io.github.libfdx.tests.utils.shared.FramebufferCapture;
 import io.github.libfdx.tests.utils.shared.TestFpsLogger;
+import io.github.libfdx.tests.utils.shared.TestReadiness;
 import io.github.libfdx.ui.Ui;
-import io.github.libfdx.ui.UiColor;
-import io.github.libfdx.ui.UiDrawable;
-import io.github.libfdx.ui.UiFont;
 import io.github.libfdx.ui.UiModifier;
 import io.github.libfdx.ui.UiRoot;
 import io.github.libfdx.ui.UiScope;
-import io.github.libfdx.ui.UiStyle;
-import io.github.libfdx.ui.UiTextAlign;
-import io.github.libfdx.ui.UiTextStyle;
 import io.github.libfdx.ui.UiTheme;
 import io.github.libfdx.ui.UiToolkit;
+import io.github.libfdx.ui.style.UiColor;
+import io.github.libfdx.ui.style.UiDrawable;
+import io.github.libfdx.ui.style.UiStyle;
+import io.github.libfdx.ui.style.UiTextStyle;
+import io.github.libfdx.ui.text.UiFont;
+import io.github.libfdx.ui.text.UiTextAlign;
 
 import java.nio.ByteBuffer;
 import java.util.Locale;
@@ -505,7 +503,7 @@ public final class CameraControllersShowcaseTest extends ApplicationAdapter impl
         float[] emissive = repeated3(6, 0.0f, 0.0f, 0.0f);
         Mesh mesh = Mesh.positionColor3D(graphics, "camera-controller-showcase-ground mesh",
                 positions, colors, normals, texCoords, pbr, emissive,
-                io.github.libfdx.math.BoundingBox.of(new Vector3(-halfWidth, 0.0f, -halfDepth),
+                io.github.libfdx.math.spatial.BoundingBox.of(new Vector3(-halfWidth, 0.0f, -halfDepth),
                         new Vector3(halfWidth, 0.0f, halfDepth)));
         MeshPart meshPart = new MeshPart("camera-controller-showcase-ground part", mesh, null, 0, mesh.vertexCount());
         Material material = new Material("camera-controller-showcase-ground material")

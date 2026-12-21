@@ -1,19 +1,32 @@
 package io.github.libfdx.tests;
 
+import io.github.libfdx.Fdx;
+import io.github.libfdx.graphics.camera.Camera;
+import io.github.libfdx.graphics.camera.CameraProjection;
+import io.github.libfdx.graphics.camera.controller.OrbitCameraController3D;
+import io.github.libfdx.graphics.g3d.animation.DefaultModelInstance;
+import io.github.libfdx.graphics.g3d.environment.Environment;
+import io.github.libfdx.graphics.g3d.lighting.DirectionalLight;
+import io.github.libfdx.graphics.g3d.material.Material;
+import io.github.libfdx.graphics.g3d.material.MaterialAttributes;
+import io.github.libfdx.graphics.g3d.material.PbrAttributes;
+import io.github.libfdx.graphics.g3d.model.Model;
+import io.github.libfdx.graphics.g3d.model.ModelBuilder;
+import io.github.libfdx.graphics.g3d.model.ModelInstance;
+import io.github.libfdx.graphics.g3d.model.ModelVertexUsage;
+import io.github.libfdx.graphics.g3d.pipeline.ModelBatch;
+import io.github.libfdx.graphics.g3d.shadow.DirectionalShadowMap3D;
+import io.github.libfdx.graphics.pass.LoadOp;
+import io.github.libfdx.input.Input;
+import io.github.libfdx.input.InputAdapter;
+import io.github.libfdx.input.Key;
+import io.github.libfdx.input.event.KeyEvent;
+import io.github.libfdx.math.Color;
 import io.github.libfdx.tests.utils.fog.AtmosphericFogControls;
 import io.github.libfdx.tests.utils.fog.FogMovement;
 import io.github.libfdx.tests.utils.fog.FogSceneGeometry;
 import io.github.libfdx.tests.utils.fog.FogSceneLayout;
 import io.github.libfdx.tests.utils.shared.GraphicsParityTest;
-
-import io.github.libfdx.Fdx;
-import io.github.libfdx.graphics.*;
-import io.github.libfdx.graphics.camera.Camera;
-import io.github.libfdx.graphics.camera.CameraProjection;
-import io.github.libfdx.graphics.camera.controller.OrbitCameraController3D;
-import io.github.libfdx.graphics.g3d.*;
-import io.github.libfdx.input.*;
-import io.github.libfdx.math.Color;
 
 /** Third-person navigation through distance fog; scenery remains opaque and solid. */
 public final class Fog3DTest extends GraphicsParityTest {

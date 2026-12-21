@@ -1,25 +1,46 @@
 package io.github.libfdx.tests;
 
-import io.github.libfdx.tests.utils.fog.FogExploration;
-import io.github.libfdx.tests.utils.fogofwar3dtest.FogForegroundFade;
-import io.github.libfdx.tests.utils.fogofwar3dtest.FogMaskRenderer;
-import io.github.libfdx.tests.utils.fog.FogMovement;
-import io.github.libfdx.tests.utils.fogofwar3dtest.FogOfWarControls3D;
-import io.github.libfdx.tests.utils.fog.FogSceneGeometry;
-import io.github.libfdx.tests.utils.fog.FogSceneLayout;
-import io.github.libfdx.tests.utils.fogofwar3dtest.FogSurfacePositions;
-import io.github.libfdx.tests.utils.shared.GraphicsParityTest;
-
 import io.github.libfdx.Fdx;
-import io.github.libfdx.graphics.*;
+import io.github.libfdx.graphics.GraphicsFrame;
 import io.github.libfdx.graphics.camera.Camera;
 import io.github.libfdx.graphics.camera.CameraProjection;
 import io.github.libfdx.graphics.camera.controller.OrbitCameraController3D;
-import io.github.libfdx.graphics.g3d.*;
-import io.github.libfdx.input.*;
-import io.github.libfdx.math.Color;
-import io.github.libfdx.math.BoundingBox;
+import io.github.libfdx.graphics.g3d.animation.DefaultModelInstance;
+import io.github.libfdx.graphics.g3d.culling.FrustumCuller3D;
+import io.github.libfdx.graphics.g3d.environment.Environment;
+import io.github.libfdx.graphics.g3d.lighting.DirectionalLight;
+import io.github.libfdx.graphics.g3d.material.Material;
+import io.github.libfdx.graphics.g3d.material.MaterialAlphaMode;
+import io.github.libfdx.graphics.g3d.material.MaterialAttributes;
+import io.github.libfdx.graphics.g3d.material.PbrAttributes;
+import io.github.libfdx.graphics.g3d.model.Model;
+import io.github.libfdx.graphics.g3d.model.ModelBuilder;
+import io.github.libfdx.graphics.g3d.model.ModelInstance;
+import io.github.libfdx.graphics.g3d.model.ModelNode;
+import io.github.libfdx.graphics.g3d.model.ModelVertexUsage;
+import io.github.libfdx.graphics.g3d.pipeline.ModelBatch;
+import io.github.libfdx.graphics.g3d.shadow.DirectionalShadowMap3D;
+import io.github.libfdx.graphics.pass.LoadOp;
+import io.github.libfdx.graphics.pass.RenderPass;
+import io.github.libfdx.graphics.pass.RenderPassDescriptor;
+import io.github.libfdx.graphics.target.OffscreenTarget;
+import io.github.libfdx.graphics.texture.TextureFilter;
+import io.github.libfdx.input.Input;
+import io.github.libfdx.input.InputAdapter;
+import io.github.libfdx.input.Key;
+import io.github.libfdx.input.event.KeyEvent;
 import io.github.libfdx.math.ClipDepthRange;
+import io.github.libfdx.math.Color;
+import io.github.libfdx.math.spatial.BoundingBox;
+import io.github.libfdx.tests.utils.fog.FogExploration;
+import io.github.libfdx.tests.utils.fog.FogMovement;
+import io.github.libfdx.tests.utils.fog.FogSceneGeometry;
+import io.github.libfdx.tests.utils.fog.FogSceneLayout;
+import io.github.libfdx.tests.utils.fogofwar3dtest.FogForegroundFade;
+import io.github.libfdx.tests.utils.fogofwar3dtest.FogMaskRenderer;
+import io.github.libfdx.tests.utils.fogofwar3dtest.FogOfWarControls3D;
+import io.github.libfdx.tests.utils.fogofwar3dtest.FogSurfacePositions;
+import io.github.libfdx.tests.utils.shared.GraphicsParityTest;
 
 /**
  * Explore a forest courtyard with camera-relative WASD/arrows and a following

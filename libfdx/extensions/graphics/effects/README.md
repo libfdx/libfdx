@@ -59,8 +59,10 @@ compare its result with the requested preset to show the choice. It selects supp
 features, not the fastest configuration for a device. Depth, MSAA and application
 memory budgets are additional scene requirements.
 
-For example, with the usual `io.github.libfdx.graphics.*` and
-`io.github.libfdx.graphics.effects.*` imports:
+This example uses `GraphicsFrame` from `io.github.libfdx.graphics`, the
+post-processing types from `graphics.effects`, the pass types from
+`graphics.pass`, `OffscreenTarget` from `graphics.target` and
+`TextureFilter` from `graphics.texture`.
 
 ```java
 EffectQuality quality = EffectQuality.bestSupported(graphics.device().capabilities());

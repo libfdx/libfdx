@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.libfdx.input.DefaultInput;
 import io.github.libfdx.input.Key;
 import io.github.libfdx.input.MouseButton;
+import io.github.libfdx.ui.layout.UiRect;
+import io.github.libfdx.ui.text.UiTextAreaOptions;
 
 import org.junit.jupiter.api.Test;
 

@@ -1,9 +1,8 @@
 package io.github.libfdx.graphics.shadergraph.compiler;
 
-import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphProgram;
-import io.github.libfdx.graphics.shadergraph.compiler.ShaderGraphProgramCompileResult;
-import io.github.libfdx.graphics.shadergraph.compiler.ShaderGraphCompileOptions;
-import io.github.libfdx.graphics.shadergraph.compiler.ShaderGraphDiagnostic;
+import io.github.libfdx.graphics.shader.ShaderProfile;
+import io.github.libfdx.graphics.shader.reflection.ShaderScalarType;
+import io.github.libfdx.graphics.shadergraph.compiler.diagnostic.ShaderGraphDiagnostic;
 import io.github.libfdx.graphics.shadergraph.model.ShaderExpression;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraph;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphBuilder;
@@ -12,9 +11,8 @@ import io.github.libfdx.graphics.shadergraph.model.ShaderGraphLiteral;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphParameter;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphParameterKind;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphStageSemantic;
-import io.github.libfdx.graphics.shadergraph.model.ShaderGraphType;
-import io.github.libfdx.graphics.shader.ShaderProfile;
-import io.github.libfdx.graphics.shader.reflection.ShaderScalarType;
+import io.github.libfdx.graphics.shadergraph.model.type.ShaderGraphType;
+import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphProgram;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;

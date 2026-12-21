@@ -3,13 +3,13 @@ package io.github.libfdx.tests.utils.shared;
 import io.github.libfdx.assets.AssetDescriptor;
 import io.github.libfdx.assets.AssetLease;
 import io.github.libfdx.assets.AssetScope;
-import io.github.libfdx.collections.ObjectMap;
+import io.github.libfdx.collections.map.ObjectMap;
 import io.github.libfdx.core.Disposable;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.graphics.Texture;
-import io.github.libfdx.graphics.g2d.BitmapFont;
-import io.github.libfdx.graphics.g2d.TextureLoadOptions;
-import io.github.libfdx.ui.UiFonts;
+import io.github.libfdx.graphics.g2d.asset.BitmapFont;
+import io.github.libfdx.graphics.g2d.asset.TextureLoadOptions;
+import io.github.libfdx.graphics.texture.Texture;
+import io.github.libfdx.ui.text.UiFonts;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 

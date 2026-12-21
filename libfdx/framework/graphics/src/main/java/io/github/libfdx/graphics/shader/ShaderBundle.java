@@ -1,19 +1,22 @@
 package io.github.libfdx.graphics.shader;
 
-import io.github.libfdx.graphics.shader.reflection.ShaderReflection;
-import io.github.libfdx.graphics.shader.target.ShaderArtifactEncoding;
-import io.github.libfdx.graphics.shader.target.ShaderArtifactStage;
-import io.github.libfdx.graphics.shader.target.ShaderCompilerId;
-import io.github.libfdx.graphics.shader.target.ShaderEntryPointSelection;
-import io.github.libfdx.graphics.shader.target.ShaderStageArtifact;
-import io.github.libfdx.graphics.shader.target.ShaderTarget;
-import io.github.libfdx.graphics.shader.target.ShaderTargetArtifact;
-import io.github.libfdx.graphics.shader.target.ShaderTargetId;
-import io.github.libfdx.graphics.shader.target.ShaderTargetVerification;
-import io.github.libfdx.graphics.shader.target.ShaderTargets;
-import io.github.libfdx.graphics.shader.target.ShaderTranslatedInterface;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.core.ProviderId;
+import io.github.libfdx.graphics.shader.reflection.ShaderReflection;
+import io.github.libfdx.graphics.shader.target.ShaderCompilerId;
+import io.github.libfdx.graphics.shader.target.ShaderEntryPointSelection;
+import io.github.libfdx.graphics.shader.target.ShaderTarget;
+import io.github.libfdx.graphics.shader.target.ShaderTargetId;
+import io.github.libfdx.graphics.shader.target.ShaderTargets;
+import io.github.libfdx.graphics.shader.target.artifact.ShaderArtifactEncoding;
+import io.github.libfdx.graphics.shader.target.artifact.ShaderArtifactStage;
+import io.github.libfdx.graphics.shader.target.artifact.ShaderStageArtifact;
+import io.github.libfdx.graphics.shader.target.artifact.ShaderTargetArtifact;
+import io.github.libfdx.graphics.shader.target.binding.ShaderTranslatedInterface;
+import io.github.libfdx.graphics.shader.target.verification.ShaderTargetVerification;
+import io.github.libfdx.graphics.shader.validation.ShaderProfileValidator;
+import io.github.libfdx.graphics.shader.validation.ShaderValidationDiagnostic;
+import io.github.libfdx.graphics.shader.validation.ShaderValidationResult;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;

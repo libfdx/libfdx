@@ -1,11 +1,11 @@
 package io.github.libfdx.graphics.wgpu;
 
 import io.github.libfdx.core.ProviderId;
-import io.github.libfdx.graphics.GraphicsAttachment;
-import io.github.libfdx.graphics.GraphicsAttachmentReadiness;
 import io.github.libfdx.graphics.GraphicsDevice;
 import io.github.libfdx.graphics.GraphicsFrame;
-import io.github.libfdx.graphics.TextureFormat;
+import io.github.libfdx.graphics.attachment.GraphicsAttachment;
+import io.github.libfdx.graphics.attachment.GraphicsAttachmentReadiness;
+import io.github.libfdx.graphics.texture.TextureFormat;
 
 /**
  * Represents a WGPU graphics attachment.

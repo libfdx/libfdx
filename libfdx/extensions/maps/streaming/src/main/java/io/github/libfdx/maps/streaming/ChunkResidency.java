@@ -1,9 +1,11 @@
 package io.github.libfdx.maps.streaming;
 
 import io.github.libfdx.assets.*;
-import io.github.libfdx.collections.LongMap;
+import io.github.libfdx.collections.map.LongMap;
 import io.github.libfdx.core.*;
 import io.github.libfdx.maps.*;
+import io.github.libfdx.maps.chunk.ChunkedTileLayer;
+import io.github.libfdx.maps.chunk.TileChunk;
 
 /**
  * Application-owned fixed-grid chunk residency using a borrowed AssetManager and resolver.

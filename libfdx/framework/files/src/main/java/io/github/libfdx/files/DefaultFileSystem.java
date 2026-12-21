@@ -1,9 +1,10 @@
 package io.github.libfdx.files;
 
-import io.github.libfdx.collections.Array;
+import io.github.libfdx.collections.array.Array;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.core.FdxFuture;
 import io.github.libfdx.core.ProviderId;
+import io.github.libfdx.core.concurrent.FdxFuture;
+import io.github.libfdx.files.watch.FileWatch;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;

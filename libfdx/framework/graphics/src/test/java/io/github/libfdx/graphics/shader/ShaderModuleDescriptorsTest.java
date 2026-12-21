@@ -1,15 +1,17 @@
 package io.github.libfdx.graphics.shader;
 
+import io.github.libfdx.core.FdxException;
 import io.github.libfdx.graphics.shader.reflection.ShaderBinding;
 import io.github.libfdx.graphics.shader.reflection.ShaderEntryPoint;
 import io.github.libfdx.graphics.shader.reflection.ShaderReflection;
 import io.github.libfdx.graphics.shader.reflection.ShaderReflectionDecoderTest;
 import io.github.libfdx.graphics.shader.reflection.ShaderResourceUse;
 import io.github.libfdx.graphics.shader.target.ShaderTarget;
-import io.github.libfdx.core.FdxException;
-import io.github.libfdx.runtime.core.FontRasterizer;
 import io.github.libfdx.runtime.core.RuntimeCore;
 import io.github.libfdx.runtime.core.RuntimeCoreProvider;
+import io.github.libfdx.runtime.core.font.FontRasterizer;
+import io.github.libfdx.runtime.core.shader.RuntimeShaderBindingRemap;
+import io.github.libfdx.runtime.core.shader.RuntimeShaderBindingRemapKind;
 import io.github.libfdx.runtime.core.shader.RuntimeShaderCompileDiagnostic;
 import io.github.libfdx.runtime.core.shader.RuntimeShaderCompileOutputKind;
 import io.github.libfdx.runtime.core.shader.RuntimeShaderCompileRequest;
@@ -17,8 +19,6 @@ import io.github.libfdx.runtime.core.shader.RuntimeShaderCompileResult;
 import io.github.libfdx.runtime.core.shader.RuntimeShaderCompileStage;
 import io.github.libfdx.runtime.core.shader.RuntimeShaderCompileTarget;
 import io.github.libfdx.runtime.core.shader.RuntimeShaderCompiler;
-import io.github.libfdx.runtime.core.shader.RuntimeShaderBindingRemap;
-import io.github.libfdx.runtime.core.shader.RuntimeShaderBindingRemapKind;
 import io.github.libfdx.runtime.core.shader.RuntimeShaderEntryPointRemap;
 import io.github.libfdx.runtime.core.shader.RuntimeShaderTargetBinding;
 import io.github.libfdx.runtime.core.shader.RuntimeShaderTargetInterface;
@@ -52,7 +52,7 @@ final class ShaderModuleDescriptorsTest {
                 RuntimeShaderCompileStage.COMPUTE, "updateData");
         assertTrue(ready.reflection().complete());
         assertTrue(ready.targetArtifact().find(
-                io.github.libfdx.graphics.shader.target.ShaderArtifactStage.COMPUTE, "updateData") != null);
+                io.github.libfdx.graphics.shader.target.artifact.ShaderArtifactStage.COMPUTE, "updateData") != null);
     }
 
     private RuntimeCoreProvider previousProvider;

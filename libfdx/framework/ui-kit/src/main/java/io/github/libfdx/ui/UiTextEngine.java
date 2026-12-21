@@ -1,17 +1,21 @@
 package io.github.libfdx.ui;
 
 import io.github.libfdx.collections.KeyComparison;
-import io.github.libfdx.collections.ObjectIterator;
-import io.github.libfdx.collections.ObjectMap;
-import io.github.libfdx.collections.OrderedMap;
+import io.github.libfdx.collections.iteration.ObjectIterator;
+import io.github.libfdx.collections.map.ObjectMap;
+import io.github.libfdx.collections.map.OrderedMap;
 import io.github.libfdx.core.Disposable;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.files.FileSystem;
 import io.github.libfdx.graphics.GraphicsContext;
-import io.github.libfdx.graphics.g2d.BitmapFont;
-import io.github.libfdx.graphics.g2d.BitmapFontFiles;
-import io.github.libfdx.graphics.g2d.BitmapFontLayout;
-import io.github.libfdx.graphics.g2d.FreeTypeFontOptions;
+import io.github.libfdx.graphics.g2d.asset.BitmapFont;
+import io.github.libfdx.graphics.g2d.asset.BitmapFontFiles;
+import io.github.libfdx.graphics.g2d.asset.BitmapFontLayout;
+import io.github.libfdx.graphics.g2d.asset.FreeTypeFontOptions;
+import io.github.libfdx.ui.style.UiTextStyle;
+import io.github.libfdx.ui.text.UiFont;
+import io.github.libfdx.ui.text.UiFontKind;
+import io.github.libfdx.ui.text.UiFonts;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 

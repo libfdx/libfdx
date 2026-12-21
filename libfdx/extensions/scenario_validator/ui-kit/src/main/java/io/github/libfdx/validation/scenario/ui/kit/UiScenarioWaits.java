@@ -2,7 +2,7 @@ package io.github.libfdx.validation.scenario.ui.kit;
 
 import io.github.libfdx.ui.UiNode;
 import io.github.libfdx.ui.UiRoot;
-import io.github.libfdx.validation.scenario.ScenarioWaits;
+import io.github.libfdx.validation.scenario.wait.ScenarioWaits;
 
 /**
  * Represents an ui scenario waits.

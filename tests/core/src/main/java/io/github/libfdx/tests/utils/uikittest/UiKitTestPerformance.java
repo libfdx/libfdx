@@ -1,6 +1,6 @@
 package io.github.libfdx.tests.utils.uikittest;
 
-import io.github.libfdx.core.Logger;
+import io.github.libfdx.core.logging.Logger;
 
 /** Accumulates optional UI update and render timing. */
 final class UiKitTestPerformance {

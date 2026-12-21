@@ -2,10 +2,9 @@ package io.github.libfdx.ui;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import io.github.libfdx.collections.Array;
-import io.github.libfdx.input.DefaultInput;
+import io.github.libfdx.collections.array.Array;
 import io.github.libfdx.input.MouseButton;
-import io.github.libfdx.input.PointerEvent;
+import io.github.libfdx.input.event.PointerEvent;
 import org.junit.jupiter.api.Test;
 
 final class UiVirtualListTest {

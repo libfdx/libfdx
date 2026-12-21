@@ -1,14 +1,14 @@
 package io.github.libfdx.backend.psp;
 
-import io.github.libfdx.core.FdxException;
-import io.github.libfdx.core.FdxFuture;
-import io.github.libfdx.core.ProviderId;
 import io.github.libfdx.backend.psp.natives.PSPFileApi;
+import io.github.libfdx.core.FdxException;
+import io.github.libfdx.core.ProviderId;
+import io.github.libfdx.core.concurrent.FdxFuture;
 import io.github.libfdx.files.FileHandle;
 import io.github.libfdx.files.FileLocation;
 import io.github.libfdx.files.FileMetadata;
 import io.github.libfdx.files.FileSystem;
-import io.github.libfdx.files.FileWatch;
+import io.github.libfdx.files.watch.FileWatch;
 
 import java.nio.charset.Charset;
 

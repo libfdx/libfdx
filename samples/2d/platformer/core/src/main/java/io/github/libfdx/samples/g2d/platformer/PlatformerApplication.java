@@ -1,20 +1,32 @@
 package io.github.libfdx.samples.g2d.platformer;
 
 import io.github.libfdx.Fdx;
-import io.github.libfdx.ui.*;
 import io.github.libfdx.application.*;
 import io.github.libfdx.assets.*;
 import io.github.libfdx.audio.*;
 import io.github.libfdx.audio.loaders.AudioAssetLoaders;
+import io.github.libfdx.audio.mixer.AudioBus;
+import io.github.libfdx.audio.mixer.AudioMixer;
+import io.github.libfdx.audio.music.Music;
+import io.github.libfdx.audio.music.MusicBuffering;
 import io.github.libfdx.core.*;
+import io.github.libfdx.core.logging.Logger;
 import io.github.libfdx.display.Display;
-import io.github.libfdx.graphics.*;
-import io.github.libfdx.graphics.g2d.*;
-import io.github.libfdx.input.*;
+import io.github.libfdx.graphics.GraphicsContext;
+import io.github.libfdx.graphics.GraphicsFrame;
+import io.github.libfdx.graphics.g2d.TextureRegion;
+import io.github.libfdx.graphics.g2d.asset.G2DAssetLoaders;
+import io.github.libfdx.graphics.g2d.atlas.SpriteAtlas;
+import io.github.libfdx.graphics.g2d.sprite.SpriteBatch;
+import io.github.libfdx.graphics.texture.Texture;
+import io.github.libfdx.input.Input;
+import io.github.libfdx.input.InputRouter;
 import io.github.libfdx.maps.tiled.TiledMapLoader;
 import io.github.libfdx.samples.g2d.platformer.input.*;
 import io.github.libfdx.samples.g2d.platformer.render.*;
 import io.github.libfdx.samples.g2d.platformer.render.PlatformerHud.Screen;
+import io.github.libfdx.ui.UiRoot;
+import io.github.libfdx.ui.UiToolkit;
 
 /** Owns the authored-level workflow; graphics/audio roots and input are borrowed from the backend. */
 public final class PlatformerApplication extends ApplicationAdapter {

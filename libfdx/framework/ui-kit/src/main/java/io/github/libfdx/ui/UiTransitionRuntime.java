@@ -1,5 +1,6 @@
 package io.github.libfdx.ui;
 
+import io.github.libfdx.ui.animation.UiTransition;
 import java.util.Objects;
 
 /** Node-owned transition values, advanced independently of composition/layout. */

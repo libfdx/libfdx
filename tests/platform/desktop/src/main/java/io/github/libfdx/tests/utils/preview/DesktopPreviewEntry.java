@@ -1,7 +1,7 @@
 package io.github.libfdx.tests.utils.preview;
 
-import io.github.libfdx.backend.desktop.DesktopVulkanProvider;
-import io.github.libfdx.graphics.GraphicsAttachmentProvider;
+import io.github.libfdx.backend.desktop.vulkan.DesktopVulkanProvider;
+import io.github.libfdx.graphics.attachment.GraphicsAttachmentProvider;
 import io.github.libfdx.graphics.d3d12.D3D12Provider;
 import io.github.libfdx.graphics.wgpu.WGPUProvider;
 import io.github.libfdx.tools.uipreview.UiPreviewConfig;

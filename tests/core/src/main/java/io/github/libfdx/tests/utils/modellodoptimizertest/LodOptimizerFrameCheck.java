@@ -1,7 +1,7 @@
 package io.github.libfdx.tests.utils.modellodoptimizertest;
 
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.ui.UiRect;
+import io.github.libfdx.ui.layout.UiRect;
 import java.nio.ByteBuffer;
 
 /** Fixture checks within the actual image rectangles, excluding text and control pixels. */

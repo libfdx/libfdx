@@ -1,6 +1,11 @@
 package io.github.libfdx.tests.utils.fog;
 
-import io.github.libfdx.graphics.g3d.*;
+import io.github.libfdx.graphics.g3d.material.Material;
+import io.github.libfdx.graphics.g3d.material.MaterialAttributes;
+import io.github.libfdx.graphics.g3d.material.PbrAttributes;
+import io.github.libfdx.graphics.g3d.model.Model;
+import io.github.libfdx.graphics.g3d.model.ModelBuilder;
+import io.github.libfdx.graphics.g3d.model.ModelVertexUsage;
 import java.util.Arrays;
 
 /** Original scene geometry. Every reusable prop has its base at local Y=0. */

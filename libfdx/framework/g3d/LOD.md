@@ -31,9 +31,11 @@ batch.render(selected);
 batch.end();
 ```
 
-Imports are from `graphics.g3d`, `graphics.g3d.lod`, `graphics.camera`, and
-`math` under `io.github.libfdx`. `highDetailModel` and the other models can
-come from `G3DAssetLoaders` or `ModelBuilder`. No file is required by selection.
+Under `io.github.libfdx`, import the level selectors from `graphics.g3d.lod`,
+`DefaultModelInstance` from `graphics.g3d.animation`, `ModelInstance` from
+`graphics.g3d.model`, `ProjectedBounds` from `graphics.camera`, and the bounds
+and vectors from `math`. The models can come from `G3DAssetLoaders` or
+`ModelBuilder`. No file is required by selection.
 The example assumes the application's normal batch/pass/depth setup.
 
 Level zero is always full detail. Thresholds describe the larger projected

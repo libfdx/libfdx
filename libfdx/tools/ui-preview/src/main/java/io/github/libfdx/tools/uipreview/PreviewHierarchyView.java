@@ -2,14 +2,14 @@ package io.github.libfdx.tools.uipreview;
 
 import io.github.libfdx.ui.Ui;
 import io.github.libfdx.ui.UiBooleanState;
-import io.github.libfdx.ui.UiColor;
 import io.github.libfdx.ui.UiContent;
-import io.github.libfdx.ui.UiDrawable;
 import io.github.libfdx.ui.UiScope;
-import io.github.libfdx.ui.UiStyle;
-import io.github.libfdx.ui.UiTextStyle;
 import io.github.libfdx.ui.UiTreeItem;
 import io.github.libfdx.ui.UiTreeState;
+import io.github.libfdx.ui.style.UiColor;
+import io.github.libfdx.ui.style.UiDrawable;
+import io.github.libfdx.ui.style.UiStyle;
+import io.github.libfdx.ui.style.UiTextStyle;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;

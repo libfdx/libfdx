@@ -1,6 +1,12 @@
 package io.github.libfdx.graphics.shadergraph.technique;
 
-import io.github.libfdx.math.ClipDepthRange;
+import io.github.libfdx.core.FdxException;
+import io.github.libfdx.graphics.GraphicsCapabilities;
+import io.github.libfdx.graphics.GraphicsLimits;
+import io.github.libfdx.graphics.pipeline.state.ColorTargetState;
+import io.github.libfdx.graphics.shader.ShaderProfile;
+import io.github.libfdx.graphics.shader.reflection.ShaderScalarType;
+import io.github.libfdx.graphics.shader.runtime.ShaderPassId;
 import io.github.libfdx.graphics.shadergraph.compiler.ShaderGraphCompiledVariant;
 import io.github.libfdx.graphics.shadergraph.compiler.ShaderGraphTechniqueCompileResult;
 import io.github.libfdx.graphics.shadergraph.compiler.ShaderGraphTechniqueCompiler;
@@ -11,15 +17,12 @@ import io.github.libfdx.graphics.shadergraph.model.ShaderGraphLiteral;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphParameter;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphParameterKind;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphStageSemantic;
-import io.github.libfdx.graphics.shadergraph.model.ShaderGraphType;
-import io.github.libfdx.core.FdxException;
-import io.github.libfdx.graphics.ColorTargetState;
-import io.github.libfdx.graphics.GraphicsCapabilities;
-import io.github.libfdx.graphics.GraphicsLimits;
-import io.github.libfdx.graphics.shader.runtime.ShaderPassId;
-import io.github.libfdx.graphics.shader.ShaderProfile;
-import io.github.libfdx.graphics.shader.reflection.ShaderScalarType;
-import io.github.libfdx.graphics.TextureFormat;
+import io.github.libfdx.graphics.shadergraph.model.type.ShaderGraphType;
+import io.github.libfdx.graphics.shadergraph.technique.codec.ShaderGraphPipelineStateCodec;
+import io.github.libfdx.graphics.shadergraph.technique.codec.ShaderGraphProgramCodec;
+import io.github.libfdx.graphics.shadergraph.technique.codec.ShaderGraphTechniqueCodec;
+import io.github.libfdx.graphics.texture.TextureFormat;
+import io.github.libfdx.math.ClipDepthRange;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -137,13 +140,13 @@ final class ShaderGraphTechniqueTest {
                 ShaderProfile.PORTABLE_WEBGPU, webGpu));
         pass.pipelineState().validate(
                 pass.pipelineState().targetLayout(),
-                new io.github.libfdx.graphics.VertexLayout[0],
+                new io.github.libfdx.graphics.vertex.VertexLayout[0],
                 webGpu);
         assertThrows(FdxException.class, () ->
                 pass.pipelineState().validate(
-                        io.github.libfdx.graphics.RenderTargetLayout.color(
+                        io.github.libfdx.graphics.pipeline.RenderTargetLayout.color(
                                 TextureFormat.BGRA8_UNORM),
-                        new io.github.libfdx.graphics.VertexLayout[0],
+                        new io.github.libfdx.graphics.vertex.VertexLayout[0],
                         webGpu));
     }
 

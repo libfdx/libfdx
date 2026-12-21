@@ -3,7 +3,7 @@ package io.github.libfdx.backend.desktopc;
 import io.github.libfdx.application.ApplicationConfig;
 import io.github.libfdx.audio.AudioProvider;
 import io.github.libfdx.display.DisplayConfig;
-import io.github.libfdx.graphics.GraphicsAttachmentProvider;
+import io.github.libfdx.graphics.attachment.GraphicsAttachmentProvider;
 
 /**
  * Stores configuration values for a desktop C application.

@@ -1,11 +1,14 @@
 package io.github.libfdx.graphics.shadergraph.ui;
 
 import io.github.libfdx.graphics.GraphicsCapabilities;
-import io.github.libfdx.graphics.shader.target.ShaderArtifactEncoding;
 import io.github.libfdx.graphics.shader.ShaderProfile;
-import io.github.libfdx.graphics.shadergraph.compiler.ShaderGraphDiagnostic;
-import io.github.libfdx.graphics.shadergraph.model.ShaderGraphKind;
+import io.github.libfdx.graphics.shader.target.artifact.ShaderArtifactEncoding;
+import io.github.libfdx.graphics.shadergraph.compiler.diagnostic.ShaderGraphDiagnostic;
 import io.github.libfdx.graphics.shadergraph.model.ShaderEndpoint;
+import io.github.libfdx.graphics.shadergraph.model.ShaderGraphKind;
+import io.github.libfdx.graphics.shadergraph.ui.persistence.ShaderGraphEditorPersistence;
+import io.github.libfdx.graphics.shadergraph.ui.preview.ShaderGraphEditorPreviewMode;
+import io.github.libfdx.graphics.shadergraph.ui.preview.ShaderGraphEditorPreviewSurface;
 import io.github.libfdx.ui.UiCustomContext;
 import java.util.Arrays;
 import java.util.List;

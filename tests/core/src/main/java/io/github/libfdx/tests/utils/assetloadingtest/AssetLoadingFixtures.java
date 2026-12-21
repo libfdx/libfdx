@@ -1,15 +1,15 @@
 package io.github.libfdx.tests.utils.assetloadingtest;
 
 import io.github.libfdx.core.Disposable;
-import io.github.libfdx.core.FdxFuture;
 import io.github.libfdx.core.ProviderId;
+import io.github.libfdx.core.concurrent.FdxFuture;
 import io.github.libfdx.files.FileHandle;
 import io.github.libfdx.files.FileLocation;
 import io.github.libfdx.files.FileMetadata;
 import io.github.libfdx.files.FileSystem;
-import io.github.libfdx.files.FileWatch;
-import io.github.libfdx.graphics.Texture;
+import io.github.libfdx.files.watch.FileWatch;
 import io.github.libfdx.graphics.g2d.TextureRegion;
+import io.github.libfdx.graphics.texture.Texture;
 
 import java.nio.charset.Charset;
 

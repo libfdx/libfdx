@@ -1,10 +1,9 @@
 package io.github.libfdx.net.webrtc.transport;
 
-import io.github.libfdx.collections.IntMap;
-import io.github.libfdx.collections.ObjectIterator;
+import io.github.libfdx.collections.iteration.ObjectIterator;
+import io.github.libfdx.collections.map.IntMap;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.core.ProviderId;
-import io.github.libfdx.json.JsonValue;
 import io.github.libfdx.net.buffer.NetBuffer;
 import io.github.libfdx.net.config.NetChannelConfig;
 import io.github.libfdx.net.transform.NetPacketTransform;
@@ -14,6 +13,7 @@ import io.github.libfdx.net.transport.NetConnection;
 import io.github.libfdx.net.transport.NetConnectionState;
 import io.github.libfdx.net.transport.NetDelivery;
 import io.github.libfdx.net.transport.NetSendResult;
+import io.github.libfdx.net.webrtc.WebRtcProvider;
 import io.github.libfdx.net.webrtc.platform.WebRtcDataChannel;
 import io.github.libfdx.net.webrtc.platform.WebRtcDataChannelListener;
 import io.github.libfdx.net.webrtc.platform.WebRtcIceCandidate;
@@ -22,7 +22,6 @@ import io.github.libfdx.net.webrtc.platform.WebRtcPeerConnectionState;
 import io.github.libfdx.net.webrtc.platform.WebRtcSessionDescription;
 import io.github.libfdx.net.webrtc.platform.WebRtcSessionDescriptionCallback;
 import io.github.libfdx.net.webrtc.signaling.WebRtcSignalingMessageType;
-import io.github.libfdx.net.webrtc.WebRtcProvider;
 
 /**
  * WebRTC-backed NetConnection.

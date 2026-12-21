@@ -1,7 +1,7 @@
 package io.github.libfdx.ui;
 
-import io.github.libfdx.collections.Array;
-import io.github.libfdx.collections.ArrayView;
+import io.github.libfdx.collections.array.Array;
+import io.github.libfdx.collections.array.ArrayView;
 
 /** An immutable tree item. Items with children are expandable. */
 public final class UiTreeItem {

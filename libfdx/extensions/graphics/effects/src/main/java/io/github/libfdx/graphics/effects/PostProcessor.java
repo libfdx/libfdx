@@ -1,8 +1,17 @@
 package io.github.libfdx.graphics.effects;
 
 import io.github.libfdx.core.*;
-import io.github.libfdx.graphics.*;
+import io.github.libfdx.graphics.GraphicsDevice;
+import io.github.libfdx.graphics.GraphicsFrame;
+import io.github.libfdx.graphics.pass.RenderPass;
+import io.github.libfdx.graphics.pass.RenderPassDescriptor;
 import io.github.libfdx.graphics.shader.reflection.ShaderParameterHandle;
+import io.github.libfdx.graphics.target.OffscreenTarget;
+import io.github.libfdx.graphics.texture.Texture;
+import io.github.libfdx.graphics.texture.TextureFilter;
+import io.github.libfdx.graphics.texture.TextureFormat;
+import io.github.libfdx.graphics.texture.TextureOrigin;
+import io.github.libfdx.graphics.texture.TextureView;
 
 /**
  * Application-owned opaque-scene effects: exposure, selectable tone mapping, reduced-size bloom

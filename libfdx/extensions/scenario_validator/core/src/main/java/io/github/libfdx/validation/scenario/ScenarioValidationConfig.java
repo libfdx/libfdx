@@ -1,5 +1,7 @@
 package io.github.libfdx.validation.scenario;
 
+import io.github.libfdx.validation.scenario.capture.ScenarioCapturePolicy;
+
 /**
  * Stores configuration values for a scenario validation.
  *

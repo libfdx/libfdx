@@ -1,6 +1,7 @@
 package io.github.libfdx.graphics.shadergraph.model;
 
 import io.github.libfdx.core.FdxException;
+import io.github.libfdx.graphics.shadergraph.model.codec.ShaderGraphWireRoute;
 
 import java.util.Arrays;
 import java.util.Map;

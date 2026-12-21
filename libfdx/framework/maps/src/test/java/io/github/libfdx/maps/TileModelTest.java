@@ -1,6 +1,10 @@
 package io.github.libfdx.maps;
 
 import io.github.libfdx.core.FdxException;
+import io.github.libfdx.maps.layer.ObjectLayer;
+import io.github.libfdx.maps.layer.TileLayer;
+import io.github.libfdx.maps.property.MapProperties;
+import io.github.libfdx.maps.property.MapProperty;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 

@@ -1,15 +1,25 @@
 package io.github.libfdx.tests;
 
-import io.github.libfdx.tests.utils.shared.GraphicsParityTest;
-
 import io.github.libfdx.Fdx;
 import io.github.libfdx.assets.*;
 import io.github.libfdx.audio.*;
 import io.github.libfdx.audio.loaders.AudioAssetLoaders;
+import io.github.libfdx.audio.mixer.AudioBus;
+import io.github.libfdx.audio.mixer.AudioMixer;
+import io.github.libfdx.audio.music.Music;
+import io.github.libfdx.audio.music.MusicBuffering;
+import io.github.libfdx.audio.music.MusicState;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.graphics.*;
-import io.github.libfdx.input.*;
-import io.github.libfdx.ui.*;
+import io.github.libfdx.input.Input;
+import io.github.libfdx.input.InputAdapter;
+import io.github.libfdx.input.event.KeyEvent;
+import io.github.libfdx.input.event.PointerEvent;
+import io.github.libfdx.input.event.TouchEvent;
+import io.github.libfdx.tests.utils.shared.GraphicsParityTest;
+import io.github.libfdx.ui.Ui;
+import io.github.libfdx.ui.UiFloatState;
+import io.github.libfdx.ui.UiRoot;
+import io.github.libfdx.ui.UiToolkit;
 
 /** Actual bounded music loading, mixer crossfade, loop/seek and service suspension. */
 public final class MusicStreamingTest extends GraphicsParityTest {

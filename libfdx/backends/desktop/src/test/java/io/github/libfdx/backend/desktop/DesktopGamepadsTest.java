@@ -1,6 +1,8 @@
 package io.github.libfdx.backend.desktop;
 
-import io.github.libfdx.input.*;
+import io.github.libfdx.input.gamepad.GamepadAxis;
+import io.github.libfdx.input.gamepad.GamepadButton;
+import io.github.libfdx.input.gamepad.GamepadState;
 import org.lwjgl.glfw.GLFWGamepadState;
 import org.junit.jupiter.api.Test;
 import static org.lwjgl.glfw.GLFW.*;

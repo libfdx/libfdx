@@ -1,6 +1,9 @@
 package io.github.libfdx.ui;
 
 import io.github.libfdx.graphics.g2d.TextureRegion;
+import io.github.libfdx.ui.layout.UiInsets;
+import io.github.libfdx.ui.layout.UiRect;
+import io.github.libfdx.ui.style.UiNinePatch;
 
 /** Reusable source and destination boundaries for the nine drawable cells. */
 final class UiNinePatchLayout {

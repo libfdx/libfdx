@@ -1,10 +1,10 @@
 package io.github.libfdx.json;
 
+import io.github.libfdx.collections.array.Array;
+import io.github.libfdx.collections.array.ArrayView;
+import io.github.libfdx.collections.map.ObjectMapView;
+import io.github.libfdx.collections.map.OrderedMap;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.collections.Array;
-import io.github.libfdx.collections.ArrayView;
-import io.github.libfdx.collections.ObjectMapView;
-import io.github.libfdx.collections.OrderedMap;
 
 import java.math.BigDecimal;
 

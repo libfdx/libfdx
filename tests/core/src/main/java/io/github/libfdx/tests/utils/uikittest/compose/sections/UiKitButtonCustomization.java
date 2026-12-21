@@ -3,16 +3,16 @@ package io.github.libfdx.tests.utils.uikittest.compose.sections;
 import io.github.libfdx.graphics.g2d.TextureRegion;
 import io.github.libfdx.ui.Ui;
 import io.github.libfdx.ui.UiBooleanState;
-import io.github.libfdx.ui.UiColor;
 import io.github.libfdx.ui.UiContent;
-import io.github.libfdx.ui.UiDrawable;
-import io.github.libfdx.ui.UiNinePatch;
 import io.github.libfdx.ui.UiPressAnimation;
 import io.github.libfdx.ui.UiScope;
 import io.github.libfdx.ui.UiShape;
-import io.github.libfdx.ui.UiStyle;
-import io.github.libfdx.ui.UiTextStyle;
-import io.github.libfdx.ui.UiTextAlign;
+import io.github.libfdx.ui.style.UiColor;
+import io.github.libfdx.ui.style.UiDrawable;
+import io.github.libfdx.ui.style.UiNinePatch;
+import io.github.libfdx.ui.style.UiStyle;
+import io.github.libfdx.ui.style.UiTextStyle;
+import io.github.libfdx.ui.text.UiTextAlign;
 import java.util.function.BooleanSupplier;
 
 /** Small examples of shared shapes, texture surfaces, and button content. */

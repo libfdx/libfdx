@@ -2,40 +2,40 @@ package io.github.libfdx.graphics.d3d12;
 
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.core.ProviderId;
-import io.github.libfdx.graphics.Buffer;
-import io.github.libfdx.graphics.BufferDescriptor;
-import io.github.libfdx.graphics.BufferUsage;
-import io.github.libfdx.graphics.ComputePipeline;
-import io.github.libfdx.graphics.ComputePipelineDescriptor;
 import io.github.libfdx.graphics.GraphicsCapabilities;
 import io.github.libfdx.graphics.GraphicsDevice;
 import io.github.libfdx.graphics.GraphicsFeature;
 import io.github.libfdx.graphics.GraphicsLimits;
+import io.github.libfdx.graphics.buffer.Buffer;
+import io.github.libfdx.graphics.buffer.BufferDescriptor;
+import io.github.libfdx.graphics.buffer.BufferUsage;
 import io.github.libfdx.graphics.internal.DrawValidation;
 import io.github.libfdx.graphics.internal.ShaderRenderBindings;
 import io.github.libfdx.graphics.internal.TextureUploads;
-import io.github.libfdx.graphics.RenderPipeline;
-import io.github.libfdx.graphics.RenderPipelineDescriptor;
-import io.github.libfdx.graphics.shader.runtime.ShaderPipelineRequest;
-import io.github.libfdx.graphics.shader.runtime.ShaderArtifactCache;
-import io.github.libfdx.graphics.shader.runtime.ShaderPreparationCapabilities;
-import io.github.libfdx.graphics.shader.runtime.ShaderPreparationOperation;
+import io.github.libfdx.graphics.pipeline.ComputePipeline;
+import io.github.libfdx.graphics.pipeline.ComputePipelineDescriptor;
+import io.github.libfdx.graphics.pipeline.RenderPipeline;
+import io.github.libfdx.graphics.pipeline.RenderPipelineDescriptor;
 import io.github.libfdx.graphics.shader.ShaderLanguage;
 import io.github.libfdx.graphics.shader.ShaderModule;
 import io.github.libfdx.graphics.shader.ShaderModuleDescriptor;
 import io.github.libfdx.graphics.shader.ShaderModuleDescriptors;
 import io.github.libfdx.graphics.shader.ShaderProfile;
+import io.github.libfdx.graphics.shader.runtime.ShaderArtifactCache;
+import io.github.libfdx.graphics.shader.runtime.ShaderPipelineRequest;
+import io.github.libfdx.graphics.shader.runtime.ShaderPreparationCapabilities;
+import io.github.libfdx.graphics.shader.runtime.ShaderPreparationOperation;
 import io.github.libfdx.graphics.shader.target.RuntimeShaderTargetCompiler;
-import io.github.libfdx.graphics.shader.target.RuntimeWgslTargetVerifier;
 import io.github.libfdx.graphics.shader.target.ShaderCompilerRegistry;
 import io.github.libfdx.graphics.shader.target.ShaderTarget;
-import io.github.libfdx.graphics.Texture;
-import io.github.libfdx.graphics.TextureDescriptor;
-import io.github.libfdx.graphics.TextureFormat;
-import io.github.libfdx.graphics.TextureOrigin;
-import io.github.libfdx.graphics.TextureUsage;
-import io.github.libfdx.graphics.VertexAttribute;
-import io.github.libfdx.graphics.VertexLayout;
+import io.github.libfdx.graphics.shader.target.verification.RuntimeWgslTargetVerifier;
+import io.github.libfdx.graphics.texture.Texture;
+import io.github.libfdx.graphics.texture.TextureDescriptor;
+import io.github.libfdx.graphics.texture.TextureFormat;
+import io.github.libfdx.graphics.texture.TextureOrigin;
+import io.github.libfdx.graphics.texture.TextureUsage;
+import io.github.libfdx.graphics.vertex.VertexAttribute;
+import io.github.libfdx.graphics.vertex.VertexLayout;
 import io.github.libfdx.math.ClipDepthRange;
 import io.github.libfdx.runtime.core.RuntimeCore;
 import java.lang.foreign.MemorySegment;
@@ -193,7 +193,7 @@ final class D3D12Device implements GraphicsDevice {
     @Override
     public void initializeBufferRange(Buffer buffer, int offset, ByteBuffer data) {
         D3D12Buffer target = context.requireBuffer(buffer, "Buffer");
-        io.github.libfdx.graphics.BufferInitialization.validate(target, offset, data);
+        io.github.libfdx.graphics.buffer.BufferInitialization.validate(target, offset, data);
         D3D12Native.initializeBufferRange(context.nativeHandle(), target.nativeHandle(), offset,
                 target.uploadSource(data, data.remaining()), data.remaining());
     }

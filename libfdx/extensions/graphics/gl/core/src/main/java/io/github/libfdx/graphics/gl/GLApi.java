@@ -1,17 +1,17 @@
 package io.github.libfdx.graphics.gl;
 
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.graphics.ColorTargetState;
-import io.github.libfdx.graphics.DepthStencilState;
 import io.github.libfdx.graphics.GraphicsFrameMetrics;
-import io.github.libfdx.graphics.MultisampleState;
-import io.github.libfdx.graphics.PrimitiveState;
-import io.github.libfdx.graphics.PrimitiveTopology;
-import io.github.libfdx.graphics.TextureFilter;
-import io.github.libfdx.graphics.TextureFormat;
-import io.github.libfdx.graphics.TextureMipmapFilter;
-import io.github.libfdx.graphics.TextureWrap;
-import io.github.libfdx.graphics.VertexFormat;
+import io.github.libfdx.graphics.pipeline.state.ColorTargetState;
+import io.github.libfdx.graphics.pipeline.state.DepthStencilState;
+import io.github.libfdx.graphics.pipeline.state.MultisampleState;
+import io.github.libfdx.graphics.pipeline.state.PrimitiveState;
+import io.github.libfdx.graphics.pipeline.state.PrimitiveTopology;
+import io.github.libfdx.graphics.texture.TextureFilter;
+import io.github.libfdx.graphics.texture.TextureFormat;
+import io.github.libfdx.graphics.texture.TextureMipmapFilter;
+import io.github.libfdx.graphics.texture.TextureWrap;
+import io.github.libfdx.graphics.vertex.VertexFormat;
 import java.nio.ByteBuffer;
 
 /**
@@ -103,7 +103,7 @@ public interface GLApi {
         return false;
     }
 
-    /** Applies the bits of {@link io.github.libfdx.graphics.ColorWriteMask} to the current target. */
+    /** Applies the bits of {@link io.github.libfdx.graphics.pipeline.state.ColorWriteMask} to the current target. */
     default void colorWriteMask(int mask) {
         throw new UnsupportedOperationException("Color write masks are unavailable");
     }

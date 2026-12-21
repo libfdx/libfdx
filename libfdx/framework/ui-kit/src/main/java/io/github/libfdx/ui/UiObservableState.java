@@ -1,6 +1,6 @@
 package io.github.libfdx.ui;
 
-import io.github.libfdx.collections.Array;
+import io.github.libfdx.collections.array.Array;
 
 /**
  * Represents an ui observable state.

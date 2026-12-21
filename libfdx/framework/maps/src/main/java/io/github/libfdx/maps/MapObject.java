@@ -1,6 +1,7 @@
 package io.github.libfdx.maps;
 
 import io.github.libfdx.core.FdxException;
+import io.github.libfdx.maps.property.MapProperties;
 
 /**
  * Immutable shape metadata in Y-up map units. Position is the author's anchor,

@@ -1,17 +1,17 @@
 package io.github.libfdx.graphics.vulkan.internal;
 
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.graphics.shader.target.ShaderArtifactStage;
+import io.github.libfdx.graphics.internal.ShaderRenderBindings;
 import io.github.libfdx.graphics.shader.reflection.ShaderBinding;
-import io.github.libfdx.graphics.shader.target.ShaderBindingRemap;
-import io.github.libfdx.graphics.shader.target.ShaderBindingRemapKind;
 import io.github.libfdx.graphics.shader.reflection.ShaderReflection;
 import io.github.libfdx.graphics.shader.reflection.ShaderResourceKind;
-import io.github.libfdx.graphics.shader.target.ShaderTargetArtifact;
-import io.github.libfdx.graphics.shader.target.ShaderTargetBinding;
 import io.github.libfdx.graphics.shader.target.ShaderTargets;
-import io.github.libfdx.graphics.shader.target.ShaderTranslatedInterface;
-import io.github.libfdx.graphics.internal.ShaderRenderBindings;
+import io.github.libfdx.graphics.shader.target.artifact.ShaderArtifactStage;
+import io.github.libfdx.graphics.shader.target.artifact.ShaderTargetArtifact;
+import io.github.libfdx.graphics.shader.target.binding.ShaderBindingRemap;
+import io.github.libfdx.graphics.shader.target.binding.ShaderBindingRemapKind;
+import io.github.libfdx.graphics.shader.target.binding.ShaderTargetBinding;
+import io.github.libfdx.graphics.shader.target.binding.ShaderTranslatedInterface;
 
 /**
  * Validates the compact descriptor ABI implemented by the Vulkan providers.

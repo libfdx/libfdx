@@ -1,16 +1,16 @@
 package io.github.libfdx.tests.utils.uikittest.validation;
 
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.core.Logger;
+import io.github.libfdx.core.logging.Logger;
 import io.github.libfdx.display.Display;
 import io.github.libfdx.input.DefaultInput;
 import io.github.libfdx.tests.utils.uikittest.showcase.UiKitShowcase;
 import io.github.libfdx.ui.UiRoot;
-import io.github.libfdx.validation.scenario.ScenarioCapture;
-import io.github.libfdx.validation.scenario.ScenarioCapturePolicy;
 import io.github.libfdx.validation.scenario.ScenarioHost;
 import io.github.libfdx.validation.scenario.ScenarioResult;
 import io.github.libfdx.validation.scenario.ScenarioValidationConfig;
+import io.github.libfdx.validation.scenario.capture.ScenarioCapture;
+import io.github.libfdx.validation.scenario.capture.ScenarioCapturePolicy;
 
 /** Schedules validation scenarios and defers failures until the frame is captured. */
 public final class UiKitScenarioRunner {

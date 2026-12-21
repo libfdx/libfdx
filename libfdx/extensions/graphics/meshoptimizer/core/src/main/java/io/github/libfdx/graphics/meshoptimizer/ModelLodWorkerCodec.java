@@ -1,10 +1,10 @@
 package io.github.libfdx.graphics.meshoptimizer;
 
-import io.github.libfdx.graphics.Mesh;
-import io.github.libfdx.graphics.PreparedPositionColor3DData;
-import io.github.libfdx.graphics.g3d.MorphTarget;
-import io.github.libfdx.math.BoundingBox;
+import io.github.libfdx.graphics.g3d.model.MorphTarget;
+import io.github.libfdx.graphics.mesh.Mesh;
+import io.github.libfdx.graphics.mesh.PreparedPositionColor3DData;
 import io.github.libfdx.math.Vector3;
+import io.github.libfdx.math.spatial.BoundingBox;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;

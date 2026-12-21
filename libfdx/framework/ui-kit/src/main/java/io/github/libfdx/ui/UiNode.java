@@ -1,10 +1,17 @@
 package io.github.libfdx.ui;
 
-import io.github.libfdx.collections.Array;
-import io.github.libfdx.collections.ArrayView;
+import io.github.libfdx.collections.array.Array;
+import io.github.libfdx.collections.array.ArrayView;
 import io.github.libfdx.core.Disposable;
-import io.github.libfdx.graphics.g2d.BitmapFontLayout;
 import io.github.libfdx.graphics.g2d.TextureRegion;
+import io.github.libfdx.graphics.g2d.asset.BitmapFontLayout;
+import io.github.libfdx.ui.animation.UiAnimationSpec;
+import io.github.libfdx.ui.layout.UiInsets;
+import io.github.libfdx.ui.layout.UiLayoutConstraints;
+import io.github.libfdx.ui.layout.UiRange;
+import io.github.libfdx.ui.layout.UiRect;
+import io.github.libfdx.ui.layout.UiSize;
+import io.github.libfdx.ui.style.UiTextStyle;
 import java.util.Arrays;
 
 /**

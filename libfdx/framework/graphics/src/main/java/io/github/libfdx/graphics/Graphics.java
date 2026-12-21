@@ -1,5 +1,7 @@
 package io.github.libfdx.graphics;
 
+import io.github.libfdx.graphics.attachment.GraphicsAttachment;
+
 /**
  * Defines the contract for graphics implementations.
  *

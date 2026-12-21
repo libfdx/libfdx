@@ -2,10 +2,10 @@ package io.github.libfdx.graphics.shader.runtime;
 
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.graphics.internal.ShaderStableId;
-import io.github.libfdx.graphics.PrimitiveTopology;
-import io.github.libfdx.graphics.RenderPassCompatibility;
+import io.github.libfdx.graphics.pipeline.RenderPassCompatibility;
+import io.github.libfdx.graphics.pipeline.state.PrimitiveTopology;
 import io.github.libfdx.graphics.shader.ShaderProfile;
-import io.github.libfdx.graphics.VertexLayout;
+import io.github.libfdx.graphics.vertex.VertexLayout;
 import java.util.Arrays;
 import java.util.Objects;
 

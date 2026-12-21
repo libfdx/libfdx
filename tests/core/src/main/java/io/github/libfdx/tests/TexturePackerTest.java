@@ -1,14 +1,24 @@
 package io.github.libfdx.tests;
 
-import io.github.libfdx.tests.utils.shared.GraphicsParityTest;
-import io.github.libfdx.tests.utils.shared.ShowcaseFont;
-import io.github.libfdx.tests.utils.shared.ShowcaseHud;
-
 import io.github.libfdx.Fdx;
 import io.github.libfdx.assets.*;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.graphics.*;
-import io.github.libfdx.graphics.g2d.*;
+import io.github.libfdx.graphics.GraphicsFrame;
+import io.github.libfdx.graphics.GraphicsFrameMetrics;
+import io.github.libfdx.graphics.g2d.TextureRegion;
+import io.github.libfdx.graphics.g2d.asset.G2DAssetLoaders;
+import io.github.libfdx.graphics.g2d.asset.TextureLoadOptions;
+import io.github.libfdx.graphics.g2d.atlas.AtlasRegion;
+import io.github.libfdx.graphics.g2d.atlas.SpriteAtlas;
+import io.github.libfdx.graphics.g2d.sprite.SpriteBatch;
+import io.github.libfdx.graphics.pass.LoadOp;
+import io.github.libfdx.graphics.pass.RenderPass;
+import io.github.libfdx.graphics.pass.RenderPassDescriptor;
+import io.github.libfdx.graphics.pass.StoreOp;
+import io.github.libfdx.graphics.texture.Texture;
+import io.github.libfdx.tests.utils.shared.GraphicsParityTest;
+import io.github.libfdx.tests.utils.shared.ShowcaseFont;
+import io.github.libfdx.tests.utils.shared.ShowcaseHud;
 
 /** Window-filling atlas inspection: source parity, trimmed pages, and shared-texture batching. */
 public final class TexturePackerTest extends GraphicsParityTest {
@@ -22,7 +32,7 @@ public final class TexturePackerTest extends GraphicsParityTest {
     private final SpriteAtlas[] atlases=new SpriteAtlas[2];
     private final TextureRegion[][] originals=new TextureRegion[2][3];
     private final AtlasRegion[][] packed=new AtlasRegion[2][3];
-    private AssetHandle<io.github.libfdx.assets.loaders.ImageData> fallback;
+    private AssetHandle<io.github.libfdx.assets.loaders.image.ImageData> fallback;
     private SpriteBatch sprites;
     private io.github.libfdx.tests.utils.shared.PixelBatch batch;
     private ShowcaseFont font;
@@ -46,7 +56,7 @@ public final class TexturePackerTest extends GraphicsParityTest {
             pending[m*4]=manager.load(options.descriptor("atlas/test.atlas.json",SpriteAtlas.class));
             for(int i=0;i<3;i++) pending[m*4+i+1]=manager.load(options.descriptor("atlas-source/"+NAMES[i]+".png",TextureRegion.class));
         }
-        fallback=managers[0].load(AssetDescriptor.of("deferred-image/gray.png",io.github.libfdx.assets.loaders.ImageData.class));
+        fallback=managers[0].load(AssetDescriptor.of("deferred-image/gray.png",io.github.libfdx.assets.loaders.image.ImageData.class));
         font = new ShowcaseFont(managers[0].createScope(), false);
         hud = new ShowcaseHud(fdx);
         sprites=new SpriteBatch(graphics); batch=new io.github.libfdx.tests.utils.shared.PixelBatch(sprites); markCreated();

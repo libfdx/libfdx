@@ -1,5 +1,6 @@
 package io.github.libfdx.graphics;
 
+import io.github.libfdx.graphics.attachment.GraphicsAttachmentReadiness;
 import io.github.libfdx.math.ClipDepthRange;
 import java.lang.reflect.Proxy;
 import org.junit.jupiter.api.Test;

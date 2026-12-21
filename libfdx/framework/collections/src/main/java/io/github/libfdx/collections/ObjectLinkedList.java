@@ -1,5 +1,7 @@
 package io.github.libfdx.collections;
 
+import io.github.libfdx.collections.iteration.ObjectIterable;
+import io.github.libfdx.collections.iteration.ObjectIterator;
 import java.util.NoSuchElementException;
 
 /**

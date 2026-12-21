@@ -1,19 +1,5 @@
 package io.github.libfdx.graphics.shadergraph.compiler;
 
-import io.github.libfdx.graphics.shadergraph.compiler.ShaderGraphComputeCompileResult;
-import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphComputeProgram;
-import io.github.libfdx.graphics.shadergraph.compiler.ShaderGraphCompileOptions;
-import io.github.libfdx.graphics.shadergraph.compiler.ShaderGraphCompileResult;
-import io.github.libfdx.graphics.shadergraph.compiler.ShaderGraphCompiler;
-import io.github.libfdx.graphics.shadergraph.compiler.ShaderGraphDiagnostic;
-import io.github.libfdx.graphics.shadergraph.compiler.ShaderGraphDiagnosticSeverity;
-import io.github.libfdx.graphics.shadergraph.compiler.ShaderWgslEmitter;
-import io.github.libfdx.graphics.shadergraph.model.ShaderGraph;
-import io.github.libfdx.graphics.shadergraph.model.ShaderGraphParameter;
-import io.github.libfdx.graphics.shadergraph.model.ShaderGraphParameterKind;
-import io.github.libfdx.graphics.shadergraph.model.ShaderGraphStageSemantic;
-import io.github.libfdx.graphics.shadergraph.model.ShaderGraphType;
-import io.github.libfdx.graphics.shadergraph.model.ShaderGraphTypeKind;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.graphics.GraphicsCapabilities;
 import io.github.libfdx.graphics.GraphicsFeature;
@@ -21,6 +7,15 @@ import io.github.libfdx.graphics.GraphicsLimits;
 import io.github.libfdx.graphics.shader.ShaderProfile;
 import io.github.libfdx.graphics.shader.reflection.ShaderScalarType;
 import io.github.libfdx.graphics.shader.reflection.ShaderValueKind;
+import io.github.libfdx.graphics.shadergraph.compiler.diagnostic.ShaderGraphDiagnostic;
+import io.github.libfdx.graphics.shadergraph.compiler.diagnostic.ShaderGraphDiagnosticSeverity;
+import io.github.libfdx.graphics.shadergraph.model.ShaderGraph;
+import io.github.libfdx.graphics.shadergraph.model.ShaderGraphParameter;
+import io.github.libfdx.graphics.shadergraph.model.ShaderGraphParameterKind;
+import io.github.libfdx.graphics.shadergraph.model.ShaderGraphStageSemantic;
+import io.github.libfdx.graphics.shadergraph.model.type.ShaderGraphType;
+import io.github.libfdx.graphics.shadergraph.model.type.ShaderGraphTypeKind;
+import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphComputeProgram;
 
 import java.util.ArrayList;
 import java.util.List;

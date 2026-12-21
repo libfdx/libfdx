@@ -1,7 +1,7 @@
 package io.github.libfdx.backend.web;
 
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.core.FdxFuture;
+import io.github.libfdx.core.concurrent.FdxFuture;
 import io.github.libfdx.graphics.shader.runtime.ShaderPipelineException;
 import org.teavm.jso.JSBody;
 import org.teavm.jso.JSFunctor;

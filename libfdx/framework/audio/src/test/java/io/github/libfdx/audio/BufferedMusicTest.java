@@ -1,8 +1,15 @@
 package io.github.libfdx.audio;
 
+import io.github.libfdx.audio.mixer.AudioBus;
+import io.github.libfdx.audio.mixer.AudioMixer;
+import io.github.libfdx.audio.music.Music;
+import io.github.libfdx.audio.music.MusicBuffering;
+import io.github.libfdx.audio.music.MusicState;
+import io.github.libfdx.audio.pcm.PcmData;
+import io.github.libfdx.audio.pcm.PcmStream;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.core.FdxFuture;
 import io.github.libfdx.core.ProviderId;
+import io.github.libfdx.core.concurrent.FdxFuture;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;

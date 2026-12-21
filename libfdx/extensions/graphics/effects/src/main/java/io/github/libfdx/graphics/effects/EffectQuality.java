@@ -1,7 +1,10 @@
 package io.github.libfdx.graphics.effects;
 
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.graphics.*;
+import io.github.libfdx.graphics.GraphicsCapabilities;
+import io.github.libfdx.graphics.GraphicsFeature;
+import io.github.libfdx.graphics.texture.TextureFormat;
+import io.github.libfdx.graphics.texture.TextureOrigin;
 
 /** Explicit scene-resolution and effect budgets. Scene sizing is a recommendation applied by the caller.
  * LOW: 3/4 scene resolution, no bloom/AA. BALANCED: full scene, quarter-size bloom, one blur pair, edge AA.

@@ -121,8 +121,9 @@ batch.end();
 For 3D, use `ParticlePresets3D.fire(256, 1.0f)`, a three-coordinate position,
 and `fire.render(flame, camera, billboards)` inside the billboard renderer's
 begin/end scope. `ParticleSprite` and `ParticleCurve` are in
-`io.github.libfdx.graphics.particles`; emitters and presets belong to their G2D/G3D
-packages. The textured path remains available for inexpensive stylized effects and custom artwork.
+`io.github.libfdx.graphics.particles`. Import emitters and presets from
+`io.github.libfdx.graphics.g2d.particle` or `io.github.libfdx.graphics.g3d.particle`.
+The textured path remains available for inexpensive stylized effects and custom artwork.
 The executable particle scenarios use the volume/solid path described above.
 
 Preset scale converts effect units to application units; all presets use Y up.

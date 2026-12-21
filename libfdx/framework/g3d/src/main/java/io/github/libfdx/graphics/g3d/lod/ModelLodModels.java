@@ -1,6 +1,6 @@
 package io.github.libfdx.graphics.g3d.lod;
 
-import io.github.libfdx.graphics.g3d.ModelInstance;
+import io.github.libfdx.graphics.g3d.model.ModelInstance;
 
 /**
  * Borrowed ready-instance table for loaded or generated geometry. Owns only CPU

@@ -6,9 +6,16 @@ import io.github.libfdx.input.DefaultInput;
 import io.github.libfdx.input.InputAdapter;
 import io.github.libfdx.input.InputRouter;
 import io.github.libfdx.input.Key;
-import io.github.libfdx.input.KeyEvent;
 import io.github.libfdx.input.MouseButton;
-import io.github.libfdx.ui.*;
+import io.github.libfdx.input.event.KeyEvent;
+import io.github.libfdx.ui.Ui;
+import io.github.libfdx.ui.UiBooleanState;
+import io.github.libfdx.ui.UiFloatState;
+import io.github.libfdx.ui.UiNode;
+import io.github.libfdx.ui.UiRoot;
+import io.github.libfdx.ui.UiState;
+import io.github.libfdx.ui.UiToolkit;
+import io.github.libfdx.ui.layout.UiRect;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 

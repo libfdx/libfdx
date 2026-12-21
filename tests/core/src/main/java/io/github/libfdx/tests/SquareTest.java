@@ -1,8 +1,7 @@
 package io.github.libfdx.tests;
 
+import io.github.libfdx.graphics.drawing.ShapeRenderer;
 import io.github.libfdx.tests.utils.shared.ShapeRenderTest;
-
-import io.github.libfdx.graphics.ShapeRenderer;
 
 /**
  * Runs the square test scenario.

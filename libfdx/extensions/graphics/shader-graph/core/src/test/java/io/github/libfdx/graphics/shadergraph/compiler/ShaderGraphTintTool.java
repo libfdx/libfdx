@@ -1,5 +1,9 @@
 package io.github.libfdx.graphics.shadergraph.compiler;
 
+import io.github.libfdx.graphics.shader.reflection.ShaderResourceAccess;
+import io.github.libfdx.graphics.shader.reflection.ShaderScalarType;
+import io.github.libfdx.graphics.shader.reflection.ShaderStorageTextureFormat;
+import io.github.libfdx.graphics.shader.reflection.ShaderValueType;
 import io.github.libfdx.graphics.shadergraph.model.ShaderExpression;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphBarrierScope;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphBuilder;
@@ -9,17 +13,9 @@ import io.github.libfdx.graphics.shadergraph.model.ShaderGraphParameter;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphParameterKind;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphResource;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphStageSemantic;
-import io.github.libfdx.graphics.shadergraph.model.ShaderGraphType;
-import io.github.libfdx.graphics.shadergraph.compiler.ShaderGraphComputeCompileResult;
+import io.github.libfdx.graphics.shadergraph.model.type.ShaderGraphType;
 import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphComputeProgram;
-import io.github.libfdx.graphics.shadergraph.compiler.ShaderGraphComputeProgramCompiler;
 import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphProgram;
-import io.github.libfdx.graphics.shadergraph.compiler.ShaderGraphProgramCompileResult;
-import io.github.libfdx.graphics.shadergraph.compiler.ShaderGraphProgramCompiler;
-import io.github.libfdx.graphics.shader.reflection.ShaderScalarType;
-import io.github.libfdx.graphics.shader.reflection.ShaderResourceAccess;
-import io.github.libfdx.graphics.shader.reflection.ShaderStorageTextureFormat;
-import io.github.libfdx.graphics.shader.reflection.ShaderValueType;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;

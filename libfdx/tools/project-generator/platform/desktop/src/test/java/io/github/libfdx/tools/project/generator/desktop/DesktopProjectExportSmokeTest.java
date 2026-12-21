@@ -1,11 +1,11 @@
 package io.github.libfdx.tools.project.generator.desktop;
 
-import io.github.libfdx.tools.project.generator.GeneratedProject;
-import io.github.libfdx.tools.project.generator.ProjectGenerationResult;
 import io.github.libfdx.tools.project.generator.ProjectGenerationSettings;
 import io.github.libfdx.tools.project.generator.ProjectGenerator;
 import io.github.libfdx.tools.project.generator.ProjectPlatform;
 import io.github.libfdx.tools.project.generator.ProjectSample;
+import io.github.libfdx.tools.project.generator.output.GeneratedProject;
+import io.github.libfdx.tools.project.generator.output.ProjectGenerationResult;
 import io.github.libfdx.tools.project.generator.ui.ProjectExportRequest;
 import io.github.libfdx.tools.project.generator.ui.ProjectExportResult;
 import java.io.IOException;

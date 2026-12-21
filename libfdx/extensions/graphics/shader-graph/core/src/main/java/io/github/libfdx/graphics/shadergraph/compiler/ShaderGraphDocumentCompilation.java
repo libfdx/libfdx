@@ -2,6 +2,8 @@ package io.github.libfdx.graphics.shadergraph.compiler;
 
 import io.github.libfdx.graphics.shadergraph.cache.ShaderGraphCompiledCache;
 import io.github.libfdx.graphics.shadergraph.cache.ShaderGraphCompiledCacheEntry;
+import io.github.libfdx.graphics.shadergraph.compiler.diagnostic.ShaderGraphDiagnostic;
+import io.github.libfdx.graphics.shadergraph.compiler.diagnostic.ShaderGraphDiagnosticSeverity;
 import io.github.libfdx.graphics.shadergraph.document.ShaderGraphDocument;
 
 /**

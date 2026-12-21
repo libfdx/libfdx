@@ -1,7 +1,8 @@
 package io.github.libfdx.files;
 
-import io.github.libfdx.core.FdxFuture;
 import io.github.libfdx.core.ProviderHandle;
+import io.github.libfdx.core.concurrent.FdxFuture;
+import io.github.libfdx.files.watch.FileWatch;
 
 /**
  * Defines the contract for file system implementations.

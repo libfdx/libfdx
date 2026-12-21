@@ -1,7 +1,7 @@
 package io.github.libfdx.graphics.wgpu;
 
 import com.github.xpenatan.webgpu.WGPUSampler;
-import io.github.libfdx.collections.Array;
+import io.github.libfdx.collections.array.Array;
 
 /**
  * Owns one independently bindable native WGPU sampler.

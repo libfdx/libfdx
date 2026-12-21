@@ -1,7 +1,7 @@
 package io.github.libfdx.graphics.g3d.lod;
 
-import io.github.libfdx.collections.Array;
-import io.github.libfdx.collections.ArrayView;
+import io.github.libfdx.collections.array.Array;
+import io.github.libfdx.collections.array.ArrayView;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.json.Json;
 import io.github.libfdx.json.JsonValue;

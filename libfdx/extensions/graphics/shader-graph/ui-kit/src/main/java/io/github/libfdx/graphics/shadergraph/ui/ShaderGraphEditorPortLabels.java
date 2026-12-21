@@ -2,8 +2,8 @@ package io.github.libfdx.graphics.shadergraph.ui;
 
 import io.github.libfdx.graphics.shader.reflection.ShaderScalarType;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphPort;
-import io.github.libfdx.graphics.shadergraph.model.ShaderGraphType;
-import io.github.libfdx.graphics.shadergraph.model.ShaderGraphTypeKind;
+import io.github.libfdx.graphics.shadergraph.model.type.ShaderGraphType;
+import io.github.libfdx.graphics.shadergraph.model.type.ShaderGraphTypeKind;
 import io.github.libfdx.graphics.shadergraph.node.ShaderNode;
 import io.github.libfdx.graphics.shadergraph.standard.StandardShaderNodes;
 import java.util.Locale;

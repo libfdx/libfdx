@@ -15,7 +15,7 @@ public final class TileMap extends io.github.libfdx.maps.TileMap {
     }
     public TileMap addLayer(TileLayer layer) { super.addLayer(layer); return this; }
     @Override
-    public TileMap addLayer(io.github.libfdx.maps.TileLayer layer) {
+    public TileMap addLayer(io.github.libfdx.maps.layer.TileLayer layer) {
         if (!(layer instanceof TileLayer)) {
             throw new io.github.libfdx.core.FdxException("Use maps.TileMap for canonical map layers");
         }

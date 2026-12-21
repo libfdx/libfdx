@@ -1,6 +1,7 @@
 package io.github.libfdx.graphics;
 
 import io.github.libfdx.core.ProviderHandle;
+import io.github.libfdx.graphics.texture.TextureFormat;
 
 /**
  * Defines the contract for graphics context implementations.

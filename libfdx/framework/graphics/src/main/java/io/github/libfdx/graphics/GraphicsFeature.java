@@ -1,5 +1,8 @@
 package io.github.libfdx.graphics;
 
+import io.github.libfdx.graphics.pipeline.state.ColorWriteMask;
+import io.github.libfdx.graphics.texture.TextureDescriptor;
+
 /**
  * Provider-neutral graphics features that affect portable resource, pipeline,
  * or command contracts.

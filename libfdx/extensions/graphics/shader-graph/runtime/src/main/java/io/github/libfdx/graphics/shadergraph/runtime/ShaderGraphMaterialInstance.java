@@ -1,10 +1,10 @@
 package io.github.libfdx.graphics.shadergraph.runtime;
 
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.graphics.Sampler;
-import io.github.libfdx.graphics.Texture;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphLiteral;
-import io.github.libfdx.graphics.shadergraph.model.ShaderGraphTypeKind;
+import io.github.libfdx.graphics.shadergraph.model.type.ShaderGraphTypeKind;
+import io.github.libfdx.graphics.texture.Sampler;
+import io.github.libfdx.graphics.texture.Texture;
 
 import java.util.concurrent.atomic.AtomicLong;
 

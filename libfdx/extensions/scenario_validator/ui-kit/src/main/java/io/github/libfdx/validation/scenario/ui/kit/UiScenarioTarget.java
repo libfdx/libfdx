@@ -1,7 +1,7 @@
 package io.github.libfdx.validation.scenario.ui.kit;
 
-import io.github.libfdx.collections.Array;
-import io.github.libfdx.collections.ArrayView;
+import io.github.libfdx.collections.array.Array;
+import io.github.libfdx.collections.array.ArrayView;
 import io.github.libfdx.ui.UiNode;
 import io.github.libfdx.ui.UiRoot;
 import io.github.libfdx.validation.scenario.ScenarioContext;

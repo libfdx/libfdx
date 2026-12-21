@@ -8,28 +8,27 @@ import io.github.libfdx.application.ApplicationConfig;
 import io.github.libfdx.application.ApplicationLifecycle;
 import io.github.libfdx.application.ApplicationListener;
 import io.github.libfdx.audio.Audio;
-import io.github.libfdx.storage.DefaultStorage;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.core.Logger;
 import io.github.libfdx.core.ProviderId;
-import io.github.libfdx.core.SystemLogger;
+import io.github.libfdx.core.logging.SystemLogger;
 import io.github.libfdx.display.DefaultDisplays;
 import io.github.libfdx.display.Display;
 import io.github.libfdx.display.DisplayConfig;
 import io.github.libfdx.files.DefaultFileSystem;
 import io.github.libfdx.graphics.DefaultGraphics;
-import io.github.libfdx.graphics.GraphicsAttachment;
-import io.github.libfdx.graphics.GraphicsAttachmentProvider;
-import io.github.libfdx.graphics.GraphicsAttachmentRequirements;
 import io.github.libfdx.graphics.GraphicsClientApi;
 import io.github.libfdx.graphics.GraphicsContextProfile;
 import io.github.libfdx.graphics.GraphicsEnvironment;
-import io.github.libfdx.graphics.NativeWindow;
-import io.github.libfdx.input.DefaultCursor;
-import io.github.libfdx.input.DefaultGamepads;
+import io.github.libfdx.graphics.attachment.GraphicsAttachment;
+import io.github.libfdx.graphics.attachment.GraphicsAttachmentProvider;
+import io.github.libfdx.graphics.attachment.GraphicsAttachmentRequirements;
+import io.github.libfdx.graphics.attachment.NativeWindow;
 import io.github.libfdx.input.DefaultInput;
 import io.github.libfdx.input.DefaultInputCapabilities;
+import io.github.libfdx.input.cursor.DefaultCursor;
+import io.github.libfdx.input.gamepad.DefaultGamepads;
 import io.github.libfdx.runtime.core.RuntimeCore;
+import io.github.libfdx.storage.DefaultStorage;
 
 /**
  * Implements the backend integration for desktop C application.

@@ -1,11 +1,15 @@
 package io.github.libfdx.samples.g2d.spritemovement.render;
 
-import io.github.libfdx.assets.loaders.AtlasData;
-import io.github.libfdx.assets.loaders.ImageAssetLoader;
-import io.github.libfdx.assets.loaders.ImageData;
+import io.github.libfdx.assets.loaders.atlas.AtlasData;
+import io.github.libfdx.assets.loaders.image.ImageAssetLoader;
+import io.github.libfdx.assets.loaders.image.ImageData;
 import io.github.libfdx.files.FileSystem;
-import io.github.libfdx.graphics.*;
-import io.github.libfdx.graphics.g2d.*;
+import io.github.libfdx.graphics.GraphicsContext;
+import io.github.libfdx.graphics.g2d.TextureRegion;
+import io.github.libfdx.graphics.g2d.atlas.SpriteAtlas;
+import io.github.libfdx.graphics.texture.Texture;
+import io.github.libfdx.graphics.texture.TextureDescriptor;
+import io.github.libfdx.graphics.texture.TextureFilter;
 
 /** Owns the harbor and the single atlas page. All sprite regions borrow that page. */
 public final class SpriteMovementTextures implements io.github.libfdx.core.Disposable {

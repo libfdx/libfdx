@@ -1,7 +1,7 @@
 package io.github.libfdx.tests.utils.uikittest.compose.sections;
 
-import io.github.libfdx.collections.Array;
-import io.github.libfdx.collections.ArrayView;
+import io.github.libfdx.collections.array.Array;
+import io.github.libfdx.collections.array.ArrayView;
 import io.github.libfdx.ui.Ui;
 import io.github.libfdx.ui.UiContent;
 import io.github.libfdx.ui.UiListState;

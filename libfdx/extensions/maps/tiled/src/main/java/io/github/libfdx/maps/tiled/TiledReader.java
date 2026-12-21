@@ -1,12 +1,21 @@
 package io.github.libfdx.maps.tiled;
 
-import io.github.libfdx.collections.Array;
-import io.github.libfdx.collections.IntMap;
+import io.github.libfdx.collections.array.Array;
+import io.github.libfdx.collections.map.IntMap;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.core.FdxFuture;
+import io.github.libfdx.core.concurrent.FdxFuture;
 import io.github.libfdx.json.JsonReader;
 import io.github.libfdx.json.JsonValue;
 import io.github.libfdx.maps.*;
+import io.github.libfdx.maps.chunk.ChunkedTileLayer;
+import io.github.libfdx.maps.chunk.TileChunk;
+import io.github.libfdx.maps.layer.GroupLayer;
+import io.github.libfdx.maps.layer.ImageLayer;
+import io.github.libfdx.maps.layer.MapLayer;
+import io.github.libfdx.maps.layer.ObjectLayer;
+import io.github.libfdx.maps.layer.TileLayer;
+import io.github.libfdx.maps.property.MapProperties;
+import io.github.libfdx.maps.property.MapProperty;
 
 import java.math.BigDecimal;
 

@@ -1,37 +1,36 @@
 package io.github.libfdx.graphics.shadergraph.ui;
 
-import io.github.libfdx.math.ClipDepthRange;
-import io.github.libfdx.graphics.shadergraph.model.ShaderEdge;
-import io.github.libfdx.graphics.ColorTargetState;
 import io.github.libfdx.graphics.GraphicsCapabilities;
 import io.github.libfdx.graphics.GraphicsFeature;
 import io.github.libfdx.graphics.GraphicsLimits;
-import io.github.libfdx.graphics.shader.runtime.ShaderPassId;
+import io.github.libfdx.graphics.pipeline.state.ColorTargetState;
 import io.github.libfdx.graphics.shader.ShaderProfile;
 import io.github.libfdx.graphics.shader.reflection.ShaderScalarType;
-import io.github.libfdx.graphics.TextureFormat;
+import io.github.libfdx.graphics.shader.runtime.ShaderPassId;
 import io.github.libfdx.graphics.shadergraph.model.ShaderEndpoint;
 import io.github.libfdx.graphics.shadergraph.model.ShaderExpression;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraph;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphBuilder;
+import io.github.libfdx.graphics.shadergraph.model.ShaderGraphKind;
+import io.github.libfdx.graphics.shadergraph.model.ShaderGraphLiteral;
+import io.github.libfdx.graphics.shadergraph.model.ShaderGraphOutput;
+import io.github.libfdx.graphics.shadergraph.model.ShaderGraphPort;
+import io.github.libfdx.graphics.shadergraph.model.ShaderGraphStageSemantic;
+import io.github.libfdx.graphics.shadergraph.model.type.ShaderGraphType;
+import io.github.libfdx.graphics.shadergraph.node.ShaderNode;
+import io.github.libfdx.graphics.shadergraph.node.ShaderNodeProperty;
+import io.github.libfdx.graphics.shadergraph.standard.StandardShaderNodes;
 import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphComputeProgram;
 import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphComputeTechnique;
 import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphComputeTechniquePass;
 import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphComputeVariant;
-import io.github.libfdx.graphics.shadergraph.model.ShaderGraphKind;
-import io.github.libfdx.graphics.shadergraph.model.ShaderGraphLiteral;
-import io.github.libfdx.graphics.shadergraph.model.ShaderGraphOutput;
 import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphPipelineState;
-import io.github.libfdx.graphics.shadergraph.model.ShaderGraphPort;
 import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphProgram;
-import io.github.libfdx.graphics.shadergraph.model.ShaderGraphStageSemantic;
 import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphTechnique;
 import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphTechniquePass;
-import io.github.libfdx.graphics.shadergraph.model.ShaderGraphType;
 import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphVariant;
-import io.github.libfdx.graphics.shadergraph.node.ShaderNode;
-import io.github.libfdx.graphics.shadergraph.node.ShaderNodeProperty;
-import io.github.libfdx.graphics.shadergraph.standard.StandardShaderNodes;
+import io.github.libfdx.graphics.texture.TextureFormat;
+import io.github.libfdx.math.ClipDepthRange;
 
 final class ShaderGraphEditorFixtures {
     static final ShaderGraphType F32 =

@@ -1,5 +1,9 @@
 package io.github.libfdx.ui;
 
+import io.github.libfdx.ui.style.UiTextStyle;
+import io.github.libfdx.ui.text.UiFont;
+import io.github.libfdx.ui.text.UiFontKind;
+import io.github.libfdx.ui.text.UiFonts;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;

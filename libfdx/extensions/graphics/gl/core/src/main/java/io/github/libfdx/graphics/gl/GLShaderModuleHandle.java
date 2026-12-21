@@ -4,7 +4,7 @@ import io.github.libfdx.core.ProviderId;
 import io.github.libfdx.graphics.shader.ShaderLanguage;
 import io.github.libfdx.graphics.shader.ShaderModule;
 import io.github.libfdx.graphics.shader.reflection.ShaderReflection;
-import io.github.libfdx.graphics.shader.target.ShaderTranslatedInterface;
+import io.github.libfdx.graphics.shader.target.binding.ShaderTranslatedInterface;
 
 import java.util.HashMap;
 import java.util.Map;

@@ -2,8 +2,9 @@ package io.github.libfdx.maps.streaming;
 
 import io.github.libfdx.assets.*;
 import io.github.libfdx.core.*;
+import io.github.libfdx.core.concurrent.FdxFuture;
 import io.github.libfdx.files.FileSystem;
-import io.github.libfdx.maps.TileChunk;
+import io.github.libfdx.maps.chunk.TileChunk;
 import org.junit.jupiter.api.Test;
 import java.lang.reflect.Proxy;
 import java.util.*;

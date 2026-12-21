@@ -4,10 +4,10 @@ import io.github.libfdx.application.ApplicationListener;
 import io.github.libfdx.backend.desktopcpp.DesktopCppApplicationBackend;
 import io.github.libfdx.backend.desktopcpp.DesktopCppApplicationConfig;
 import io.github.libfdx.backend.desktopcpp.DesktopCppOpenGLProvider;
-import io.github.libfdx.backend.desktopcpp.DesktopCppVulkanProvider;
+import io.github.libfdx.backend.desktopcpp.vulkan.DesktopCppVulkanProvider;
 import io.github.libfdx.benchmark.graphics.SpriteBatchStressBenchmark;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.graphics.GraphicsAttachmentProvider;
+import io.github.libfdx.graphics.attachment.GraphicsAttachmentProvider;
 
 public final class DesktopCppBenchmarkLauncher {
     private DesktopCppBenchmarkLauncher() {

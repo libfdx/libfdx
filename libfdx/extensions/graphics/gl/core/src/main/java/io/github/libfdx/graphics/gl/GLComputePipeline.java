@@ -2,10 +2,10 @@ package io.github.libfdx.graphics.gl;
 
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.core.ProviderId;
-import io.github.libfdx.graphics.ComputePipeline;
-import io.github.libfdx.graphics.ComputePipelineDescriptor;
+import io.github.libfdx.graphics.pipeline.ComputePipeline;
+import io.github.libfdx.graphics.pipeline.ComputePipelineDescriptor;
 import io.github.libfdx.graphics.shader.reflection.ShaderResourceLayout;
-import io.github.libfdx.graphics.shader.target.ShaderArtifactStage;
+import io.github.libfdx.graphics.shader.target.artifact.ShaderArtifactStage;
 
 final class GLComputePipeline implements ComputePipeline {
     final GLResourceDomain domain;

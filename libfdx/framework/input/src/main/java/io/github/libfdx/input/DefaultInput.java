@@ -1,7 +1,21 @@
 package io.github.libfdx.input;
 
-import io.github.libfdx.collections.Array;
+import io.github.libfdx.collections.array.Array;
 import io.github.libfdx.core.ProviderId;
+import io.github.libfdx.input.clipboard.Clipboard;
+import io.github.libfdx.input.clipboard.MemoryClipboard;
+import io.github.libfdx.input.cursor.Cursor;
+import io.github.libfdx.input.cursor.DefaultCursor;
+import io.github.libfdx.input.event.InputEvent;
+import io.github.libfdx.input.event.KeyEvent;
+import io.github.libfdx.input.event.PointerEvent;
+import io.github.libfdx.input.event.TextInputEvent;
+import io.github.libfdx.input.event.TouchEvent;
+import io.github.libfdx.input.event.TouchPoint;
+import io.github.libfdx.input.gamepad.DefaultGamepads;
+import io.github.libfdx.input.gamepad.Gamepads;
+import io.github.libfdx.input.text.TextInputController;
+import io.github.libfdx.input.text.TextInputRequest;
 import java.util.function.BiPredicate;
 
 /**

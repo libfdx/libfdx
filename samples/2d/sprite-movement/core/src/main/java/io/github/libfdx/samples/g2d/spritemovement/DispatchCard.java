@@ -2,7 +2,17 @@ package io.github.libfdx.samples.g2d.spritemovement;
 
 import io.github.libfdx.display.Display;
 import io.github.libfdx.graphics.g2d.TextureRegion;
-import io.github.libfdx.ui.*;
+import io.github.libfdx.ui.Ui;
+import io.github.libfdx.ui.UiIntState;
+import io.github.libfdx.ui.UiModifier;
+import io.github.libfdx.ui.UiRoot;
+import io.github.libfdx.ui.UiScope;
+import io.github.libfdx.ui.style.UiColor;
+import io.github.libfdx.ui.style.UiDrawable;
+import io.github.libfdx.ui.style.UiStyle;
+import io.github.libfdx.ui.style.UiTextStyle;
+import io.github.libfdx.ui.text.UiFonts;
+import io.github.libfdx.ui.text.UiTextAlign;
 
 /** UI Kit renders the dispatch slip in display units, independently of the harbor camera. */
 final class DispatchCard {

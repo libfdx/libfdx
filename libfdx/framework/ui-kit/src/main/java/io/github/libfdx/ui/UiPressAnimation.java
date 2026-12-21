@@ -1,5 +1,8 @@
 package io.github.libfdx.ui;
 
+import io.github.libfdx.ui.animation.UiAnimationSpec;
+import io.github.libfdx.ui.animation.UiEasing;
+
 /** Immutable, opt-in button feedback. Compression and darkening apply to the button and its content. */
 public final class UiPressAnimation {
     private static final UiPressAnimation DEFAULT = new UiPressAnimation(0.92f, 0.72f,

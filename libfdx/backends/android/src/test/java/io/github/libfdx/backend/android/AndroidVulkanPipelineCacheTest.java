@@ -1,10 +1,10 @@
 package io.github.libfdx.backend.android;
 
-import io.github.libfdx.core.FdxFuture;
+import io.github.libfdx.core.concurrent.FdxFuture;
 import io.github.libfdx.graphics.GraphicsContextLostException;
 import io.github.libfdx.graphics.shader.runtime.ShaderArtifactCache;
-import io.github.libfdx.graphics.shader.runtime.ShaderCacheLayer;
-import io.github.libfdx.graphics.shader.runtime.ShaderCacheStore;
+import io.github.libfdx.graphics.shader.runtime.cache.ShaderCacheLayer;
+import io.github.libfdx.graphics.shader.runtime.cache.ShaderCacheStore;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.ArrayDeque;

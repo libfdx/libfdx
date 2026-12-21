@@ -5,12 +5,12 @@ import com.github.xpenatan.webgpu.WGPU;
 import com.github.xpenatan.webgpu.WGPUInstance;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.core.ProviderId;
-import io.github.libfdx.graphics.GraphicsAttachment;
-import io.github.libfdx.graphics.GraphicsAttachmentReadiness;
 import io.github.libfdx.graphics.GraphicsDevice;
 import io.github.libfdx.graphics.GraphicsFrame;
-import io.github.libfdx.graphics.NativeWindow;
-import io.github.libfdx.graphics.TextureFormat;
+import io.github.libfdx.graphics.attachment.GraphicsAttachment;
+import io.github.libfdx.graphics.attachment.GraphicsAttachmentReadiness;
+import io.github.libfdx.graphics.attachment.NativeWindow;
+import io.github.libfdx.graphics.texture.TextureFormat;
 import org.teavm.jso.JSBody;
 import org.teavm.jso.browser.Window;
 

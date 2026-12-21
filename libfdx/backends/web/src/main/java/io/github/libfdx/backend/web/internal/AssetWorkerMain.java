@@ -1,8 +1,8 @@
 package io.github.libfdx.backend.web.internal;
 
-import io.github.libfdx.assets.loaders.ImageAssetLoader;
-import io.github.libfdx.assets.loaders.ImageData;
-import io.github.libfdx.graphics.TextureMipmaps;
+import io.github.libfdx.assets.loaders.image.ImageAssetLoader;
+import io.github.libfdx.assets.loaders.image.ImageData;
+import io.github.libfdx.graphics.texture.TextureMipmaps;
 import java.nio.ByteBuffer;
 import org.teavm.jso.JSBody;
 import org.teavm.jso.JSFunctor;

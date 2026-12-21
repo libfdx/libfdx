@@ -1,7 +1,11 @@
 package io.github.libfdx.graphics;
 
-import io.github.libfdx.core.FdxFuture;
 import io.github.libfdx.core.ProviderHandle;
+import io.github.libfdx.core.concurrent.FdxFuture;
+import io.github.libfdx.graphics.pass.CommandEncoder;
+import io.github.libfdx.graphics.pipeline.RenderPassCompatibility;
+import io.github.libfdx.graphics.target.FrameBuffer;
+import io.github.libfdx.graphics.texture.TextureView;
 import java.nio.ByteBuffer;
 import java.util.function.Consumer;
 

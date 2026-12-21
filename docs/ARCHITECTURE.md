@@ -161,9 +161,26 @@ Framework, backend, tool, and Gradle plugin modules are published as separate
 artifacts. Exact versions, project topology, publication coordinates, and task
 names are defined by Gradle source.
 
-Public packages start with `io.github.libfdx`. The module owning a concept owns
-its package placement. Exact package names and declarations remain in Java
-source and generated Javadocs.
+## Package organization
+
+Public packages start with `io.github.libfdx`. Group related types under the
+module that owns their feature. Keep the root small and use a short lowercase
+topic name when a family has its own vocabulary and callers. For example,
+frustum and occlusion tests belong together in `graphics.g3d.culling`.
+This keeps one `g3d` artifact while making its features easy to browse.
+Use the same rule for smaller modules. In Camera, projection and camera state
+stay at the root, viewport layouts and strategies live in `viewport`, and
+input and motion controllers live in `controller`.
+
+Keep collaborating implementation classes together when they share
+package-private state. Avoid catch-all packages such as `misc`, packages
+for individual classes and public signatures that expose `internal` types.
+Source and generated Javadocs define the exact type locations.
+
+Run `./gradlew check_package_layout` to verify Java package paths in libFDX
+and catch new classes at the `graphics.g3d` root or misplaced viewport types
+at the `graphics.camera` root. This also runs with
+`test_jvm`. Review topic choice alongside the code.
 
 ## Invariants
 

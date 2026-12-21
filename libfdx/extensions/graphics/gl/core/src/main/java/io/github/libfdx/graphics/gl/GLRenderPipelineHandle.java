@@ -1,17 +1,17 @@
 package io.github.libfdx.graphics.gl;
 
-import io.github.libfdx.collections.Array;
+import io.github.libfdx.collections.array.Array;
 import io.github.libfdx.core.ProviderId;
-import io.github.libfdx.graphics.ColorWriteMask;
-import io.github.libfdx.graphics.PrimitiveTopology;
-import io.github.libfdx.graphics.RenderPipeline;
-import io.github.libfdx.graphics.RenderTargetLayout;
-import io.github.libfdx.graphics.shader.reflection.ShaderBinding;
-import io.github.libfdx.graphics.shader.target.ShaderBindingRemap;
-import io.github.libfdx.graphics.shader.target.ShaderTargetBinding;
-import io.github.libfdx.graphics.VertexLayout;
 import io.github.libfdx.graphics.internal.DrawValidation;
 import io.github.libfdx.graphics.internal.ShaderRenderBindings;
+import io.github.libfdx.graphics.pipeline.RenderPipeline;
+import io.github.libfdx.graphics.pipeline.RenderTargetLayout;
+import io.github.libfdx.graphics.pipeline.state.ColorWriteMask;
+import io.github.libfdx.graphics.pipeline.state.PrimitiveTopology;
+import io.github.libfdx.graphics.shader.reflection.ShaderBinding;
+import io.github.libfdx.graphics.shader.target.binding.ShaderBindingRemap;
+import io.github.libfdx.graphics.shader.target.binding.ShaderTargetBinding;
+import io.github.libfdx.graphics.vertex.VertexLayout;
 import java.nio.ByteBuffer;
 
 /**
@@ -39,13 +39,13 @@ final class GLRenderPipelineHandle implements RenderPipeline {
     private final String[][] textureUniformNames;
     private final int[][] textureUniformLocations;
     private boolean disposed;
-    private io.github.libfdx.graphics.PrimitiveState primitiveState;
-    private io.github.libfdx.graphics.ColorTargetState colorState;
-    private io.github.libfdx.graphics.ColorTargetState[] colorStates;
-    private io.github.libfdx.graphics.DepthStencilState depthState;
-    private io.github.libfdx.graphics.MultisampleState sampleState;
+    private io.github.libfdx.graphics.pipeline.state.PrimitiveState primitiveState;
+    private io.github.libfdx.graphics.pipeline.state.ColorTargetState colorState;
+    private io.github.libfdx.graphics.pipeline.state.ColorTargetState[] colorStates;
+    private io.github.libfdx.graphics.pipeline.state.DepthStencilState depthState;
+    private io.github.libfdx.graphics.pipeline.state.MultisampleState sampleState;
 
-    void captureState(io.github.libfdx.graphics.RenderPipelineDescriptor descriptor) {
+    void captureState(io.github.libfdx.graphics.pipeline.RenderPipelineDescriptor descriptor) {
         primitiveState = descriptor.primitiveState();
         colorStates = descriptor.colorTargets();
         colorState = colorStates[0];

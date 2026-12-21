@@ -4,13 +4,13 @@ import static io.github.libfdx.tests.utils.uikittest.compose.UiKitShowcaseWidget
 
 import io.github.libfdx.tests.utils.uikittest.showcase.UiKitValidationIds;
 import io.github.libfdx.ui.Ui;
-import io.github.libfdx.ui.UiColor;
 import io.github.libfdx.ui.UiContent;
-import io.github.libfdx.ui.UiDrawable;
 import io.github.libfdx.ui.UiFloatState;
 import io.github.libfdx.ui.UiRoot;
 import io.github.libfdx.ui.UiScope;
-import io.github.libfdx.ui.UiStyle;
+import io.github.libfdx.ui.style.UiColor;
+import io.github.libfdx.ui.style.UiDrawable;
+import io.github.libfdx.ui.style.UiStyle;
 
 /** Demonstrates determinate and indeterminate loading indicators. */
 public final class UiKitLoadingSection implements UiContent {

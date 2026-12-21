@@ -126,7 +126,7 @@ registerWebRun("project_generator_webgpu_wasm_run",
 fun runWebBuilder(classpath: FileCollection, target: String, mainClassName: String, title: String, outputDir: File,
         optimization: String, mainClassArgs: List<String> = emptyList()) {
     withBuilderClassLoader(classpath) { classLoader ->
-        val builderClass = classLoader.loadClass("io.github.libfdx.backend.web.WebBuilder")
+        val builderClass = classLoader.loadClass("io.github.libfdx.backend.web.project.WebBuilder")
         var builder = builderClass.getMethod(if (target == "wasm") "wasm" else "javascript").invoke(null)
         val paths = classpath.files.map { it.toPath() }
         builder = invokeBuilder(builder, "classpath", listOf(Collection::class.java), listOf(paths))

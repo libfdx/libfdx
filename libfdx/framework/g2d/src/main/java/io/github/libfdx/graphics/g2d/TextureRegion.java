@@ -1,7 +1,7 @@
 package io.github.libfdx.graphics.g2d;
 
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.graphics.Texture;
+import io.github.libfdx.graphics.texture.Texture;
 
 /**
  * Represents a texture region.
@@ -38,26 +38,26 @@ public final class TextureRegion {
      * @param height the height in pixels
      */
     public TextureRegion(Texture texture, int x, int y, int width, int height) {
-        this(texture, x, y, width, height, io.github.libfdx.graphics.TextureOrigin.TOP_LEFT);
+        this(texture, x, y, width, height, io.github.libfdx.graphics.texture.TextureOrigin.TOP_LEFT);
     }
 
     /** Borrows the resolved rendered color with provider-declared origin; rebuild after target resize. */
-    public static TextureRegion rendered(io.github.libfdx.graphics.OffscreenTarget target) {
+    public static TextureRegion rendered(io.github.libfdx.graphics.target.OffscreenTarget target) {
         return rendered(target.color(), target.origin());
     }
 
     /** Borrows an entire rendered texture. An unknown origin is rejected rather than guessed. */
-    public static TextureRegion rendered(Texture texture, io.github.libfdx.graphics.TextureOrigin origin) {
+    public static TextureRegion rendered(Texture texture, io.github.libfdx.graphics.texture.TextureOrigin origin) {
         if (texture == null || !texture.usage().renderAttachment() || !texture.usage().sampled() || texture.sampleCount() != 1) {
             throw new FdxException("Rendered region requires a resolved sampled render attachment");
         }
-        if (origin == null || origin == io.github.libfdx.graphics.TextureOrigin.UNKNOWN) {
+        if (origin == null || origin == io.github.libfdx.graphics.texture.TextureOrigin.UNKNOWN) {
             throw new FdxException("Rendered region requires an explicit texture origin");
         }
         return new TextureRegion(texture, 0, 0, texture.width(), texture.height(), origin);
     }
 
-    private TextureRegion(Texture texture, int x, int y, int width, int height, io.github.libfdx.graphics.TextureOrigin origin) {
+    private TextureRegion(Texture texture, int x, int y, int width, int height, io.github.libfdx.graphics.texture.TextureOrigin origin) {
         if (texture == null) {
             throw new FdxException("TextureRegion texture cannot be null");
         }

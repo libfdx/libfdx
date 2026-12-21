@@ -1,10 +1,10 @@
 package io.github.libfdx.graphics.gl;
 
-import io.github.libfdx.core.FdxFuture;
+import io.github.libfdx.core.concurrent.FdxFuture;
 import io.github.libfdx.graphics.shader.ShaderModuleDescriptor;
 import io.github.libfdx.graphics.shader.runtime.ShaderArtifactCache;
-import io.github.libfdx.graphics.shader.runtime.ShaderCacheKey;
-import io.github.libfdx.graphics.shader.runtime.ShaderCacheLayer;
+import io.github.libfdx.graphics.shader.runtime.cache.ShaderCacheKey;
+import io.github.libfdx.graphics.shader.runtime.cache.ShaderCacheLayer;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 

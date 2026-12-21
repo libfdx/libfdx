@@ -1,5 +1,6 @@
 package io.github.libfdx.runtime.core;
 
+import io.github.libfdx.runtime.core.font.FontRasterizer;
 import io.github.libfdx.runtime.core.shader.RuntimeShaderCompiler;
 
 /**

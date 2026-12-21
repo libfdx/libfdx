@@ -1,15 +1,15 @@
 package io.github.libfdx.graphics.shadergraph.technique;
 
-import io.github.libfdx.graphics.shadergraph.model.ShaderGraph;
-import io.github.libfdx.graphics.shadergraph.model.ShaderGraphId;
-import io.github.libfdx.graphics.shadergraph.model.ShaderGraphKind;
-import io.github.libfdx.graphics.shadergraph.model.ShaderGraphResource;
-import io.github.libfdx.graphics.shadergraph.model.ShaderGraphTypeKind;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.graphics.GraphicsCapabilities;
 import io.github.libfdx.graphics.GraphicsFeature;
 import io.github.libfdx.graphics.GraphicsLimits;
 import io.github.libfdx.graphics.internal.PortableSha256;
+import io.github.libfdx.graphics.shadergraph.model.ShaderGraph;
+import io.github.libfdx.graphics.shadergraph.model.ShaderGraphId;
+import io.github.libfdx.graphics.shadergraph.model.ShaderGraphKind;
+import io.github.libfdx.graphics.shadergraph.model.ShaderGraphResource;
+import io.github.libfdx.graphics.shadergraph.model.type.ShaderGraphTypeKind;
 
 /**
  * Immutable complete compute entry point backed by one compute graph.

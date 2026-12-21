@@ -1,6 +1,16 @@
 package io.github.libfdx.samples.g2d.spritemovement.input;
 
-import io.github.libfdx.input.*;
+import io.github.libfdx.input.Input;
+import io.github.libfdx.input.InputAdapter;
+import io.github.libfdx.input.Key;
+import io.github.libfdx.input.MouseButton;
+import io.github.libfdx.input.PointerType;
+import io.github.libfdx.input.event.KeyEvent;
+import io.github.libfdx.input.event.PointerEvent;
+import io.github.libfdx.input.event.TouchEvent;
+import io.github.libfdx.input.gamepad.Gamepad;
+import io.github.libfdx.input.gamepad.GamepadAxis;
+import io.github.libfdx.input.gamepad.GamepadButton;
 
 /** Samples one direction per frame. Drag distance and stick magnitude control speed. */
 public final class HarborControls extends InputAdapter implements MovementInput {

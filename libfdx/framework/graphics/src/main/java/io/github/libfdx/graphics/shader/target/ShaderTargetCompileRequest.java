@@ -1,10 +1,13 @@
 package io.github.libfdx.graphics.shader.target;
 
-import io.github.libfdx.graphics.shader.ShaderProfile;
-import io.github.libfdx.graphics.shader.reflection.ShaderReflection;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.graphics.internal.PortableSha256;
 import io.github.libfdx.graphics.internal.ShaderStableId;
+import io.github.libfdx.graphics.shader.ShaderProfile;
+import io.github.libfdx.graphics.shader.reflection.ShaderReflection;
+import io.github.libfdx.graphics.shader.target.artifact.ShaderArtifactFormat;
+import io.github.libfdx.graphics.shader.target.verification.ShaderVerificationRequirement;
+import io.github.libfdx.graphics.shader.target.verification.ShaderVerifierId;
 
 import java.util.Arrays;
 

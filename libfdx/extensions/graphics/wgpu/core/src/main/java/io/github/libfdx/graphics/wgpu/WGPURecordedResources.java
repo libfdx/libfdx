@@ -1,6 +1,6 @@
 package io.github.libfdx.graphics.wgpu;
 
-import io.github.libfdx.collections.Array;
+import io.github.libfdx.collections.array.Array;
 
 /**
  * Reuses one context-local list of native resources referenced by the current recording.

@@ -3,13 +3,13 @@ package io.github.libfdx.tests.utils.desktopcpp;
 import io.github.libfdx.application.ApplicationListener;
 import io.github.libfdx.backend.desktopcpp.DesktopCppApplicationBackend;
 import io.github.libfdx.backend.desktopcpp.DesktopCppApplicationConfig;
-import io.github.libfdx.backend.desktopcpp.DesktopCppAudioProvider;
-import io.github.libfdx.graphics.GraphicsAttachmentProvider;
+import io.github.libfdx.backend.desktopcpp.audio.DesktopCppAudioProvider;
+import io.github.libfdx.graphics.attachment.GraphicsAttachmentProvider;
 import io.github.libfdx.tests.utils.autotest.AutoTestApplication;
+import io.github.libfdx.tests.utils.nativetestlaunch.NativeTestLaunchHandler;
 import io.github.libfdx.tests.utils.performance.PerformanceApplication;
 import io.github.libfdx.tests.utils.testselector.TestChooserApplication;
 import io.github.libfdx.tests.utils.testselector.TestSelector;
-import io.github.libfdx.tests.utils.nativetestlaunch.NativeTestLaunchHandler;
 import java.util.function.Supplier;
 
 /** Shared setup for the jNative graphics test entry points. */

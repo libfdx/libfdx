@@ -1,12 +1,12 @@
 package io.github.libfdx.graphics.d3d12;
 
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.core.FdxFuture;
-import io.github.libfdx.graphics.RenderPipelineDescriptor;
+import io.github.libfdx.core.concurrent.FdxFuture;
 import io.github.libfdx.graphics.internal.PortableSha256;
+import io.github.libfdx.graphics.pipeline.RenderPipelineDescriptor;
 import io.github.libfdx.graphics.shader.runtime.ShaderArtifactCache;
-import io.github.libfdx.graphics.shader.runtime.ShaderCacheKey;
-import io.github.libfdx.graphics.shader.runtime.ShaderCacheLayer;
+import io.github.libfdx.graphics.shader.runtime.cache.ShaderCacheKey;
+import io.github.libfdx.graphics.shader.runtime.cache.ShaderCacheLayer;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.foreign.Arena;

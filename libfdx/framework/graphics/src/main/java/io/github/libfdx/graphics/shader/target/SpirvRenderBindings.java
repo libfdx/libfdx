@@ -2,6 +2,11 @@ package io.github.libfdx.graphics.shader.target;
 
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.graphics.shader.reflection.ShaderBinding;
+import io.github.libfdx.graphics.shader.target.artifact.ShaderArtifactStage;
+import io.github.libfdx.graphics.shader.target.artifact.ShaderStageArtifact;
+import io.github.libfdx.graphics.shader.target.binding.ShaderBindingRemap;
+import io.github.libfdx.graphics.shader.target.binding.ShaderTargetBinding;
+import io.github.libfdx.graphics.shader.target.binding.ShaderTranslatedInterface;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.HashMap;

@@ -4,8 +4,8 @@ import io.github.libfdx.core.FdxException;
 import io.github.libfdx.input.DefaultInput;
 import io.github.libfdx.input.InputAdapter;
 import io.github.libfdx.input.MouseButton;
-import io.github.libfdx.input.PointerEvent;
 import io.github.libfdx.input.PointerType;
+import io.github.libfdx.input.event.PointerEvent;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;

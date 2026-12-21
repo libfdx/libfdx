@@ -1,5 +1,7 @@
 package io.github.libfdx.ui;
 
+import io.github.libfdx.ui.layout.UiRect;
+
 /** Immutable surface geometry in UI units. Circles fit inside the shorter side of their bounds. */
 public final class UiShape {
     private static final UiShape RECTANGLE = new UiShape(0, false);

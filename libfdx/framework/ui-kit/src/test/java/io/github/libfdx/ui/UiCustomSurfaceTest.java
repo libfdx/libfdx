@@ -4,10 +4,15 @@ import io.github.libfdx.input.DefaultInput;
 import io.github.libfdx.input.InputAdapter;
 import io.github.libfdx.input.InputRouter;
 import io.github.libfdx.input.Key;
-import io.github.libfdx.input.KeyEvent;
 import io.github.libfdx.input.MouseButton;
-import io.github.libfdx.input.PointerEvent;
-import io.github.libfdx.input.TextInputEvent;
+import io.github.libfdx.input.event.KeyEvent;
+import io.github.libfdx.input.event.PointerEvent;
+import io.github.libfdx.input.event.TextInputEvent;
+import io.github.libfdx.ui.input.UiPointerPhase;
+import io.github.libfdx.ui.input.UiPointerResult;
+import io.github.libfdx.ui.input.UiSurfaceInput;
+import io.github.libfdx.ui.layout.UiRect;
+import io.github.libfdx.ui.render.UiRenderer;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -159,8 +164,8 @@ final class UiCustomSurfaceTest {
     void orderedUiInputConsumesPressesAndDetachesWithoutRemovingGameplay() {
         var input = new io.github.libfdx.input.DefaultInput();
         var router = new io.github.libfdx.input.InputRouter();
-        var actions = new io.github.libfdx.input.InputActions(input);
-        var jump = actions.define("jump"); actions.bind(jump,io.github.libfdx.input.InputBinding.key(Key.A));
+        var actions = new io.github.libfdx.input.action.InputActions(input);
+        var jump = actions.define("jump"); actions.bind(jump,io.github.libfdx.input.action.InputBinding.key(Key.A));
         RecordingSurfaceInput surfaceInput = new RecordingSurfaceInput();
         UiRoot root = new UiRoot(null,null,null,null).allowFontFallback(true);
         root.resize(200,100); root.setContent(new StableSurfaceContent(surfaceInput)); root.update(0);

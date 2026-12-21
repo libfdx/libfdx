@@ -1,9 +1,15 @@
 package io.github.libfdx.ui;
 
-import io.github.libfdx.collections.ArrayView;
-import io.github.libfdx.graphics.g2d.BitmapFont;
-import io.github.libfdx.graphics.g2d.BitmapFontGlyph;
-import io.github.libfdx.graphics.g2d.BitmapFontLayout;
+import io.github.libfdx.collections.array.ArrayView;
+import io.github.libfdx.graphics.g2d.asset.BitmapFont;
+import io.github.libfdx.graphics.g2d.asset.BitmapFontGlyph;
+import io.github.libfdx.graphics.g2d.asset.BitmapFontLayout;
+import io.github.libfdx.ui.layout.UiInsets;
+import io.github.libfdx.ui.layout.UiRect;
+import io.github.libfdx.ui.layout.UiSize;
+import io.github.libfdx.ui.style.UiStyle;
+import io.github.libfdx.ui.style.UiTextStyle;
+import io.github.libfdx.ui.text.UiTextAreaOptions;
 
 /** Preferred sizes and text metrics for one root. Node caches are valid for one layout pass. */
 final class UiMeasurement {

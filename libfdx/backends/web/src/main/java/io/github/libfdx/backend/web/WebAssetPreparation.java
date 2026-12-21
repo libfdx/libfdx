@@ -1,14 +1,14 @@
 package io.github.libfdx.backend.web;
 
-import io.github.libfdx.assets.loaders.ImageAssetLoader;
-import io.github.libfdx.assets.loaders.ImageData;
-import io.github.libfdx.assets.loaders.ImageDecoder;
 import io.github.libfdx.assets.AssetLoadContext;
+import io.github.libfdx.assets.loaders.image.ImageAssetLoader;
+import io.github.libfdx.assets.loaders.image.ImageData;
+import io.github.libfdx.assets.loaders.image.ImageDecoder;
 import io.github.libfdx.core.Disposable;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.core.FdxFuture;
-import io.github.libfdx.graphics.TextureMipmaps;
-import io.github.libfdx.graphics.TextureMipmapPreparer;
+import io.github.libfdx.core.concurrent.FdxFuture;
+import io.github.libfdx.graphics.texture.TextureMipmapPreparer;
+import io.github.libfdx.graphics.texture.TextureMipmaps;
 import java.nio.ByteBuffer;
 import java.util.ArrayDeque;
 import java.util.IdentityHashMap;

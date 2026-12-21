@@ -1,7 +1,7 @@
 package io.github.libfdx.tests.utils.concurrentgltfloadingtest;
 
-import io.github.libfdx.graphics.g3d.DefaultModelInstance;
-import io.github.libfdx.graphics.g3d.DefaultRenderQueue3D;
+import io.github.libfdx.graphics.g3d.animation.DefaultModelInstance;
+import io.github.libfdx.graphics.g3d.render.DefaultRenderQueue3D;
 import io.github.libfdx.math.Vector3;
 
 /** Existing, distinct fixtures with a mix of large meshes, textures and shared dependencies. */

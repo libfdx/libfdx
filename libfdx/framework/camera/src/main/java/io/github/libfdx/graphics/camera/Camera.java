@@ -1,10 +1,11 @@
 package io.github.libfdx.graphics.camera;
 
 import io.github.libfdx.core.FdxException;
+import io.github.libfdx.graphics.camera.viewport.Viewport;
 import io.github.libfdx.math.ClipDepthRange;
 import io.github.libfdx.math.Matrix4;
-import io.github.libfdx.math.Ray;
 import io.github.libfdx.math.Vector3;
+import io.github.libfdx.math.spatial.Ray;
 
 /**
  * Represents a camera.

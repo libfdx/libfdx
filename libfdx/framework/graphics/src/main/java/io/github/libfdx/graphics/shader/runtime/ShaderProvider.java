@@ -2,6 +2,7 @@ package io.github.libfdx.graphics.shader.runtime;
 
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.graphics.GraphicsDevice;
+import io.github.libfdx.graphics.shader.runtime.preload.ShaderPreloadRecipe;
 
 /**
  * Common 2D/3D-independent shader pass provider.

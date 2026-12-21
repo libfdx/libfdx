@@ -1,8 +1,8 @@
 package io.github.libfdx.backend.desktop;
 
 import io.github.libfdx.math.internal.MathAcceleration;
-import io.github.libfdx.runtime.core.FontRasterizer;
 import io.github.libfdx.runtime.core.RuntimeCoreProvider;
+import io.github.libfdx.runtime.core.font.FontRasterizer;
 import io.github.libfdx.runtime.core.shader.RuntimeShaderCompiler;
 
 /**

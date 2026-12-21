@@ -1,7 +1,13 @@
 package io.github.libfdx.backend.web;
 
 import io.github.libfdx.core.Disposable;
-import io.github.libfdx.input.*;
+import io.github.libfdx.input.gamepad.DefaultGamepad;
+import io.github.libfdx.input.gamepad.DefaultGamepads;
+import io.github.libfdx.input.gamepad.Gamepad;
+import io.github.libfdx.input.gamepad.GamepadAxis;
+import io.github.libfdx.input.gamepad.GamepadButton;
+import io.github.libfdx.input.gamepad.GamepadMapping;
+import io.github.libfdx.input.gamepad.GamepadState;
 import org.teavm.jso.JSBody;
 import org.teavm.jso.JSObject;
 import org.teavm.jso.core.JSArray;

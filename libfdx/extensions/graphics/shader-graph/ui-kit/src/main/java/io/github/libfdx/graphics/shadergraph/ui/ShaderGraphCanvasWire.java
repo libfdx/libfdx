@@ -1,10 +1,10 @@
 package io.github.libfdx.graphics.shadergraph.ui;
 
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphEditorData;
-import io.github.libfdx.graphics.shadergraph.model.ShaderGraphWireRoute;
-import io.github.libfdx.ui.UiDrawContext;
+import io.github.libfdx.graphics.shadergraph.model.codec.ShaderGraphWireRoute;
 import io.github.libfdx.ui.UiPath;
-import io.github.libfdx.ui.UiRect;
+import io.github.libfdx.ui.layout.UiRect;
+import io.github.libfdx.ui.render.UiDrawContext;
 
 /** One visible wire. Drawing and picking share canvas-space endpoints, waypoints and curve controls. */
 final class ShaderGraphCanvasWire {

@@ -1,6 +1,12 @@
 package io.github.libfdx.ui;
 
-import io.github.libfdx.collections.OrderedMap;
+import io.github.libfdx.collections.map.OrderedMap;
+import io.github.libfdx.ui.layout.UiRect;
+import io.github.libfdx.ui.render.UiDrawContext;
+import io.github.libfdx.ui.style.UiColor;
+import io.github.libfdx.ui.style.UiDrawable;
+import io.github.libfdx.ui.style.UiStyle;
+import io.github.libfdx.ui.style.UiTextStyle;
 import java.util.function.Consumer;
 
 /** Composes the tree from keyed rows, controls and custom branch guides. */

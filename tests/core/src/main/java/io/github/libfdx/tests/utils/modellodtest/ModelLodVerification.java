@@ -1,7 +1,7 @@
 package io.github.libfdx.tests.utils.modellodtest;
 
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.core.Logger;
+import io.github.libfdx.core.logging.Logger;
 import io.github.libfdx.graphics.GraphicsContext;
 import io.github.libfdx.graphics.g3d.lod.ModelLodFallback;
 import io.github.libfdx.input.DefaultInput;

@@ -1,9 +1,9 @@
 package io.github.libfdx.maps.tiled;
 
 import io.github.libfdx.assets.*;
-import io.github.libfdx.collections.Array;
+import io.github.libfdx.collections.array.Array;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.core.FdxFuture;
+import io.github.libfdx.core.concurrent.FdxFuture;
 import io.github.libfdx.maps.TileAtlas;
 import io.github.libfdx.maps.TileMap;
 
@@ -27,7 +27,7 @@ public final class TiledMapLoader implements AssetLoader<TileMap> {
     public static void register(AssetManager assets, int maxCells) {
         TiledMapLoader loader = new TiledMapLoader(maxCells);
         assets.registerLoader(TileAtlas.class, new AtlasLoader(maxCells));
-        assets.registerLoader(io.github.libfdx.maps.TileChunk.class, new TiledChunkLoader(maxCells));
+        assets.registerLoader(io.github.libfdx.maps.chunk.TileChunk.class, new TiledChunkLoader(maxCells));
         assets.registerLoader(TileMap.class, loader);
     }
     @Override

@@ -1,28 +1,40 @@
 package io.github.libfdx.ui;
 
-import io.github.libfdx.collections.Array;
-import io.github.libfdx.collections.ArrayView;
-import io.github.libfdx.collections.ObjectIterable;
-import io.github.libfdx.collections.ObjectIterator;
-import io.github.libfdx.collections.OrderedMap;
+import io.github.libfdx.collections.array.Array;
+import io.github.libfdx.collections.array.ArrayView;
+import io.github.libfdx.collections.iteration.ObjectIterable;
+import io.github.libfdx.collections.iteration.ObjectIterator;
+import io.github.libfdx.collections.map.OrderedMap;
 import io.github.libfdx.core.Disposable;
 import io.github.libfdx.core.internal.Cleanup;
 import io.github.libfdx.display.Display;
 import io.github.libfdx.files.FileSystem;
 import io.github.libfdx.graphics.GraphicsContext;
+import io.github.libfdx.graphics.g2d.asset.BitmapFont;
+import io.github.libfdx.graphics.g2d.asset.BitmapFontGlyph;
+import io.github.libfdx.graphics.g2d.asset.BitmapFontLayout;
 import io.github.libfdx.input.Input;
 import io.github.libfdx.input.InputRouter;
 import io.github.libfdx.input.Key;
-import io.github.libfdx.input.KeyEvent;
 import io.github.libfdx.input.MouseButton;
-import io.github.libfdx.input.PointerEvent;
 import io.github.libfdx.input.PointerType;
-import io.github.libfdx.input.TextInputEvent;
-import io.github.libfdx.input.TextInputRequest;
-import io.github.libfdx.input.TextInputType;
-import io.github.libfdx.graphics.g2d.BitmapFont;
-import io.github.libfdx.graphics.g2d.BitmapFontGlyph;
-import io.github.libfdx.graphics.g2d.BitmapFontLayout;
+import io.github.libfdx.input.event.KeyEvent;
+import io.github.libfdx.input.event.PointerEvent;
+import io.github.libfdx.input.event.TextInputEvent;
+import io.github.libfdx.input.text.TextInputRequest;
+import io.github.libfdx.input.text.TextInputType;
+import io.github.libfdx.ui.input.UiPointerPhase;
+import io.github.libfdx.ui.input.UiPointerResult;
+import io.github.libfdx.ui.input.UiSurfaceInput;
+import io.github.libfdx.ui.layout.UiInsets;
+import io.github.libfdx.ui.layout.UiRange;
+import io.github.libfdx.ui.layout.UiRect;
+import io.github.libfdx.ui.overlay.UiTooltip;
+import io.github.libfdx.ui.render.UiRenderer;
+import io.github.libfdx.ui.style.UiStyle;
+import io.github.libfdx.ui.style.UiTextStyle;
+import io.github.libfdx.ui.text.UiFont;
+import io.github.libfdx.ui.text.UiTextInputFilter;
 import java.util.Arrays;
 
 /**
@@ -1582,7 +1594,7 @@ public final class UiRoot implements Disposable, UiStateListener {
         return measurement.textLayout(node, text, style, maxWidth);
     }
 
-    io.github.libfdx.graphics.g2d.BitmapFont textFont(UiTextStyle style) {
+    io.github.libfdx.graphics.g2d.asset.BitmapFont textFont(UiTextStyle style) {
         UiTextStyle actualStyle = style != null ? style : UiTextStyle.text();
         return textEngine.resolve(actualStyle.font(), effectiveUiScale());
     }

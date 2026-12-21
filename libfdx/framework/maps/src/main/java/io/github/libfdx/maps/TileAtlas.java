@@ -1,7 +1,8 @@
 package io.github.libfdx.maps;
 
-import io.github.libfdx.collections.IntMap;
+import io.github.libfdx.collections.map.IntMap;
 import io.github.libfdx.core.FdxException;
+import io.github.libfdx.maps.property.MapProperties;
 
 /**
  * CPU-only tileset metadata, backed by a regular image atlas or a sparse image collection.

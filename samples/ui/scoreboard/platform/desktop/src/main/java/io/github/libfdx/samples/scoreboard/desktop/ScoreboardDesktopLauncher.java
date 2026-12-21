@@ -2,7 +2,7 @@ package io.github.libfdx.samples.scoreboard.desktop;
 
 import io.github.libfdx.backend.desktop.DesktopApplicationBackend;
 import io.github.libfdx.backend.desktop.DesktopApplicationConfig;
-import io.github.libfdx.backend.desktop.DesktopOpenGLProvider;
+import io.github.libfdx.backend.desktop.gl.DesktopOpenGLProvider;
 import io.github.libfdx.samples.scoreboard.ScoreboardApplication;
 
 public final class ScoreboardDesktopLauncher {

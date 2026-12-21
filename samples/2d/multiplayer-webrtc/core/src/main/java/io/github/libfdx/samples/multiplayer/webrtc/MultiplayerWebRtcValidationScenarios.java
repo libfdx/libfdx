@@ -2,13 +2,13 @@ package io.github.libfdx.samples.multiplayer.webrtc;
 
 import io.github.libfdx.input.Key;
 import io.github.libfdx.validation.scenario.Scenario;
-import io.github.libfdx.validation.scenario.ScenarioActions;
 import io.github.libfdx.validation.scenario.ScenarioCatalog;
 import io.github.libfdx.validation.scenario.ScenarioContext;
-import io.github.libfdx.validation.scenario.ScenarioWaits;
+import io.github.libfdx.validation.scenario.action.ScenarioActions;
 import io.github.libfdx.validation.scenario.ui.kit.UiScenarioActions;
 import io.github.libfdx.validation.scenario.ui.kit.UiScenarioAssertions;
 import io.github.libfdx.validation.scenario.ui.kit.UiScenarioWaits;
+import io.github.libfdx.validation.scenario.wait.ScenarioWaits;
 
 /**
  * Scenario-validator coverage for the WebRTC multiplayer sample.

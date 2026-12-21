@@ -5,7 +5,7 @@ import io.github.libfdx.application.ApplicationListener;
 import io.github.libfdx.backend.android.AndroidApplicationActivity;
 import io.github.libfdx.backend.android.AndroidApplicationConfig;
 import io.github.libfdx.backend.android.AndroidVulkanProvider;
-import io.github.libfdx.graphics.GraphicsAttachmentProvider;
+import io.github.libfdx.graphics.attachment.GraphicsAttachmentProvider;
 import io.github.libfdx.graphics.wgpu.WGPUProvider;
 import io.github.libfdx.net.webrtc.android.AndroidWebRtcPlatform;
 import io.github.libfdx.samples.multiplayer.webrtc.MultiplayerWebRtcApplication;

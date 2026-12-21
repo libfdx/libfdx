@@ -1,5 +1,7 @@
 package io.github.libfdx.graphics.shader.runtime;
 
+import io.github.libfdx.graphics.shader.runtime.preload.ShaderPreloadRecipe;
+
 /** Immutable optional developer provenance. Empty labels mean unknown, not guessed asset names.
  * A null recipe means the game must supply a stable factory and its required inputs. */
 public record ShaderPreparationOrigin(String renderer, String content, String material,

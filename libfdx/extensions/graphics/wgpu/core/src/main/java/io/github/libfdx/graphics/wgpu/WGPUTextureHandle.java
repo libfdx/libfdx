@@ -5,12 +5,12 @@ import com.github.xpenatan.webgpu.WGPUTexture;
 import com.github.xpenatan.webgpu.WGPUTextureView;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.core.ProviderId;
-import io.github.libfdx.graphics.Texture;
-import io.github.libfdx.graphics.TextureFilter;
-import io.github.libfdx.graphics.TextureFormat;
-import io.github.libfdx.graphics.TextureUsage;
-import io.github.libfdx.graphics.TextureView;
-import io.github.libfdx.graphics.TextureWrap;
+import io.github.libfdx.graphics.texture.Texture;
+import io.github.libfdx.graphics.texture.TextureFilter;
+import io.github.libfdx.graphics.texture.TextureFormat;
+import io.github.libfdx.graphics.texture.TextureUsage;
+import io.github.libfdx.graphics.texture.TextureView;
+import io.github.libfdx.graphics.texture.TextureWrap;
 
 /**
  * Represents a WGPU texture handle.
@@ -30,7 +30,7 @@ final class WGPUTextureHandle implements Texture {
     private final TextureUsage usage;
     private final TextureFilter filter;
     private final TextureFilter magFilter;
-    private final io.github.libfdx.graphics.TextureMipmapFilter mipmapFilter;
+    private final io.github.libfdx.graphics.texture.TextureMipmapFilter mipmapFilter;
     private final int maxAnisotropy;
     private final TextureWrap wrapS;
     private final TextureWrap wrapT;
@@ -40,12 +40,12 @@ final class WGPUTextureHandle implements Texture {
             int height, int mipLevelCount, int sampleCount, TextureFormat format, TextureUsage usage, TextureFilter filter,
             TextureWrap wrapS, TextureWrap wrapT) {
         this(resourceDomain, allocation, label, width, height, mipLevelCount, sampleCount, format, usage, filter,
-                filter, io.github.libfdx.graphics.TextureMipmapFilter.NONE, 1, wrapS, wrapT);
+                filter, io.github.libfdx.graphics.texture.TextureMipmapFilter.NONE, 1, wrapS, wrapT);
     }
 
     WGPUTextureHandle(WGPUResourceDomain resourceDomain, WGPUTextureAllocation allocation, String label, int width,
             int height, int mipLevelCount, int sampleCount, TextureFormat format, TextureUsage usage, TextureFilter filter,
-            TextureFilter magFilter, io.github.libfdx.graphics.TextureMipmapFilter mipmapFilter, int maxAnisotropy,
+            TextureFilter magFilter, io.github.libfdx.graphics.texture.TextureMipmapFilter mipmapFilter, int maxAnisotropy,
             TextureWrap wrapS, TextureWrap wrapT) {
         if (resourceDomain == null || allocation == null || allocation.resourceDomain() != resourceDomain) {
             throw new FdxException("WGPU texture allocation is incompatible with its resource domain");
@@ -118,7 +118,7 @@ final class WGPUTextureHandle implements Texture {
     }
 
     TextureFilter magFilter() { return magFilter; }
-    io.github.libfdx.graphics.TextureMipmapFilter mipmapFilter() { return mipmapFilter; }
+    io.github.libfdx.graphics.texture.TextureMipmapFilter mipmapFilter() { return mipmapFilter; }
 
     int maxAnisotropy() {
         return maxAnisotropy;

@@ -9,9 +9,14 @@ import io.github.libfdx.core.ProviderId;
 import io.github.libfdx.display.Display;
 import io.github.libfdx.input.DefaultInput;
 import io.github.libfdx.input.Key;
-import io.github.libfdx.input.KeyEvent;
 import io.github.libfdx.input.MouseButton;
-import io.github.libfdx.input.PointerEvent;
+import io.github.libfdx.input.event.KeyEvent;
+import io.github.libfdx.input.event.PointerEvent;
+import io.github.libfdx.ui.layout.UiRect;
+import io.github.libfdx.ui.layout.UiSize;
+import io.github.libfdx.ui.style.UiColor;
+import io.github.libfdx.ui.style.UiDrawable;
+import io.github.libfdx.ui.style.UiStyle;
 import org.junit.jupiter.api.Test;
 
 final class UiLayoutAndWidgetsTest {

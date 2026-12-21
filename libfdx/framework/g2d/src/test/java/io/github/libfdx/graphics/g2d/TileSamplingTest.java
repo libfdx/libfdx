@@ -1,7 +1,13 @@
 package io.github.libfdx.graphics.g2d;
 
-import io.github.libfdx.graphics.*;
+import io.github.libfdx.graphics.texture.Texture;
+import io.github.libfdx.graphics.texture.TextureOrigin;
+import io.github.libfdx.graphics.texture.TextureUsage;
 import io.github.libfdx.maps.*;
+import io.github.libfdx.maps.chunk.ChunkedTileLayer;
+import io.github.libfdx.maps.chunk.TileChunk;
+import io.github.libfdx.maps.layer.ObjectLayer;
+import io.github.libfdx.maps.property.MapProperties;
 import java.lang.reflect.Proxy;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;

@@ -1,5 +1,10 @@
 package io.github.libfdx.input;
 
+import io.github.libfdx.input.event.KeyEvent;
+import io.github.libfdx.input.event.PointerEvent;
+import io.github.libfdx.input.event.TextInputEvent;
+import io.github.libfdx.input.event.TouchEvent;
+
 /**
  * Receives input callbacks. Returning true marks an event handled.
  * {@link DefaultInput} continues broadcasting to other direct processors.

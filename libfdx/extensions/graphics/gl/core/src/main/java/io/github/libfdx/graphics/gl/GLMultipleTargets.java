@@ -1,9 +1,9 @@
 package io.github.libfdx.graphics.gl;
 
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.graphics.LoadOp;
-import io.github.libfdx.graphics.RenderPassDescriptor;
-import io.github.libfdx.graphics.TextureView;
+import io.github.libfdx.graphics.pass.LoadOp;
+import io.github.libfdx.graphics.pass.RenderPassDescriptor;
+import io.github.libfdx.graphics.texture.TextureView;
 import java.util.Arrays;
 
 /** Attachment-owned reusable framebuffer objects for explicit MRT and resolve passes. */

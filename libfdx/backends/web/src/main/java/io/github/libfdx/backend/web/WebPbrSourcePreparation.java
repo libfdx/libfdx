@@ -1,9 +1,9 @@
 package io.github.libfdx.backend.web;
 
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.core.FdxFuture;
-import io.github.libfdx.graphics.g3d.StandardPbrSourcePreparer;
-import io.github.libfdx.graphics.g3d.StandardPbrSources;
+import io.github.libfdx.core.concurrent.FdxFuture;
+import io.github.libfdx.graphics.g3d.pipeline.StandardPbrSourcePreparer;
+import io.github.libfdx.graphics.g3d.pipeline.StandardPbrSources;
 import io.github.libfdx.graphics.shader.ShaderProfile;
 import java.util.ArrayList;
 import java.util.concurrent.CancellationException;

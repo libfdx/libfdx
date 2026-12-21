@@ -4,7 +4,7 @@ import android.app.Activity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
-import io.github.libfdx.input.Clipboard;
+import io.github.libfdx.input.clipboard.Clipboard;
 
 /**
  * Bridges libFDX clipboard operations to Android's system clipboard.

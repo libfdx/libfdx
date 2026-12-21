@@ -3,11 +3,11 @@ package io.github.libfdx.graphics.shadergraph.standard;
 import io.github.libfdx.graphics.shadergraph.compiler.ShaderGraphCompileOptions;
 import io.github.libfdx.graphics.shadergraph.compiler.ShaderGraphCompileResult;
 import io.github.libfdx.graphics.shadergraph.compiler.ShaderGraphCompiler;
-import io.github.libfdx.graphics.shadergraph.compiler.ShaderGraphDiagnostic;
-import io.github.libfdx.graphics.shadergraph.model.ShaderGraph;
-import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphTechnique;
 import io.github.libfdx.graphics.shadergraph.compiler.ShaderGraphTechniqueCompileResult;
 import io.github.libfdx.graphics.shadergraph.compiler.ShaderGraphTechniqueCompiler;
+import io.github.libfdx.graphics.shadergraph.compiler.diagnostic.ShaderGraphDiagnostic;
+import io.github.libfdx.graphics.shadergraph.model.ShaderGraph;
+import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphTechnique;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashSet;
@@ -66,10 +66,10 @@ class StandardShaderGraphsTest {
     void fullscreenAndPostProcessTechniquesCompileDeterministically() {
         ShaderGraphTechnique fullscreen =
                 StandardFullscreenTechnique.fullscreen(
-                        io.github.libfdx.graphics.TextureFormat.RGBA8_UNORM);
+                        io.github.libfdx.graphics.texture.TextureFormat.RGBA8_UNORM);
         ShaderGraphTechnique post =
                 StandardFullscreenTechnique.postProcess(
-                        io.github.libfdx.graphics.TextureFormat.RGBA8_UNORM);
+                        io.github.libfdx.graphics.texture.TextureFormat.RGBA8_UNORM);
         ShaderGraphTechniqueCompiler compiler =
                 new ShaderGraphTechniqueCompiler();
         ShaderGraphCompileOptions options =

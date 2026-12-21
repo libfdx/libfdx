@@ -2,12 +2,21 @@ package io.github.libfdx.maps.tiled;
 
 import io.github.libfdx.assets.*;
 import io.github.libfdx.core.*;
+import io.github.libfdx.core.concurrent.FdxFuture;
 import io.github.libfdx.files.*;
-import io.github.libfdx.graphics.*;
-import io.github.libfdx.graphics.g2d.G2DAssetLoaders;
-import io.github.libfdx.graphics.g2d.TileMapAsset;
+import io.github.libfdx.graphics.GraphicsContext;
+import io.github.libfdx.graphics.GraphicsDevice;
+import io.github.libfdx.graphics.g2d.asset.G2DAssetLoaders;
+import io.github.libfdx.graphics.g2d.asset.TileMapAsset;
+import io.github.libfdx.graphics.texture.Texture;
+import io.github.libfdx.graphics.texture.TextureDescriptor;
 import io.github.libfdx.json.*;
 import io.github.libfdx.maps.*;
+import io.github.libfdx.maps.chunk.ChunkedTileLayer;
+import io.github.libfdx.maps.layer.GroupLayer;
+import io.github.libfdx.maps.layer.ImageLayer;
+import io.github.libfdx.maps.layer.ObjectLayer;
+import io.github.libfdx.maps.layer.TileLayer;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;

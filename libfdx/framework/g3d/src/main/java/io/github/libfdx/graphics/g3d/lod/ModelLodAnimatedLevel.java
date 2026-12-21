@@ -2,7 +2,12 @@ package io.github.libfdx.graphics.g3d.lod;
 
 import io.github.libfdx.core.Disposable;
 import io.github.libfdx.graphics.GraphicsContext;
-import io.github.libfdx.graphics.g3d.*;
+import io.github.libfdx.graphics.g3d.animation.CpuMorphModelAnimator;
+import io.github.libfdx.graphics.g3d.animation.DefaultModelInstance;
+import io.github.libfdx.graphics.g3d.animation.ModelNodePart;
+import io.github.libfdx.graphics.g3d.model.ModelNode;
+import io.github.libfdx.graphics.g3d.skinning.Bone;
+import io.github.libfdx.graphics.g3d.skinning.Skin;
 
 /** Per-instance animation owner for a separately loaded LOD asset. Borrows both models/instances;
  * owns only candidate CPU morph buffers. Requires identical ordered node/primitive/material slots,

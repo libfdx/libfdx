@@ -1,7 +1,9 @@
 package io.github.libfdx.graphics.shader.runtime;
 
 import io.github.libfdx.core.Disposable;
-import io.github.libfdx.core.FdxFuture;
+import io.github.libfdx.core.concurrent.FdxFuture;
+import io.github.libfdx.graphics.shader.runtime.preload.ShaderPreloadDiscovery;
+import io.github.libfdx.graphics.shader.runtime.preload.ShaderPreloadExport;
 import java.util.ArrayList;
 import java.util.function.Consumer;
 import java.util.HashMap;

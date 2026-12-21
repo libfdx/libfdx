@@ -67,7 +67,7 @@ inspected or compared under the validation plan.
 ## Reusable frame comparisons
 
 Use `io.github.libfdx:scenario_validator` at the same version as your other
-libFDX modules. `io.github.libfdx.validation.scenario.VisualRegression` compares
+libFDX modules. `io.github.libfdx.validation.scenario.capture.VisualRegression` compares
 two decoded frames synchronously without a provider, UI, or image codec dependency.
 Keep both pixel sources alive during the call. For a JVM test, load a reviewed
 PNG as `expected` and a fresh capture as `actual` with `ImageIO.read`.

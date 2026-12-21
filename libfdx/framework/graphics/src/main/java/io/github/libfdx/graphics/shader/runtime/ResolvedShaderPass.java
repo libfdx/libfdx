@@ -1,8 +1,9 @@
 package io.github.libfdx.graphics.shader.runtime;
 
-import io.github.libfdx.graphics.RenderPipeline;
-import io.github.libfdx.graphics.shader.reflection.ShaderResourceLayout;
 import io.github.libfdx.core.FdxException;
+import io.github.libfdx.graphics.pipeline.RenderPipeline;
+import io.github.libfdx.graphics.shader.reflection.ShaderResourceLayout;
+import io.github.libfdx.graphics.shader.runtime.resource.ShaderResourceBinding;
 
 /**
  * One resolved pipeline and resource interface returned by a

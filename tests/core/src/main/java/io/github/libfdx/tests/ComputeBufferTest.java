@@ -1,27 +1,26 @@
 package io.github.libfdx.tests;
 
-import io.github.libfdx.tests.utils.shared.GraphicsParityTest;
-import io.github.libfdx.tests.utils.performance.PerformanceApplication;
-
 import io.github.libfdx.Fdx;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.graphics.Buffer;
-import io.github.libfdx.graphics.BufferDescriptor;
-import io.github.libfdx.graphics.BufferUsage;
-import io.github.libfdx.graphics.ComputePass;
-import io.github.libfdx.graphics.ComputePassDescriptor;
-import io.github.libfdx.graphics.ComputePipeline;
-import io.github.libfdx.graphics.ComputePipelineDescriptor;
 import io.github.libfdx.graphics.GraphicsFeature;
 import io.github.libfdx.graphics.GraphicsFrame;
-import io.github.libfdx.graphics.LoadOp;
-import io.github.libfdx.graphics.RenderPass;
-import io.github.libfdx.graphics.RenderPassDescriptor;
+import io.github.libfdx.graphics.buffer.Buffer;
+import io.github.libfdx.graphics.buffer.BufferDescriptor;
+import io.github.libfdx.graphics.buffer.BufferUsage;
+import io.github.libfdx.graphics.pass.ComputePass;
+import io.github.libfdx.graphics.pass.ComputePassDescriptor;
+import io.github.libfdx.graphics.pass.LoadOp;
+import io.github.libfdx.graphics.pass.RenderPass;
+import io.github.libfdx.graphics.pass.RenderPassDescriptor;
+import io.github.libfdx.graphics.pass.StoreOp;
+import io.github.libfdx.graphics.pipeline.ComputePipeline;
+import io.github.libfdx.graphics.pipeline.ComputePipelineDescriptor;
 import io.github.libfdx.graphics.shader.ShaderModule;
 import io.github.libfdx.graphics.shader.ShaderModuleDescriptor;
 import io.github.libfdx.graphics.shader.reflection.ShaderResourceLayout;
-import io.github.libfdx.graphics.shader.runtime.ShaderResourceSet;
-import io.github.libfdx.graphics.StoreOp;
+import io.github.libfdx.graphics.shader.runtime.resource.ShaderResourceSet;
+import io.github.libfdx.tests.utils.performance.PerformanceApplication;
+import io.github.libfdx.tests.utils.shared.GraphicsParityTest;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;

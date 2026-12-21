@@ -2,6 +2,8 @@ package io.github.libfdx.ui;
 
 import io.github.libfdx.input.MouseButton;
 import io.github.libfdx.input.PointerType;
+import io.github.libfdx.ui.input.UiPointerPhase;
+import io.github.libfdx.ui.layout.UiRect;
 
 /**
  * Provides UI-space pointer data to an interactive custom surface.

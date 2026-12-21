@@ -1,8 +1,8 @@
 package io.github.libfdx.graphics.g2d;
 
-import io.github.libfdx.collections.IntMap;
-import io.github.libfdx.collections.ObjectMap;
-import io.github.libfdx.collections.Array;
+import io.github.libfdx.collections.array.Array;
+import io.github.libfdx.collections.map.IntMap;
+import io.github.libfdx.collections.map.ObjectMap;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.maps.TileAnimation;
 

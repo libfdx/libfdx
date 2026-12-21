@@ -2,13 +2,13 @@ package io.github.libfdx.tests.utils.uikittest.compose.sections;
 
 import io.github.libfdx.tests.utils.uikittest.showcase.UiKitValidationIds;
 import io.github.libfdx.ui.Ui;
-import io.github.libfdx.ui.UiAlign;
 import io.github.libfdx.ui.UiBooleanState;
 import io.github.libfdx.ui.UiContent;
 import io.github.libfdx.ui.UiModifier;
 import io.github.libfdx.ui.UiScope;
 import io.github.libfdx.ui.UiState;
-import io.github.libfdx.ui.UiTextInputFilter;
+import io.github.libfdx.ui.layout.UiAlign;
+import io.github.libfdx.ui.text.UiTextInputFilter;
 import java.util.function.BooleanSupplier;
 
 /** Demonstrates tooltip targets and delayed tooltip layers. */

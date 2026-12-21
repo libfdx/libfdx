@@ -1,7 +1,7 @@
 package io.github.libfdx.graphics.water;
 
 import io.github.libfdx.graphics.GraphicsDevice;
-import io.github.libfdx.graphics.Texture;
+import io.github.libfdx.graphics.texture.Texture;
 import java.nio.ByteBuffer;
 import java.util.Arrays;
 import java.util.Objects;

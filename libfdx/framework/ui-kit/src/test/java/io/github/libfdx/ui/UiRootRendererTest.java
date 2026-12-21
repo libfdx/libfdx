@@ -1,5 +1,6 @@
 package io.github.libfdx.ui;
 
+import io.github.libfdx.ui.render.UiRenderer;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

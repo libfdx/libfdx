@@ -1,10 +1,9 @@
 package io.github.libfdx.json;
 
+import io.github.libfdx.collections.array.Array;
+import io.github.libfdx.collections.iteration.ObjectIterator;
+import io.github.libfdx.collections.map.ObjectMapEntry;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.collections.Array;
-import io.github.libfdx.collections.ObjectIterator;
-import io.github.libfdx.collections.ObjectMapEntry;
-
 
 /**
  * Writes json output.

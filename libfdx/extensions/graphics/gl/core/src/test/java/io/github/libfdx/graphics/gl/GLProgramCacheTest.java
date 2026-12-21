@@ -1,9 +1,9 @@
 package io.github.libfdx.graphics.gl;
 
-import io.github.libfdx.core.FdxFuture;
+import io.github.libfdx.core.concurrent.FdxFuture;
 import io.github.libfdx.graphics.shader.runtime.ShaderArtifactCache;
-import io.github.libfdx.graphics.shader.runtime.ShaderCacheLayer;
-import io.github.libfdx.graphics.shader.runtime.ShaderCacheStore;
+import io.github.libfdx.graphics.shader.runtime.cache.ShaderCacheLayer;
+import io.github.libfdx.graphics.shader.runtime.cache.ShaderCacheStore;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.CancellationException;

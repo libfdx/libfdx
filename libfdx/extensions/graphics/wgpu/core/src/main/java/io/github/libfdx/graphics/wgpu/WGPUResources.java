@@ -1,13 +1,13 @@
 package io.github.libfdx.graphics.wgpu;
 
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.graphics.Buffer;
-import io.github.libfdx.graphics.ComputePipeline;
-import io.github.libfdx.graphics.RenderPipeline;
-import io.github.libfdx.graphics.Sampler;
+import io.github.libfdx.graphics.buffer.Buffer;
+import io.github.libfdx.graphics.pipeline.ComputePipeline;
+import io.github.libfdx.graphics.pipeline.RenderPipeline;
 import io.github.libfdx.graphics.shader.ShaderModule;
-import io.github.libfdx.graphics.Texture;
-import io.github.libfdx.graphics.TextureView;
+import io.github.libfdx.graphics.texture.Sampler;
+import io.github.libfdx.graphics.texture.Texture;
+import io.github.libfdx.graphics.texture.TextureView;
 
 /**
  * Validates WGPU handles without invoking the native API.

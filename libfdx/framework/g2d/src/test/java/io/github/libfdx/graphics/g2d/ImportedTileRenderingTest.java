@@ -1,13 +1,15 @@
 package io.github.libfdx.graphics.g2d;
 
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.graphics.*;
+import io.github.libfdx.graphics.pass.LoadOp;
+import io.github.libfdx.graphics.pass.RenderPass;
+import io.github.libfdx.graphics.texture.Texture;
 import io.github.libfdx.maps.MapObject;
-import io.github.libfdx.maps.MapProperties;
-import io.github.libfdx.maps.ObjectLayer;
-import io.github.libfdx.maps.GroupLayer;
 import io.github.libfdx.maps.TileAnimation;
-import io.github.libfdx.maps.ImageLayer;
+import io.github.libfdx.maps.layer.GroupLayer;
+import io.github.libfdx.maps.layer.ImageLayer;
+import io.github.libfdx.maps.layer.ObjectLayer;
+import io.github.libfdx.maps.property.MapProperties;
 import org.junit.jupiter.api.Test;
 import java.lang.reflect.Proxy;
 import static org.junit.jupiter.api.Assertions.*;
@@ -17,10 +19,10 @@ final class ImportedTileRenderingTest {
     void sparseRowsMatchDensePainterOrderAcrossUnequalChunksAndOverhangs() {
         var dense=new io.github.libfdx.maps.TileMap(4,4,8,8);var cells=dense.addLayer();
         var sparse=io.github.libfdx.maps.TileMap.infinite(8,8);
-        var layer=new io.github.libfdx.maps.ChunkedTileLayer(3,16);sparse.addChunkedLayer(layer);
-        layer.put(new io.github.libfdx.maps.TileChunk(-2,-2,3,2));
-        layer.put(new io.github.libfdx.maps.TileChunk(1,-2,1,4));
-        layer.put(new io.github.libfdx.maps.TileChunk(-2,0,3,2));
+        var layer=new io.github.libfdx.maps.chunk.ChunkedTileLayer(3,16);sparse.addChunkedLayer(layer);
+        layer.put(new io.github.libfdx.maps.chunk.TileChunk(-2,-2,3,2));
+        layer.put(new io.github.libfdx.maps.chunk.TileChunk(1,-2,1,4));
+        layer.put(new io.github.libfdx.maps.chunk.TileChunk(-2,0,3,2));
         for(int y=0;y<4;y++)for(int x=0;x<4;x++){cells.tile(x,y,1,(x+y*4)%8);layer.tile(x-2,y-2,1,(x+y*4)%8);}
         var tiles=new TileSet().atlasRegion(1,region(23,19),-5,-4);
         var renderer=new TileMapRenderer().chunkLimits(3,16);
@@ -39,7 +41,7 @@ final class ImportedTileRenderingTest {
         var limited=new TileMapRenderer().chunkLimits(3,15);var batch=new RecordingBatch();
         assertThrows(FdxException.class,()->limited.render(sparse,tiles,batch,0,0,-18,-18,42,40));assertEquals(0,batch.count);
         // A huge offscreen gap cannot turn into a row-by-row scan across the coordinate span.
-        layer.remove(1,-2);layer.put(new io.github.libfdx.maps.TileChunk(1_000_000_000,1_000_000_000,1,1).fill(1));
+        layer.remove(1,-2);layer.put(new io.github.libfdx.maps.chunk.TileChunk(1_000_000_000,1_000_000_000,1,1).fill(1));
         batch.count=0;
         assertEquals(1,renderer.render(sparse,tiles,batch,-8_000_000_000f,-8_000_000_000f,-8,-8,40,40));
         assertEquals(-5,batch.x[0]);assertEquals(-4,batch.y[0]);
@@ -85,7 +87,7 @@ final class ImportedTileRenderingTest {
     @Test
     void groupedParallaxUsesWorldCameraCenterAndCullsAtShiftedBounds() {
         var map = new io.github.libfdx.maps.TileMap(1,1,16,16).parallaxOrigin(10,20);
-        var layer = new io.github.libfdx.maps.TileLayer(1,1).fill(1);
+        var layer = new io.github.libfdx.maps.layer.TileLayer(1,1).fill(1);
         layer.offset(3,4).parallax(.5f, 2).opacity(.5f);
         GroupLayer group = new GroupLayer(layer);
         group.offset(5,6).parallax(.5f, .25f).opacity(.5f);
@@ -174,7 +176,7 @@ final class ImportedTileRenderingTest {
         TileMap map = new TileMap(1, 1, 16, 16);
         TileLayer layer = map.addLayer().tile(0, 0, 1).visible(true);
         assertSame(layer, ((io.github.libfdx.maps.TileMap)map).layer(0));
-        assertThrows(FdxException.class, () -> map.addLayer(new io.github.libfdx.maps.TileLayer(1,1)));
+        assertThrows(FdxException.class, () -> map.addLayer(new io.github.libfdx.maps.layer.TileLayer(1,1)));
         assertSame(layer, map.removeLayer(0));
     }
     private static TextureRegion region(int width, int height) {

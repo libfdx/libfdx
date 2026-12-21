@@ -1,16 +1,16 @@
 package io.github.libfdx.graphics.shadergraph.document;
 
-import io.github.libfdx.collections.Array;
-import io.github.libfdx.collections.ObjectIterator;
-import io.github.libfdx.collections.ObjectMapView;
+import io.github.libfdx.collections.array.Array;
+import io.github.libfdx.collections.iteration.ObjectIterator;
+import io.github.libfdx.collections.map.ObjectMapView;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.graphics.shadergraph.cache.ShaderGraphCompiledCache;
 import io.github.libfdx.graphics.shadergraph.cache.ShaderGraphCompiledCacheCodec;
-import io.github.libfdx.graphics.shadergraph.model.ShaderGraphCodec;
-import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphComputeProgramCodec;
-import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphComputeTechniqueCodec;
-import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphProgramCodec;
-import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphTechniqueCodec;
+import io.github.libfdx.graphics.shadergraph.model.codec.ShaderGraphCodec;
+import io.github.libfdx.graphics.shadergraph.technique.codec.ShaderGraphComputeProgramCodec;
+import io.github.libfdx.graphics.shadergraph.technique.codec.ShaderGraphComputeTechniqueCodec;
+import io.github.libfdx.graphics.shadergraph.technique.codec.ShaderGraphProgramCodec;
+import io.github.libfdx.graphics.shadergraph.technique.codec.ShaderGraphTechniqueCodec;
 import io.github.libfdx.json.JsonReader;
 import io.github.libfdx.json.JsonValue;
 import io.github.libfdx.json.JsonWriter;

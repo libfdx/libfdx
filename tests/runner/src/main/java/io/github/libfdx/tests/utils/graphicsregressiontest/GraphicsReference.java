@@ -1,6 +1,6 @@
 package io.github.libfdx.tests.utils.graphicsregressiontest;
 
-import io.github.libfdx.validation.scenario.VisualRegression.Image;
+import io.github.libfdx.validation.scenario.capture.VisualRegression.Image;
 
 /** Final opaque colors at pixel centers. Independent of the texture generator and shader. */
 public final class GraphicsReference {

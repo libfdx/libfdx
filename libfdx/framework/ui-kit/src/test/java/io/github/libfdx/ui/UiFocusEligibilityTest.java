@@ -5,7 +5,10 @@ import static org.junit.jupiter.api.Assertions.*;
 import io.github.libfdx.input.DefaultInput;
 import io.github.libfdx.input.InputAdapter;
 import io.github.libfdx.input.Key;
-import io.github.libfdx.input.KeyEvent;
+import io.github.libfdx.input.event.KeyEvent;
+import io.github.libfdx.ui.input.UiPointerPhase;
+import io.github.libfdx.ui.input.UiPointerResult;
+import io.github.libfdx.ui.input.UiSurfaceInput;
 import org.junit.jupiter.api.Test;
 
 final class UiFocusEligibilityTest {

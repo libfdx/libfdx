@@ -1,32 +1,31 @@
 package io.github.libfdx.graphics.shadergraph.node;
 
-import io.github.libfdx.graphics.shader.target.ShaderBindingRemap;
-import io.github.libfdx.graphics.shadergraph.compiler.ShaderGraphCompileResult;
-import io.github.libfdx.graphics.shadergraph.compiler.ShaderGraphCompiler;
-import io.github.libfdx.graphics.shadergraph.model.ShaderGraphBuilder;
-import io.github.libfdx.graphics.shadergraph.model.ShaderGraphKind;
-import io.github.libfdx.graphics.shadergraph.model.ShaderGraphLiteral;
-import io.github.libfdx.graphics.shadergraph.model.ShaderGraphType;
-import io.github.libfdx.graphics.shader.target.ShaderArtifactFormat;
-import io.github.libfdx.graphics.shader.target.ShaderArtifactFormats;
-import io.github.libfdx.graphics.shader.target.ShaderArtifactStage;
-import io.github.libfdx.graphics.shader.target.ShaderCompilerId;
-import io.github.libfdx.graphics.shader.target.ShaderCompilerRegistry;
-import io.github.libfdx.graphics.shader.target.ShaderEntryPointRemap;
-import io.github.libfdx.graphics.shader.target.ShaderEntryPointSelection;
 import io.github.libfdx.graphics.shader.ShaderProfile;
 import io.github.libfdx.graphics.shader.reflection.ShaderReflection;
 import io.github.libfdx.graphics.shader.reflection.ShaderScalarType;
-import io.github.libfdx.graphics.shader.target.ShaderStageArtifact;
-import io.github.libfdx.graphics.shader.target.ShaderTargetArtifact;
+import io.github.libfdx.graphics.shader.target.ShaderCompilerId;
+import io.github.libfdx.graphics.shader.target.ShaderCompilerRegistry;
+import io.github.libfdx.graphics.shader.target.ShaderEntryPointSelection;
 import io.github.libfdx.graphics.shader.target.ShaderTargetCacheKeys;
 import io.github.libfdx.graphics.shader.target.ShaderTargetCompileRequest;
 import io.github.libfdx.graphics.shader.target.ShaderTargetCompileResult;
 import io.github.libfdx.graphics.shader.target.ShaderTargetCompiler;
 import io.github.libfdx.graphics.shader.target.ShaderTargetEnvironment;
 import io.github.libfdx.graphics.shader.target.ShaderTargetId;
-import io.github.libfdx.graphics.shader.target.ShaderTranslatedInterface;
-import io.github.libfdx.graphics.shader.target.ShaderVerificationRequirement;
+import io.github.libfdx.graphics.shader.target.artifact.ShaderArtifactFormat;
+import io.github.libfdx.graphics.shader.target.artifact.ShaderArtifactFormats;
+import io.github.libfdx.graphics.shader.target.artifact.ShaderArtifactStage;
+import io.github.libfdx.graphics.shader.target.artifact.ShaderStageArtifact;
+import io.github.libfdx.graphics.shader.target.artifact.ShaderTargetArtifact;
+import io.github.libfdx.graphics.shader.target.binding.ShaderEntryPointRemap;
+import io.github.libfdx.graphics.shader.target.binding.ShaderTranslatedInterface;
+import io.github.libfdx.graphics.shader.target.verification.ShaderVerificationRequirement;
+import io.github.libfdx.graphics.shadergraph.compiler.ShaderGraphCompileResult;
+import io.github.libfdx.graphics.shadergraph.compiler.ShaderGraphCompiler;
+import io.github.libfdx.graphics.shadergraph.model.ShaderGraphBuilder;
+import io.github.libfdx.graphics.shadergraph.model.ShaderGraphKind;
+import io.github.libfdx.graphics.shadergraph.model.ShaderGraphLiteral;
+import io.github.libfdx.graphics.shadergraph.model.type.ShaderGraphType;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -137,7 +136,7 @@ final class ShaderGraphRegistryIntegrationTest {
             ShaderReflection reflection = ShaderReflection.empty();
             ShaderTranslatedInterface translated = ShaderTranslatedInterface.of(
                     reflection, reflection, entries,
-                    new io.github.libfdx.graphics.shader.target.ShaderBindingRemap[0]);
+                    new io.github.libfdx.graphics.shader.target.binding.ShaderBindingRemap[0]);
             ShaderTargetArtifact artifact = ShaderTargetArtifact.compiled(
                     request.target(), request.format(), request.environment(),
                     new ShaderStageArtifact[] {

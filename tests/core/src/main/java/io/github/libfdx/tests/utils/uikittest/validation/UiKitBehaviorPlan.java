@@ -19,7 +19,7 @@ import static io.github.libfdx.tests.utils.uikittest.showcase.UiKitShowcase.SECT
 import static io.github.libfdx.tests.utils.uikittest.validation.UiKitTestInput.find;
 
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.core.Logger;
+import io.github.libfdx.core.logging.Logger;
 import io.github.libfdx.display.Display;
 import io.github.libfdx.input.DefaultInput;
 import io.github.libfdx.input.Key;
@@ -27,10 +27,10 @@ import io.github.libfdx.tests.utils.uikittest.showcase.UiKitShowcase;
 import io.github.libfdx.tests.utils.uikittest.showcase.UiKitValidationIds;
 import io.github.libfdx.ui.UiNode;
 import io.github.libfdx.ui.UiNodeType;
-import io.github.libfdx.ui.UiRect;
 import io.github.libfdx.ui.UiRoot;
+import io.github.libfdx.ui.layout.UiRect;
 import io.github.libfdx.validation.scenario.Scenario;
-import io.github.libfdx.validation.scenario.ScenarioActions;
+import io.github.libfdx.validation.scenario.action.ScenarioActions;
 import io.github.libfdx.validation.scenario.ui.kit.UiScenarioActions;
 import io.github.libfdx.validation.scenario.ui.kit.UiScenarioAssertions;
 import io.github.libfdx.validation.scenario.ui.kit.UiScenarioTargets;

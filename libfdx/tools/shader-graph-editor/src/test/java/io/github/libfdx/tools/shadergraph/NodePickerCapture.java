@@ -4,7 +4,7 @@ import io.github.libfdx.Fdx;
 import io.github.libfdx.application.ApplicationAdapter;
 import io.github.libfdx.backend.desktop.DesktopApplicationBackend;
 import io.github.libfdx.backend.desktop.DesktopApplicationConfig;
-import io.github.libfdx.backend.desktop.DesktopOpenGLProvider;
+import io.github.libfdx.backend.desktop.gl.DesktopOpenGLProvider;
 import io.github.libfdx.input.DefaultInput;
 import io.github.libfdx.input.MouseButton;
 import java.nio.file.Path;

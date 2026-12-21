@@ -1,11 +1,11 @@
 package io.github.libfdx.graphics.d3d12;
 
-import io.github.libfdx.collections.Array;
-import io.github.libfdx.collections.IntArray;
+import io.github.libfdx.collections.array.Array;
+import io.github.libfdx.collections.array.IntArray;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.graphics.RenderPassDescriptor;
-import io.github.libfdx.graphics.RenderPipelineDescriptor;
-import io.github.libfdx.graphics.TextureUsage;
+import io.github.libfdx.graphics.pass.RenderPassDescriptor;
+import io.github.libfdx.graphics.pipeline.RenderPipelineDescriptor;
+import io.github.libfdx.graphics.texture.TextureUsage;
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.nio.ByteBuffer;

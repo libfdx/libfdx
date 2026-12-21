@@ -2,7 +2,7 @@ package io.github.libfdx.samples.starter.web;
 
 import io.github.libfdx.backend.web.WebApplicationBackend;
 import io.github.libfdx.backend.web.WebApplicationConfig;
-import io.github.libfdx.graphics.GraphicsAttachmentProvider;
+import io.github.libfdx.graphics.attachment.GraphicsAttachmentProvider;
 import io.github.libfdx.samples.starter.StarterProjectApplication;
 import org.teavm.jso.JSBody;
 

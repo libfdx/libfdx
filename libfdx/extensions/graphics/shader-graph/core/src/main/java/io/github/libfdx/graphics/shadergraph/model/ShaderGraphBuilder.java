@@ -1,12 +1,13 @@
 package io.github.libfdx.graphics.shadergraph.model;
 
-import io.github.libfdx.collections.Array;
-import io.github.libfdx.graphics.shader.reflection.ShaderValueKind;
+import io.github.libfdx.collections.array.Array;
+import io.github.libfdx.core.FdxException;
+import io.github.libfdx.graphics.shader.reflection.ShaderScalarType;
+import io.github.libfdx.graphics.shadergraph.model.type.ShaderGraphType;
+import io.github.libfdx.graphics.shadergraph.model.type.ShaderGraphTypeKind;
 import io.github.libfdx.graphics.shadergraph.node.ShaderNode;
 import io.github.libfdx.graphics.shadergraph.node.ShaderNodeProperty;
 import io.github.libfdx.graphics.shadergraph.standard.StandardShaderNodes;
-import io.github.libfdx.core.FdxException;
-import io.github.libfdx.graphics.shader.reflection.ShaderScalarType;
 
 /**
  * Headless Java authoring API for the same semantic model used by serialized

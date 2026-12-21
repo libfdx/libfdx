@@ -4,9 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.libfdx.ui.UiNode;
-import io.github.libfdx.ui.UiRenderer;
 import io.github.libfdx.ui.UiRoot;
 import io.github.libfdx.ui.UiToolkit;
+import io.github.libfdx.ui.render.UiRenderer;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;

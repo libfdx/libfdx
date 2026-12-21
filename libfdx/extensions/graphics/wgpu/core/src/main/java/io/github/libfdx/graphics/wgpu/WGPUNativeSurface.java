@@ -4,7 +4,7 @@ import com.github.xpenatan.jParser.api.NativeObject;
 import com.github.xpenatan.webgpu.WGPUInstance;
 import com.github.xpenatan.webgpu.WGPUSurface;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.graphics.NativeWindow;
+import io.github.libfdx.graphics.attachment.NativeWindow;
 
 /**
  * Represents a WGPU native surface.

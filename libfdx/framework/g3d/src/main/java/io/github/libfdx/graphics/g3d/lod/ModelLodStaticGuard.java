@@ -1,7 +1,7 @@
 package io.github.libfdx.graphics.g3d.lod;
 
-import io.github.libfdx.graphics.g3d.Material;
-import io.github.libfdx.graphics.g3d.ModelInstance;
+import io.github.libfdx.graphics.g3d.material.Material;
+import io.github.libfdx.graphics.g3d.model.ModelInstance;
 import java.util.function.BiPredicate;
 
 /**

@@ -1,7 +1,12 @@
 package io.github.libfdx.validation.scenario;
 
-import io.github.libfdx.collections.Array;
-import io.github.libfdx.collections.ArrayView;
+import io.github.libfdx.collections.array.Array;
+import io.github.libfdx.collections.array.ArrayView;
+import io.github.libfdx.validation.scenario.action.ScenarioAction;
+import io.github.libfdx.validation.scenario.assertion.ScenarioAssertion;
+import io.github.libfdx.validation.scenario.capture.ScenarioCapture;
+import io.github.libfdx.validation.scenario.capture.ScenarioCapturePolicy;
+import io.github.libfdx.validation.scenario.wait.ScenarioWait;
 
 /**
  * Represents a scenario.

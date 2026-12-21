@@ -1,13 +1,13 @@
 package io.github.libfdx.samples.g2d.platformer;
 
 import io.github.libfdx.assets.*;
-import io.github.libfdx.audio.Music;
+import io.github.libfdx.audio.music.Music;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.core.FdxFuture;
-import io.github.libfdx.graphics.Texture;
-import io.github.libfdx.graphics.g2d.AtlasRegion;
-import io.github.libfdx.graphics.g2d.SpriteAtlas;
+import io.github.libfdx.core.concurrent.FdxFuture;
 import io.github.libfdx.graphics.g2d.TextureRegion;
+import io.github.libfdx.graphics.g2d.atlas.AtlasRegion;
+import io.github.libfdx.graphics.g2d.atlas.SpriteAtlas;
+import io.github.libfdx.graphics.texture.Texture;
 import io.github.libfdx.maps.TileMap;
 
 /** The level scope retains all of the borrowed artwork and the optional soundtrack. */

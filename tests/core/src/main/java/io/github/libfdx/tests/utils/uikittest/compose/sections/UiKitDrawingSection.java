@@ -4,12 +4,12 @@ import static io.github.libfdx.tests.utils.uikittest.showcase.UiKitShowcaseTheme
 
 import io.github.libfdx.graphics.g2d.TextureRegion;
 import io.github.libfdx.ui.Ui;
-import io.github.libfdx.ui.UiAlign;
-import io.github.libfdx.ui.UiColor;
 import io.github.libfdx.ui.UiContent;
 import io.github.libfdx.ui.UiFloatState;
-import io.github.libfdx.ui.UiRect;
 import io.github.libfdx.ui.UiScope;
+import io.github.libfdx.ui.layout.UiAlign;
+import io.github.libfdx.ui.layout.UiRect;
+import io.github.libfdx.ui.style.UiColor;
 import java.util.function.BooleanSupplier;
 
 /** Demonstrates custom drawing and layered images. */

@@ -2,8 +2,8 @@ package io.github.libfdx.graphics.d3d12;
 
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.graphics.shader.runtime.ShaderArtifactCache;
-import io.github.libfdx.graphics.shader.runtime.ShaderCacheKey;
-import io.github.libfdx.graphics.shader.runtime.ShaderCacheLayer;
+import io.github.libfdx.graphics.shader.runtime.cache.ShaderCacheKey;
+import io.github.libfdx.graphics.shader.runtime.cache.ShaderCacheLayer;
 import java.lang.foreign.MemorySegment;
 import java.util.ArrayList;
 import java.util.concurrent.CompletableFuture;

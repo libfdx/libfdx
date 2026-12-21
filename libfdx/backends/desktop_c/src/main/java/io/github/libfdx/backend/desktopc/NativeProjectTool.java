@@ -1,5 +1,7 @@
 package io.github.libfdx.backend.desktopc;
 
+import io.github.libfdx.backend.desktopc.project.NativeProject;
+import io.github.libfdx.backend.desktopc.project.NativeProjectWriter;
 import java.io.IOException;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;

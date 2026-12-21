@@ -2,7 +2,7 @@ package io.github.libfdx.tools.project.generator.web;
 
 import io.github.libfdx.backend.web.WebApplicationBackend;
 import io.github.libfdx.backend.web.WebApplicationConfig;
-import io.github.libfdx.graphics.GraphicsAttachmentProvider;
+import io.github.libfdx.graphics.attachment.GraphicsAttachmentProvider;
 import io.github.libfdx.tools.project.generator.ProjectGenerator;
 import io.github.libfdx.tools.project.generator.ProjectSample;
 import io.github.libfdx.tools.project.generator.ui.ProjectGeneratorApplication;

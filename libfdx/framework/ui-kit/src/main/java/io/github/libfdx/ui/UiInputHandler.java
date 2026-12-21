@@ -1,13 +1,13 @@
 package io.github.libfdx.ui;
 
 import io.github.libfdx.input.InputAdapter;
-import io.github.libfdx.input.KeyEvent;
 import io.github.libfdx.input.MouseButton;
-import io.github.libfdx.input.PointerEvent;
 import io.github.libfdx.input.PointerType;
-import io.github.libfdx.input.TextInputEvent;
-import io.github.libfdx.input.TouchEvent;
-import io.github.libfdx.input.TouchPoint;
+import io.github.libfdx.input.event.KeyEvent;
+import io.github.libfdx.input.event.PointerEvent;
+import io.github.libfdx.input.event.TextInputEvent;
+import io.github.libfdx.input.event.TouchEvent;
+import io.github.libfdx.input.event.TouchPoint;
 
 /**
  * Represents an ui input handler.

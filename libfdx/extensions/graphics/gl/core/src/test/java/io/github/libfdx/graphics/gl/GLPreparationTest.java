@@ -1,11 +1,10 @@
 package io.github.libfdx.graphics.gl;
 
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.core.FdxFuture;
 import io.github.libfdx.core.ProviderId;
-import io.github.libfdx.graphics.RenderPipelineDescriptor;
+import io.github.libfdx.core.concurrent.FdxFuture;
 import io.github.libfdx.graphics.GraphicsContextLostException;
-import io.github.libfdx.graphics.TextureFormat;
+import io.github.libfdx.graphics.pipeline.RenderPipelineDescriptor;
 import io.github.libfdx.graphics.shader.ShaderModuleDescriptor;
 import io.github.libfdx.graphics.shader.ShaderProfile;
 import io.github.libfdx.graphics.shader.ShaderStage;
@@ -16,6 +15,11 @@ import io.github.libfdx.graphics.shader.runtime.ShaderPipelineException;
 import io.github.libfdx.graphics.shader.runtime.ShaderPipelineRequest;
 import io.github.libfdx.graphics.shader.runtime.ShaderPreparationCapabilities;
 import io.github.libfdx.graphics.shader.target.*;
+import io.github.libfdx.graphics.shader.target.artifact.ShaderStageArtifact;
+import io.github.libfdx.graphics.shader.target.artifact.ShaderTargetArtifact;
+import io.github.libfdx.graphics.shader.target.binding.ShaderTranslatedInterface;
+import io.github.libfdx.graphics.shader.target.verification.ShaderVerificationRequirement;
+import io.github.libfdx.graphics.texture.TextureFormat;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;

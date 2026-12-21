@@ -2,6 +2,8 @@ package io.github.libfdx.graphics.shader.target;
 
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.core.ProviderId;
+import io.github.libfdx.graphics.shader.target.artifact.ShaderArtifactFormat;
+import io.github.libfdx.graphics.shader.target.artifact.ShaderTargetArtifact;
 
 import java.util.Arrays;
 import java.util.Locale;

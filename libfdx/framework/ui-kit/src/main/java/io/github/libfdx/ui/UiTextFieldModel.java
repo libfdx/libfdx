@@ -1,5 +1,8 @@
 package io.github.libfdx.ui;
 
+import io.github.libfdx.ui.text.UiTextAreaOptions;
+import io.github.libfdx.ui.text.UiTextInputFilter;
+
 /**
  * Represents an ui text field model.
  *

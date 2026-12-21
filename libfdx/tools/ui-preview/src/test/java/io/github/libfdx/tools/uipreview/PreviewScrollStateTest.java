@@ -2,14 +2,14 @@ package io.github.libfdx.tools.uipreview;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import io.github.libfdx.collections.Array;
+import io.github.libfdx.collections.array.Array;
 import io.github.libfdx.ui.Ui;
 import io.github.libfdx.ui.UiListState;
 import io.github.libfdx.ui.UiNode;
-import io.github.libfdx.ui.UiRect;
 import io.github.libfdx.ui.UiRoot;
 import io.github.libfdx.ui.UiScrollState;
 import io.github.libfdx.ui.UiToolkit;
+import io.github.libfdx.ui.layout.UiRect;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;

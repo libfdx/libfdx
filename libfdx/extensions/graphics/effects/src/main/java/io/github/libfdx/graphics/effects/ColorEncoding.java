@@ -1,7 +1,7 @@
 package io.github.libfdx.graphics.effects;
 
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.graphics.Texture;
+import io.github.libfdx.graphics.texture.Texture;
 
 /** Encoding of stored RGB texels; alpha is always linear.
  * SRGB formats decode in hardware. SRGB in an UNORM texture decodes in the effect.

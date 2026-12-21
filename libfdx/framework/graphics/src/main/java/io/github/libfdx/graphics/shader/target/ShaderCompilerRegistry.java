@@ -1,9 +1,19 @@
 package io.github.libfdx.graphics.shader.target;
 
-import io.github.libfdx.graphics.shader.reflection.ShaderReflection;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.core.FdxFuture;
+import io.github.libfdx.core.concurrent.FdxFuture;
 import io.github.libfdx.graphics.shader.internal.ShaderCompilationTasks;
+import io.github.libfdx.graphics.shader.reflection.ShaderReflection;
+import io.github.libfdx.graphics.shader.target.artifact.ShaderArtifactFormats;
+import io.github.libfdx.graphics.shader.target.artifact.ShaderTargetArtifact;
+import io.github.libfdx.graphics.shader.target.binding.ShaderEntryPointRemap;
+import io.github.libfdx.graphics.shader.target.binding.ShaderTranslatedInterface;
+import io.github.libfdx.graphics.shader.target.verification.ShaderTargetVerification;
+import io.github.libfdx.graphics.shader.target.verification.ShaderTargetVerifier;
+import io.github.libfdx.graphics.shader.target.verification.ShaderTargetVerifyRequest;
+import io.github.libfdx.graphics.shader.target.verification.ShaderTargetVerifyResult;
+import io.github.libfdx.graphics.shader.target.verification.ShaderVerificationRequirement;
+import io.github.libfdx.graphics.shader.target.verification.ShaderVerifierId;
 
 import java.util.ArrayList;
 import java.util.Collections;

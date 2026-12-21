@@ -1,7 +1,7 @@
 package io.github.libfdx.samples.g2d.platformer.android;
 
 import io.github.libfdx.backend.android.AndroidGlesProvider;
-import io.github.libfdx.graphics.GraphicsAttachmentProvider;
+import io.github.libfdx.graphics.attachment.GraphicsAttachmentProvider;
 
 /**
  * Represents a platformer Android Vulkan fallback activity.

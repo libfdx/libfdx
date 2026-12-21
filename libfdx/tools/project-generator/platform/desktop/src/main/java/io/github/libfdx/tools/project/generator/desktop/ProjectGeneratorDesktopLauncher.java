@@ -2,7 +2,7 @@ package io.github.libfdx.tools.project.generator.desktop;
 
 import io.github.libfdx.backend.desktop.DesktopApplicationBackend;
 import io.github.libfdx.backend.desktop.DesktopApplicationConfig;
-import io.github.libfdx.backend.desktop.DesktopOpenGLProvider;
+import io.github.libfdx.backend.desktop.gl.DesktopOpenGLProvider;
 
 /**
  * Launches the project generator desktop entry point.

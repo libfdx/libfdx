@@ -1,17 +1,17 @@
 package io.github.libfdx.backend.web;
 
-import io.github.libfdx.assets.loaders.ImageData;
-import io.github.libfdx.graphics.Texture;
-import io.github.libfdx.graphics.TextureDescriptor;
+import io.github.libfdx.assets.loaders.image.ImageData;
 import io.github.libfdx.graphics.g2d.TextureRegion;
+import io.github.libfdx.graphics.texture.Texture;
+import io.github.libfdx.graphics.texture.TextureDescriptor;
 import io.github.libfdx.ui.Ui;
-import io.github.libfdx.ui.UiAlign;
-import io.github.libfdx.ui.UiColor;
-import io.github.libfdx.ui.UiDrawable;
 import io.github.libfdx.ui.UiFloatState;
-import io.github.libfdx.ui.UiStyle;
-import io.github.libfdx.ui.UiSize;
 import io.github.libfdx.ui.UiTheme;
+import io.github.libfdx.ui.layout.UiAlign;
+import io.github.libfdx.ui.layout.UiSize;
+import io.github.libfdx.ui.style.UiColor;
+import io.github.libfdx.ui.style.UiDrawable;
+import io.github.libfdx.ui.style.UiStyle;
 import java.nio.ByteBuffer;
 import org.teavm.jso.JSBody;
 import org.teavm.jso.typedarrays.Int8Array;

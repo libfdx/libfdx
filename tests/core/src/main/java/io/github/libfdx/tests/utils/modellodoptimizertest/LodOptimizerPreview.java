@@ -1,14 +1,23 @@
 package io.github.libfdx.tests.utils.modellodoptimizertest;
 
 import io.github.libfdx.core.Disposable;
-import io.github.libfdx.graphics.*;
+import io.github.libfdx.graphics.GraphicsContext;
 import io.github.libfdx.graphics.camera.Camera;
 import io.github.libfdx.graphics.camera.CameraProjection;
 import io.github.libfdx.graphics.camera.ProjectedBounds;
 import io.github.libfdx.graphics.g2d.TextureRegion;
-import io.github.libfdx.graphics.g3d.*;
+import io.github.libfdx.graphics.g3d.animation.DefaultModelInstance;
+import io.github.libfdx.graphics.g3d.animation.Renderable3D;
+import io.github.libfdx.graphics.g3d.environment.Environment;
+import io.github.libfdx.graphics.g3d.lighting.DirectionalLight;
 import io.github.libfdx.graphics.g3d.lod.*;
+import io.github.libfdx.graphics.g3d.model.ModelInstance;
+import io.github.libfdx.graphics.g3d.pipeline.ModelBatch;
+import io.github.libfdx.graphics.g3d.render.DefaultRenderQueue3D;
+import io.github.libfdx.graphics.pass.RenderPass;
+import io.github.libfdx.graphics.target.OffscreenTarget;
 import io.github.libfdx.math.*;
+import io.github.libfdx.math.spatial.BoundingBox;
 
 /** Two lit views, sharing source materials and a camera. No mesh work happens during drawing. */
 public final class LodOptimizerPreview implements Disposable {

@@ -1,7 +1,7 @@
 package io.github.libfdx.samples.g2d.platformer.render;
 
-import io.github.libfdx.graphics.Texture;
-import io.github.libfdx.graphics.g2d.SpriteBatch;
+import io.github.libfdx.graphics.g2d.sprite.SpriteBatch;
+import io.github.libfdx.graphics.texture.Texture;
 import io.github.libfdx.samples.g2d.platformer.PlatformerGame;
 import io.github.libfdx.samples.g2d.platformer.PlatformerLevel;
 

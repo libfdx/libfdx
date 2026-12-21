@@ -1,6 +1,6 @@
 package io.github.libfdx.tests.utils.shared;
 
-import io.github.libfdx.core.Logger;
+import io.github.libfdx.core.logging.Logger;
 
 /**
  * Represents a test fps logger.

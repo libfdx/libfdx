@@ -5,7 +5,7 @@ import java.util.function.Supplier;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Function;
-import io.github.libfdx.core.FdxFuture;
+import io.github.libfdx.core.concurrent.FdxFuture;
 import io.github.libfdx.graphics.shader.internal.ShaderCompilationTasks;
 
 /** Immutable source-generation input containing no native resources or live frame/material data.

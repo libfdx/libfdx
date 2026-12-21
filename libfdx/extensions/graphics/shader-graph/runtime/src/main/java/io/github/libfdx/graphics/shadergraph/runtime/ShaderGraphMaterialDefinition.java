@@ -1,12 +1,12 @@
 package io.github.libfdx.graphics.shadergraph.runtime;
 
-import io.github.libfdx.collections.Array;
+import io.github.libfdx.collections.array.Array;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.graphics.shadergraph.model.ShaderGraph;
+import io.github.libfdx.graphics.shadergraph.cache.ShaderGraphCompiledInterface;
 import io.github.libfdx.graphics.shadergraph.compiler.ShaderGraphCompileOptions;
 import io.github.libfdx.graphics.shadergraph.compiler.ShaderGraphCompileResult;
 import io.github.libfdx.graphics.shadergraph.compiler.ShaderGraphCompiler;
-import io.github.libfdx.graphics.shadergraph.cache.ShaderGraphCompiledInterface;
+import io.github.libfdx.graphics.shadergraph.model.ShaderGraph;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphKind;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphParameter;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraphParameterKind;

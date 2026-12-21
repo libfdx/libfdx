@@ -1,6 +1,6 @@
 package io.github.libfdx.assets;
 
-import io.github.libfdx.core.FdxFuture;
+import io.github.libfdx.core.concurrent.FdxFuture;
 
 /**
  * Defines the contract for asset loader implementations.

@@ -2,8 +2,8 @@ package io.github.libfdx.ui;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import io.github.libfdx.collections.Array;
-import io.github.libfdx.collections.OrderedMap;
+import io.github.libfdx.collections.array.Array;
+import io.github.libfdx.collections.map.OrderedMap;
 import org.junit.jupiter.api.Test;
 
 final class UiRetainedStateLifetimeTest {

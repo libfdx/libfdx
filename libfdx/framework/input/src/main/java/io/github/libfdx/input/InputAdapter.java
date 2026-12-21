@@ -1,5 +1,10 @@
 package io.github.libfdx.input;
 
+import io.github.libfdx.input.event.KeyEvent;
+import io.github.libfdx.input.event.PointerEvent;
+import io.github.libfdx.input.event.TextInputEvent;
+import io.github.libfdx.input.event.TouchEvent;
+
 /**
  * Convenience base for handling selected input events. Each method returns
  * false so an {@link InputRouter} can continue to the next processor.

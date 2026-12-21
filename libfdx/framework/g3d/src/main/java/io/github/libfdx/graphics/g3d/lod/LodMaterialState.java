@@ -1,13 +1,13 @@
 package io.github.libfdx.graphics.g3d.lod;
 
-import io.github.libfdx.collections.Array;
-import io.github.libfdx.graphics.g3d.ColorMaterialAttribute;
-import io.github.libfdx.graphics.g3d.FloatMaterialAttribute;
-import io.github.libfdx.graphics.g3d.Material;
-import io.github.libfdx.graphics.g3d.MaterialAlphaMode;
-import io.github.libfdx.graphics.g3d.MaterialAttribute;
-import io.github.libfdx.graphics.g3d.ShadingModel;
-import io.github.libfdx.graphics.g3d.TextureMaterialAttribute;
+import io.github.libfdx.collections.array.Array;
+import io.github.libfdx.graphics.g3d.material.ColorMaterialAttribute;
+import io.github.libfdx.graphics.g3d.material.FloatMaterialAttribute;
+import io.github.libfdx.graphics.g3d.material.Material;
+import io.github.libfdx.graphics.g3d.material.MaterialAlphaMode;
+import io.github.libfdx.graphics.g3d.material.MaterialAttribute;
+import io.github.libfdx.graphics.g3d.material.ShadingModel;
+import io.github.libfdx.graphics.g3d.material.TextureMaterialAttribute;
 
 /** Exact conservative snapshot of standard material values; captured outside rendering. */
 final class LodMaterialState {

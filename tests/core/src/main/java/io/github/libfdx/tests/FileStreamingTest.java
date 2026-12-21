@@ -1,5 +1,6 @@
 package io.github.libfdx.tests;
 
+import io.github.libfdx.core.concurrent.FdxFuture;
 import io.github.libfdx.tests.utils.shared.GraphicsParityTest;
 
 import io.github.libfdx.Fdx;

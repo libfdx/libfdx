@@ -1,15 +1,32 @@
 package io.github.libfdx.tests;
 
+import io.github.libfdx.Fdx;
+import io.github.libfdx.assets.DefaultAssetManager;
+import io.github.libfdx.core.FdxException;
+import io.github.libfdx.graphics.GraphicsFeature;
+import io.github.libfdx.graphics.GraphicsFrame;
+import io.github.libfdx.graphics.buffer.Buffer;
+import io.github.libfdx.graphics.buffer.BufferDescriptor;
+import io.github.libfdx.graphics.g2d.asset.G2DAssetLoaders;
+import io.github.libfdx.graphics.pass.LoadOp;
+import io.github.libfdx.graphics.pass.RenderPass;
+import io.github.libfdx.graphics.pass.RenderPassDescriptor;
+import io.github.libfdx.graphics.pass.StoreOp;
+import io.github.libfdx.graphics.pipeline.RenderPipeline;
+import io.github.libfdx.graphics.pipeline.RenderPipelineDescriptor;
+import io.github.libfdx.graphics.shader.*;
+import io.github.libfdx.graphics.texture.Texture;
+import io.github.libfdx.graphics.texture.TextureDescriptor;
+import io.github.libfdx.graphics.texture.TextureFilter;
+import io.github.libfdx.graphics.texture.TextureFormat;
+import io.github.libfdx.graphics.texture.TextureMipmapFilter;
+import io.github.libfdx.graphics.texture.TextureWrap;
+import io.github.libfdx.graphics.vertex.VertexAttribute;
+import io.github.libfdx.graphics.vertex.VertexFormat;
+import io.github.libfdx.graphics.vertex.VertexLayout;
 import io.github.libfdx.tests.utils.shared.GraphicsParityTest;
 import io.github.libfdx.tests.utils.shared.ShowcaseFont;
 import io.github.libfdx.tests.utils.shared.ShowcaseHud;
-import io.github.libfdx.assets.DefaultAssetManager;
-import io.github.libfdx.graphics.g2d.G2DAssetLoaders;
-
-import io.github.libfdx.Fdx;
-import io.github.libfdx.core.FdxException;
-import io.github.libfdx.graphics.*;
-import io.github.libfdx.graphics.shader.*;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 

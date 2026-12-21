@@ -1,8 +1,8 @@
 package io.github.libfdx.graphics.gl;
 
 import io.github.libfdx.core.ProviderId;
-import io.github.libfdx.graphics.Buffer;
-import io.github.libfdx.graphics.BufferUsage;
+import io.github.libfdx.graphics.buffer.Buffer;
+import io.github.libfdx.graphics.buffer.BufferUsage;
 
 /**
  * Represents a GL buffer handle.

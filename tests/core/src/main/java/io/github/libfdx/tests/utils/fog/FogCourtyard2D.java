@@ -1,9 +1,14 @@
 package io.github.libfdx.tests.utils.fog;
 
 import io.github.libfdx.core.Disposable;
-import io.github.libfdx.graphics.*;
+import io.github.libfdx.graphics.GraphicsContext;
 import io.github.libfdx.graphics.camera.Camera;
-import io.github.libfdx.graphics.g2d.SpriteBatch;
+import io.github.libfdx.graphics.drawing.ShapeRenderer;
+import io.github.libfdx.graphics.g2d.sprite.SpriteBatch;
+import io.github.libfdx.graphics.pass.LoadOp;
+import io.github.libfdx.graphics.texture.Texture;
+import io.github.libfdx.graphics.texture.TextureDescriptor;
+import io.github.libfdx.graphics.texture.TextureFilter;
 import java.nio.ByteBuffer;
 
 /** Crisp, opaque top-down artwork. Static geometry is retained independently of the fog. */

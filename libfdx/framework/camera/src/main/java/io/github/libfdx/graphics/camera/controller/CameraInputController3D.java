@@ -6,10 +6,9 @@ import io.github.libfdx.input.Input;
 import io.github.libfdx.input.InputAdapter;
 import io.github.libfdx.input.InputCapabilities;
 import io.github.libfdx.input.Key;
-import io.github.libfdx.input.MouseButton;
-import io.github.libfdx.input.PointerEvent;
-import io.github.libfdx.input.TouchEvent;
-import io.github.libfdx.input.TouchPoint;
+import io.github.libfdx.input.event.PointerEvent;
+import io.github.libfdx.input.event.TouchEvent;
+import io.github.libfdx.input.event.TouchPoint;
 
 abstract class CameraInputController3D implements Disposable {
     protected final Camera camera;

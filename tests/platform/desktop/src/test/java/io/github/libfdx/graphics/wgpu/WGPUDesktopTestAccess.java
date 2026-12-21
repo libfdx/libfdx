@@ -1,7 +1,7 @@
 package io.github.libfdx.graphics.wgpu;
 
-import io.github.libfdx.graphics.RenderPipeline;
 import io.github.libfdx.graphics.internal.ShaderRenderBindings;
+import io.github.libfdx.graphics.pipeline.RenderPipeline;
 
 /** Test-only access for resource-domain and native shader preparation assertions. */
 public final class WGPUDesktopTestAccess {

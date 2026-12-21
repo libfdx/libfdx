@@ -3,7 +3,9 @@ package io.github.libfdx.ui;
 import static org.junit.jupiter.api.Assertions.*;
 
 import io.github.libfdx.input.MouseButton;
-import io.github.libfdx.input.PointerEvent;
+import io.github.libfdx.input.event.PointerEvent;
+import io.github.libfdx.ui.animation.UiEasing;
+import io.github.libfdx.ui.layout.UiRect;
 import org.junit.jupiter.api.Test;
 
 final class UiTransitionTest {

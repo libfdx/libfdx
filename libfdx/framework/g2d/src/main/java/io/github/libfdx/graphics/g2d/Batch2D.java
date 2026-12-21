@@ -1,9 +1,9 @@
 package io.github.libfdx.graphics.g2d;
 
 import io.github.libfdx.core.Disposable;
-import io.github.libfdx.graphics.LoadOp;
-import io.github.libfdx.graphics.RenderPass;
-import io.github.libfdx.graphics.Texture;
+import io.github.libfdx.graphics.pass.LoadOp;
+import io.github.libfdx.graphics.pass.RenderPass;
+import io.github.libfdx.graphics.texture.Texture;
 
 /**
  * Defines the contract for batch2 d implementations.

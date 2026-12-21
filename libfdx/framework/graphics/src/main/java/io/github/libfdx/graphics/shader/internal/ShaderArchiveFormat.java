@@ -2,11 +2,11 @@ package io.github.libfdx.graphics.shader.internal;
 
 import io.github.libfdx.graphics.internal.PortableSha256;
 import io.github.libfdx.graphics.shader.runtime.ShaderArtifactCache;
-import io.github.libfdx.graphics.shader.runtime.ShaderCacheKey;
-import io.github.libfdx.graphics.shader.runtime.ShaderCacheLayer;
+import io.github.libfdx.graphics.shader.runtime.cache.ShaderCacheKey;
+import io.github.libfdx.graphics.shader.runtime.cache.ShaderCacheLayer;
 import io.github.libfdx.graphics.shader.target.RuntimeShaderTargetCompiler;
-import io.github.libfdx.graphics.shader.target.RuntimeWgslTargetVerifier;
 import io.github.libfdx.graphics.shader.target.ShaderTarget;
+import io.github.libfdx.graphics.shader.target.verification.RuntimeWgslTargetVerifier;
 import io.github.libfdx.runtime.core.shader.RuntimeShaderCompileRequest;
 import io.github.libfdx.runtime.core.shader.RuntimeShaderCompileStage;
 import io.github.libfdx.runtime.core.shader.RuntimeShaderCompileTarget;

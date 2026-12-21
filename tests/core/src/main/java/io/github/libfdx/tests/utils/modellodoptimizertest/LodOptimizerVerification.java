@@ -1,18 +1,19 @@
 package io.github.libfdx.tests.utils.modellodoptimizertest;
 
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.core.Logger;
+import io.github.libfdx.core.logging.Logger;
 import io.github.libfdx.graphics.GraphicsContext;
+import io.github.libfdx.graphics.g3d.animation.DefaultModelInstance;
 import io.github.libfdx.graphics.g3d.lod.ModelLodFallback;
-import io.github.libfdx.graphics.g3d.*;
 import io.github.libfdx.graphics.g3d.lod.ModelLodView;
-import io.github.libfdx.math.Matrix4;
 import io.github.libfdx.input.DefaultInput;
 import io.github.libfdx.input.Key;
-import io.github.libfdx.tests.utils.shared.FramebufferCapture;
+import io.github.libfdx.math.Matrix4;
 import io.github.libfdx.tests.utils.modellodtest.ModelLodInputDriver;
+import io.github.libfdx.tests.utils.shared.FramebufferCapture;
 import io.github.libfdx.ui.UiRoot;
 import io.github.libfdx.validation.scenario.*;
+import io.github.libfdx.validation.scenario.action.ScenarioActions;
 import io.github.libfdx.validation.scenario.ui.kit.UiScenarioActions;
 import io.github.libfdx.validation.scenario.ui.kit.UiScenarioTargets;
 

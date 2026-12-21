@@ -1,6 +1,6 @@
 package io.github.libfdx.backend.desktop;
 
-import io.github.libfdx.input.Clipboard;
+import io.github.libfdx.input.clipboard.Clipboard;
 import java.awt.GraphicsEnvironment;
 import java.awt.Toolkit;
 import java.awt.datatransfer.DataFlavor;

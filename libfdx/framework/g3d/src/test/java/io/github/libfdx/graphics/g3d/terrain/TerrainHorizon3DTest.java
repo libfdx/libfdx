@@ -1,7 +1,7 @@
 package io.github.libfdx.graphics.g3d.terrain;
 
-import io.github.libfdx.math.BoundingBox;
 import io.github.libfdx.math.Vector3;
+import io.github.libfdx.math.spatial.BoundingBox;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -9,6 +9,30 @@ import static org.junit.jupiter.api.Assertions.*;
 final class TerrainHorizon3DTest {
     private static BoundingBox box(float x, float y, float z) {
         return BoundingBox.of(Vector3.of(x - 1, y - 1, z - 1), Vector3.of(x + 1, y + 1, z + 1));
+    }
+
+    @Test
+    void partialOcclusionPreservesPeaksGapsAndTheClippedEye() {
+        var horizon = new TerrainHorizon3D(512, new double[]{40, 130, 200}, 2, 1, 5);
+        var mountain = BoundingBox.of(Vector3.of(230, 8, -3), Vector3.of(245, 120, 3));
+        assertEquals(Double.NEGATIVE_INFINITY, horizon.occlusionHeight(mountain, false));
+        horizon.begin(0, 6, 0, -6, 2, 65);
+        horizon.add(100, 0, 22, 45);
+        horizon.finish();
+        assertFalse(horizon.hidden(mountain, false));
+        assertFalse(horizon.hidden(null, false));
+        assertEquals(Double.NEGATIVE_INFINITY, horizon.occlusionHeight(null, false));
+        double height = horizon.occlusionHeight(mountain, false);
+        assertTrue(height > 60 && height < 90);
+        assertEquals(Double.NEGATIVE_INFINITY, horizon.occlusionHeight(mountain, true));
+        for (int y = 9; y <= 119; y++) {
+            if (y + 1 < height) assertTrue(horizon.hidden(box(240, y, 0), false));
+        }
+        horizon.begin(0, 6, 0);
+        horizon.add(100, -22, 22, 45);
+        horizon.add(100, 22, 22, 45);
+        horizon.finish();
+        assertEquals(Double.NEGATIVE_INFINITY, horizon.occlusionHeight(mountain, false));
     }
 
     @Test

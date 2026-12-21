@@ -1,19 +1,19 @@
 package io.github.libfdx.tests.utils.uikittest.compose.sections;
 
-import io.github.libfdx.collections.OrderedMap;
+import io.github.libfdx.collections.map.OrderedMap;
 import io.github.libfdx.ui.Ui;
-import io.github.libfdx.ui.UiAlign;
 import io.github.libfdx.ui.UiBooleanState;
-import io.github.libfdx.ui.UiColor;
 import io.github.libfdx.ui.UiContent;
-import io.github.libfdx.ui.UiDrawable;
 import io.github.libfdx.ui.UiScope;
 import io.github.libfdx.ui.UiState;
-import io.github.libfdx.ui.UiStyle;
-import io.github.libfdx.ui.UiTextAlign;
-import io.github.libfdx.ui.UiTextStyle;
 import io.github.libfdx.ui.UiTreeItem;
 import io.github.libfdx.ui.UiTreeState;
+import io.github.libfdx.ui.layout.UiAlign;
+import io.github.libfdx.ui.style.UiColor;
+import io.github.libfdx.ui.style.UiDrawable;
+import io.github.libfdx.ui.style.UiStyle;
+import io.github.libfdx.ui.style.UiTextStyle;
+import io.github.libfdx.ui.text.UiTextAlign;
 
 /** Demonstrates tree items, independent disclosure and selection by key. */
 public final class UiKitTreeSection implements UiContent {

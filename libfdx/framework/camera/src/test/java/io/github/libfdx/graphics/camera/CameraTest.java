@@ -4,8 +4,8 @@ import io.github.libfdx.core.FdxException;
 import io.github.libfdx.graphics.camera.controller.FreeCameraController3D;
 import io.github.libfdx.math.ClipDepthRange;
 import io.github.libfdx.math.Matrix4;
-import io.github.libfdx.math.Ray;
 import io.github.libfdx.math.Vector3;
+import io.github.libfdx.math.spatial.Ray;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

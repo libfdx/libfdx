@@ -1,9 +1,18 @@
 package io.github.libfdx.graphics.meshoptimizer;
 
-import io.github.libfdx.collections.ArrayView;
-import io.github.libfdx.graphics.Mesh;
-import io.github.libfdx.graphics.PrimitiveTopology;
-import io.github.libfdx.graphics.g3d.*;
+import io.github.libfdx.collections.array.ArrayView;
+import io.github.libfdx.graphics.g3d.animation.AnimationClip;
+import io.github.libfdx.graphics.g3d.animation.ModelNodePart;
+import io.github.libfdx.graphics.g3d.material.Material;
+import io.github.libfdx.graphics.g3d.model.MeshPart;
+import io.github.libfdx.graphics.g3d.model.Model;
+import io.github.libfdx.graphics.g3d.model.ModelNode;
+import io.github.libfdx.graphics.g3d.skinning.Bone;
+import io.github.libfdx.graphics.g3d.skinning.Skeleton;
+import io.github.libfdx.graphics.g3d.skinning.Skin;
+import io.github.libfdx.graphics.mesh.Mesh;
+import io.github.libfdx.graphics.meshoptimizer.animation.ModelLodAnimationSettings;
+import io.github.libfdx.graphics.pipeline.state.PrimitiveTopology;
 import io.github.libfdx.math.Matrix4;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -132,7 +141,7 @@ public final class ModelLodInput {
     private Skin copySkin(Skin source) {
         if (source==null) return null;
         Skin result=copiedSkins.get(source); if (result!=null) return result;
-        io.github.libfdx.collections.Array<Bone> bones=new io.github.libfdx.collections.Array<>();
+        io.github.libfdx.collections.array.Array<Bone> bones=new io.github.libfdx.collections.array.Array<>();
         for (int i=0;i<source.skeleton().bones().size();i++) {
             Bone bone=source.skeleton().bones().get(i);
             bones.add(new Bone(bone.id(),bone.parentIndex(),new Matrix4(bone.inverseBindTransform())));

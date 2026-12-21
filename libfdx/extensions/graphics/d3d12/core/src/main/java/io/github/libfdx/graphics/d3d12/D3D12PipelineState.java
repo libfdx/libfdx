@@ -1,13 +1,13 @@
 package io.github.libfdx.graphics.d3d12;
 
-import io.github.libfdx.graphics.BlendFactor;
-import io.github.libfdx.graphics.BlendOperation;
-import io.github.libfdx.graphics.BlendState;
-import io.github.libfdx.graphics.ColorTargetState;
-import io.github.libfdx.graphics.CullMode;
-import io.github.libfdx.graphics.DepthStencilState;
-import io.github.libfdx.graphics.FrontFace;
-import io.github.libfdx.graphics.RenderPipelineDescriptor;
+import io.github.libfdx.graphics.pipeline.RenderPipelineDescriptor;
+import io.github.libfdx.graphics.pipeline.state.BlendFactor;
+import io.github.libfdx.graphics.pipeline.state.BlendOperation;
+import io.github.libfdx.graphics.pipeline.state.BlendState;
+import io.github.libfdx.graphics.pipeline.state.ColorTargetState;
+import io.github.libfdx.graphics.pipeline.state.CullMode;
+import io.github.libfdx.graphics.pipeline.state.DepthStencilState;
+import io.github.libfdx.graphics.pipeline.state.FrontFace;
 import java.lang.foreign.MemorySegment;
 
 /** Writes immutable common pipeline state into a D3D12 graphics PSO descriptor. */

@@ -3,6 +3,7 @@ package io.github.libfdx.graphics.shader.target;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.graphics.internal.PortableSha256;
 import io.github.libfdx.graphics.internal.ShaderStableId;
+import io.github.libfdx.graphics.shader.target.artifact.ShaderArtifactFormat;
 
 /**
  * Exact environment that consumes a translated shader artifact.

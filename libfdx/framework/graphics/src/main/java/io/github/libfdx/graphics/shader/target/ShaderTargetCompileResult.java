@@ -1,7 +1,8 @@
 package io.github.libfdx.graphics.shader.target;
 
-import io.github.libfdx.graphics.shader.ShaderValidationSeverity;
 import io.github.libfdx.core.FdxException;
+import io.github.libfdx.graphics.shader.target.artifact.ShaderTargetArtifact;
+import io.github.libfdx.graphics.shader.validation.ShaderValidationSeverity;
 
 /**
  * Result returned by a target compiler or compiler registry.

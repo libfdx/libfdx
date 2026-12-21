@@ -2,12 +2,12 @@ package io.github.libfdx.validation.scenario.ui.kit;
 
 import io.github.libfdx.ui.UiNode;
 import io.github.libfdx.ui.UiNodeType;
-import io.github.libfdx.ui.UiRect;
 import io.github.libfdx.ui.UiRoot;
-import io.github.libfdx.validation.scenario.ScenarioAction;
-import io.github.libfdx.validation.scenario.ScenarioActions;
+import io.github.libfdx.ui.layout.UiRect;
 import io.github.libfdx.validation.scenario.ScenarioContext;
 import io.github.libfdx.validation.scenario.ScenarioInputDriver;
+import io.github.libfdx.validation.scenario.action.ScenarioAction;
+import io.github.libfdx.validation.scenario.action.ScenarioActions;
 
 /**
  * Represents an ui scenario actions.

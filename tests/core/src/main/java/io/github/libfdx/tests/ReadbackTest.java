@@ -1,17 +1,16 @@
 package io.github.libfdx.tests;
 
-import io.github.libfdx.tests.utils.shared.FramebufferCapture;
-
 import io.github.libfdx.Fdx;
 import io.github.libfdx.application.Application;
 import io.github.libfdx.application.ApplicationAdapter;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.core.Logger;
+import io.github.libfdx.core.logging.Logger;
 import io.github.libfdx.display.Display;
 import io.github.libfdx.files.FileHandle;
 import io.github.libfdx.graphics.GraphicsContext;
-import io.github.libfdx.graphics.LoadOp;
-import io.github.libfdx.graphics.ShapeRenderer;
+import io.github.libfdx.graphics.drawing.ShapeRenderer;
+import io.github.libfdx.graphics.pass.LoadOp;
+import io.github.libfdx.tests.utils.shared.FramebufferCapture;
 import io.github.libfdx.tests.utils.shared.TestFpsLogger;
 
 import java.io.File;

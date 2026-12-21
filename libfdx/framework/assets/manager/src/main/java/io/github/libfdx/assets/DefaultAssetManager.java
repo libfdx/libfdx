@@ -1,13 +1,13 @@
 package io.github.libfdx.assets;
 
-import io.github.libfdx.collections.Array;
-import io.github.libfdx.collections.ObjectIterator;
-import io.github.libfdx.collections.ObjectMap;
 import io.github.libfdx.collections.ObjectQueue;
+import io.github.libfdx.collections.array.Array;
+import io.github.libfdx.collections.iteration.ObjectIterator;
+import io.github.libfdx.collections.map.ObjectMap;
 import io.github.libfdx.core.Disposable;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.core.FdxFuture;
-import io.github.libfdx.core.FdxTask;
+import io.github.libfdx.core.concurrent.FdxFuture;
+import io.github.libfdx.core.concurrent.FdxTask;
 import io.github.libfdx.files.FileHandle;
 import io.github.libfdx.files.FileSystem;
 

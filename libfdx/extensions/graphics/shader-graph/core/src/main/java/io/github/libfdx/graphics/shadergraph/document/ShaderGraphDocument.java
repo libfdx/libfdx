@@ -3,15 +3,15 @@ package io.github.libfdx.graphics.shadergraph.document;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.graphics.shadergraph.cache.ShaderGraphCompiledCache;
 import io.github.libfdx.graphics.shadergraph.model.ShaderGraph;
-import io.github.libfdx.graphics.shadergraph.model.ShaderGraphCodec;
+import io.github.libfdx.graphics.shadergraph.model.codec.ShaderGraphCodec;
 import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphComputeProgram;
-import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphComputeProgramCodec;
 import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphComputeTechnique;
-import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphComputeTechniqueCodec;
 import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphProgram;
-import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphProgramCodec;
 import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphTechnique;
-import io.github.libfdx.graphics.shadergraph.technique.ShaderGraphTechniqueCodec;
+import io.github.libfdx.graphics.shadergraph.technique.codec.ShaderGraphComputeProgramCodec;
+import io.github.libfdx.graphics.shadergraph.technique.codec.ShaderGraphComputeTechniqueCodec;
+import io.github.libfdx.graphics.shadergraph.technique.codec.ShaderGraphProgramCodec;
+import io.github.libfdx.graphics.shadergraph.technique.codec.ShaderGraphTechniqueCodec;
 
 import java.util.Objects;
 

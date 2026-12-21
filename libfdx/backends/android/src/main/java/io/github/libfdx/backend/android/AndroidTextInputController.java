@@ -24,9 +24,9 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import io.github.libfdx.input.DefaultInput;
 import io.github.libfdx.input.Key;
-import io.github.libfdx.input.TextInputController;
-import io.github.libfdx.input.TextInputRequest;
-import io.github.libfdx.input.TextInputType;
+import io.github.libfdx.input.text.TextInputController;
+import io.github.libfdx.input.text.TextInputRequest;
+import io.github.libfdx.input.text.TextInputType;
 
 /**
  * Represents an android text input controller.

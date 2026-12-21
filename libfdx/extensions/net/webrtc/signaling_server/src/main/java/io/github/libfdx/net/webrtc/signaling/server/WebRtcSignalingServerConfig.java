@@ -2,6 +2,9 @@ package io.github.libfdx.net.webrtc.signaling.server;
 
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.net.webrtc.signaling.WebRtcRoomPolicy;
+import io.github.libfdx.net.webrtc.signaling.server.auth.WebRtcSignalingAuth;
+import io.github.libfdx.net.webrtc.signaling.server.policy.WebRtcSignalingJoinPolicy;
+import io.github.libfdx.net.webrtc.signaling.server.policy.WebRtcSignalingMessagePolicy;
 
 /**
  * Configures the Java-WebSocket WebRTC signaling server.

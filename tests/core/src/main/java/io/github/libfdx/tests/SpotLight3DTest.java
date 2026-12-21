@@ -1,32 +1,31 @@
 package io.github.libfdx.tests;
 
-import io.github.libfdx.tests.utils.shared.TestReadiness;
-
-import io.github.libfdx.tests.utils.shared.FramebufferCapture;
-import io.github.libfdx.tests.utils.shared.TestCameraControllers;
-import io.github.libfdx.tests.utils.spotlight3dtest.SpotLightGallery;
 import io.github.libfdx.Fdx;
+import io.github.libfdx.application.Application;
+import io.github.libfdx.application.ApplicationAdapter;
 import io.github.libfdx.assets.AssetDescriptor;
 import io.github.libfdx.assets.AssetManager;
 import io.github.libfdx.assets.DefaultAssetManager;
-import io.github.libfdx.graphics.g3d.DirectionalShadowMap3D;
-import io.github.libfdx.graphics.g3d.G3DAssetLoaders;
-import io.github.libfdx.graphics.g3d.Model;
-import io.github.libfdx.application.Application;
-import io.github.libfdx.application.ApplicationAdapter;
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.core.Logger;
+import io.github.libfdx.core.logging.Logger;
 import io.github.libfdx.display.Display;
+import io.github.libfdx.graphics.GraphicsContext;
 import io.github.libfdx.graphics.camera.Camera;
 import io.github.libfdx.graphics.camera.CameraProjection;
 import io.github.libfdx.graphics.camera.controller.OrbitCameraController3D;
-import io.github.libfdx.graphics.GraphicsContext;
-import io.github.libfdx.graphics.LoadOp;
-import io.github.libfdx.graphics.g3d.DirectionalLight;
-import io.github.libfdx.graphics.g3d.Environment;
-import io.github.libfdx.graphics.g3d.ModelBatch;
+import io.github.libfdx.graphics.g3d.asset.G3DAssetLoaders;
+import io.github.libfdx.graphics.g3d.environment.Environment;
+import io.github.libfdx.graphics.g3d.lighting.DirectionalLight;
+import io.github.libfdx.graphics.g3d.model.Model;
+import io.github.libfdx.graphics.g3d.pipeline.ModelBatch;
+import io.github.libfdx.graphics.g3d.shadow.DirectionalShadowMap3D;
+import io.github.libfdx.graphics.pass.LoadOp;
 import io.github.libfdx.math.Color;
+import io.github.libfdx.tests.utils.shared.FramebufferCapture;
+import io.github.libfdx.tests.utils.shared.TestCameraControllers;
 import io.github.libfdx.tests.utils.shared.TestFpsLogger;
+import io.github.libfdx.tests.utils.shared.TestReadiness;
+import io.github.libfdx.tests.utils.spotlight3dtest.SpotLightGallery;
 import java.nio.ByteBuffer;
 import java.util.Locale;
 

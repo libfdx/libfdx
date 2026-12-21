@@ -1,7 +1,9 @@
 package io.github.libfdx.graphics;
 
-import io.github.libfdx.graphics.shader.ShaderProfile;
 import io.github.libfdx.core.FdxException;
+import io.github.libfdx.graphics.shader.ShaderProfile;
+import io.github.libfdx.graphics.texture.TextureFormat;
+import io.github.libfdx.graphics.texture.TextureOrigin;
 import io.github.libfdx.math.ClipDepthRange;
 
 import java.util.Arrays;
