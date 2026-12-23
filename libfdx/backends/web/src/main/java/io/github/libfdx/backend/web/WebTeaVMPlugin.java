@@ -1,12 +1,10 @@
 package io.github.libfdx.backend.web;
 
 import io.github.libfdx.backend.web.project.WebGeneratedAssets;
-import java.util.Arrays;
 import org.teavm.dependency.AbstractDependencyListener;
 import org.teavm.dependency.DependencyAgent;
 import org.teavm.jso.impl.JSOPlugin;
 import org.teavm.model.ClassHolder;
-import org.teavm.model.ClassHolderTransformerContext;
 import org.teavm.model.MethodDescriptor;
 import org.teavm.model.MethodReference;
 import org.teavm.model.Program;
@@ -37,9 +35,6 @@ public final class WebTeaVMPlugin implements TeaVMPlugin {
     @Override
     public void install(TeaVMHost host) {
         host.add((cls, context) -> {
-            if (cls.getName().equals("com.github.xpenatan.jParser.loader.JParserLibraryLoader")) {
-                bindModuleInitialization(cls, context);
-            }
             bindPreparationDefaults(cls);
             if (cls.getName().equals("io.github.libfdx.backend.web.WebRuntimeShaderCompiler")) {
                 var method = cls.getMethod(new MethodDescriptor("compiledIdentity", ValueType.object("java.lang.String")));
@@ -52,7 +47,7 @@ public final class WebTeaVMPlugin implements TeaVMPlugin {
                 method.setProgram(program);
             }
         });
-        // The loader transform must precede JS interop. Look up the metadata service after all plugins install.
+        // Look up the metadata service after all plugins install.
         host.add(new AbstractDependencyListener() {
             @Override
             public void started(DependencyAgent agent) {
@@ -64,31 +59,6 @@ public final class WebTeaVMPlugin implements TeaVMPlugin {
             }
 
         });
-    }
-
-    /** Forward module factory rejections to jParser's existing script-load listener when WebGPU is packaged. */
-    private static void bindModuleInitialization(ClassHolder cls, ClassHolderTransformerContext context) {
-        String bridge = "io.github.libfdx.graphics.wgpu.internal.WebModuleInitialization";
-        context.getIncrementalCache().addDependencies(cls.getName(), bridge);
-        if (context.getHierarchy().getClassSource().get(bridge) == null) return;
-
-        var listenerType = ValueType.object("com.github.xpenatan.jParser.loader.JParserLibraryLoaderListener");
-        var nameType = ValueType.parse(String.class);
-        var initialize = new MethodReference(cls.getName(), "initializeModule", nameType, ValueType.VOID);
-        var checked = new MethodReference(bridge, "initialize", nameType, listenerType, ValueType.VOID);
-        for (var method : cls.getMethods()) {
-            var program = method.getProgram();
-            int listener = Arrays.asList(method.getParameterTypes()).indexOf(listenerType);
-            if (program == null || listener < 0) continue;
-            for (var block : program.getBasicBlocks()) {
-                for (var instruction : block) {
-                    if (instruction instanceof InvokeInstruction call && initialize.equals(call.getMethod())) {
-                        call.setArguments(call.getArguments().get(0), program.variableAt(listener + 1));
-                        call.setMethod(checked);
-                    }
-                }
-            }
-        }
     }
 
     /** Bind optional framework hooks only when their owning classes are present in a web build.

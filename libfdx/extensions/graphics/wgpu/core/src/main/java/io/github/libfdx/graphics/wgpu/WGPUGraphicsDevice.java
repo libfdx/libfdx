@@ -1,5 +1,7 @@
 package io.github.libfdx.graphics.wgpu;
 
+import static io.github.libfdx.graphics.wgpu.WGPUScratch.API;
+
 import io.github.libfdx.graphics.internal.TextureUploads;
 import io.github.libfdx.graphics.pipeline.state.BlendFactor;
 import io.github.libfdx.graphics.pipeline.state.BlendState;
@@ -13,7 +15,6 @@ import io.github.libfdx.math.ClipDepthRange;
 import com.github.xpenatan.webgpu.WGPUBuffer;
 import com.github.xpenatan.webgpu.WGPUBufferDescriptor;
 import com.github.xpenatan.webgpu.WGPUBufferUsage;
-import com.github.xpenatan.webgpu.WGPUChainedStruct;
 import com.github.xpenatan.webgpu.WGPUAddressMode;
 import com.github.xpenatan.webgpu.WGPUBindGroupLayout;
 import com.github.xpenatan.webgpu.WGPUBindGroupLayoutDescriptor;
@@ -69,15 +70,12 @@ import com.github.xpenatan.webgpu.WGPUTextureViewDimension;
 import com.github.xpenatan.webgpu.WGPUVectorBindGroupLayout;
 import com.github.xpenatan.webgpu.WGPUVectorBindGroupLayoutEntry;
 import com.github.xpenatan.webgpu.WGPUVectorColorTargetState;
-import com.github.xpenatan.webgpu.WGPUVectorConstantEntry;
-import com.github.xpenatan.webgpu.WGPUVectorTextureFormat;
 import com.github.xpenatan.webgpu.WGPUVectorVertexAttribute;
 import com.github.xpenatan.webgpu.WGPUVectorVertexBufferLayout;
 import com.github.xpenatan.webgpu.WGPUVertexAttribute;
 import com.github.xpenatan.webgpu.WGPUVertexBufferLayout;
 import com.github.xpenatan.webgpu.WGPUVertexFormat;
 import com.github.xpenatan.webgpu.WGPUVertexStepMode;
-import com.github.xpenatan.webgpu.WGPU;
 import com.github.xpenatan.webgpu.WGPUPlatformType;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.core.ProviderId;
@@ -134,7 +132,7 @@ import io.github.libfdx.graphics.vertex.VertexStepMode;
 
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
-import com.github.xpenatan.jParser.api.NativeObject;
+import java.util.function.Consumer;
 import com.github.xpenatan.webgpu.WGPUDevice;
 import io.github.libfdx.graphics.shader.runtime.ShaderPipelineRequest;
 import io.github.libfdx.graphics.shader.runtime.ShaderPreparationCapabilities;
@@ -281,7 +279,7 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
             wgpuBuffer.replaceAllocation(new WGPUBufferAllocation(context.resourceDomain(), newBuffer));
         }
         ByteBuffer uploadData = bufferUploadData(data, byteCount, uploadByteCount);
-        context.nativeQueue().writeBuffer(wgpuBuffer.nativeBuffer(), 0, uploadData, uploadByteCount);
+        context.scratch.writeBuffer(context.nativeQueue(), wgpuBuffer.nativeBuffer(), 0, uploadData, uploadByteCount);
     }
 
     @Override
@@ -294,8 +292,7 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
         io.github.libfdx.graphics.buffer.BufferInitialization.validate(target, offset, data);
         if (target.allocation().hasRecordingReferences())
             throw new FdxException("Cannot initialize a buffer referenced by recorded commands");
-        context.nativeQueue().writeBuffer(target.nativeBuffer(), offset,
-                bufferUploadData(data, data.remaining(), data.remaining()), data.remaining());
+        context.scratch.writeBuffer(context.nativeQueue(), target.nativeBuffer(), offset, data, data.remaining());
     }
 
     @Override
@@ -320,7 +317,7 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
     }
 
     private ByteBuffer bufferUploadData(ByteBuffer data, int byteCount, int uploadByteCount) {
-        if (byteCount == uploadByteCount && data.position() == 0 && data.isDirect()) {
+        if (byteCount == uploadByteCount) {
             return data;
         }
         paddedBufferUpload = ensureBuffer(paddedBufferUpload, uploadByteCount);
@@ -341,8 +338,7 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
     }
 
     private WGPUBuffer createNativeBuffer(String label, int size, BufferUsage usage) {
-        WGPUBufferDescriptor bufferDescriptor = WGPUBufferDescriptor.obtain();
-        bufferDescriptor.setNextInChain(WGPUChainedStruct.NULL);
+        WGPUBufferDescriptor bufferDescriptor = context.scratch.bufferDescriptor;
         bufferDescriptor.setLabel(label);
         bufferDescriptor.setSize(size);
         WGPUBufferUsage nativeUsage = switch (usage) {
@@ -354,10 +350,9 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
         };
         bufferDescriptor.setUsage(nativeUsage);
         bufferDescriptor.setMappedAtCreation(false);
-        WGPUBuffer buffer = new WGPUBuffer();
+        WGPUBuffer buffer = API.createWGPUBuffer();
         try {
             context.nativeDevice().createBuffer(bufferDescriptor, buffer);
-            buffer.native_setAddress(buffer.native_getAddressLong());
             return buffer;
         }
         catch (RuntimeException | Error failure) {
@@ -431,8 +426,7 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
         if (usage.storage()) {
             nativeUsage = nativeUsage.or(WGPUTextureUsage.StorageBinding);
         }
-        WGPUTextureDescriptor textureDescriptor = WGPUTextureDescriptor.obtain();
-        textureDescriptor.setNextInChain(WGPUChainedStruct.NULL);
+        WGPUTextureDescriptor textureDescriptor = context.scratch.textureDescriptor;
         textureDescriptor.setLabel(label);
         textureDescriptor.setUsage(nativeUsage);
         textureDescriptor.setDimension(WGPUTextureDimension._2D);
@@ -442,9 +436,8 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
         textureDescriptor.setFormat(WGPUTextureFormats.toNative(format));
         textureDescriptor.setMipLevelCount(mipLevelCount);
         textureDescriptor.setSampleCount(sampleCount);
-        textureDescriptor.setViewFormats(WGPUVectorTextureFormat.NULL);
 
-        WGPUTexture texture = new WGPUTexture();
+        WGPUTexture texture = API.createWGPUTexture();
         WGPUTextureView view = null;
         WGPUTextureView storageView = null;
         WGPUSampler sampler = null;
@@ -477,8 +470,7 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
             }
 
             if (usage.sampled() && sampleCount == 1) {
-                WGPUSamplerDescriptor samplerDescriptor = WGPUSamplerDescriptor.obtain();
-                samplerDescriptor.setNextInChain(WGPUChainedStruct.NULL);
+                WGPUSamplerDescriptor samplerDescriptor = context.scratch.samplerDescriptor;
                 samplerDescriptor.setLabel(label + " sampler");
                 samplerDescriptor.setAddressModeU(toNative(wrapS));
                 samplerDescriptor.setAddressModeV(toNative(wrapT));
@@ -494,7 +486,7 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
                         ? .499f : Math.max(.499f, mipLevelCount - 1.0f));
                 samplerDescriptor.setCompare(WGPUCompareFunction.Undefined);
                 samplerDescriptor.setMaxAnisotropy(maxAnisotropy);
-                sampler = new WGPUSampler();
+                sampler = API.createWGPUSampler();
                 context.nativeDevice().createSampler(samplerDescriptor, sampler);
             }
 
@@ -515,9 +507,7 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
 
     private WGPUTextureView createTextureView(WGPUTexture texture,
             String label, TextureFormat format, int baseMipLevel, int mipLevelCount, WGPUTextureUsage usage) {
-        WGPUTextureViewDescriptor descriptor =
-                WGPUTextureViewDescriptor.obtain();
-        descriptor.setNextInChain(WGPUChainedStruct.NULL);
+        WGPUTextureViewDescriptor descriptor = context.scratch.textureViewDescriptor;
         descriptor.setLabel(label);
         descriptor.setFormat(WGPUTextureFormats.toNative(format));
         descriptor.setDimension(WGPUTextureViewDimension._2D);
@@ -527,7 +517,7 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
         descriptor.setArrayLayerCount(1);
         descriptor.setAspect(WGPUTextureAspect.All);
         descriptor.setUsage(usage);
-        WGPUTextureView result = new WGPUTextureView();
+        WGPUTextureView result = API.createWGPUTextureView();
         texture.createView(descriptor, result);
         return result;
     }
@@ -539,8 +529,7 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
         }
         context.requireDeviceUsable("create a sampler");
         descriptor.validate(capabilities());
-        WGPUSamplerDescriptor nativeDescriptor = WGPUSamplerDescriptor.obtain();
-        nativeDescriptor.setNextInChain(WGPUChainedStruct.NULL);
+        WGPUSamplerDescriptor nativeDescriptor = context.scratch.samplerDescriptor;
         nativeDescriptor.setLabel(descriptor.label());
         nativeDescriptor.setAddressModeU(toNative(descriptor.wrapU()));
         nativeDescriptor.setAddressModeV(toNative(descriptor.wrapV()));
@@ -554,7 +543,7 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
                 ? toNativeCompare(descriptor.compareFunction())
                 : WGPUCompareFunction.Undefined);
         nativeDescriptor.setMaxAnisotropy(descriptor.maxAnisotropy());
-        WGPUSampler nativeSampler = new WGPUSampler();
+        WGPUSampler nativeSampler = API.createWGPUSampler();
         try {
             context.nativeDevice().createSampler(nativeDescriptor, nativeSampler);
             WGPUSamplerAllocation allocation = new WGPUSamplerAllocation(
@@ -650,31 +639,27 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
         if (paddedBytes > Integer.MAX_VALUE) throw new FdxException("Padded texture upload exceeds buffer size limit");
         ByteBuffer uploadData = data;
         int uploadByteCount = byteCount;
-        // The native bridge reads the buffer's base address. Normalize active ranges through
-        // reusable staging even when the row is aligned; forwarding a nonzero position reads its prefix.
-        if (bytesPerRow != rowBytes || data.position() != 0 || !data.isDirect()) {
+        if (bytesPerRow != rowBytes) {
             uploadData = packTextureRows(data, height, rowBytes, bytesPerRow);
             uploadByteCount = (int)paddedBytes;
         }
 
-        WGPUTexelCopyTextureInfo destination = WGPUTexelCopyTextureInfo.obtain();
+        WGPUTexelCopyTextureInfo destination = context.scratch.texelCopyTextureInfo;
         destination.setTexture(texture.nativeTexture());
         destination.setMipLevel(mipLevel);
-        destination.getOrigin().setX(0);
-        destination.getOrigin().setY(0);
-        destination.getOrigin().setZ(0);
+        destination.getOrigin().set(0, 0, 0);
         destination.setAspect(WGPUTextureAspect.All);
 
-        WGPUTexelCopyBufferLayout layout = WGPUTexelCopyBufferLayout.obtain();
+        WGPUTexelCopyBufferLayout layout = context.scratch.texelCopyBufferLayout;
         layout.setOffset(0);
         layout.setBytesPerRow(bytesPerRow);
         layout.setRowsPerImage(height);
 
-        WGPUExtent3D size = WGPUExtent3D.obtain();
+        WGPUExtent3D size = context.scratch.extent3D;
         size.setWidth(width);
         size.setHeight(height);
         size.setDepthOrArrayLayers(1);
-        context.nativeQueue().writeTexture(destination, uploadData, uploadByteCount, layout, size);
+        context.scratch.writeTexture(context.nativeQueue(), destination, uploadData, uploadByteCount, layout, size);
     }
 
     private int paddedRowBytes(int width, int height, int texelBytes) {
@@ -744,22 +729,21 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
 
     private WGPUCreationErrors nativeCreationErrors() {
         return context.configuration().loaderBackend() == WGPULoaderBackend.WGPU
-                && WGPU.getPlatformType() != WGPUPlatformType.WGPU_Web ? context.creationErrors() : null;
+                && API.getPlatformType() != WGPUPlatformType.WGPU_Web ? context.creationErrors() : null;
     }
 
     static WGPUShaderModuleHandle createNativeShader(WGPUDevice device, WGPUResourceDomain domain,
             WGPUCreationErrors creationErrors, ShaderModuleDescriptor descriptor) {
         try (NativeInputs inputs = new NativeInputs()) {
-            WGPUShaderModuleDescriptor shaderDescriptor = inputs.own(new WGPUShaderModuleDescriptor());
+            WGPUShaderModuleDescriptor shaderDescriptor = inputs.own(API.createWGPUShaderModuleDescriptor(), WGPUShaderModuleDescriptor::dispose);
             shaderDescriptor.setLabel(descriptor.label());
 
-            WGPUShaderSourceWGSL source = inputs.own(new WGPUShaderSourceWGSL());
-            source.getChain().setNext(WGPUChainedStruct.NULL);
+            WGPUShaderSourceWGSL source = inputs.own(API.createWGPUShaderSourceWGSL(), WGPUShaderSourceWGSL::dispose);
             source.getChain().setSType(WGPUSType.ShaderSourceWGSL);
             source.setCode(descriptor.source());
             shaderDescriptor.setNextInChain(source.getChain());
 
-            WGPUShaderModule shaderModule = new WGPUShaderModule();
+            WGPUShaderModule shaderModule = API.createWGPUShaderModule();
             try (WGPUCreationErrors.Scope errors = creationErrors != null ? creationErrors.begin("shader module") : null) {
                 device.createShaderModule(shaderDescriptor, shaderModule);
                 WGPUCreationErrors.check(errors);
@@ -797,7 +781,7 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
             WGPUCreationErrors creationErrors, RenderPipelineDescriptor descriptor, WGPUShaderModuleHandle shaderModule) {
         try (RenderPipelineInputs inputs = createRenderPipelineInputs(device, domain, creationErrors, descriptor, shaderModule);
                 WGPUCreationErrors.Scope errors = creationErrors != null ? creationErrors.begin("render pipeline") : null) {
-            WGPURenderPipeline pipeline = new WGPURenderPipeline();
+            WGPURenderPipeline pipeline = API.createWGPURenderPipeline();
             try {
                 device.createRenderPipeline(inputs.descriptor, pipeline);
                 WGPUCreationErrors.check(errors);
@@ -863,24 +847,20 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
         NativeInputs inputs = new NativeInputs();
         try {
             ShaderRenderBindings resourceBindings = ShaderRenderBindings.from(descriptor);
-            WGPUVectorColorTargetState colorTargets = inputs.own(new WGPUVectorColorTargetState());
+            WGPUVectorColorTargetState colorTargets = inputs.own(API.createWGPUVectorColorTargetState(), WGPUVectorColorTargetState::dispose);
             for (ColorTargetState target : descriptor.colorTargets()) {
-                WGPUColorTargetState nativeTarget = inputs.own(new WGPUColorTargetState());
-                nativeTarget.setNextInChain(WGPUChainedStruct.NULL);
+                WGPUColorTargetState nativeTarget = inputs.own(API.createWGPUColorTargetState(), WGPUColorTargetState::dispose);
                 nativeTarget.setFormat(WGPUTextureFormats.toNative(target.format()));
-                nativeTarget.setBlend(target.blend() != null
-                        ? createBlendState(inputs, target.blend()) : WGPUBlendState.NULL);
+                if (target.blend() != null) nativeTarget.setBlend(createBlendState(inputs, target.blend()));
                 synchronized (WGPUColorWriteMask.class) {
                     nativeTarget.setWriteMask(toNativeColorWriteMask(target.writeMask()));
                 }
                 colorTargets.push_back(nativeTarget);
             }
 
-            WGPUFragmentState fragmentState = inputs.own(new WGPUFragmentState());
-            fragmentState.setNextInChain(WGPUChainedStruct.NULL);
+            WGPUFragmentState fragmentState = inputs.own(API.createWGPUFragmentState(), WGPUFragmentState::dispose);
             fragmentState.setModule(shaderModule.nativeModule());
             fragmentState.setEntryPoint(descriptor.fragmentEntryPoint());
-            fragmentState.setConstants(WGPUVectorConstantEntry.NULL);
             fragmentState.setTargets(colorTargets);
 
             WGPUBindGroupLayout textureBindGroupLayout = null;
@@ -896,7 +876,7 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
                             resourceBindings, i, descriptor.label());
                     WGPUCreationErrors.check(errors);
                 }
-                WGPUVectorBindGroupLayout bindGroupLayouts = inputs.own(new WGPUVectorBindGroupLayout());
+                WGPUVectorBindGroupLayout bindGroupLayouts = inputs.own(API.createWGPUVectorBindGroupLayout(), WGPUVectorBindGroupLayout::dispose);
                 for (int group = 0; group < resourceBindings.bindGroupCount(); group++) {
                     if (resourceBindings.textureSetIndex() == group) {
                         bindGroupLayouts.push_back(textureBindGroupLayout);
@@ -907,24 +887,20 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
                     }
                 }
 
-                WGPUPipelineLayoutDescriptor layoutDescriptor = inputs.own(new WGPUPipelineLayoutDescriptor());
-                layoutDescriptor.setNextInChain(WGPUChainedStruct.NULL);
+                WGPUPipelineLayoutDescriptor layoutDescriptor = inputs.own(API.createWGPUPipelineLayoutDescriptor(), WGPUPipelineLayoutDescriptor::dispose);
                 layoutDescriptor.setLabel(descriptor.label() + " layout");
                 layoutDescriptor.setBindGroupLayouts(bindGroupLayouts);
 
-                pipelineLayout = new WGPUPipelineLayout();
+                pipelineLayout = API.createWGPUPipelineLayout();
                 device.createPipelineLayout(layoutDescriptor, pipelineLayout);
                 WGPUCreationErrors.check(errors);
 
-                WGPURenderPipelineDescriptor pipelineDescriptor = inputs.own(new WGPURenderPipelineDescriptor());
-                pipelineDescriptor.setNextInChain(WGPUChainedStruct.NULL);
+                WGPURenderPipelineDescriptor pipelineDescriptor = inputs.own(API.createWGPURenderPipelineDescriptor(), WGPURenderPipelineDescriptor::dispose);
                 pipelineDescriptor.setLabel(descriptor.label());
                 pipelineDescriptor.getVertex().setModule(shaderModule.nativeModule());
                 pipelineDescriptor.getVertex().setEntryPoint(descriptor.vertexEntryPoint());
-                pipelineDescriptor.getVertex().setConstants(WGPUVectorConstantEntry.NULL);
                 pipelineDescriptor.getVertex().setBuffers(createVertexBuffers(inputs, descriptor.vertexLayouts()));
                 PrimitiveState primitive = descriptor.primitiveState();
-                pipelineDescriptor.getPrimitive().setNextInChain(WGPUChainedStruct.NULL);
                 pipelineDescriptor.getPrimitive().setTopology(toNative(primitive.topology()));
                 pipelineDescriptor.getPrimitive().setStripIndexFormat(WGPUIndexFormat.Undefined);
                 pipelineDescriptor.getPrimitive().setFrontFace(switch (primitive.frontFace()) {
@@ -937,9 +913,9 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
                     case BACK -> WGPUCullMode.Back;
                 });
                 pipelineDescriptor.setFragment(fragmentState);
-                pipelineDescriptor.setDepthStencil(createDepthStencilState(inputs, descriptor));
+                WGPUDepthStencilState depth = createDepthStencilState(inputs, descriptor);
+                if (depth != null) pipelineDescriptor.setDepthStencil(depth);
                 MultisampleState multisample = descriptor.multisampleState();
-                pipelineDescriptor.getMultisample().setNextInChain(WGPUChainedStruct.NULL);
                 pipelineDescriptor.getMultisample().setCount(multisample.count());
                 pipelineDescriptor.getMultisample().setMask(multisample.mask());
                 pipelineDescriptor.getMultisample().setAlphaToCoverageEnabled(
@@ -976,31 +952,27 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
         NativeResourceLayouts nativeResources = null;
         WGPUPipelineLayout pipelineLayout = null;
         WGPUComputePipeline pipeline = null;
-        try {
-            nativeResources = createResourceLayouts(resourceLayout, descriptor.label());
-            WGPUVectorBindGroupLayout groupLayouts = WGPUVectorBindGroupLayout.obtain();
+        try (NativeInputs inputs = new NativeInputs()) {
+            nativeResources = createResourceLayouts(inputs, resourceLayout, descriptor.label());
+            WGPUVectorBindGroupLayout groupLayouts = inputs.own(API.createWGPUVectorBindGroupLayout(), WGPUVectorBindGroupLayout::dispose);
             for (WGPUBindGroupLayout groupLayout : nativeResources.layouts) {
                 groupLayouts.push_back(groupLayout);
             }
 
-            WGPUPipelineLayoutDescriptor layoutDescriptor = WGPUPipelineLayoutDescriptor.obtain();
-            layoutDescriptor.setNextInChain(WGPUChainedStruct.NULL);
+            WGPUPipelineLayoutDescriptor layoutDescriptor = inputs.own(API.createWGPUPipelineLayoutDescriptor(), WGPUPipelineLayoutDescriptor::dispose);
             layoutDescriptor.setLabel(descriptor.label() + " layout");
             layoutDescriptor.setBindGroupLayouts(groupLayouts);
-            pipelineLayout = new WGPUPipelineLayout();
+            pipelineLayout = API.createWGPUPipelineLayout();
             context.nativeDevice().createPipelineLayout(layoutDescriptor, pipelineLayout);
 
             WGPUComputePipelineDescriptor nativeDescriptor =
-                    WGPUComputePipelineDescriptor.obtain();
-            nativeDescriptor.setNextInChain(WGPUChainedStruct.NULL);
+                    inputs.own(API.createWGPUComputePipelineDescriptor(), WGPUComputePipelineDescriptor::dispose);
             nativeDescriptor.setLabel(descriptor.label());
             nativeDescriptor.setLayout(pipelineLayout);
-            nativeDescriptor.getCompute().setNextInChain(WGPUChainedStruct.NULL);
             nativeDescriptor.getCompute().setModule(shaderModule.nativeModule());
             nativeDescriptor.getCompute().setEntryPoint(descriptor.entryPoint());
-            nativeDescriptor.getCompute().setConstants(WGPUVectorConstantEntry.NULL);
 
-            pipeline = new WGPUComputePipeline();
+            pipeline = API.createWGPUComputePipeline();
             context.nativeDevice().createComputePipeline(nativeDescriptor, pipeline);
             if (!pipeline.isValid()) {
                 throw new FdxException("Could not create WGPU compute pipeline");
@@ -1015,7 +987,7 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
         }
     }
 
-    private NativeResourceLayouts createResourceLayouts(
+    private NativeResourceLayouts createResourceLayouts(NativeInputs inputs,
             ShaderResourceLayout layout, String label) {
         int groupCount = 0;
         for (int i = 0; i < layout.bindingCount(); i++) {
@@ -1026,21 +998,20 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
         try {
             for (int group = 0; group < groupCount; group++) {
                 WGPUVectorBindGroupLayoutEntry entries =
-                        WGPUVectorBindGroupLayoutEntry.obtain();
+                        inputs.own(API.createWGPUVectorBindGroupLayoutEntry(), WGPUVectorBindGroupLayoutEntry::dispose);
                 for (int i = 0; i < layout.bindingCount(); i++) {
                     ShaderBinding binding = layout.binding(i);
                     if (binding.group() != group) {
                         continue;
                     }
                     usedGroups[group] = true;
-                    entries.push_back(createResourceLayoutEntry(binding));
+                    entries.push_back(createResourceLayoutEntry(inputs, binding));
                 }
                 WGPUBindGroupLayoutDescriptor descriptor =
-                        WGPUBindGroupLayoutDescriptor.obtain();
-                descriptor.setNextInChain(WGPUChainedStruct.NULL);
+                        inputs.own(API.createWGPUBindGroupLayoutDescriptor(), WGPUBindGroupLayoutDescriptor::dispose);
                 descriptor.setLabel(label + " resource group " + group);
                 descriptor.setEntries(entries);
-                WGPUBindGroupLayout nativeLayout = new WGPUBindGroupLayout();
+                WGPUBindGroupLayout nativeLayout = API.createWGPUBindGroupLayout();
                 context.nativeDevice().createBindGroupLayout(descriptor, nativeLayout);
                 if (!nativeLayout.isValid()) {
                     throw new FdxException("Could not create WGPU bind group layout " + group);
@@ -1058,21 +1029,19 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
         }
     }
 
-    private WGPUBindGroupLayoutEntry createResourceLayoutEntry(ShaderBinding binding) {
+    private WGPUBindGroupLayoutEntry createResourceLayoutEntry(NativeInputs inputs, ShaderBinding binding) {
         if (binding.bindingArrayCount() != ShaderBinding.ABSENT) {
             throw new FdxException("WGPU resource binding arrays are not exposed yet: "
                     + binding.name());
         }
-        WGPUBindGroupLayoutEntry entry = WGPUBindGroupLayoutEntry.obtain();
-        entry.setNextInChain(WGPUChainedStruct.NULL);
+        WGPUBindGroupLayoutEntry entry = inputs.own(API.createWGPUBindGroupLayoutEntry(), WGPUBindGroupLayoutEntry::dispose);
         entry.setBinding(binding.binding());
         synchronized (WGPUShaderStage.class) {
             entry.setVisibility(toNative(binding.visibility()));
         }
         switch (binding.resourceKind()) {
             case UNIFORM_BUFFER, STORAGE_BUFFER -> {
-                WGPUBufferBindingLayout buffer = WGPUBufferBindingLayout.obtain();
-                buffer.setNextInChain(WGPUChainedStruct.NULL);
+                WGPUBufferBindingLayout buffer = inputs.own(API.createWGPUBufferBindingLayout(), WGPUBufferBindingLayout::dispose);
                 buffer.setType(binding.resourceKind() == ShaderResourceKind.UNIFORM_BUFFER
                         ? WGPUBufferBindingType.Uniform
                         : binding.access() == ShaderResourceAccess.READ
@@ -1083,15 +1052,13 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
                 entry.setBuffer(buffer);
             }
             case SAMPLER -> {
-                WGPUSamplerBindingLayout sampler = WGPUSamplerBindingLayout.obtain();
-                sampler.setNextInChain(WGPUChainedStruct.NULL);
+                WGPUSamplerBindingLayout sampler = inputs.own(API.createWGPUSamplerBindingLayout(), WGPUSamplerBindingLayout::dispose);
                 sampler.setType(toNative(binding.samplerKind()));
                 entry.setSampler(sampler);
             }
             case SAMPLED_TEXTURE, MULTISAMPLED_TEXTURE,
                     DEPTH_TEXTURE, DEPTH_MULTISAMPLED_TEXTURE -> {
-                WGPUTextureBindingLayout texture = WGPUTextureBindingLayout.obtain();
-                texture.setNextInChain(WGPUChainedStruct.NULL);
+                WGPUTextureBindingLayout texture = inputs.own(API.createWGPUTextureBindingLayout(), WGPUTextureBindingLayout::dispose);
                 texture.setSampleType(binding.resourceKind() == ShaderResourceKind.DEPTH_TEXTURE
                         || binding.resourceKind() == ShaderResourceKind.DEPTH_MULTISAMPLED_TEXTURE
                                 ? WGPUTextureSampleType.Depth
@@ -1105,8 +1072,7 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
             }
             case STORAGE_TEXTURE -> {
                 WGPUStorageTextureBindingLayout texture =
-                        WGPUStorageTextureBindingLayout.obtain();
-                texture.setNextInChain(WGPUChainedStruct.NULL);
+                        inputs.own(API.createWGPUStorageTextureBindingLayout(), WGPUStorageTextureBindingLayout::dispose);
                 texture.setAccess(toNative(binding.access()));
                 texture.setFormat(WGPUTextureFormats.toNative(
                         WGPUTextureFormats.toCommon(binding.storageFormat())));
@@ -1127,11 +1093,10 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
         if (bindings.sampledTextureCount() <= 0 && bindings.samplerCount() <= 0) {
             return null;
         }
-        WGPUVectorBindGroupLayoutEntry entries = inputs.own(new WGPUVectorBindGroupLayoutEntry());
+        WGPUVectorBindGroupLayoutEntry entries = inputs.own(API.createWGPUVectorBindGroupLayoutEntry(), WGPUVectorBindGroupLayoutEntry::dispose);
 
         for (int slot = 0; slot < bindings.sampledTextureCount(); slot++) {
-            WGPUBindGroupLayoutEntry textureEntry = inputs.own(new WGPUBindGroupLayoutEntry());
-            textureEntry.setNextInChain(WGPUChainedStruct.NULL);
+            WGPUBindGroupLayoutEntry textureEntry = inputs.own(API.createWGPUBindGroupLayoutEntry(), WGPUBindGroupLayoutEntry::dispose);
             textureEntry.setBinding(bindings.reflected()
                     ? bindings.texture(slot).binding() : slot * 2);
             synchronized (WGPUShaderStage.class) {
@@ -1140,7 +1105,6 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
             }
             // Default nested-layout constructors use shared native storage; borrow this entry's field.
             WGPUTextureBindingLayout textureLayout = textureEntry.getTexture();
-            textureLayout.setNextInChain(WGPUChainedStruct.NULL);
             textureLayout.setSampleType(bindings.reflected()
                     ? toNative(bindings.texture(slot).textureSampleType())
                     : WGPUTextureSampleType.Float);
@@ -1156,8 +1120,7 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
 
         }
         for (int slot = 0; slot < bindings.samplerCount(); slot++) {
-            WGPUBindGroupLayoutEntry samplerEntry = inputs.own(new WGPUBindGroupLayoutEntry());
-            samplerEntry.setNextInChain(WGPUChainedStruct.NULL);
+            WGPUBindGroupLayoutEntry samplerEntry = inputs.own(API.createWGPUBindGroupLayoutEntry(), WGPUBindGroupLayoutEntry::dispose);
             samplerEntry.setBinding(bindings.reflected()
                     ? bindings.sampler(slot).binding() : slot * 2 + 1);
             synchronized (WGPUShaderStage.class) {
@@ -1165,18 +1128,16 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
                         ? toNative(bindings.sampler(slot).visibility()) : WGPUShaderStage.Fragment);
             }
             WGPUSamplerBindingLayout samplerLayout = samplerEntry.getSampler();
-            samplerLayout.setNextInChain(WGPUChainedStruct.NULL);
             samplerLayout.setType(bindings.reflected()
                     ? toNative(bindings.sampler(slot).samplerKind())
                     : WGPUSamplerBindingType.Filtering);
             entries.push_back(samplerEntry);
         }
 
-        WGPUBindGroupLayoutDescriptor descriptor = inputs.own(new WGPUBindGroupLayoutDescriptor());
-        descriptor.setNextInChain(WGPUChainedStruct.NULL);
+        WGPUBindGroupLayoutDescriptor descriptor = inputs.own(API.createWGPUBindGroupLayoutDescriptor(), WGPUBindGroupLayoutDescriptor::dispose);
         descriptor.setLabel(label + " texture bind group layout");
         descriptor.setEntries(entries);
-        WGPUBindGroupLayout bindGroupLayout = new WGPUBindGroupLayout();
+        WGPUBindGroupLayout bindGroupLayout = API.createWGPUBindGroupLayout();
         try {
             device.createBindGroupLayout(descriptor, bindGroupLayout);
             return bindGroupLayout;
@@ -1189,28 +1150,25 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
 
     private static WGPUBindGroupLayout createUniformBindGroupLayout(WGPUDevice device, NativeInputs inputs,
             ShaderRenderBindings bindings, int uniformIndex, String label) {
-        WGPUVectorBindGroupLayoutEntry entries = inputs.own(new WGPUVectorBindGroupLayoutEntry());
+        WGPUVectorBindGroupLayoutEntry entries = inputs.own(API.createWGPUVectorBindGroupLayoutEntry(), WGPUVectorBindGroupLayoutEntry::dispose);
 
         ShaderBinding binding = bindings.uniformBuffer(uniformIndex);
-        WGPUBindGroupLayoutEntry uniformEntry = inputs.own(new WGPUBindGroupLayoutEntry());
-        uniformEntry.setNextInChain(WGPUChainedStruct.NULL);
+        WGPUBindGroupLayoutEntry uniformEntry = inputs.own(API.createWGPUBindGroupLayoutEntry(), WGPUBindGroupLayoutEntry::dispose);
         uniformEntry.setBinding(binding.binding());
         synchronized (WGPUShaderStage.class) {
             uniformEntry.setVisibility(toNative(binding.visibility()));
         }
         WGPUBufferBindingLayout uniformLayout = uniformEntry.getBuffer();
-        uniformLayout.setNextInChain(WGPUChainedStruct.NULL);
         uniformLayout.setType(WGPUBufferBindingType.Uniform);
         uniformLayout.setHasDynamicOffset(1);
         uniformLayout.setMinBindingSize(bindings.uniformByteCount(uniformIndex));
         entries.push_back(uniformEntry);
 
-        WGPUBindGroupLayoutDescriptor descriptor = inputs.own(new WGPUBindGroupLayoutDescriptor());
-        descriptor.setNextInChain(WGPUChainedStruct.NULL);
+        WGPUBindGroupLayoutDescriptor descriptor = inputs.own(API.createWGPUBindGroupLayoutDescriptor(), WGPUBindGroupLayoutDescriptor::dispose);
         descriptor.setLabel(label + " uniform bind group layout "
                 + binding.group());
         descriptor.setEntries(entries);
-        WGPUBindGroupLayout bindGroupLayout = new WGPUBindGroupLayout();
+        WGPUBindGroupLayout bindGroupLayout = API.createWGPUBindGroupLayout();
         try {
             device.createBindGroupLayout(descriptor, bindGroupLayout);
             return bindGroupLayout;
@@ -1226,14 +1184,13 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
         DepthStencilState state = descriptor.depthStencilState();
         if (state == null) {
             var targets = descriptor.renderTargetLayout();
-            if (!targets.hasDepthStencil()) return WGPUDepthStencilState.NULL;
+            if (!targets.hasDepthStencil()) return null;
             // WebGPU matches attachment formats even for draws that bypass the depth test.
             state = DepthStencilState.builder(targets.depthStencilFormat())
                     .depthCompare(CompareFunction.ALWAYS).depthWriteEnabled(false)
                     .stencil(null, null, 0, 0).build();
         }
-        WGPUDepthStencilState depthStencilState = inputs.own(new WGPUDepthStencilState());
-        depthStencilState.setNextInChain(WGPUChainedStruct.NULL);
+        WGPUDepthStencilState depthStencilState = inputs.own(API.createWGPUDepthStencilState(), WGPUDepthStencilState::dispose);
         depthStencilState.setFormat(WGPUTextureFormats.toNative(state.format()));
         depthStencilState.setDepthWriteEnabled(state.depthWriteEnabled()
                 ? WGPUOptionalBool.True
@@ -1250,7 +1207,7 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
     }
 
     private static WGPUBlendState createBlendState(NativeInputs inputs, BlendState state) {
-        WGPUBlendState blend = inputs.own(new WGPUBlendState());
+        WGPUBlendState blend = inputs.own(API.createWGPUBlendState(), WGPUBlendState::dispose);
         setBlendComponent(blend.getColor(), state.color());
         setBlendComponent(blend.getAlpha(), state.alpha());
         return blend;
@@ -1329,7 +1286,7 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
     }
 
     private static WGPUVectorVertexBufferLayout createVertexBuffers(NativeInputs inputs, VertexLayout[] layouts) {
-        WGPUVectorVertexBufferLayout vertexBuffers = inputs.own(new WGPUVectorVertexBufferLayout());
+        WGPUVectorVertexBufferLayout vertexBuffers = inputs.own(API.createWGPUVectorVertexBufferLayout(), WGPUVectorVertexBufferLayout::dispose);
         vertexBuffers.clear();
         if (layouts == null || layouts.length == 0) {
             return vertexBuffers;
@@ -1337,18 +1294,18 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
 
         for (int layoutIndex = 0; layoutIndex < layouts.length; layoutIndex++) {
             VertexLayout layout = layouts[layoutIndex];
-            WGPUVectorVertexAttribute nativeAttributes = inputs.own(new WGPUVectorVertexAttribute());
+            WGPUVectorVertexAttribute nativeAttributes = inputs.own(API.createWGPUVectorVertexAttribute(), WGPUVectorVertexAttribute::dispose);
             nativeAttributes.clear();
             for (int i = 0; i < layout.attributeCount(); i++) {
                 VertexAttribute attribute = layout.attribute(i);
-                WGPUVertexAttribute nativeAttribute = inputs.own(new WGPUVertexAttribute());
+                WGPUVertexAttribute nativeAttribute = inputs.own(API.createWGPUVertexAttribute(), WGPUVertexAttribute::dispose);
                 nativeAttribute.setShaderLocation(attribute.location());
                 nativeAttribute.setOffset(attribute.offset());
                 nativeAttribute.setFormat(toNative(attribute.format()));
                 nativeAttributes.push_back(nativeAttribute);
             }
 
-            WGPUVertexBufferLayout nativeLayout = inputs.own(new WGPUVertexBufferLayout());
+            WGPUVertexBufferLayout nativeLayout = inputs.own(API.createWGPUVertexBufferLayout(), WGPUVertexBufferLayout::dispose);
             nativeLayout.setArrayStride(layout.arrayStride());
             nativeLayout.setStepMode(layout.stepMode() == VertexStepMode.INSTANCE
                     ? WGPUVertexStepMode.Instance
@@ -1509,17 +1466,17 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
 
     private static final class NativeInputs implements AutoCloseable {
         // Vectors and pointed-to descriptors remain alive through native creation, then close together.
-        private final ArrayList<NativeObject> owned = new ArrayList<>();
+        private final ArrayList<Runnable> owned = new ArrayList<>();
 
-        <T extends NativeObject> T own(T value) {
-            owned.add(value);
+        <T> T own(T value, Consumer<T> dispose) {
+            owned.add(() -> dispose.accept(value));
             return value;
         }
 
         @Override
         public void close() {
             WGPUCleanup cleanup = new WGPUCleanup();
-            for (int i = owned.size() - 1; i >= 0; i--) cleanup.run(owned.get(i)::dispose);
+            for (int i = owned.size() - 1; i >= 0; i--) cleanup.run(owned.get(i));
             owned.clear();
             cleanup.throwIfFailed();
         }
@@ -1553,13 +1510,13 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
 
     @Override
     public ShaderTargetSupport shaderTargetSupport() {
-        return WGPU.getPlatformType() == WGPUPlatformType.WGPU_Web
+        return API.getPlatformType() == WGPUPlatformType.WGPU_Web
                 ? ShaderTargetSupport.of(ShaderTargetEnvironments.WEBGPU_WGSL_1)
                 : ShaderTargetSupport.of(ShaderTargetEnvironments.WGPU_WGSL_1);
     }
 
     private static ShaderTarget shaderTarget() {
-        return WGPU.getPlatformType() == WGPUPlatformType.WGPU_Web
+        return API.getPlatformType() == WGPUPlatformType.WGPU_Web
                 ? ShaderTarget.WEBGPU_WGSL : ShaderTarget.WGPU_WGSL;
     }
 

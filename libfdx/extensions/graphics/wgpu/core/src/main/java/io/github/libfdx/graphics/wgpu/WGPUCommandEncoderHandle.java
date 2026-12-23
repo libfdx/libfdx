@@ -1,15 +1,11 @@
 package io.github.libfdx.graphics.wgpu;
 
-import com.github.xpenatan.webgpu.WGPUChainedStruct;
 import com.github.xpenatan.webgpu.WGPUComputePassDescriptor;
 import com.github.xpenatan.webgpu.WGPULoadOp;
-import com.github.xpenatan.webgpu.WGPUQuerySet;
 import com.github.xpenatan.webgpu.WGPURenderPassColorAttachment;
 import com.github.xpenatan.webgpu.WGPURenderPassDepthStencilAttachment;
 import com.github.xpenatan.webgpu.WGPURenderPassDescriptor;
-import com.github.xpenatan.webgpu.WGPURenderPassEncoder;
 import com.github.xpenatan.webgpu.WGPUStoreOp;
-import com.github.xpenatan.webgpu.WGPUTextureView;
 import com.github.xpenatan.webgpu.WGPUVectorRenderPassColorAttachment;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.core.ProviderId;
@@ -64,12 +60,12 @@ final class WGPUCommandEncoderHandle implements CommandEncoder {
         int renderTargetWidth = 0;
         int renderTargetHeight = 0;
 
-        WGPURenderPassDescriptor passDescriptor = WGPURenderPassDescriptor.obtain();
-        passDescriptor.setNextInChain(WGPUChainedStruct.NULL);
+        WGPURenderPassDescriptor passDescriptor = context.scratch.renderPassDescriptor;
+        passDescriptor.reset();
         passDescriptor.setLabel(descriptor.label());
-        passDescriptor.setOcclusionQuerySet(WGPUQuerySet.NULL);
 
-        WGPUVectorRenderPassColorAttachment colorAttachments = WGPUVectorRenderPassColorAttachment.obtain();
+        WGPUVectorRenderPassColorAttachment colorAttachments = context.scratch.vectorRenderPassColorAttachment;
+        colorAttachments.clear();
         for (int i = 0; i < attachments.length; i++) {
             RenderPassColorAttachment attachment = attachments[i];
             WGPUTextureViewHandle view = WGPUResources.requireTextureView(
@@ -85,11 +81,9 @@ final class WGPUCommandEncoderHandle implements CommandEncoder {
             retainedTargetCount = retainAttachment(view, retainedTargets,
                     retainedTargetCount, "Color attachment " + i);
 
-            WGPURenderPassColorAttachment nativeAttachment =
-                    WGPURenderPassColorAttachment.obtain();
-            nativeAttachment.setNextInChain(WGPUChainedStruct.NULL);
+            WGPURenderPassColorAttachment nativeAttachment = context.scratch.renderPassColorAttachment;
+            nativeAttachment.reset();
             nativeAttachment.setView(view.nativeView());
-            nativeAttachment.setResolveTarget(WGPUTextureView.NULL);
             if (attachment.resolveView() != null) {
                 WGPUTextureViewHandle resolve = WGPUResources.requireTextureView(
                         attachment.resolveView(), context,
@@ -111,10 +105,8 @@ final class WGPUCommandEncoderHandle implements CommandEncoder {
                     ? WGPUStoreOp.Store : WGPUStoreOp.Discard);
             nativeAttachment.setDepthSlice(-1);
             if (attachment.loadOp().isClear()) {
-                nativeAttachment.getClearValue().setR(attachment.loadOp().red());
-                nativeAttachment.getClearValue().setG(attachment.loadOp().green());
-                nativeAttachment.getClearValue().setB(attachment.loadOp().blue());
-                nativeAttachment.getClearValue().setA(attachment.loadOp().alpha());
+                context.scratch.clearValue.setColor(attachment.loadOp().red(), attachment.loadOp().green(),
+                        attachment.loadOp().blue(), attachment.loadOp().alpha());
             }
             colorAttachments.push_back(nativeAttachment);
         }
@@ -135,7 +127,7 @@ final class WGPUCommandEncoderHandle implements CommandEncoder {
             }
             retainedTargetCount = retainAttachment(view, retainedTargets,
                     retainedTargetCount, "Depth/stencil attachment");
-            WGPURenderPassDepthStencilAttachment depthAttachment = WGPURenderPassDepthStencilAttachment.obtain();
+            WGPURenderPassDepthStencilAttachment depthAttachment = context.scratch.renderPassDepthStencilAttachment;
             depthAttachment.setView(view.nativeView());
             depthAttachment.setDepthLoadOp(explicitDepth.depthLoadOp().isClear()
                     ? WGPULoadOp.Clear : WGPULoadOp.Load);
@@ -158,8 +150,7 @@ final class WGPUCommandEncoderHandle implements CommandEncoder {
             }
             passDescriptor.setDepthStencilAttachment(depthAttachment);
         } else if (descriptor.depthEnabled()) {
-            WGPURenderPassDepthStencilAttachment depthAttachment =
-                    WGPURenderPassDepthStencilAttachment.obtain();
+            WGPURenderPassDepthStencilAttachment depthAttachment = context.scratch.renderPassDepthStencilAttachment;
             depthAttachment.setView(context.depthTextureView(renderTargetWidth,
                     renderTargetHeight, declared.targetLayout().sampleCount()));
             depthAttachment.setDepthLoadOp(descriptor.depthClearEnabled()
@@ -218,9 +209,7 @@ final class WGPUCommandEncoderHandle implements CommandEncoder {
         }
         context.device().capabilities().require(GraphicsFeature.COMPUTE);
         ensurePreviousPassEnded();
-        WGPUComputePassDescriptor nativeDescriptor =
-                WGPUComputePassDescriptor.obtain();
-        nativeDescriptor.setNextInChain(WGPUChainedStruct.NULL);
+        WGPUComputePassDescriptor nativeDescriptor = context.scratch.computePassDescriptor;
         nativeDescriptor.setLabel(descriptor.label());
         WGPUComputePass computePass = nextComputePass();
         context.frameEncoder().beginComputePass(nativeDescriptor,

@@ -1,8 +1,8 @@
 package io.github.libfdx.graphics.wgpu;
 
-import com.github.xpenatan.jParser.api.NativeObject;
+import static io.github.libfdx.graphics.wgpu.WGPUScratch.API;
+
 import com.github.xpenatan.webgpu.JWebGPULoader;
-import com.github.xpenatan.webgpu.WGPU;
 import com.github.xpenatan.webgpu.WGPUInstance;
 import com.github.xpenatan.webgpu.WGPUInstanceDescriptor;
 import io.github.libfdx.core.FdxException;
@@ -140,7 +140,7 @@ public final class WGPUProvider implements GraphicsAttachmentProvider {
                     if (createdSurface != null) {
                         cleanup.run(createdSurface.surface()::release);
                         cleanup.run(createdSurface.surface()::dispose);
-                        if (createdSurface.owner() instanceof NativeObject owner) cleanup.run(owner::dispose);
+                        if (createdSurface.owner() != null) cleanup.run(createdSurface.owner()::dispose);
                     }
                     if (sharedContext == null) {
                         cleanup.run(instance::release);
@@ -157,12 +157,12 @@ public final class WGPUProvider implements GraphicsAttachmentProvider {
 
     private static WGPUInstance createInstance(WGPUConfiguration configuration) {
         if (configuration.loaderBackend() != WGPULoaderBackend.WGPU || configuration.backend() == WGPUBackend.DEFAULT) {
-            return WGPU.setupInstance();
+            return API.createWGPUInstance();
         }
-        WGPUInstanceDescriptor descriptor = new WGPUInstanceDescriptor();
+        WGPUInstanceDescriptor descriptor = API.createWGPUInstanceDescriptor();
         try {
             descriptor.setBackendType(configuration.backend().toNative());
-            return WGPU.setupInstance(descriptor);
+            return API.createWGPUInstance(descriptor);
         } finally {
             descriptor.dispose();
         }

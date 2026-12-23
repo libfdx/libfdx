@@ -1,8 +1,10 @@
 package io.github.libfdx.graphics.wgpu;
 
+import static io.github.libfdx.graphics.wgpu.WGPUScratch.API;
+
 import com.github.xpenatan.webgpu.WGPUCallbackMode;
 import com.github.xpenatan.webgpu.WGPUCreatePipelineAsyncStatus;
-import com.github.xpenatan.webgpu.WGPUCreateRenderPipelineAsyncCallback;
+import com.github.xpenatan.webgpu.WGPUCreateRenderPipelineAsyncCallbackRegistration;
 import com.github.xpenatan.webgpu.WGPURenderPipeline;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.core.concurrent.FdxFuture;
@@ -101,7 +103,7 @@ final class WGPUWebPreparation extends WGPUPreparation {
         private ShaderModuleDescriptor source;
         private WGPUShaderModuleHandle module;
         private WGPUGraphicsDevice.RenderPipelineInputs inputs;
-        private WGPUCreateRenderPipelineAsyncCallback callback;
+        private WGPUCreateRenderPipelineAsyncCallbackRegistration callback;
         private WGPURenderPipelineHandle output;
         private Throwable failure;
         private boolean started, done, cancelled, finished, disposed, released;
@@ -190,14 +192,13 @@ final class WGPUWebPreparation extends WGPUPreparation {
                 module = acquireModule(source, refreshed);
                 inputs = WGPUGraphicsDevice.createRenderPipelineInputs(context.nativeDevice(), domain, null,
                         request.pipelineDescriptor(module), module);
-                callback = new WGPUCreateRenderPipelineAsyncCallback() {
-                    @Override
-                    protected void onCallback(WGPUCreatePipelineAsyncStatus status,
-                            WGPURenderPipeline pipeline, String message) {
-                        // Retire the native callback only after its C++ virtual call has returned.
-                        Window.setTimeout(() -> complete(status, pipeline, message), 0);
-                    }
-                };
+                callback = API.createWGPUCreateRenderPipelineAsyncCallbackRegistration();
+                callback.setCallback((status, borrowed, message) -> {
+                    // Transfer before the callback returns, then retire the registration off its stack.
+                    WGPURenderPipeline pipeline = API.createWGPURenderPipeline();
+                    if (status == WGPUCreatePipelineAsyncStatus.Success) pipeline.takeFrom(borrowed);
+                    Window.setTimeout(() -> complete(status, pipeline, message), 0);
+                });
                 trace.enter(ShaderPreparationPhase.PIPELINE);
                 pipelineStart = System.nanoTime();
                 context.nativeDevice().createRenderPipelineAsync(inputs.descriptor,

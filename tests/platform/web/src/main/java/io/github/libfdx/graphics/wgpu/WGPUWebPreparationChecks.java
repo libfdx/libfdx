@@ -1,9 +1,10 @@
 package io.github.libfdx.graphics.wgpu;
 
+import static io.github.libfdx.graphics.wgpu.WGPUScratch.API;
+
 import com.github.xpenatan.webgpu.WGPUCallbackMode;
-import com.github.xpenatan.webgpu.WGPUComputePipeline;
 import com.github.xpenatan.webgpu.WGPUComputePipelineDescriptor;
-import com.github.xpenatan.webgpu.WGPUCreateComputePipelineAsyncCallback;
+import com.github.xpenatan.webgpu.WGPUCreateComputePipelineAsyncCallbackRegistration;
 import com.github.xpenatan.webgpu.WGPUCreatePipelineAsyncStatus;
 import io.github.libfdx.core.concurrent.FdxFuture;
 import io.github.libfdx.graphics.GraphicsContext;
@@ -239,28 +240,25 @@ public final class WGPUWebPreparationChecks implements ShaderProvider {
     private void compute(boolean invalid) {
         WGPUShaderModuleHandle module = WGPUGraphicsDevice.createNativeShader(context.nativeDevice(),
                 context.resourceDomain(), null, source());
-        WGPUComputePipelineDescriptor descriptor = new WGPUComputePipelineDescriptor();
+        WGPUComputePipelineDescriptor descriptor = API.createWGPUComputePipelineDescriptor();
         descriptor.setLabel("browser compute callback");
         descriptor.getCompute().setModule(module.nativeModule());
         descriptor.getCompute().setEntryPoint(invalid ? "missingCompute" : "computeMain");
-        WGPUCreateComputePipelineAsyncCallback callback = new WGPUCreateComputePipelineAsyncCallback() {
-            @Override
-            protected void onCallback(WGPUCreatePipelineAsyncStatus status, WGPUComputePipeline pipeline, String message) {
-                Window.setTimeout(() -> {
-                    try {
-                        check(status == (invalid ? WGPUCreatePipelineAsyncStatus.ValidationError
-                                : WGPUCreatePipelineAsyncStatus.Success), "Compute callback status: " + status + " " + message);
-                        computes++;
-                    } finally {
-                        if (pipeline.isValid()) pipeline.release();
-                        pipeline.dispose();
-                        descriptor.dispose();
-                        module.dispose();
-                        dispose();
-                    }
-                }, 0);
-            }
-        };
+        WGPUCreateComputePipelineAsyncCallbackRegistration callback = API.createWGPUCreateComputePipelineAsyncCallbackRegistration();
+        callback.setCallback((status, pipeline, message) -> {
+            if (pipeline.isValid()) pipeline.release();
+            Window.setTimeout(() -> {
+                try {
+                    check(status == (invalid ? WGPUCreatePipelineAsyncStatus.ValidationError
+                            : WGPUCreatePipelineAsyncStatus.Success), "Compute callback status: " + status + " " + message);
+                    computes++;
+                } finally {
+                    descriptor.dispose();
+                    module.dispose();
+                    callback.dispose();
+                }
+            }, 0);
+        });
         context.nativeDevice().createComputePipelineAsync(descriptor, WGPUCallbackMode.AllowSpontaneous, callback);
     }
 

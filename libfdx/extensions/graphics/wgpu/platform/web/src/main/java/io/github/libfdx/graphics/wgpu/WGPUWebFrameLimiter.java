@@ -1,6 +1,8 @@
 package io.github.libfdx.graphics.wgpu;
 
-import com.github.xpenatan.webgpu.WGPUBufferMapCallback;
+import static io.github.libfdx.graphics.wgpu.WGPUScratch.API;
+
+import com.github.xpenatan.webgpu.WGPUBufferMapCallbackRegistration;
 import com.github.xpenatan.webgpu.WGPUCallbackMode;
 import com.github.xpenatan.webgpu.WGPUMapAsyncStatus;
 import com.github.xpenatan.webgpu.WGPUMapMode;
@@ -59,7 +61,7 @@ final class WGPUWebFrameLimiter {
 
     private static final class Marker {
         private final WGPUBufferAllocation buffer;
-        private final WGPUBufferMapCallback callback;
+        private final WGPUBufferMapCallbackRegistration callback;
         private boolean pending, closed;
         private long submittedAt;
         private WGPUMapAsyncStatus result;
@@ -73,17 +75,14 @@ final class WGPUWebFrameLimiter {
             try {
                 allocation = new WGPUBufferAllocation(domain, context.createReadbackBuffer(4, "libfdx frame completion"));
                 buffer = allocation;
-                callback = new WGPUBufferMapCallback() {
-                    @Override
-                    protected void onCallback(WGPUMapAsyncStatus status, String message) {
-                        result = status;
-                        error = message;
-                        pending = false;
-                        // Never delete the native callback on its own stack.
-                        if (closed) Window.setTimeout(Marker.this::release, 0);
-                    }
-
-                };
+                callback = API.createWGPUBufferMapCallbackRegistration();
+                callback.setCallback((status, message) -> {
+                    result = status;
+                    error = message;
+                    pending = false;
+                    // Never delete the native callback on its own stack.
+                    if (closed) Window.setTimeout(this::release, 0);
+                });
             } catch (RuntimeException | Error failure) {
                 var cleanup = new WGPUCleanup();
                 if (allocation != null) cleanup.run(allocation::retire);
@@ -101,7 +100,7 @@ final class WGPUWebFrameLimiter {
             submittedAt = now;
             pending = true;
             try {
-                buffer.nativeBuffer().mapAsync(WGPUMapMode.Read, 0, 4, WGPUCallbackMode.AllowSpontaneous, callback);
+                buffer.nativeBuffer().mapAsync(WGPUMapMode.Read, 0, 4, WGPUCallbackMode.AllowSpontaneous, callback).dispose();
             } catch (RuntimeException | Error failure) {
                 pending = false;
                 throw failure;

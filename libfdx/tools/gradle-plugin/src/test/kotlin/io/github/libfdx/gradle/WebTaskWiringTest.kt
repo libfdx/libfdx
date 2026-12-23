@@ -27,4 +27,32 @@ class WebTaskWiringTest {
         assertFalse(project.tasks.getByName(TeaVMPlugin.C_TASK_NAME).enabled)
     }
 
+    @Test
+    fun `web variants share the compiled game and package separate native dependencies`() {
+        val root = Files.createDirectories(Path.of("build/tmp/web-wiring").toAbsolutePath())
+        val project = ProjectBuilder.builder()
+            .withProjectDir(Files.createTempDirectory(root, "variants-").toFile())
+            .build() as ProjectInternal
+        project.pluginManager.apply(LibfdxGradlePlugin::class.java)
+        val standalone = project.files("wasm-standalone.jar")
+        val shared = project.files("wasm-shared.jar")
+        project.dependencies.add("runtimeOnly", standalone)
+        val extension = project.extensions.getByType(LibfdxExtension::class.java)
+        extension.wasm {
+            mainClass.set("example.WasmMain")
+            target("shared") {
+                replaceRuntime(standalone, shared, project.layout.buildDirectory.dir("shared"))
+            }
+        }
+        project.evaluate()
+
+        val base = project.tasks.getByName("libfdx_web_wasm_prepare_internal") as LibfdxWebAppTask
+        assertFalse("libfdx_web_wasm_shared_compile" in project.tasks.names)
+        val prepare = project.tasks.getByName("libfdx_web_wasm_shared_prepare") as LibfdxWebAppTask
+        assertTrue(standalone.singleFile in base.runtimeClasspath)
+        assertFalse(shared.singleFile in base.runtimeClasspath)
+        assertTrue(shared.singleFile in prepare.runtimeClasspath)
+        assertFalse(standalone.singleFile in prepare.runtimeClasspath)
+    }
+
 }

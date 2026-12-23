@@ -1,34 +1,40 @@
 package io.github.libfdx.graphics.wgpu.internal;
 
-import com.github.xpenatan.jParser.loader.JParserLibraryLoaderListener;
+import com.github.xpenatan.webgpu.JWebGPULoader;
 import io.github.libfdx.core.FdxException;
 import org.teavm.jso.JSBody;
 import org.teavm.jso.JSFunctor;
 import org.teavm.jso.JSObject;
 
-/** Promise completion for the browser's jParser module factories. */
+/** Load the published Wasm factory and its jParser registration on first WebGPU use. */
 public final class WebModuleInitialization {
     private WebModuleInitialization() {
     }
 
-    public static void initialize(String name, JParserLibraryLoaderListener listener) {
-        initialize(name, reason -> listener.onLoad(false, new FdxException("Could not initialize " + name + ": " + reason)));
+    public static void initialize(JWebGPULoader.OnLoad listener) {
+        loadScripts(() -> JWebGPULoader.init(listener),
+                reason -> listener.onLoad(false, new FdxException("Could not initialize jWebGPU: " + reason)));
     }
 
-    @JSBody(params = {"name", "fail"}, script = """
-            let pending;
-            try { pending = window[name](); }
-            catch (error) { fail(String(error)); return; }
-            Promise.resolve(pending).then(module => {
-                window[name] = module;
-                window[name + 'OnInit']();
-            }, error => fail(String(error)));
+    @JSBody(params = {"ready", "fail"}, script = """
+            if (!globalThis.libfdxWebGPU) {
+                globalThis.libfdxWebGPU = globalThis.jpLoad('scripts/')
+                        .catch(error => { delete globalThis.libfdxWebGPU; throw error; });
+            }
+            globalThis.libfdxWebGPU.then(() => ready(), error => fail(String(error)));
             """)
-    private static native void initialize(String name, Failure fail);
+    private static native void loadScripts(Ready ready, Failure fail);
+
+    @JSFunctor
+    private interface Ready extends JSObject {
+        void run();
+
+    }
 
     @JSFunctor
     private interface Failure extends JSObject {
         void accept(String reason);
 
     }
+
 }

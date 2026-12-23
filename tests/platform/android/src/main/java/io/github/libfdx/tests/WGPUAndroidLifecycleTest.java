@@ -3,7 +3,7 @@ package io.github.libfdx.tests;
 import io.github.libfdx.graphics.wgpu.*;
 import android.os.Handler;
 import android.os.Looper;
-import com.github.xpenatan.jParser.api.NativeObject;
+import com.github.xpenatan.jparser.api.NativeObject;
 import io.github.libfdx.Fdx;
 import io.github.libfdx.application.Application;
 import io.github.libfdx.application.ApplicationAdapter;

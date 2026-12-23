@@ -1,6 +1,7 @@
 package io.github.libfdx.graphics.wgpu;
 
-import com.github.xpenatan.webgpu.WGPU;
+import static io.github.libfdx.graphics.wgpu.WGPUScratch.API;
+
 import com.github.xpenatan.webgpu.WGPUDevice;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.core.concurrent.FdxFuture;
@@ -65,7 +66,7 @@ abstract class WGPUWorkerPreparation extends WGPUPreparation {
         owner = Thread.currentThread();
         cache = context.configuration().shaderCache();
         if (context.configuration().loaderBackend() == WGPULoaderBackend.DAWN) {
-            if (!WGPU.isDawnBackend()) throw new FdxException("Dawn preparation requires the Dawn native library");
+            if (!API.isDawnBackend()) throw new FdxException("Dawn preparation requires the Dawn native library");
             dawn = new WGPUDawnPipelines(context);
         }
         capabilities = new ShaderPreparationCapabilities(ShaderPreparationCapabilities.Execution.WORKERS,

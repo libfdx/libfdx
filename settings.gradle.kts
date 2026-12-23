@@ -1,9 +1,6 @@
 import java.util.Properties
 
 pluginManagement {
-    includeBuild("build-logic")
-    includeBuild("libfdx/tools/gradle-plugin")
-
     repositories {
         google {
             content {
@@ -19,38 +16,6 @@ pluginManagement {
         maven {
             url = uri("https://central.sonatype.com/repository/maven-snapshots/")
             mavenContent { snapshotsOnly() }
-        }
-    }
-}
-
-val localProperties = Properties()
-providers.fileContents(layout.settingsDirectory.file("local.properties")).asText.orNull?.let { contents ->
-    localProperties.load(contents.reader())
-}
-
-fun settingsProperty(name: String): String? =
-    gradle.startParameter.projectProperties[name]
-        ?: localProperties.getProperty(name)
-        ?: providers.gradleProperty(name).orNull
-
-// Use the compiler checkout directly; no Maven publication is needed while developing it.
-val configuredJNativeDir = settingsProperty("jnative.dir")
-val jnativeCheckout = configuredJNativeDir ?: "../jNative"
-val useLocalJNative = settingsProperty("jnative.local")?.toBoolean()
-    ?: (configuredJNativeDir != null || file(jnativeCheckout).isDirectory)
-if (useLocalJNative) {
-    includeBuild(jnativeCheckout) {
-        name = "jnative"
-        dependencySubstitution {
-            substitute(module("com.github.xpenatan.jNative:jnative-api")).using(project(":jNative:api"))
-            substitute(module("com.github.xpenatan.jNative:jnative-core")).using(project(":jNative:core"))
-            substitute(module("com.github.xpenatan.jNative:jnative-compiler")).using(project(":jNative:compiler"))
-            substitute(module("com.github.xpenatan.jNative:jnative-backend-cpp")).using(project(":jNative:backend:cpp"))
-            substitute(module("com.github.xpenatan.jNative:jnative-toolchain-cmake")).using(project(":jNative:toolchain:cmake"))
-            substitute(module("com.github.xpenatan.jNative:jnative-runtime")).using(project(":jNative:runtime"))
-            substitute(module("com.github.xpenatan.jNative:jnative-interop")).using(project(":jNative:interop"))
-            substitute(module("com.github.xpenatan.jNative:jnative-classlib")).using(project(":jNative:classlib"))
-            substitute(module("com.github.xpenatan.jNative:jnative-cli")).using(project(":jNative:cli"))
         }
     }
 }
@@ -169,3 +134,69 @@ include(":samples:graphics:shader-graph:core")
 include(":samples:graphics:shader-graph:platform:desktop")
 include(":samples:graphics:shader-graph:platform:web")
 include(":samples:graphics:shader-graph:platform:android")
+
+includeBuild("build-logic")
+includeBuild("libfdx/tools/gradle-plugin")
+
+val localProperties = Properties()
+providers.fileContents(layout.settingsDirectory.file("local.properties")).asText.orNull?.let { contents ->
+    localProperties.load(contents.reader())
+}
+
+fun settingsProperty(name: String): String? =
+    gradle.startParameter.projectProperties[name]
+        ?: localProperties.getProperty(name)
+        ?: providers.gradleProperty(name).orNull
+
+val configuredJNativeDir = settingsProperty("jnative.dir")
+val jnativeCheckout = configuredJNativeDir ?: "../jNative"
+val useLocalJNative = settingsProperty("jnative.local")?.toBoolean()
+    ?: (configuredJNativeDir != null || file(jnativeCheckout).isDirectory)
+if (useLocalJNative) {
+    includeBuild(jnativeCheckout) {
+        name = "jnative"
+        dependencySubstitution {
+            val group = "com.github.xpenatan.jNative"
+            substitute(module("$group:jnative-api")).using(project(":jNative:api"))
+            substitute(module("$group:jnative-core")).using(project(":jNative:core"))
+            substitute(module("$group:jnative-compiler")).using(project(":jNative:compiler"))
+            substitute(module("$group:jnative-backend-cpp")).using(project(":jNative:backend:cpp"))
+            substitute(module("$group:jnative-toolchain-cmake")).using(project(":jNative:toolchain:cmake"))
+            substitute(module("$group:jnative-runtime")).using(project(":jNative:runtime"))
+            substitute(module("$group:jnative-interop")).using(project(":jNative:interop"))
+            substitute(module("$group:jnative-substitution")).using(project(":jNative:substitution"))
+            substitute(module("$group:jnative-substitution-processor")).using(project(":jNative:substitution-processor"))
+            substitute(module("$group:jnative-classlib")).using(project(":jNative:classlib"))
+            substitute(module("$group:jnative-cli")).using(project(":jNative:cli"))
+        }
+    }
+}
+
+if (settingsProperty("jparser.local").toBoolean()) {
+    includeBuild(settingsProperty("jparser.dir") ?: "../jParser") {
+        name = "jParser"
+        dependencySubstitution {
+            val group = "com.github.xpenatan.jParser"
+            substitute(module("$group:$group.gradle.plugin")).using(project(":gradle-plugin"))
+            substitute(module("$group:gen-build-tool")).using(project(":jParser:gen:gen-build-tool"))
+            substitute(module("$group:api-core")).using(project(":jParser:api:api-core"))
+            substitute(module("$group:loader-core")).using(project(":jParser:loader:loader-core"))
+            substitute(module("$group:loader-web")).using(project(":jParser:loader:loader-web"))
+            substitute(module("$group:jvm")).using(project(":jParser:runtime:core"))
+        }
+    }
+}
+
+if (settingsProperty("jwebgpu.local").toBoolean()) {
+    includeBuild(settingsProperty("jwebgpu.dir") ?: "../jWebGPU") {
+        name = "jWebGPU"
+        dependencySubstitution {
+            val group = "com.github.xpenatan.jWebGPU"
+            substitute(module("$group:webgpu-core")).using(project(":webgpu:core"))
+            // Desktop and Android load their local native JARs from the binding build directories.
+            substitute(module("$group:webgpu-jni")).using(project(":webgpu:bindings:jni")).withoutArtifactSelectors()
+            substitute(module("$group:webgpu-ffm")).using(project(":webgpu:bindings:ffm")).withoutArtifactSelectors()
+            substitute(module("$group:webgpu-web")).using(project(":webgpu:bindings:web"))
+        }
+    }
+}

@@ -387,16 +387,17 @@ class LibfdxGradlePlugin : Plugin<Project> {
         project: Project,
         web: LibfdxWebExtension,
         taskBaseName: String,
-        prepare: TaskProvider<*>
+        prepare: TaskProvider<LibfdxWebAppTask>
     ) {
         web.targets.forEach { target ->
             val targetTaskBaseName = targetTaskBase(taskBaseName, target.name)
+            val app = target.runtime?.register(project, targetTaskBaseName, prepare) ?: prepare
             val build = project.tasks.register("${targetTaskBaseName}_build") {
                 group = TASK_GROUP
                 description = target.buildDescription.orElse(
                     "Builds the ${target.name} libfdx web application."
                 ).get()
-                dependsOn(prepare)
+                dependsOn(app)
             }
             project.tasks.register<LibfdxRunWebTask>("${targetTaskBaseName}_run") {
                 group = TASK_GROUP
@@ -404,7 +405,7 @@ class LibfdxGradlePlugin : Plugin<Project> {
                     "Builds and serves the ${target.name} libfdx web application."
                 ).get()
                 dependsOn(build)
-                webappDir.set(web.webappDir())
+                webappDir.set(app.flatMap { it.webappDir })
                 port.set(web.serverPort)
                 defaultPath.set(target.defaultPath)
             }

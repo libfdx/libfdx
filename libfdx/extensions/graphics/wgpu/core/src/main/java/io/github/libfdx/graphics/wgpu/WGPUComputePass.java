@@ -1,12 +1,13 @@
 package io.github.libfdx.graphics.wgpu;
 
+import static io.github.libfdx.graphics.wgpu.WGPUScratch.API;
+
 import com.github.xpenatan.webgpu.WGPUBindGroup;
 import com.github.xpenatan.webgpu.WGPUBindGroupDescriptor;
 import com.github.xpenatan.webgpu.WGPUBindGroupEntry;
 import com.github.xpenatan.webgpu.WGPUBuffer;
 import com.github.xpenatan.webgpu.WGPUBufferDescriptor;
 import com.github.xpenatan.webgpu.WGPUBufferUsage;
-import com.github.xpenatan.webgpu.WGPUChainedStruct;
 import com.github.xpenatan.webgpu.WGPUComputePassEncoder;
 import com.github.xpenatan.webgpu.WGPUSampler;
 import com.github.xpenatan.webgpu.WGPUVectorBindGroupEntry;
@@ -29,7 +30,7 @@ import java.util.Arrays;
  */
 final class WGPUComputePass implements ComputePass {
     private final WGPUContext context;
-    private final WGPUComputePassEncoder nativePass = new WGPUComputePassEncoder();
+    private final WGPUComputePassEncoder nativePass = API.createWGPUComputePassEncoder();
     private WGPUComputePipelineHandle pipeline;
     private boolean[] boundGroups = new boolean[0];
     private boolean ended = true;
@@ -90,19 +91,19 @@ final class WGPUComputePass implements ComputePass {
             throw new FdxException("Compute pipeline does not declare resource group " + groupIndex);
         }
 
-        WGPUVectorBindGroupEntry entries = WGPUVectorBindGroupEntry.obtain();
+        WGPUVectorBindGroupEntry entries = context.scratch.vectorBindGroupEntry;
+        entries.clear();
         for (int i = 0; i < set.valueCount(); i++) {
             ShaderResourceValue value = set.value(i);
             ShaderBinding binding = pipeline.resourceLayout().require(groupIndex, value.binding());
             entries.push_back(createEntry(binding, value));
         }
 
-        WGPUBindGroupDescriptor descriptor = WGPUBindGroupDescriptor.obtain();
-        descriptor.setNextInChain(WGPUChainedStruct.NULL);
+        WGPUBindGroupDescriptor descriptor = context.scratch.bindGroupDescriptor;
         descriptor.setLabel("libfdx compute resource group " + groupIndex);
         descriptor.setLayout(pipeline.groupLayout(groupIndex));
         descriptor.setEntries(entries);
-        WGPUBindGroup nativeBindGroup = new WGPUBindGroup();
+        WGPUBindGroup nativeBindGroup = API.createWGPUBindGroup();
         WGPUTransientBindGroup retained = null;
         try {
             context.nativeDevice().createBindGroup(descriptor, nativeBindGroup);
@@ -123,8 +124,8 @@ final class WGPUComputePass implements ComputePass {
     }
 
     private WGPUBindGroupEntry createEntry(ShaderBinding binding, ShaderResourceValue value) {
-        WGPUBindGroupEntry entry = WGPUBindGroupEntry.obtain();
-        entry.setNextInChain(WGPUChainedStruct.NULL);
+        WGPUBindGroupEntry entry = context.scratch.bindGroupEntry;
+        entry.reset();
         entry.setBinding(binding.binding());
         switch (value.kind()) {
             case PARAMETER_BLOCK -> bindParameterBlock(entry, binding, value.parameterBlock());
@@ -142,19 +143,17 @@ final class WGPUComputePass implements ComputePass {
             throw new FdxException("Parameter block requires a reflected uniform-buffer binding");
         }
         int size = align(block.byteSize(), 4);
-        WGPUBufferDescriptor descriptor = WGPUBufferDescriptor.obtain();
-        descriptor.setNextInChain(WGPUChainedStruct.NULL);
+        WGPUBufferDescriptor descriptor = context.scratch.bufferDescriptor;
         descriptor.setLabel("libfdx compute parameter snapshot");
         descriptor.setSize(size);
         descriptor.setUsage(WGPUBufferUsage.CopyDst.or(WGPUBufferUsage.Uniform));
         descriptor.setMappedAtCreation(false);
-        WGPUBuffer nativeBuffer = new WGPUBuffer();
+        WGPUBuffer nativeBuffer = API.createWGPUBuffer();
         WGPUBufferAllocation allocation = null;
         try {
             context.nativeDevice().createBuffer(descriptor, nativeBuffer);
-            nativeBuffer.native_setAddress(nativeBuffer.native_getAddressLong());
             allocation = new WGPUBufferAllocation(context.resourceDomain(), nativeBuffer);
-            context.nativeQueue().writeBuffer(nativeBuffer, 0, block.readOnlyData(), block.byteSize());
+            context.scratch.writeBuffer(context.nativeQueue(), nativeBuffer, 0, block.readOnlyData(), block.byteSize());
             context.markRecordedResource(allocation);
             allocation.retire();
             entry.setBuffer(nativeBuffer);

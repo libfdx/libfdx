@@ -1,5 +1,7 @@
 package io.github.libfdx.graphics.wgpu;
 
+import static io.github.libfdx.graphics.wgpu.WGPUScratch.API;
+
 import com.github.xpenatan.webgpu.WGPURenderPassEncoder;
 import com.github.xpenatan.webgpu.WGPUIndexFormat;
 import io.github.libfdx.core.FdxException;
@@ -26,7 +28,7 @@ import java.util.Arrays;
  */
 final class WGPURenderPass implements RenderPass {
     private final WGPUContext context;
-    private final WGPURenderPassEncoder nativePass = new WGPURenderPassEncoder();
+    private final WGPURenderPassEncoder nativePass = API.createWGPURenderPassEncoder();
     private RenderPassCompatibility compatibility;
     private WGPUTextureHandle[] renderTargets = new WGPUTextureHandle[4];
     private int renderTargetCount;

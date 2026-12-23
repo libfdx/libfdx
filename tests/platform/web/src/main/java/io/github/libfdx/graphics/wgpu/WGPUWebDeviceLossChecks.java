@@ -104,7 +104,7 @@ public final class WGPUWebDeviceLossChecks {
                 lossPass = beginDraw();
                 if (scenario == 5) lossPass.end();
             }
-            context.nativeDevice().destroy();
+            context.nativeDevice().destroyHandle();
             phase = 2;
             return;
         }

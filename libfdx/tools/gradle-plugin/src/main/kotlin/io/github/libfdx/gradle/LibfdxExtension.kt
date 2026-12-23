@@ -7,6 +7,7 @@ import org.gradle.api.Project
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.Directory
 import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.FileCollection
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.model.ObjectFactory
 import org.gradle.api.provider.ListProperty
@@ -393,6 +394,14 @@ open class LibfdxWebTargetExtension @Inject constructor(
     val defaultPath: Property<String> = objects.property(String::class.java).convention("/")
     val buildDescription: Property<String> = objects.property(String::class.java)
     val runDescription: Property<String> = objects.property(String::class.java)
+
+    internal var runtime: WebRuntimeVariant? = null
+        private set
+
+    /** Build this target with a different native runtime without changing the other targets. */
+    fun replaceRuntime(original: FileCollection, selected: FileCollection, output: Provider<Directory>) {
+        runtime = WebRuntimeVariant(original, selected, output)
+    }
 
     override fun getName(): String {
         return targetName

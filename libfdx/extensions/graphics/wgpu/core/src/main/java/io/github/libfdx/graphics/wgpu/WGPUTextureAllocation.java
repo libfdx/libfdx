@@ -120,7 +120,7 @@ final class WGPUTextureAllocation extends WGPURecordedResource {
         if (nativeTexture != null) {
             cleanup.run(() -> {
                 if (nativeTexture.isValid()) {
-                    nativeTexture.destroy();
+                    nativeTexture.destroyHandle();
                 }
             });
             cleanup.run(() -> {

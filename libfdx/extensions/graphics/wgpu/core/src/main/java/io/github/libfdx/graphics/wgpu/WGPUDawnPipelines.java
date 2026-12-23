@@ -1,8 +1,10 @@
 package io.github.libfdx.graphics.wgpu;
 
+import static io.github.libfdx.graphics.wgpu.WGPUScratch.API;
+
 import com.github.xpenatan.webgpu.WGPUCallbackMode;
 import com.github.xpenatan.webgpu.WGPUCreatePipelineAsyncStatus;
-import com.github.xpenatan.webgpu.WGPUCreateRenderPipelineAsyncCallback;
+import com.github.xpenatan.webgpu.WGPUCreateRenderPipelineAsyncCallbackRegistration;
 import com.github.xpenatan.webgpu.WGPURenderPipeline;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.core.concurrent.FdxFuture;
@@ -38,9 +40,9 @@ final class WGPUDawnPipelines implements AutoCloseable {
         Result result = new Result(inputs, module);
         try {
             context.nativeDevice().createRenderPipelineAsync(inputs.descriptor,
-                    WGPUCallbackMode.AllowProcessEvents, result);
+                    WGPUCallbackMode.AllowProcessEvents, result.callback);
         } catch (RuntimeException | Error error) {
-            result.dispose();
+            result.callback.dispose();
             throw error;
         }
         synchronized (domain) {
@@ -64,7 +66,7 @@ final class WGPUDawnPipelines implements AutoCloseable {
                     pending.remove(i);
                     // Other context event pumps use this same lock. No callback can still
                     // be executing when its native/FFM callback storage is freed.
-                    result.dispose();
+                    result.callback.dispose();
                     completed.add(result);
                 }
             }
@@ -89,7 +91,8 @@ final class WGPUDawnPipelines implements AutoCloseable {
         }
     }
 
-    private final class Result extends WGPUCreateRenderPipelineAsyncCallback {
+    private final class Result {
+        final WGPUCreateRenderPipelineAsyncCallbackRegistration callback = API.createWGPUCreateRenderPipelineAsyncCallbackRegistration();
         final FdxFuture<WGPURenderPipelineHandle> future = FdxFuture.pending();
         final WGPUGraphicsDevice.RenderPipelineInputs inputs;
         final WGPUShaderModuleHandle module;
@@ -101,13 +104,16 @@ final class WGPUDawnPipelines implements AutoCloseable {
         Result(WGPUGraphicsDevice.RenderPipelineInputs inputs, WGPUShaderModuleHandle module) {
             this.inputs = inputs;
             this.module = module;
+            callback.setCallback(this::onCallback);
         }
 
-        @Override
-        protected void onCallback(WGPUCreatePipelineAsyncStatus status,
+        private void onCallback(WGPUCreatePipelineAsyncStatus status,
                 WGPURenderPipeline pipeline, String message) {
             this.status = status;
-            this.pipeline = pipeline;
+            if (status == WGPUCreatePipelineAsyncStatus.Success) {
+                this.pipeline = API.createWGPURenderPipeline();
+                this.pipeline.takeFrom(pipeline);
+            }
             this.message = message;
             called = true;
         }

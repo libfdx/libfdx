@@ -203,16 +203,12 @@ final class WGPUCompilationStressTest {
         ThreadInfo info = THREADS.getThreadInfo(worker.threadId(), 40);
         if (info == null || !info.isInNative()) return new StackTraceElement[0];
         StackTraceElement[] stack = info.getStackTrace();
-        boolean pipeline = false, downcall = false;
+        // The generated downcall name is hashed. Require a native thread in the public binding.
         for (StackTraceElement frame : stack) {
-            pipeline |= frame.getClassName().equals("com.github.xpenatan.webgpu.WGPUDevice")
-                    && frame.getMethodName().equals("createRenderPipeline");
-            // FFM hides adapter frames; the native thread state plus this exact downcall
-            // distinguishes pipeline creation from translation, shader modules and Java setup.
-            downcall |= frame.getClassName().equals("com.github.xpenatan.webgpu.WGPUDevice")
-                    && frame.getMethodName().equals("internal_native_CreateRenderPipeline");
+            if (frame.getClassName().equals("com.github.xpenatan.webgpu.WGPUDevice")
+                    && frame.getMethodName().equals("createRenderPipeline")) return stack;
         }
-        return pipeline && downcall ? stack : new StackTraceElement[0];
+        return new StackTraceElement[0];
     }
 
     private static String complexSource(int steps) {

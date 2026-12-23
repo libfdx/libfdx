@@ -159,6 +159,18 @@ dependencies {
     implementation(project(":libfdx:extensions:graphics:wgpu:platform:web"))
 }
 
+// Resolve only the native JAR so switching targets leaves the Java classpath intact.
+fun webRuntime(name: String): FileCollection {
+    val runtime = dependencies.variantOf(libs.jwebgpu.web) { classifier(name) }
+    return configurations.detachedConfiguration(dependencies.create(runtime.get())).apply {
+        isTransitive = false
+        attributes.attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_RUNTIME))
+    }
+}
+
+val standaloneWebGPU = webRuntime("wasm-standalone")
+val sharedWebGPU = webRuntime("wasm-shared")
+
 libfdx {
     assets(rootProject.layout.projectDirectory.dir("tests/assets"))
 
@@ -178,6 +190,10 @@ libfdx {
             buildDescription.set("Builds the WebGPU JavaScript test web application.")
             runDescription.set("Builds and serves the WebGPU JavaScript test web application.")
         }
+        target("tests_webgpu_shared") {
+            defaultPath.set("/?graphics=webgpu")
+            replaceRuntime(standaloneWebGPU, sharedWebGPU, layout.buildDirectory.dir("dist/web-js-shared/webapp"))
+        }
     }
     wasm {
         mainClass.set("io.github.libfdx.tests.utils.webtestlauncher.WebTestWasmLauncher")
@@ -194,6 +210,10 @@ libfdx {
             defaultPath.set("/?graphics=webgpu")
             buildDescription.set("Builds the WebGPU Wasm test web application.")
             runDescription.set("Builds and serves the WebGPU Wasm test web application.")
+        }
+        target("tests_webgpu_shared") {
+            defaultPath.set("/?graphics=webgpu")
+            replaceRuntime(standaloneWebGPU, sharedWebGPU, layout.buildDirectory.dir("dist/web-wasm-shared/webapp"))
         }
     }
 }

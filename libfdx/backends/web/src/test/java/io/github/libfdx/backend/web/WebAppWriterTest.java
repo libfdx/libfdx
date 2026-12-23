@@ -391,6 +391,31 @@ final class WebAppWriterTest {
         assertTrue(Files.exists(sentinel));
     }
 
+    @Test
+    void packsRegistrationsWithThePageAndRejectsDuplicateRuntimePaths() throws Exception {
+        byte[] module = {0, 97, 115, 109, 1, 0, 0, 0};
+        Path adapter = createJar("example-web.jar", Map.of(
+                "META-INF/jparser/web/loaders/wasm/example.loader.js", "globalThis.exampleReady = true;".getBytes()));
+        Path runtime = createJar("example-web-wasm-standalone.jar", Map.of(
+                "META-INF/MANIFEST.MF", "Manifest-Version: 1.0\r\nJParser-Classifier: example-web:wasm-standalone\r\n\r\n".getBytes(),
+                "example.js", new byte[] {1}, "example.wasm", module));
+        Path webapp = temporaryDirectory.resolve("webapp");
+        writeWebApp(webapp, adapter, runtime);
+        String html = Files.readString(webapp.resolve("index.html"));
+        assertTrue(html.contains("globalThis.exampleReady = true;"));
+        assertTrue(html.contains("globalThis.jpLoad"));
+        assertTrue(Files.exists(webapp.resolve("scripts/example.wasm")));
+        assertFalse(Files.exists(webapp.resolve("scripts/jparser.js")));
+        assertFalse(Files.exists(webapp.resolve("scripts/example.loader.js")));
+        WebAppWriter.write(WebApp.builder().webappDirectory(webapp).wasm(true)
+                .targetFileName("game.wasm").runtimeClasspath(adapter).runtimeClasspath(runtime).build());
+        String wasmPage = Files.readString(webapp.resolve("index.html"));
+        assertFalse(wasmPage.contains("jpLoadWasmGC(\"game.wasm\""));
+        assertTrue(wasmPage.contains("TeaVM.wasmGC.load(\"game.wasm\")"));
+        Path conflicting = createJar("other.jar", Map.of("example.wasm", module));
+        assertThrows(IOException.class, () -> writeWebApp(webapp, adapter, runtime, conflicting));
+    }
+
     private void writeWebApp(Path webapp, Path... runtimeClasspath) throws IOException {
         WebApp.Builder builder = WebApp.builder().webappDirectory(webapp);
         for (Path entry : runtimeClasspath) {

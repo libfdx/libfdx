@@ -25,7 +25,7 @@ final class WGPUBufferAllocation extends WGPURecordedResource {
         WGPUCleanup cleanup = new WGPUCleanup();
         cleanup.run(() -> {
             if (nativeBuffer.isValid()) {
-                nativeBuffer.destroy();
+                nativeBuffer.destroyHandle();
             }
         });
         cleanup.run(() -> {

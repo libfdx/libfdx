@@ -7,6 +7,7 @@ libfdxArtifact("backend_web")
 
 dependencies {
     implementation(libs.teavm.tooling)
+    implementation(libs.jparser.builder)
     implementation(libs.teavm.classlib)
     implementation(project(":libfdx:tools:font"))
 

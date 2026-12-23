@@ -1,10 +1,13 @@
 package io.github.libfdx.graphics.wgpu;
 
-import com.github.xpenatan.jParser.api.NativeObject;
+import static io.github.libfdx.graphics.wgpu.WGPUScratch.API;
+
+import com.github.xpenatan.webgpu.WGPUAndroidWindow;
 import com.github.xpenatan.webgpu.WGPUInstance;
 import com.github.xpenatan.webgpu.WGPUSurface;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.graphics.attachment.NativeWindow;
+import io.github.libfdx.graphics.attachment.NativeWindowPlatform;
 
 /**
  * Represents a WGPU native surface.
@@ -16,63 +19,41 @@ final class WGPUNativeSurface {
     }
 
     static SurfaceHandle create(WGPUInstance instance, NativeWindow nativeWindow) {
-        WGPUSurface surface;
-        Object owner = null;
-        switch (nativeWindow.platform()) {
-            case WINDOWS:
-                surface = instance.createWindowsSurface(NativeObject.native_new().native_setAddress(nativeWindow.windowHandle()));
-                break;
-            case X11:
-                surface = instance.createLinuxSurface(false,
-                        NativeObject.native_new().native_setAddress(nativeWindow.windowHandle()),
-                        NativeObject.native_new().native_setAddress(nativeWindow.displayHandle()));
-                break;
-            case WAYLAND:
-                surface = instance.createLinuxSurface(true,
-                        NativeObject.native_new().native_setAddress(nativeWindow.windowHandle()),
-                        NativeObject.native_new().native_setAddress(nativeWindow.displayHandle()));
-                break;
-            case MACOS:
-                surface = instance.createMacSurface(NativeObject.native_new().native_setAddress(nativeWindow.windowHandle()));
-                break;
-            case ANDROID:
-                SurfaceHandle androidSurface = createAndroidSurface(instance, nativeWindow.objectHandle());
-                surface = androidSurface.surface();
-                owner = androidSurface.owner();
-                break;
-            case WEB:
-                surface = instance.createWebSurface(webCanvasSelector(nativeWindow));
-                break;
-            default:
-                throw new FdxException("Unsupported native window platform for WGPU surface: " + nativeWindow.platform());
+        WGPUSurface surface = API.createWGPUSurface();
+        WGPUAndroidWindow owner = null;
+        try {
+            boolean created = switch (nativeWindow.platform()) {
+                case WINDOWS -> instance.createWindowsSurface(nativeWindow.windowHandle(), surface);
+                case X11, WAYLAND -> instance.createLinuxSurface(
+                        nativeWindow.platform() == NativeWindowPlatform.WAYLAND,
+                        nativeWindow.windowHandle(), nativeWindow.displayHandle(), surface);
+                case MACOS -> instance.createMacSurface(nativeWindow.windowHandle(), surface);
+                case ANDROID -> {
+                    owner = API.createWGPUAndroidWindow();
+                    owner.initLogcat();
+                    setAndroidSurface(owner, nativeWindow.objectHandle());
+                    yield instance.createAndroidSurface(owner, surface);
+                }
+                case WEB -> instance.createWebSurface(webCanvasSelector(nativeWindow), surface);
+                default -> throw new FdxException("Unsupported native window platform for WGPU surface: " + nativeWindow.platform());
+            };
+            if (!created) throw new FdxException("Could not create a valid WGPU surface");
+            return new SurfaceHandle(surface, owner);
+        } catch (RuntimeException | Error error) {
+            surface.dispose();
+            if (owner != null) owner.dispose();
+            throw error;
         }
-
-        if (surface == null) {
-            throw new FdxException("Could not create a valid WGPU surface");
-        }
-        return new SurfaceHandle(surface, owner);
     }
 
-    private static SurfaceHandle createAndroidSurface(WGPUInstance instance, Object window) {
-        NativeObject androidWindow = null;
+    private static void setAndroidSurface(WGPUAndroidWindow window, Object surface) {
+        // Keep the Android SDK and JNI bridge out of the portable provider.
         try {
-            Class<?> androidWindowClass = Class.forName("com.github.xpenatan.webgpu.WGPUAndroidWindow");
-            androidWindow = (NativeObject) androidWindowClass.getConstructor().newInstance();
-            androidWindowClass.getMethod("initLogcat").invoke(androidWindow);
-            androidWindowClass.getMethod("createAndroidSurface", Object.class).invoke(androidWindow, window);
-            WGPUSurface surface = (WGPUSurface) WGPUInstance.class
-                    .getMethod("createAndroidSurface", androidWindowClass)
-                    .invoke(instance, androidWindow);
-            return new SurfaceHandle(surface, androidWindow);
-        } catch (Throwable error) {
-            if (androidWindow != null) {
-                try {
-                    androidWindow.dispose();
-                } catch (Throwable cleanupFailure) {
-                    error.addSuppressed(cleanupFailure);
-                }
-            }
-            throw new FdxException("Could not create WGPU Android surface", error);
+            Class.forName("com.github.xpenatan.webgpu.JWebGPUAndroid")
+                    .getMethod("setSurface", WGPUAndroidWindow.class, Class.forName("android.view.Surface"))
+                    .invoke(null, window, surface);
+        } catch (ReflectiveOperationException error) {
+            throw new FdxException("Could not attach WGPU Android surface", error);
         }
     }
 
@@ -109,9 +90,9 @@ final class WGPUNativeSurface {
      */
     static final class SurfaceHandle {
         private final WGPUSurface surface;
-        private final Object owner;
+        private final WGPUAndroidWindow owner;
 
-        SurfaceHandle(WGPUSurface surface, Object owner) {
+        SurfaceHandle(WGPUSurface surface, WGPUAndroidWindow owner) {
             this.surface = surface;
             this.owner = owner;
         }
@@ -120,7 +101,7 @@ final class WGPUNativeSurface {
             return surface;
         }
 
-        Object owner() {
+        WGPUAndroidWindow owner() {
             return owner;
         }
     }

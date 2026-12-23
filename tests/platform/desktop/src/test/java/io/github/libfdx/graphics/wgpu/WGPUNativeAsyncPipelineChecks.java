@@ -1,12 +1,13 @@
 package io.github.libfdx.graphics.wgpu;
 
-import com.github.xpenatan.webgpu.WGPU;
+import static io.github.libfdx.graphics.wgpu.WGPUScratch.API;
+
 import com.github.xpenatan.webgpu.WGPUCallbackMode;
 import com.github.xpenatan.webgpu.WGPUComputePipeline;
 import com.github.xpenatan.webgpu.WGPUComputePipelineDescriptor;
-import com.github.xpenatan.webgpu.WGPUCreateComputePipelineAsyncCallback;
+import com.github.xpenatan.webgpu.WGPUCreateComputePipelineAsyncCallbackRegistration;
 import com.github.xpenatan.webgpu.WGPUCreatePipelineAsyncStatus;
-import com.github.xpenatan.webgpu.WGPUCreateRenderPipelineAsyncCallback;
+import com.github.xpenatan.webgpu.WGPUCreateRenderPipelineAsyncCallbackRegistration;
 import com.github.xpenatan.webgpu.WGPURenderPipeline;
 import io.github.libfdx.Fdx;
 import io.github.libfdx.application.Application;
@@ -67,7 +68,7 @@ public final class WGPUNativeAsyncPipelineChecks {
         @Override
         public void create(Fdx fdx) {
             graphics = fdx.graphics().main(); context = graphics.as(); application = fdx.app();
-            assertEquals(loader == WGPULoaderBackend.DAWN, WGPU.isDawnBackend(), "Wrong native binary loaded");
+            assertEquals(loader == WGPULoaderBackend.DAWN, API.isDawnBackend(), "Wrong native binary loaded");
             module = (WGPUShaderModuleHandle) graphics.device().createShaderModule(ShaderModuleDescriptor.wgsl("async callbacks", SOURCE));
             deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
             // Invalid first, followed by 128 valid requests. Each descriptor stays alive until its callback drains.
@@ -77,17 +78,17 @@ public final class WGPUNativeAsyncPipelineChecks {
                         context.resourceDomain(), null, descriptor(), module);
                 if (result.invalid) result.inputs.descriptor.getVertex().setEntryPoint("missingVertex");
                 context.nativeDevice().createRenderPipelineAsync(result.inputs.descriptor,
-                        WGPUCallbackMode.AllowProcessEvents, result);
+                        WGPUCallbackMode.AllowProcessEvents, result.callback);
                 assertEquals(loader == WGPULoaderBackend.WGPU, result.calls == 1, "Unexpected inline callback");
             }
             for (int i = 0; i < computes.length; i++) {
                 ComputeResult result = new ComputeResult(i == 0); computes[i] = result;
-                result.descriptor = new WGPUComputePipelineDescriptor();
+                result.descriptor = API.createWGPUComputePipelineDescriptor();
                 result.descriptor.setLabel("native async compute");
                 result.descriptor.getCompute().setModule(module.nativeModule());
                 result.descriptor.getCompute().setEntryPoint(result.invalid ? "missingCompute" : "computeMain");
                 context.nativeDevice().createComputePipelineAsync(result.descriptor,
-                        WGPUCallbackMode.AllowProcessEvents, result);
+                        WGPUCallbackMode.AllowProcessEvents, result.callback);
                 assertEquals(loader == WGPULoaderBackend.WGPU, result.calls == 1, "Unexpected inline callback");
             }
         }
@@ -135,7 +136,7 @@ public final class WGPUNativeAsyncPipelineChecks {
                 verified = true;
                 System.out.println("NATIVE_ASYNC_PASS loader=" + loader + " backend=" + backend
                         + " bridge=" + System.getProperty("libfdx.test.wgpuBridge")
-                        + " renderCallbacks=129 computeCallbacks=2 nativeAsync=" + WGPU.isDawnBackend() + " pixels=PASS");
+                        + " renderCallbacks=129 computeCallbacks=2 nativeAsync=" + API.isDawnBackend() + " pixels=PASS");
                 application.requestExit();
             }
         }
@@ -177,12 +178,12 @@ public final class WGPUNativeAsyncPipelineChecks {
             if (ready != null) ready.dispose();
             for (RenderResult result : renders) if (result != null) {
                 if (result.pipeline != null) { if (result.pipeline.isValid()) result.pipeline.release(); result.pipeline.dispose(); }
-                result.dispose();
+                result.callback.dispose();
                 if (result.inputs != null) result.inputs.close();
             }
             for (ComputeResult result : computes) if (result != null) {
                 if (result.pipeline != null) { if (result.pipeline.isValid()) result.pipeline.release(); result.pipeline.dispose(); }
-                result.dispose();
+                result.callback.dispose();
                 if (result.descriptor != null) result.descriptor.dispose();
             }
             if (module != null) module.dispose();
@@ -195,31 +196,45 @@ public final class WGPUNativeAsyncPipelineChecks {
         }
     }
 
-    private static final class RenderResult extends WGPUCreateRenderPipelineAsyncCallback {
+    private static final class RenderResult {
+        final WGPUCreateRenderPipelineAsyncCallbackRegistration callback = API.createWGPUCreateRenderPipelineAsyncCallbackRegistration();
         final boolean invalid;
         WGPUGraphicsDevice.RenderPipelineInputs inputs;
-        WGPURenderPipeline pipeline;
+        WGPURenderPipeline pipeline = API.createWGPURenderPipeline();
         WGPUCreatePipelineAsyncStatus status;
         String message;
         int calls;
-        RenderResult(boolean invalid) { this.invalid = invalid; }
-        @Override
-        protected void onCallback(WGPUCreatePipelineAsyncStatus status, WGPURenderPipeline pipeline, String message) {
-            this.status = status; this.pipeline = pipeline; this.message = message; calls++;
+        RenderResult(boolean invalid) {
+            this.invalid = invalid;
+            callback.setCallback(this::onCallback);
+        }
+
+        private void onCallback(WGPUCreatePipelineAsyncStatus status, WGPURenderPipeline pipeline, String message) {
+            this.status = status;
+            if (status == WGPUCreatePipelineAsyncStatus.Success) this.pipeline.takeFrom(pipeline);
+            this.message = message;
+            calls++;
         }
     }
 
-    private static final class ComputeResult extends WGPUCreateComputePipelineAsyncCallback {
+    private static final class ComputeResult {
+        final WGPUCreateComputePipelineAsyncCallbackRegistration callback = API.createWGPUCreateComputePipelineAsyncCallbackRegistration();
         final boolean invalid;
         WGPUComputePipelineDescriptor descriptor;
-        WGPUComputePipeline pipeline;
+        WGPUComputePipeline pipeline = API.createWGPUComputePipeline();
         WGPUCreatePipelineAsyncStatus status;
         String message;
         int calls;
-        ComputeResult(boolean invalid) { this.invalid = invalid; }
-        @Override
-        protected void onCallback(WGPUCreatePipelineAsyncStatus status, WGPUComputePipeline pipeline, String message) {
-            this.status = status; this.pipeline = pipeline; this.message = message; calls++;
+        ComputeResult(boolean invalid) {
+            this.invalid = invalid;
+            callback.setCallback(this::onCallback);
+        }
+
+        private void onCallback(WGPUCreatePipelineAsyncStatus status, WGPUComputePipeline pipeline, String message) {
+            this.status = status;
+            if (status == WGPUCreatePipelineAsyncStatus.Success) this.pipeline.takeFrom(pipeline);
+            this.message = message;
+            calls++;
         }
     }
 }

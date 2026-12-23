@@ -1,5 +1,7 @@
 package io.github.libfdx.backend.web;
 
+import com.github.xpenatan.jparser.builder.Builder;
+import java.io.File;
 import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -21,6 +23,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.jar.JarFile;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
@@ -53,8 +56,8 @@ public final class WebAppWriter {
         Files.deleteIfExists(root.resolve("libfdx-assets.js"));
         List<WebAsset> assets = new ArrayList<>(WebAssets.copy(app.getAssets(), root.resolve("assets")));
         copySharedAssets(root.resolve("assets"), app.getRuntimeClasspath(), assets);
-        copyRuntimeScripts(root, app.getRuntimeClasspath());
-        Files.writeString(root.resolve("index.html"), indexHtml(app), StandardCharsets.UTF_8);
+        String registrations = copyRuntimeScripts(root, app.getRuntimeClasspath());
+        Files.writeString(root.resolve("index.html"), indexHtml(app, registrations), StandardCharsets.UTF_8);
         Files.writeString(webInf.resolve("web.xml"), "<web-app></web-app>\n", StandardCharsets.UTF_8);
         return assets;
     }
@@ -214,7 +217,7 @@ public final class WebAppWriter {
         }
     }
 
-    private static String indexHtml(WebApp app) {
+    private static String indexHtml(WebApp app, String registrations) {
         String escapedTitle = html(app.getTitle());
         String escapedCanvas = html(app.getCanvasId());
         boolean fillWindow = app.getWidth() <= 0 || app.getHeight() <= 0;
@@ -242,7 +245,7 @@ public final class WebAppWriter {
                 </body>
                 </html>
                 """.formatted(escapedTitle, canvasSizeCss, escapedCanvas, canvasWidth, canvasHeight, fillWindowAttribute,
-                        applicationScripts(app))
+                        registrations + applicationScripts(app))
                 .trim() + "\n";
     }
 
@@ -250,8 +253,9 @@ public final class WebAppWriter {
         String target = app.getTargetFileName();
         String entry = "[\"" + inlineJs(app.getEntryPointName()) + "\"]";
         String args = "[" + app.getMainClassArgs().replace("</", "<\\/") + "]";
+        String wasm = "TeaVM.wasmGC.load(\"" + inlineJs(target) + "\")";
         String start = app.isWasm()
-                ? "TeaVM.wasmGC.load(\"" + inlineJs(target) + "\").then(function(app) { return app.exports"
+                ? wasm + ".then(function(app) { return app.exports"
                         + entry + "(" + args + "); });"
                 : "window" + entry + "(" + args + ");";
         return """
@@ -265,7 +269,7 @@ public final class WebAppWriter {
     }
 
     static String shaderCompilerIdentity(Path webappRoot, List<Path> runtimeClasspath) throws IOException {
-        Map<String, RuntimeScript> scripts = discoverRuntimeScripts(webappRoot, runtimeClasspath);
+        Map<String, RuntimeScript> scripts = discoverRuntimeScripts(webappRoot, runtimeClasspath).scripts();
         if (!scripts.containsKey("fdx.js") || !scripts.containsKey("fdx.wasm")) return "";
         try {
             StringBuilder identity = new StringBuilder("fdx-web-fdxr2-v1");
@@ -282,10 +286,11 @@ public final class WebAppWriter {
         } catch (NoSuchAlgorithmException error) { throw new IOException("SHA-256 unavailable", error); }
     }
 
-    private static void copyRuntimeScripts(Path root, List<Path> runtimeClasspath) throws IOException {
+    private static String copyRuntimeScripts(Path root, List<Path> runtimeClasspath) throws IOException {
         Path webappRoot = root.toAbsolutePath().normalize();
         Path scriptsRoot = root.resolve("scripts").toAbsolutePath().normalize();
-        Map<String, RuntimeScript> discovered = discoverRuntimeScripts(webappRoot, runtimeClasspath);
+        RuntimeInputs inputs = discoverRuntimeScripts(webappRoot, runtimeClasspath);
+        Map<String, RuntimeScript> discovered = inputs.scripts();
 
         ArrayList<RuntimeScriptCopy> copies = new ArrayList<>(discovered.size());
         for (RuntimeScript script : discovered.values().stream()
@@ -295,29 +300,47 @@ public final class WebAppWriter {
             copies.add(new RuntimeScriptCopy(script, output));
         }
 
-        WebAssets.deleteDirectory(scriptsRoot);
+        String registrations = "";
+        if (inputs.runtimes().isEmpty()) {
+            WebAssets.deleteDirectory(scriptsRoot);
+        } else {
+            Builder.game(inputs.bindings()).prepareWeb(inputs.runtimes(), scriptsRoot.toFile());
+            Path bootstrap = scriptsRoot.resolve("jparser.js");
+            String source = Files.readString(bootstrap).replace("</", "<\\/");
+            // The published jParser 2.0 preview resolved scripts against the document root.
+            source = source.replace("script.src = file;", "script.src = 'scripts/' + file;");
+            Files.delete(bootstrap);
+            registrations = "<script>\n" + source + "\n</script>\n";
+        }
         for (RuntimeScriptCopy copy : copies) {
+            if (Files.exists(copy.output())) {
+                throw new IOException("Runtime script conflicts with a selected jParser runtime " + copy.output());
+            }
             Files.createDirectories(copy.output().getParent());
             try (InputStream input = copy.script().open()) {
                 Files.copy(input, copy.output(), StandardCopyOption.REPLACE_EXISTING);
             }
         }
+        return registrations;
     }
 
-    private static Map<String, RuntimeScript> discoverRuntimeScripts(Path webappRoot,
+    private record RuntimeInputs(Map<String, RuntimeScript> scripts, List<File> bindings, List<File> runtimes) {}
+
+    private static RuntimeInputs discoverRuntimeScripts(Path webappRoot,
             List<Path> runtimeClasspath) throws IOException {
         LinkedHashMap<String, RuntimeScript> discovered = new LinkedHashMap<>();
         LinkedHashMap<String, String> portablePaths = new LinkedHashMap<>();
+        RuntimeInputs inputs = new RuntimeInputs(discovered, new ArrayList<>(), new ArrayList<>());
         for (Path entry : runtimeClasspath) {
             Path normalized = entry.toAbsolutePath().normalize();
             if (Files.isDirectory(normalized)) {
                 discoverRuntimeScriptsFromDirectory(normalized, webappRoot, discovered, portablePaths);
             } else if (Files.isRegularFile(normalized) && isJar(normalized)) {
-                discoverRuntimeScriptsFromJar(normalized, discovered, portablePaths);
+                discoverRuntimeScriptsFromJar(normalized, inputs, portablePaths);
             }
         }
 
-        return discovered;
+        return inputs;
     }
 
     private static void discoverRuntimeScriptsFromDirectory(Path directory, Path webappRoot,
@@ -340,14 +363,24 @@ public final class WebAppWriter {
         }
     }
 
-    private static void discoverRuntimeScriptsFromJar(Path jarPath, Map<String, RuntimeScript> discovered,
+    private static void discoverRuntimeScriptsFromJar(Path jarPath, RuntimeInputs inputs,
             Map<String, String> portablePaths)
             throws IOException {
-        try (ZipFile zip = new ZipFile(jarPath.toFile())) {
+        try (JarFile zip = new JarFile(jarPath.toFile())) {
+            var manifest = zip.getManifest();
+            String classifier = manifest == null ? null : manifest.getMainAttributes().getValue("JParser-Classifier");
+            if (classifier != null && classifier.matches("[^:]+:wasm(-.*)?")) {
+                inputs.runtimes().add(jarPath.toFile());
+                return;
+            }
             var runtimeEntries = zip.stream()
                     .filter(candidate -> !candidate.isDirectory() && isRuntimeScript(candidate.getName()))
                     .sorted(Comparator.comparing(ZipEntry::getName))
                     .toList();
+            if (runtimeEntries.stream().anyMatch(entry -> entry.getName().startsWith("META-INF/jparser/web/loaders/wasm/")
+                    && entry.getName().endsWith(".loader.js"))) {
+                inputs.bindings().add(jarPath.toFile());
+            }
             boolean webRuntimeJar = containsPublishableWebAssembly(jarPath, runtimeEntries);
 
             Set<String> archivePaths = new HashSet<>();
@@ -361,7 +394,7 @@ public final class WebAppWriter {
                     throw new IOException("Duplicate runtime script path '" + resourcePath + "' in " + jarPath);
                 }
                 registerRuntimeScript(RuntimeScript.jar(resourcePath, jarPath, entry.getName(), entry.getSize()),
-                        discovered, portablePaths);
+                        inputs.scripts(), portablePaths);
             }
         }
     }

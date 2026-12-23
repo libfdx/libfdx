@@ -1,3 +1,4 @@
+import org.gradle.api.artifacts.component.ModuleComponentSelector
 
 plugins {
     alias(libs.plugins.android.application)
@@ -8,10 +9,18 @@ plugins {
 val wgpuLoader = System.getProperty("libfdx.test.wgpuLoader", "WGPU").uppercase()
 require(wgpuLoader == "WGPU" || wgpuLoader == "DAWN") { "libfdx.test.wgpuLoader must be WGPU or DAWN" }
 if (wgpuLoader == "DAWN") {
+    val jni = libs.jwebgpu.jni.get().module
     configurations.configureEach {
-        resolutionStrategy.dependencySubstitution {
-            substitute(module("com.github.xpenatan.jWebGPU:webgpu-android-wgpu"))
-                .using(module("com.github.xpenatan.jWebGPU:webgpu-android-dawn:${libs.versions.jwebgpu.get()}"))
+        resolutionStrategy.dependencySubstitution.all {
+            if ((requested as? ModuleComponentSelector)?.moduleIdentifier == jni) {
+                artifactSelection {
+                    val classifier = requestedSelectors.singleOrNull()?.classifier ?: return@artifactSelection
+                    if (classifier.startsWith("android-") && classifier.endsWith("-wgpu")) {
+                        withoutArtifactSelectors()
+                        selectArtifact("jar", "jar", classifier.removeSuffix("-wgpu") + "-dawn")
+                    }
+                }
+            }
         }
     }
 }

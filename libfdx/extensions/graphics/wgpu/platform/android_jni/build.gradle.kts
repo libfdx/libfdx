@@ -34,9 +34,21 @@ base {
     archivesName.set(moduleName)
 }
 
+val localNatives = gradle.includedBuilds.find { it.name == "jWebGPU" }?.let {
+    val backend = System.getProperty("libfdx.test.wgpuLoader", "WGPU").lowercase()
+    fileTree(it.projectDir.resolve("webgpu/bindings/jni/build/classifiers")) {
+        include("android-*-$backend.jar")
+    }
+}
+
 dependencies {
     api(project(":libfdx:extensions:graphics:wgpu:core"))
-    api(libs.jwebgpu.android)
+    api(libs.jwebgpu.jni)
+    runtimeOnly(variantOf(libs.jwebgpu.jni) { classifier("android-arm64-v8a-wgpu") })
+    runtimeOnly(variantOf(libs.jwebgpu.jni) { classifier("android-armeabi-v7a-wgpu") })
+    runtimeOnly(variantOf(libs.jwebgpu.jni) { classifier("android-x86-wgpu") })
+    runtimeOnly(variantOf(libs.jwebgpu.jni) { classifier("android-x86_64-wgpu") })
+    if (localNatives != null) runtimeOnly(localNatives)
 }
 val androidJavadocJar = tasks.register("androidJavadocJar", org.gradle.api.tasks.bundling.Jar::class) {
     archiveClassifier.set("javadoc")

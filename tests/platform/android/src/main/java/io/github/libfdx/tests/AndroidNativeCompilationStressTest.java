@@ -176,7 +176,7 @@ public final class AndroidNativeCompilationStressTest extends ApplicationAdapter
                     ? frame.isNativeMethod() && frame.getClassName().equals("io.github.libfdx.backend.android.AndroidVulkanNative")
                         && frame.getMethodName().equals("createRenderPipeline")
                     : frame.getClassName().equals("com.github.xpenatan.webgpu.WGPUDevice")
-                        && frame.getMethodName().equals("internal_native_CreateRenderPipeline");
+                        && frame.getMethodName().equals("createRenderPipeline");
         }
         return nativeCall && pipeline ? stack : new StackTraceElement[0];
     }

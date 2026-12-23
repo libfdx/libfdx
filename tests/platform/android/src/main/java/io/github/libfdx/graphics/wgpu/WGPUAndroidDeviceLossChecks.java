@@ -1,7 +1,7 @@
 package io.github.libfdx.graphics.wgpu;
 
-import com.github.xpenatan.jParser.api.NativeObject;
-import com.github.xpenatan.webgpu.WGPU;
+import com.github.xpenatan.jparser.api.NativeObject;
+import com.github.xpenatan.webgpu.JWebGPU;
 import com.github.xpenatan.webgpu.WGPUCommandEncoder;
 import com.github.xpenatan.webgpu.WGPUCommandEncoderDescriptor;
 import io.github.libfdx.core.FdxException;
@@ -49,7 +49,7 @@ public final class WGPUAndroidDeviceLossChecks {
         require(Set.of("source", "unpublished", "published", "open-pass", "ended-pass").contains(mode),
                 "Unknown loss case: " + mode);
         boolean dawn = context.configuration().loaderBackend() == WGPULoaderBackend.DAWN;
-        require(WGPU.isDawnBackend() == dawn, "Loaded native implementation does not match configuration");
+        require(new JWebGPU().isDawnBackend() == dawn, "Loaded native implementation does not match configuration");
         System.out.println("ANDROID_WGPU_NATIVE_LOSS LOADED loader=" + (dawn ? "DAWN" : "WGPU"));
         NativeObject callback = callback();
         require(callback != null && !callback.isDisposed(), "Native loss callback not registered");
@@ -92,7 +92,7 @@ public final class WGPUAndroidDeviceLossChecks {
                 if (mode.equals("ended-pass")) pass.end();
             }
 
-            context.nativeDevice().destroy();
+            context.nativeDevice().destroyHandle();
             synchronized (context.resourceDomain()) { context.nativeInstance().processEvents(); }
             boolean destroyNotified = context.resourceDomain().deviceLoss() != null;
             if (dawn) {
@@ -171,8 +171,8 @@ public final class WGPUAndroidDeviceLossChecks {
     private static ShaderModuleDescriptor source(String label) { return ShaderModuleDescriptor.wgsl(label, SOURCE); }
 
     private void nativeEncoder() {
-        WGPUCommandEncoderDescriptor descriptor = new WGPUCommandEncoderDescriptor();
-        WGPUCommandEncoder encoder = new WGPUCommandEncoder();
+        WGPUCommandEncoderDescriptor descriptor = new JWebGPU().createWGPUCommandEncoderDescriptor();
+        WGPUCommandEncoder encoder = new JWebGPU().createWGPUCommandEncoder();
         try { context.nativeDevice().createCommandEncoder(descriptor, encoder); }
         finally {
             if (encoder.isValid()) encoder.release();

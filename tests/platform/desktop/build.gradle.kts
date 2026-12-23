@@ -1,5 +1,6 @@
 import io.github.libfdx.gradle.LibfdxDesktopJvmTargetExtension
 import java.time.Duration
+import org.gradle.api.artifacts.component.ModuleComponentSelector
 import org.gradle.api.attributes.java.TargetJvmVersion
 import org.gradle.api.tasks.Delete
 
@@ -46,6 +47,25 @@ val wgpuJniRuntimeClasspath = configurations.create("wgpuJniRuntimeClasspath") {
     }
 }
 
+// jParser requires a single native provider for each platform on the test classpath.
+if (System.getProperty("libfdx.test.nativeWgpuAsync") == "true" &&
+        System.getProperty("libfdx.test.wgpuLoader", "DAWN") == "DAWN") {
+    fun Configuration.useDawn(binding: ModuleIdentifier) {
+        resolutionStrategy.dependencySubstitution.all {
+            if ((requested as? ModuleComponentSelector)?.moduleIdentifier == binding) {
+                artifactSelection {
+                    if (requestedSelectors.singleOrNull()?.classifier == "windows-x86_64-wgpu") {
+                        withoutArtifactSelectors()
+                        selectArtifact("jar", "jar", "windows-x86_64-dawn")
+                    }
+                }
+            }
+        }
+    }
+    wgpuRuntimeClasspath.useDawn(libs.jwebgpu.ffm.get().module)
+    wgpuJniRuntimeClasspath.useDawn(libs.jwebgpu.jni.get().module)
+}
+
 val interactiveGraphicsRuntimeClasspath = files(
     glRuntimeClasspath,
     vulkanRuntimeClasspath,
@@ -61,11 +81,6 @@ dependencies {
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
     implementation(project(":tests:core"))
-    if (System.getProperty("libfdx.test.nativeWgpuAsync") == "true") {
-        val bridge = System.getProperty("libfdx.test.wgpuBridge", "ffm")
-        add(if (bridge == "jni") wgpuJniRuntimeClasspath.name else wgpuRuntimeClasspath.name,
-            "com.github.xpenatan.jWebGPU:webgpu-desktop-$bridge-dawn_windows_x64:${libs.versions.jwebgpu.get()}")
-    }
     implementation(project(":libfdx:backends:desktop"))
     implementation(project(":libfdx:extensions:audio:openal"))
     implementation(project(":libfdx:extensions:graphics:d3d12:core"))

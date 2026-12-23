@@ -1,5 +1,7 @@
 package io.github.libfdx.graphics.wgpu;
 
+import static io.github.libfdx.graphics.wgpu.WGPUScratch.API;
+
 import com.github.xpenatan.webgpu.WGPUBindGroup;
 import com.github.xpenatan.webgpu.WGPUBindGroupDescriptor;
 import com.github.xpenatan.webgpu.WGPUBindGroupEntry;
@@ -7,7 +9,6 @@ import com.github.xpenatan.webgpu.WGPUBindGroupLayout;
 import com.github.xpenatan.webgpu.WGPUBuffer;
 import com.github.xpenatan.webgpu.WGPUBufferDescriptor;
 import com.github.xpenatan.webgpu.WGPUBufferUsage;
-import com.github.xpenatan.webgpu.WGPUChainedStruct;
 import com.github.xpenatan.webgpu.WGPULimits;
 import com.github.xpenatan.webgpu.WGPURenderPassEncoder;
 import com.github.xpenatan.webgpu.WGPUVectorBindGroupEntry;
@@ -30,14 +31,18 @@ final class WGPUUniformArena {
     private final WGPUContext context;
     private final int alignment;
     private final Array<SizeClass> sizes = new Array<SizeClass>();
-    private final WGPUVectorInt dynamicOffsets = new WGPUVectorInt();
+    private final WGPUVectorInt dynamicOffsets = API.createWGPUVectorInt();
     private boolean disposed;
 
     WGPUUniformArena(WGPUContext context) {
         this.context = context;
-        WGPULimits limits = WGPULimits.obtain();
-        context.nativeDevice().getLimits(limits);
-        alignment = Math.max(256, limits.getMinUniformBufferOffsetAlignment());
+        WGPULimits limits = API.createWGPULimits();
+        try {
+            context.nativeDevice().getLimits(limits);
+            alignment = Math.max(256, limits.getMinUniformBufferOffsetAlignment());
+        } finally {
+            limits.dispose();
+        }
     }
 
     void beginFrame() {
@@ -60,7 +65,7 @@ final class WGPUUniformArena {
         int offset = slot * size.stride;
         data.position(0);
         data.limit(byteCount);
-        context.nativeQueue().writeBuffer(chunk.buffer, offset, data, byteCount);
+        context.scratch.writeBuffer(context.nativeQueue(), chunk.buffer, offset, data, byteCount);
         WGPUBindGroup bindGroup = chunk.bindGroup(pipeline, uniformIndex);
         dynamicOffsets.clear();
         dynamicOffsets.push_back(offset);
@@ -159,16 +164,14 @@ final class WGPUUniformArena {
 
         Chunk(SizeClass size, int index) {
             this.size = size;
-            WGPUBufferDescriptor descriptor = WGPUBufferDescriptor.obtain();
-            descriptor.setNextInChain(WGPUChainedStruct.NULL);
+            WGPUBufferDescriptor descriptor = context.scratch.bufferDescriptor;
             descriptor.setLabel("libfdx uniform arena " + size.byteCount + " bytes " + index);
             descriptor.setSize(size.stride * SLOTS_PER_CHUNK);
             descriptor.setUsage(WGPUBufferUsage.CopyDst.or(WGPUBufferUsage.Uniform));
             descriptor.setMappedAtCreation(false);
-            WGPUBuffer created = new WGPUBuffer();
+            WGPUBuffer created = API.createWGPUBuffer();
             try {
                 context.nativeDevice().createBuffer(descriptor, created);
-                created.native_setAddress(created.native_getAddressLong());
                 buffer = created;
             }
             catch (RuntimeException | Error failure) {
@@ -190,9 +193,10 @@ final class WGPUUniformArena {
             if (bindGroup != null) {
                 return bindGroup;
             }
-            WGPUVectorBindGroupEntry entries = WGPUVectorBindGroupEntry.obtain();
-            WGPUBindGroupEntry uniformEntry = WGPUBindGroupEntry.obtain();
-            uniformEntry.setNextInChain(WGPUChainedStruct.NULL);
+            WGPUVectorBindGroupEntry entries = context.scratch.vectorBindGroupEntry;
+            entries.clear();
+            WGPUBindGroupEntry uniformEntry = context.scratch.bindGroupEntry;
+            uniformEntry.reset();
             uniformEntry.setBinding(pipeline.resourceBindings()
                     .uniformBuffer(uniformIndex).binding());
             uniformEntry.setBuffer(buffer);
@@ -200,12 +204,11 @@ final class WGPUUniformArena {
             uniformEntry.setSize(size.byteCount);
             entries.push_back(uniformEntry);
 
-            WGPUBindGroupDescriptor descriptor = WGPUBindGroupDescriptor.obtain();
-            descriptor.setNextInChain(WGPUChainedStruct.NULL);
+            WGPUBindGroupDescriptor descriptor = context.scratch.bindGroupDescriptor;
             descriptor.setLabel("libfdx reflected uniform bind group");
             descriptor.setLayout(layout);
             descriptor.setEntries(entries);
-            WGPUBindGroup created = new WGPUBindGroup();
+            WGPUBindGroup created = API.createWGPUBindGroup();
             try {
                 context.nativeDevice().createBindGroup(descriptor, created);
                 bindGroups.put(layout, created);
@@ -230,7 +233,7 @@ final class WGPUUniformArena {
             bindGroups.clear();
             cleanup.run(() -> {
                 if (buffer.isValid()) {
-                    buffer.destroy();
+                    buffer.destroyHandle();
                 }
             });
             cleanup.run(() -> {

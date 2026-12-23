@@ -1,7 +1,7 @@
 package io.github.libfdx.tests;
 
 import io.github.libfdx.graphics.wgpu.*;
-import com.github.xpenatan.webgpu.WGPU;
+import com.github.xpenatan.webgpu.JWebGPU;
 import io.github.libfdx.Fdx;
 import io.github.libfdx.application.Application;
 import io.github.libfdx.application.ApplicationAdapter;
@@ -35,7 +35,7 @@ public final class WGPUAndroidPreparationTest extends ApplicationAdapter {
         application = fdx.app();
         WGPUContext context = graphics.as();
         require(context.configuration().backend() == WGPUBackend.VULKAN, "Audit requires explicit Vulkan");
-        require(WGPU.isDawnBackend() == (context.configuration().loaderBackend() == WGPULoaderBackend.DAWN),
+        require(new JWebGPU().isDawnBackend() == (context.configuration().loaderBackend() == WGPULoaderBackend.DAWN),
                 "Loaded native implementation does not match the requested loader");
         deadline = System.nanoTime() + 20_000_000_000L;
         for (int i = 0; i < 2; i++) {

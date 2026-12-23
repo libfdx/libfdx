@@ -1,7 +1,5 @@
 package io.github.libfdx.graphics.wgpu;
 
-import com.github.xpenatan.jParser.loader.JParserLibraryLoaderPlatform;
-import com.github.xpenatan.jmultiplatform.core.JMultiplatform;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.core.ProviderId;
 import io.github.libfdx.graphics.GraphicsEnvironment;
@@ -89,7 +87,6 @@ public final class WebWGPUProvider implements GraphicsStartupFallback, GraphicsP
         if (nativeWindow == null || nativeWindow.platform() != NativeWindowPlatform.WEB) {
             throw new FdxException("WebGPU requires a web canvas NativeWindow");
         }
-        configureScriptPath();
         return new WGPUWebGraphicsAttachment(
                 nativeWindow,
                 configuration,
@@ -122,11 +119,4 @@ public final class WebWGPUProvider implements GraphicsStartupFallback, GraphicsP
     @JSBody(script = "return typeof navigator !== 'undefined' && !!navigator.gpu;")
     private static native boolean hasWebGPU();
 
-    private static void configureScriptPath() {
-        JMultiplatform.getInstance().getMap()
-                .put(JParserLibraryLoaderPlatform.PLATFORM_WEB_SCRIPT_PATH, scriptPath());
-    }
-
-    @JSBody(script = "return new URL('scripts/', window.location.href).href;")
-    private static native String scriptPath();
 }

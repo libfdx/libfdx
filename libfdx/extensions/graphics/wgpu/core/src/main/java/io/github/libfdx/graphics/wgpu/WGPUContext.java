@@ -1,19 +1,18 @@
 package io.github.libfdx.graphics.wgpu;
 
-import com.github.xpenatan.jParser.api.NativeObject;
+import static io.github.libfdx.graphics.wgpu.WGPUScratch.API;
 
-import com.github.xpenatan.webgpu.WGPU;
 import com.github.xpenatan.webgpu.WGPUAdapter;
+import com.github.xpenatan.webgpu.WGPUAndroidWindow;
 import com.github.xpenatan.webgpu.WGPUBindGroup;
 import com.github.xpenatan.webgpu.WGPUBindGroupDescriptor;
 import com.github.xpenatan.webgpu.WGPUBindGroupEntry;
 import com.github.xpenatan.webgpu.WGPUBindGroupLayout;
 import com.github.xpenatan.webgpu.WGPUBuffer;
 import com.github.xpenatan.webgpu.WGPUBufferDescriptor;
-import com.github.xpenatan.webgpu.WGPUBufferMapCallback;
+import com.github.xpenatan.webgpu.WGPUBufferMapCallbackRegistration;
 import com.github.xpenatan.webgpu.WGPUBufferUsage;
 import com.github.xpenatan.webgpu.WGPUCallbackMode;
-import com.github.xpenatan.webgpu.WGPUChainedStruct;
 import com.github.xpenatan.webgpu.WGPUCommandBuffer;
 import com.github.xpenatan.webgpu.WGPUCommandBufferDescriptor;
 import com.github.xpenatan.webgpu.WGPUCommandEncoder;
@@ -21,8 +20,7 @@ import com.github.xpenatan.webgpu.WGPUCommandEncoderDescriptor;
 import com.github.xpenatan.webgpu.WGPUCompositeAlphaMode;
 import com.github.xpenatan.webgpu.WGPUDevice;
 import com.github.xpenatan.webgpu.WGPUDeviceDescriptor;
-import com.github.xpenatan.webgpu.WGPUDeviceLostCallback;
-import com.github.xpenatan.webgpu.WGPUDeviceLostReason;
+import com.github.xpenatan.webgpu.WGPUDeviceLostCallbackRegistration;
 import com.github.xpenatan.webgpu.WGPUErrorType;
 import com.github.xpenatan.webgpu.WGPUExtent3D;
 import com.github.xpenatan.webgpu.WGPUFeatureName;
@@ -33,15 +31,14 @@ import com.github.xpenatan.webgpu.WGPUMapMode;
 import com.github.xpenatan.webgpu.WGPUPlatformType;
 import com.github.xpenatan.webgpu.WGPUPowerPreference;
 import com.github.xpenatan.webgpu.WGPUPresentMode;
-import com.github.xpenatan.webgpu.WGPUQuerySet;
 import com.github.xpenatan.webgpu.WGPUQueue;
 import com.github.xpenatan.webgpu.WGPURenderPassColorAttachment;
 import com.github.xpenatan.webgpu.WGPURenderPassDescriptor;
 import com.github.xpenatan.webgpu.WGPURenderPassEncoder;
-import com.github.xpenatan.webgpu.WGPURequestAdapterCallback;
+import com.github.xpenatan.webgpu.WGPURequestAdapterCallbackRegistration;
 import com.github.xpenatan.webgpu.WGPURequestAdapterOptions;
 import com.github.xpenatan.webgpu.WGPURequestAdapterStatus;
-import com.github.xpenatan.webgpu.WGPURequestDeviceCallback;
+import com.github.xpenatan.webgpu.WGPURequestDeviceCallbackRegistration;
 import com.github.xpenatan.webgpu.WGPURequestDeviceStatus;
 import com.github.xpenatan.webgpu.WGPUStoreOp;
 import com.github.xpenatan.webgpu.WGPUSurface;
@@ -61,7 +58,7 @@ import com.github.xpenatan.webgpu.WGPUTextureUsage;
 import com.github.xpenatan.webgpu.WGPUTextureView;
 import com.github.xpenatan.webgpu.WGPUTextureViewDescriptor;
 import com.github.xpenatan.webgpu.WGPUTextureViewDimension;
-import com.github.xpenatan.webgpu.WGPUUncapturedErrorCallback;
+import com.github.xpenatan.webgpu.WGPUUncapturedErrorCallbackRegistration;
 import com.github.xpenatan.webgpu.WGPUVectorRenderPassColorAttachment;
 import com.github.xpenatan.webgpu.WGPUVectorBindGroupEntry;
 import com.github.xpenatan.webgpu.WGPUVectorFeatureName;
@@ -127,6 +124,7 @@ public final class WGPUContext implements GraphicsContext, Disposable {
             new Array<WGPUTextureBindGroupResource>();
     private final Array<WGPUBuffer> submittedBuffers = new Array<WGPUBuffer>();
     private final WGPURecordedResources recordedResources = new WGPURecordedResources();
+    final WGPUScratch scratch;
     private WGPUUniformArena uniformArena;
     private WGPUGraphicsDevice graphicsDevice;
     private WGPUCommandEncoderHandle commandEncoder;
@@ -143,10 +141,10 @@ public final class WGPUContext implements GraphicsContext, Disposable {
     private boolean initializationStarted;
     private boolean ready;
     private InitState initState;
-    private WGPURequestAdapterCallback adapterCallback;
-    private WGPURequestDeviceCallback deviceCallback;
-    private WGPUUncapturedErrorCallback errorCallback;
-    private WGPUDeviceLostCallback deviceLostCallback;
+    private WGPURequestAdapterCallbackRegistration adapterCallback;
+    private WGPURequestDeviceCallbackRegistration deviceCallback;
+    private WGPUUncapturedErrorCallbackRegistration errorCallback;
+    private WGPUDeviceLostCallbackRegistration deviceLostCallback;
     private Consumer<Runnable> deferCallbackRetirement;
     private volatile boolean deviceLossNotified;
     private boolean deviceLossRequested;
@@ -236,6 +234,7 @@ public final class WGPUContext implements GraphicsContext, Disposable {
         } else {
             resourceDomain.setNativeRelease(this::releaseOwnedDevice);
         }
+        scratch = new WGPUScratch();
         resourceDomain.retainContext();
         resourceDomain.registerContext(this);
     }
@@ -282,40 +281,36 @@ public final class WGPUContext implements GraphicsContext, Disposable {
         initializationStarted = true;
         initState = new InitState();
         debugInit("adapter-request");
-        WGPURequestAdapterOptions options = WGPURequestAdapterOptions.obtain();
-        options.setPowerPreference(WGPUPowerPreference.HighPerformance);
-        options.setBackendType(configuration.backend().toNative());
-        if (surface != null) {
-            options.setCompatibleSurface(surface);
-        }
-
-        adapterCallback = new WGPURequestAdapterCallback() {
-            @Override
-            protected void onCallback(WGPURequestAdapterStatus status, WGPUAdapter selectedAdapter, String message) {
-                adapterCallbackComplete = true;
-                if (initializationCancelled) deferCallbackRetirement.accept(WGPUContext.this::dispose);
-                debugInit("adapter-callback " + status + (message != null ? ": " + message : ""));
-                if (status != WGPURequestAdapterStatus.Success) {
-                    selectedAdapter.dispose();
-                    initState.fail("Could not request WGPU adapter: " + message);
-                    return;
-                }
-                adapter = selectedAdapter;
-                if (!initializationCancelled) {
-                    try {
-                        requestDevice(initState, selectedAdapter);
-                    } catch (RuntimeException failure) {
-                        // The adapter callback may run after initializeAsync has returned.
-                        initState.fail("Could not request WGPU device: " + failure);
-                    }
+        adapterCallback = API.createWGPURequestAdapterCallbackRegistration();
+        adapterCallback.setCallback((status, selectedAdapter, message) -> {
+            adapterCallbackComplete = true;
+            if (initializationCancelled) deferCallbackRetirement.accept(this::dispose);
+            debugInit("adapter-callback " + status + (message != null ? ": " + message : ""));
+            if (status == WGPURequestAdapterStatus.Success) adapter = API.createWGPUAdapter();
+            if (adapter == null || !adapter.takeFrom(selectedAdapter)) {
+                initState.fail("Could not request WGPU adapter: " + message);
+                return;
+            }
+            if (!initializationCancelled) {
+                try {
+                    requestDevice(initState, adapter);
+                } catch (RuntimeException failure) {
+                    // The adapter callback may run after initializeAsync has returned.
+                    initState.fail("Could not request WGPU device: " + failure);
                 }
             }
-        };
+        });
+        WGPURequestAdapterOptions options = API.createWGPURequestAdapterOptions();
         try {
+            options.setPowerPreference(WGPUPowerPreference.HighPerformance);
+            options.setBackendType(configuration.backend().toNative());
+            if (surface != null) options.setCompatibleSurface(surface);
             instance.requestAdapter(options, callbackMode(), adapterCallback);
         } catch (RuntimeException | Error failure) {
             adapterCallbackComplete = true;
             throw failure;
+        } finally {
+            options.dispose();
         }
     }
 
@@ -342,13 +337,13 @@ public final class WGPUContext implements GraphicsContext, Disposable {
             pendingWindow = null;
         }
         selectSurfaceFormat();
-        frameEncoder = new WGPUCommandEncoder();
-        frameCommandBuffer = new WGPUCommandBuffer();
-        frameTexture = new WGPUTexture();
-        frameTextureView = new WGPUTextureView();
-        clearPassEncoder = new WGPURenderPassEncoder();
+        frameEncoder = API.createWGPUCommandEncoder();
+        frameCommandBuffer = API.createWGPUCommandBuffer();
+        frameTexture = API.createWGPUTexture();
+        frameTextureView = API.createWGPUTextureView();
+        clearPassEncoder = API.createWGPURenderPassEncoder();
         if (usesOffscreenFrame()) {
-            offscreenColorRenderTextureView = new WGPUTextureView();
+            offscreenColorRenderTextureView = API.createWGPUTextureView();
         }
         graphicsDevice = new WGPUGraphicsDevice(this);
         uniformArena = new WGPUUniformArena(this);
@@ -363,53 +358,44 @@ public final class WGPUContext implements GraphicsContext, Disposable {
     }
 
     private void requestDevice(final InitState state, WGPUAdapter selectedAdapter) {
-        WGPUDeviceDescriptor descriptor = WGPUDeviceDescriptor.obtain();
-        descriptor.setNextInChain(WGPUChainedStruct.NULL);
-        descriptor.setLabel("libfdx WGPU Device");
-        descriptor.getDefaultQueue().setLabel("libfdx WGPU Queue");
-
-        // The callback becomes pending only when its request is submitted below.
+        // Callback arguments expire on return. Transfer the device into our own wrapper.
         deviceCallbackComplete = true;
-        deviceCallback = new WGPURequestDeviceCallback() {
-            @Override
-            protected void onCallback(WGPURequestDeviceStatus status, WGPUDevice selectedDevice, String message) {
-                deviceCallbackComplete = true;
-                if (initializationCancelled) deferCallbackRetirement.accept(WGPUContext.this::dispose);
-                debugInit("device-callback " + status + (message != null ? ": " + message : ""));
-                if (status != WGPURequestDeviceStatus.Success) {
-                    selectedDevice.dispose();
-                    state.fail("Could not request WGPU device: " + message);
-                    return;
-                }
-                device = selectedDevice;
-                if (initializationCancelled) return;
-                queue = selectedDevice.getQueue();
-                state.complete = true;
+        deviceCallback = API.createWGPURequestDeviceCallbackRegistration();
+        deviceCallback.setCallback((status, selectedDevice, message) -> {
+            deviceCallbackComplete = true;
+            if (initializationCancelled) deferCallbackRetirement.accept(this::dispose);
+            debugInit("device-callback " + status + (message != null ? ": " + message : ""));
+            if (status == WGPURequestDeviceStatus.Success) device = API.createWGPUDevice();
+            if (device == null || !device.takeFrom(selectedDevice)) {
+                state.fail("Could not request WGPU device: " + message);
+                return;
             }
-        };
-        errorCallback = new WGPUUncapturedErrorCallback() {
-            @Override
-            protected void onCallback(WGPUErrorType errorType, String message) {
-                boolean recoverable = errorType == WGPUErrorType.Validation || errorType == WGPUErrorType.OutOfMemory;
-                if (!recoverable || !creationErrors.capture(errorType + ": " + message)) {
-                    state.fail("Uncaptured WGPU error: " + errorType + ": " + message);
-                }
+            if (initializationCancelled) return;
+            queue = device.getQueue();
+            state.complete = true;
+        });
+        errorCallback = API.createWGPUUncapturedErrorCallbackRegistration();
+        errorCallback.setCallback((errorType, message) -> {
+            boolean recoverable = errorType == WGPUErrorType.Validation || errorType == WGPUErrorType.OutOfMemory;
+            if (!recoverable || !creationErrors.capture(errorType + ": " + message)) {
+                state.fail("Uncaptured WGPU error: " + errorType + ": " + message);
             }
-        };
-        deviceLostCallback = new WGPUDeviceLostCallback() {
-            @Override
-            protected void onCallback(WGPUDeviceLostReason reason, String message) {
-                resourceDomain.deviceLost("WGPU device lost (" + reason + "): " + message);
-                deviceLossNotified = true;
-                // Browser notifications can arrive after destroy/release and must return before disposal.
-                if (deferCallbackRetirement != null)
-                    deferCallbackRetirement.accept(WGPUContext.this::retireDeviceLossCallback);
-            }
-        };
+        });
+        deviceLostCallback = API.createWGPUDeviceLostCallbackRegistration();
+        deviceLostCallback.setCallback((reason, message) -> {
+            resourceDomain.deviceLost("WGPU device lost (" + reason + "): " + message);
+            deviceLossNotified = true;
+            // Browser notifications can arrive after destroy/release and must return before disposal.
+            if (deferCallbackRetirement != null)
+                deferCallbackRetirement.accept(this::retireDeviceLossCallback);
+        });
+        WGPUDeviceDescriptor descriptor = API.createWGPUDeviceDescriptor();
         WGPUVectorFeatureName features = null;
         try {
+            descriptor.setLabel("libfdx WGPU Device");
+            descriptor.getDefaultQueue().setLabel("libfdx WGPU Queue");
             if (configuration.loaderBackend() == WGPULoaderBackend.DAWN) {
-                features = new WGPUVectorFeatureName();
+                features = API.createWGPUVectorFeatureName();
                 // CUSTOM is mutable shared storage. Copy the value into the native vector while
                 // locked, then restore it before invoking any asynchronous device callback.
                 synchronized (WGPUFeatureName.CUSTOM) {
@@ -421,8 +407,8 @@ public final class WGPUContext implements GraphicsContext, Disposable {
                         features.push_back(feature);
                     } finally { WGPUFeatureName.CUSTOM.setValue(previous); }
                 }
+                descriptor.setRequiredFeatures(features);
             }
-            descriptor.setRequiredFeatures(features != null ? features : WGPUVectorFeatureName.NULL);
             descriptor.setDeviceLostCallback(callbackMode(), deviceLostCallback);
             deviceLossRequested = true;
             deviceCallbackComplete = false;
@@ -435,8 +421,7 @@ public final class WGPUContext implements GraphicsContext, Disposable {
             }
         } finally {
             // requestDevice consumes its descriptor synchronously; the callback has separate ownership.
-            descriptor.setRequiredFeatures(WGPUVectorFeatureName.NULL);
-            descriptor.setDeviceLostCallback(WGPUCallbackMode.AllowProcessEvents, WGPUDeviceLostCallback.NULL);
+            descriptor.dispose();
             if (features != null) features.dispose();
         }
     }
@@ -492,13 +477,19 @@ public final class WGPUContext implements GraphicsContext, Disposable {
     }
 
     private void selectSurfaceFormat() {
-        WGPUSurfaceCapabilities capabilities = WGPUSurfaceCapabilities.obtain();
-        surface.getCapabilities(adapter, capabilities);
-        WGPUVectorTextureFormat formats = capabilities.getFormats();
-        if (formats.size() == 0) {
-            throw new FdxException("Adapter does not expose any WGPU surface formats");
+        WGPUSurfaceCapabilities capabilities = API.createWGPUSurfaceCapabilities();
+        try {
+            surface.getCapabilities(adapter, capabilities);
+            WGPUVectorTextureFormat formats = capabilities.getFormats();
+            try {
+                if (formats.size() == 0) throw new FdxException("Adapter does not expose any WGPU surface formats");
+                surfaceFormat = preferredSurfaceFormat(formats);
+            } finally {
+                formats.dispose();
+            }
+        } finally {
+            capabilities.dispose();
         }
-        surfaceFormat = preferredSurfaceFormat(formats);
         if (Boolean.getBoolean("libfdx.wgpu.debugSurfaceFormat")) {
             System.out.println("[libfdx-wgpu] selected surface format: " + surfaceFormat);
         }
@@ -559,11 +550,10 @@ public final class WGPUContext implements GraphicsContext, Disposable {
         cleanup.run(this::releaseOffscreenColorResources);
         cleanup.throwIfFailed();
 
-        WGPUSurfaceConfiguration surfaceConfiguration = WGPUSurfaceConfiguration.obtain();
+        WGPUSurfaceConfiguration surfaceConfiguration = scratch.surfaceConfiguration;
         surfaceConfiguration.setWidth(width);
         surfaceConfiguration.setHeight(height);
         surfaceConfiguration.setFormat(surfaceFormat);
-        surfaceConfiguration.setViewFormats(WGPUVectorTextureFormat.NULL);
         WGPUTextureUsage usage = WGPUTextureUsage.RenderAttachment;
         if (surfaceCopySrc) {
             usage = usage.or(WGPUTextureUsage.CopySrc);
@@ -597,8 +587,7 @@ public final class WGPUContext implements GraphicsContext, Disposable {
     }
 
     private void createOffscreenColorResources(int width, int height) {
-        WGPUTextureDescriptor textureDescriptor = WGPUTextureDescriptor.obtain();
-        textureDescriptor.setNextInChain(WGPUChainedStruct.NULL);
+        WGPUTextureDescriptor textureDescriptor = scratch.textureDescriptor;
         textureDescriptor.setLabel("libfdx offscreen color texture");
         textureDescriptor.setUsage(WGPUTextureUsage.RenderAttachment
                 .or(WGPUTextureUsage.CopySrc));
@@ -609,14 +598,12 @@ public final class WGPUContext implements GraphicsContext, Disposable {
         textureDescriptor.setFormat(surfaceFormat);
         textureDescriptor.setMipLevelCount(1);
         textureDescriptor.setSampleCount(1);
-        textureDescriptor.setViewFormats(WGPUVectorTextureFormat.NULL);
 
-        WGPUTexture texture = new WGPUTexture();
+        WGPUTexture texture = API.createWGPUTexture();
         try {
             device.createTexture(textureDescriptor, texture);
 
-        WGPUTextureViewDescriptor viewDescriptor = WGPUTextureViewDescriptor.obtain();
-        viewDescriptor.setNextInChain(WGPUChainedStruct.NULL);
+        WGPUTextureViewDescriptor viewDescriptor = scratch.textureViewDescriptor;
         viewDescriptor.setLabel("libfdx offscreen color render texture view");
         viewDescriptor.setFormat(surfaceFormat);
         viewDescriptor.setDimension(WGPUTextureViewDimension._2D);
@@ -660,7 +647,7 @@ public final class WGPUContext implements GraphicsContext, Disposable {
         if (texture != null) {
             cleanup.run(() -> {
                 if (texture.isValid()) {
-                    texture.destroy();
+                    texture.destroyHandle();
                 }
             });
             cleanup.run(() -> {
@@ -675,8 +662,7 @@ public final class WGPUContext implements GraphicsContext, Disposable {
 
     private OffscreenDepthResources createDepthResources(
             String label, int width, int height, int sampleCount) {
-        WGPUTextureDescriptor textureDescriptor = WGPUTextureDescriptor.obtain();
-        textureDescriptor.setNextInChain(WGPUChainedStruct.NULL);
+        WGPUTextureDescriptor textureDescriptor = scratch.textureDescriptor;
         textureDescriptor.setLabel(label);
         textureDescriptor.setUsage(WGPUTextureUsage.RenderAttachment);
         textureDescriptor.setDimension(WGPUTextureDimension._2D);
@@ -686,15 +672,13 @@ public final class WGPUContext implements GraphicsContext, Disposable {
         textureDescriptor.setFormat(DEPTH_FORMAT);
         textureDescriptor.setMipLevelCount(1);
         textureDescriptor.setSampleCount(sampleCount);
-        textureDescriptor.setViewFormats(WGPUVectorTextureFormat.NULL);
 
-        WGPUTexture texture = new WGPUTexture();
-        WGPUTextureView view = new WGPUTextureView();
+        WGPUTexture texture = API.createWGPUTexture();
+        WGPUTextureView view = API.createWGPUTextureView();
         try {
             device.createTexture(textureDescriptor, texture);
 
-        WGPUTextureViewDescriptor viewDescriptor = WGPUTextureViewDescriptor.obtain();
-        viewDescriptor.setNextInChain(WGPUChainedStruct.NULL);
+        WGPUTextureViewDescriptor viewDescriptor = scratch.textureViewDescriptor;
         viewDescriptor.setLabel(label + " view");
         viewDescriptor.setFormat(DEPTH_FORMAT);
         viewDescriptor.setDimension(WGPUTextureViewDimension._2D);
@@ -737,7 +721,7 @@ public final class WGPUContext implements GraphicsContext, Disposable {
         if (texture != null) {
             cleanup.run(() -> {
                 if (texture.isValid()) {
-                    texture.destroy();
+                    texture.destroyHandle();
                 }
             });
             cleanup.run(() -> {
@@ -770,7 +754,7 @@ public final class WGPUContext implements GraphicsContext, Disposable {
         commandEncoder.beginFrame();
 
         // Browser canvas textures expire when execution yields to the event loop.
-        boolean browser = WGPU.getPlatformType() == WGPUPlatformType.WGPU_Web;
+        boolean browser = API.getPlatformType() == WGPUPlatformType.WGPU_Web;
         if (!browser && !acquireFrameTexture()) {
             return false;
         }
@@ -790,7 +774,7 @@ public final class WGPUContext implements GraphicsContext, Disposable {
     // first use, including offscreen passes, copies, readback and the native escape hatch.
     private WGPUCommandEncoder recordingEncoder() {
         if (encoderPending) {
-            WGPUCommandEncoderDescriptor descriptor = WGPUCommandEncoderDescriptor.obtain();
+            WGPUCommandEncoderDescriptor descriptor = scratch.commandEncoderDescriptor;
             descriptor.setLabel("libfdx frame command encoder");
             device.createCommandEncoder(descriptor, frameEncoder);
             encoderPending = false;
@@ -858,7 +842,7 @@ public final class WGPUContext implements GraphicsContext, Disposable {
 
     private boolean acquireFrameTexture() {
         if (!usesOffscreenFrame()) {
-            WGPUSurfaceTexture surfaceTexture = WGPUSurfaceTexture.obtain();
+            WGPUSurfaceTexture surfaceTexture = scratch.surfaceTexture;
             surface.getCurrentTexture(surfaceTexture);
             WGPUSurfaceGetCurrentTextureStatus status = surfaceTexture.getStatus();
             if (status == WGPUSurfaceGetCurrentTextureStatus.Timeout) {
@@ -891,7 +875,7 @@ public final class WGPUContext implements GraphicsContext, Disposable {
                 pendingResizeHeight = height;
             }
 
-            WGPUTextureViewDescriptor viewDescriptor = WGPUTextureViewDescriptor.obtain();
+            WGPUTextureViewDescriptor viewDescriptor = scratch.textureViewDescriptor;
             viewDescriptor.setLabel("libfdx surface texture view");
             viewDescriptor.setFormat(frameTexture.getFormat());
             viewDescriptor.setDimension(WGPUTextureViewDimension._2D);
@@ -900,6 +884,7 @@ public final class WGPUContext implements GraphicsContext, Disposable {
             viewDescriptor.setBaseArrayLayer(0);
             viewDescriptor.setArrayLayerCount(1);
             viewDescriptor.setAspect(WGPUTextureAspect.All);
+            viewDescriptor.setUsage(WGPUTextureUsage.RenderAttachment);
             frameTexture.createView(viewDescriptor, frameTextureView);
         }
 
@@ -960,24 +945,20 @@ public final class WGPUContext implements GraphicsContext, Disposable {
             throw new FdxException("Cannot clear before beginFrame()");
         }
 
-        WGPURenderPassDescriptor passDescriptor = WGPURenderPassDescriptor.obtain();
-        passDescriptor.setNextInChain(WGPUChainedStruct.NULL);
+        WGPURenderPassDescriptor passDescriptor = scratch.renderPassDescriptor;
+        passDescriptor.reset();
         passDescriptor.setLabel("libfdx clear pass");
-        passDescriptor.setOcclusionQuerySet(WGPUQuerySet.NULL);
 
-        WGPURenderPassColorAttachment colorAttachment = WGPURenderPassColorAttachment.obtain();
-        colorAttachment.setNextInChain(WGPUChainedStruct.NULL);
+        WGPURenderPassColorAttachment colorAttachment = scratch.renderPassColorAttachment;
+        colorAttachment.reset();
         colorAttachment.setView(activeColorAttachmentView());
-        colorAttachment.setResolveTarget(WGPUTextureView.NULL);
         colorAttachment.setLoadOp(WGPULoadOp.Clear);
         colorAttachment.setStoreOp(WGPUStoreOp.Store);
         colorAttachment.setDepthSlice(-1);
-        colorAttachment.getClearValue().setR(red);
-        colorAttachment.getClearValue().setG(green);
-        colorAttachment.getClearValue().setB(blue);
-        colorAttachment.getClearValue().setA(alpha);
+        scratch.clearValue.setColor(red, green, blue, alpha);
 
-        WGPUVectorRenderPassColorAttachment colorAttachments = WGPUVectorRenderPassColorAttachment.obtain();
+        WGPUVectorRenderPassColorAttachment colorAttachments = scratch.vectorRenderPassColorAttachment;
+        colorAttachments.clear();
         colorAttachments.push_back(colorAttachment);
         passDescriptor.setColorAttachments(colorAttachments);
 
@@ -1065,21 +1046,18 @@ public final class WGPUContext implements GraphicsContext, Disposable {
 
         FdxFuture<ByteBuffer> readAsync() {
             FdxFuture<ByteBuffer> result = FdxFuture.pending();
-            WGPUBufferMapCallback callback = null;
+            WGPUBufferMapCallbackRegistration callback = null;
             boolean retained = false;
             try {
                 // Keep the device and instance alive across application shutdown until
                 // the browser delivers the final map callback.
                 resourceDomain.retainPreparation();
                 retained = true;
-                callback = new WGPUBufferMapCallback() {
-                    @Override
-                    protected void onCallback(WGPUMapAsyncStatus status, String message) {
-                        deferCallbackRetirement.accept(() -> finish(result, this, status, message));
-                    }
-
-                };
-                staging.nativeBuffer().mapAsync(WGPUMapMode.Read, 0, size, callbackMode(), callback);
+                callback = API.createWGPUBufferMapCallbackRegistration();
+                var registration = callback;
+                callback.setCallback((status, message) -> deferCallbackRetirement.accept(
+                        () -> finish(result, registration, status, message)));
+                staging.nativeBuffer().mapAsync(WGPUMapMode.Read, 0, size, callbackMode(), callback).dispose();
             } catch (RuntimeException | Error failure) {
                 if (callback != null) suppressRollback(failure, callback::dispose);
                 suppressRollback(failure, staging::retire);
@@ -1089,7 +1067,7 @@ public final class WGPUContext implements GraphicsContext, Disposable {
             return result;
         }
 
-        private void finish(FdxFuture<ByteBuffer> result, WGPUBufferMapCallback callback,
+        private void finish(FdxFuture<ByteBuffer> result, WGPUBufferMapCallbackRegistration callback,
                 WGPUMapAsyncStatus status, String message) {
             ByteBuffer pixels = null;
             Throwable failure = null;
@@ -1125,8 +1103,7 @@ public final class WGPUContext implements GraphicsContext, Disposable {
         frameStarted = false;
         Throwable firstFailure = null;
         boolean commandBufferReady = false;
-        WGPUCommandBufferDescriptor commandBufferDescriptor = WGPUCommandBufferDescriptor.obtain();
-        commandBufferDescriptor.setNextInChain(WGPUChainedStruct.NULL);
+        WGPUCommandBufferDescriptor commandBufferDescriptor = scratch.commandBufferDescriptor;
         commandBufferDescriptor.setLabel("libfdx frame command buffer");
         try {
             frameEncoder.finish(commandBufferDescriptor, frameCommandBuffer);
@@ -1177,7 +1154,7 @@ public final class WGPUContext implements GraphicsContext, Disposable {
             } catch (RuntimeException | Error failure) {
                 firstFailure = WGPUCleanup.merge(firstFailure, failure);
             }
-            if (submitted && WGPU.getPlatformType() != WGPUPlatformType.WGPU_Web) {
+            if (submitted && API.getPlatformType() != WGPUPlatformType.WGPU_Web) {
                 try {
                     surface.present();
                 } catch (RuntimeException | Error failure) {
@@ -1209,17 +1186,15 @@ public final class WGPUContext implements GraphicsContext, Disposable {
     }
 
     WGPUBuffer createReadbackBuffer(int size, String label) {
-        WGPUBufferDescriptor descriptor = WGPUBufferDescriptor.obtain();
-        descriptor.setNextInChain(WGPUChainedStruct.NULL);
+        WGPUBufferDescriptor descriptor = scratch.bufferDescriptor;
         descriptor.setLabel(label);
         descriptor.setSize(size);
         descriptor.setUsage(WGPUBufferUsage.CopyDst.or(WGPUBufferUsage.MapRead));
         descriptor.setMappedAtCreation(false);
 
-        WGPUBuffer buffer = new WGPUBuffer();
+        WGPUBuffer buffer = API.createWGPUBuffer();
         try {
             device.createBuffer(descriptor, buffer);
-            buffer.native_setAddress(buffer.native_getAddressLong());
             return buffer;
         }
         catch (RuntimeException | Error failure) {
@@ -1231,22 +1206,20 @@ public final class WGPUContext implements GraphicsContext, Disposable {
 
     private void copyTextureToBuffer(WGPUTexture sourceTexture, WGPUBuffer readbackBuffer, int bytesPerRow,
             int width, int height) {
-        WGPUTexelCopyTextureInfo source = WGPUTexelCopyTextureInfo.obtain();
+        WGPUTexelCopyTextureInfo source = scratch.texelCopyTextureInfo;
         source.setTexture(sourceTexture);
         source.setMipLevel(0);
-        source.getOrigin().setX(0);
-        source.getOrigin().setY(0);
-        source.getOrigin().setZ(0);
+        source.getOrigin().set(0, 0, 0);
         source.setAspect(WGPUTextureAspect.All);
 
-        WGPUTexelCopyBufferInfo destination = WGPUTexelCopyBufferInfo.obtain();
+        WGPUTexelCopyBufferInfo destination = scratch.texelCopyBufferInfo;
         destination.setBuffer(readbackBuffer);
         WGPUTexelCopyBufferLayout layout = destination.getLayout();
         layout.setOffset(0);
         layout.setBytesPerRow(bytesPerRow);
         layout.setRowsPerImage(height);
 
-        WGPUExtent3D copySize = WGPUExtent3D.obtain();
+        WGPUExtent3D copySize = scratch.extent3D;
         copySize.setWidth(width);
         copySize.setHeight(height);
         copySize.setDepthOrArrayLayers(1);
@@ -1254,24 +1227,27 @@ public final class WGPUContext implements GraphicsContext, Disposable {
     }
 
     ByteBuffer mapReadbackBuffer(WGPUBuffer readbackBuffer, int offset, int readbackSize) {
-        if (frameTextureAcquired && WGPU.getPlatformType() == WGPUPlatformType.WGPU_Web) {
+        if (frameTextureAcquired && API.getPlatformType() == WGPUPlatformType.WGPU_Web) {
             throw new FdxException("Browser WGPU buffer readback must occur before using the frame's surface attachment");
         }
         final MapState state = new MapState();
-        readbackBuffer.mapAsync(WGPUMapMode.Read, offset, readbackSize, WGPUCallbackMode.AllowProcessEvents,
-                new WGPUBufferMapCallback() {
-                    @Override
-                    protected void onCallback(WGPUMapAsyncStatus status, String message) {
-                        state.status = status;
-                        state.message = message;
-                        state.complete = true;
-                    }
-                });
-        waitForMap(state);
+        var callback = API.createWGPUBufferMapCallbackRegistration();
+        try {
+            callback.setCallback((status, message) -> {
+                state.status = status;
+                state.message = message;
+                state.complete = true;
+            });
+            readbackBuffer.mapAsync(WGPUMapMode.Read, offset, readbackSize,
+                    WGPUCallbackMode.AllowProcessEvents, callback).dispose();
+            waitForMap(state);
+        } finally {
+            callback.dispose();
+        }
         return mappedPixels(readbackBuffer, offset, readbackSize, state.status, state.message);
     }
 
-    private static ByteBuffer mappedPixels(WGPUBuffer readbackBuffer, int offset, int readbackSize,
+    private ByteBuffer mappedPixels(WGPUBuffer readbackBuffer, int offset, int readbackSize,
             WGPUMapAsyncStatus status, String detail) {
         if (status != WGPUMapAsyncStatus.Success) {
             String message = detail != null && !detail.isEmpty() ? ": " + detail : "";
@@ -1279,7 +1255,7 @@ public final class WGPUContext implements GraphicsContext, Disposable {
         }
         ByteBuffer pixels = ByteBuffer.allocateDirect(readbackSize).order(ByteOrder.nativeOrder());
         try {
-            readbackBuffer.getConstMappedRange(offset, readbackSize, pixels);
+            scratch.read(readbackBuffer, offset, pixels);
         } finally {
             readbackBuffer.unmap();
         }
@@ -1412,11 +1388,12 @@ public final class WGPUContext implements GraphicsContext, Disposable {
             }
         }
 
-        WGPUVectorBindGroupEntry entries = WGPUVectorBindGroupEntry.obtain();
+        WGPUVectorBindGroupEntry entries = scratch.vectorBindGroupEntry;
+        entries.clear();
         for (int slot = 0; slot < count; slot++) {
             WGPUTextureAllocation allocation = allocations[slot];
-            WGPUBindGroupEntry textureEntry = WGPUBindGroupEntry.obtain();
-            textureEntry.setNextInChain(WGPUChainedStruct.NULL);
+            WGPUBindGroupEntry textureEntry = scratch.bindGroupEntry;
+            textureEntry.reset();
             textureEntry.setBinding(pipeline.resourceBindings().reflected()
                     ? pipeline.resourceBindings().texture(slot).binding() : slot * 2);
             textureEntry.setTextureView(allocation.nativeView());
@@ -1424,8 +1401,8 @@ public final class WGPUContext implements GraphicsContext, Disposable {
 
         }
         for (int slot = 0; slot < samplerCount; slot++) {
-            WGPUBindGroupEntry samplerEntry = WGPUBindGroupEntry.obtain();
-            samplerEntry.setNextInChain(WGPUChainedStruct.NULL);
+            WGPUBindGroupEntry samplerEntry = scratch.bindGroupEntry;
+            samplerEntry.reset();
             samplerEntry.setBinding(pipeline.resourceBindings().reflected()
                     ? pipeline.resourceBindings().sampler(slot).binding() : slot * 2 + 1);
             WGPUSamplerAllocation samplerAllocation = samplerAllocations[slot];
@@ -1437,12 +1414,11 @@ public final class WGPUContext implements GraphicsContext, Disposable {
             entries.push_back(samplerEntry);
         }
 
-        WGPUBindGroupDescriptor descriptor = WGPUBindGroupDescriptor.obtain();
-        descriptor.setNextInChain(WGPUChainedStruct.NULL);
+        WGPUBindGroupDescriptor descriptor = scratch.bindGroupDescriptor;
         descriptor.setLabel("libfdx cached texture bind group");
         descriptor.setLayout(pipeline.textureBindGroupLayout());
         descriptor.setEntries(entries);
-        WGPUBindGroup bindGroup = new WGPUBindGroup();
+        WGPUBindGroup bindGroup = API.createWGPUBindGroup();
         WGPUTextureBindGroupResource resource = null;
         try {
             nativeDevice().createBindGroup(descriptor, bindGroup);
@@ -1527,7 +1503,7 @@ public final class WGPUContext implements GraphicsContext, Disposable {
             WGPUBuffer buffer = submittedBuffers.get(i);
             try {
                 if (buffer.isValid()) {
-                    buffer.destroy();
+                    buffer.destroyHandle();
                 }
             } catch (RuntimeException | Error failure) {
                 firstFailure = WGPUCleanup.merge(firstFailure, failure);
@@ -1614,7 +1590,7 @@ public final class WGPUContext implements GraphicsContext, Disposable {
             if (texture != null) {
                 cleanup.run(() -> {
                     if (texture.isValid()) {
-                        texture.destroy();
+                        texture.destroyHandle();
                     }
                 });
                 cleanup.run(() -> {
@@ -1805,7 +1781,7 @@ public final class WGPUContext implements GraphicsContext, Disposable {
 
     WGPUCreationErrors.Scope beginNativeCreation(String operation) {
         return configuration.loaderBackend() == WGPULoaderBackend.WGPU
-                && WGPU.getPlatformType() != WGPUPlatformType.WGPU_Web
+                && API.getPlatformType() != WGPUPlatformType.WGPU_Web
                 ? creationErrors.begin(operation) : null;
     }
 
@@ -1915,9 +1891,10 @@ public final class WGPUContext implements GraphicsContext, Disposable {
             cleanup.run(surface::release);
             cleanup.run(surface::dispose);
         }
-        if (surfaceOwner instanceof NativeObject owner) {
+        if (surfaceOwner instanceof WGPUAndroidWindow owner) {
             cleanup.run(owner::dispose);
         }
+        scratch.dispose(cleanup);
         cleanup.run(() -> resourceDomain.unregisterContext(this));
         cleanup.run(resourceDomain::releaseContext);
         cleanup.throwIfFailed();
@@ -1930,7 +1907,7 @@ public final class WGPUContext implements GraphicsContext, Disposable {
             cleanup.run(queue::release);
         }
         if (device != null) {
-            cleanup.run(device::destroy);
+            if (queue != null) cleanup.run(device::destroyHandle);
             cleanup.run(device::release);
             cleanup.run(device::dispose);
         }
@@ -2021,7 +1998,7 @@ public final class WGPUContext implements GraphicsContext, Disposable {
             if (texture != null) {
                 cleanup.run(() -> {
                     if (texture.isValid()) {
-                        texture.destroy();
+                        texture.destroyHandle();
                     }
                 });
                 cleanup.run(() -> {

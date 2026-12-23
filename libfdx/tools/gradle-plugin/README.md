@@ -170,13 +170,49 @@ creating preload or game listeners. The asset inventory (including shared
 classpath assets) and native compiler cache identity are embedded during TeaVM
 compilation. Rebuild the application when those inputs change. The backend
 resolves runtime and asset paths relative to the page, so the complete generated
-directory can be served from a subdirectory. Custom HTML needs only its canvas
-and TeaVM application launch; no bootstrap JSON or `fdx-loader.js` is needed.
+directory can be served from a subdirectory.
+
+When a game includes jParser web libraries, the packager matches the Java bindings
+to their runtime JARs and embeds the registrations in `index.html`. Keep this
+inline script before the application launch in custom HTML. The standalone
+WebGPU provider loads the factories under `scripts/` on first use. The default
+WebGL build works without fetching jWebGPU.
+
+For shared Wasm GC, select a single jParser main such as jWebGPU's
+`wasm-shared` classifier in place of its standalone runtime. The Builder selects
+the native files when packaging the game. TeaVM starts normally. On first
+WebGPU use, the shared runtime reserves its own regions in the running
+game's memory. Direct buffers allocated before initialization remain valid.
+No extra game code or TeaVM property is needed. JavaScript and standalone
+builds keep separate storage.
+
+Use ordinary runtime dependencies when the game supplies its own native
+JARs. The libFDX WebGPU provider already supplies standalone. To override
+that default or build both distributions in one project, a web target can call
+`replaceRuntime(original, selected, output)` with two file collections and
+a distinct output directory. Both targets reuse the same compiled game.
+Only the native runtime and startup code change. For local composites, keep
+the classifier selector on the `webgpu-web` substitution. Gradle builds the
+selected native dependency from the included jWebGPU web binding.
+See the [web test targets](../../../tests/platform/web/build.gradle.kts).
+
+The current web binding borrows positioned direct buffers for queue writes
+and mapped reads. With a common heap, it passes offsets into the original
+buffer. With separate heaps, it passes typed views. The GPU transfer and
+the mapped-range copy into the destination still occur. Padding, heap
+buffers and older bindings can still require staging.
+
+With the jParser and jWebGPU composite builds enabled, run
+`:tests:platform:web:libfdx_web_js_tests_webgpu_shared_build` or
+`:tests:platform:web:libfdx_web_wasm_tests_webgpu_shared_build` to package
+the same test application with the shared host. The outputs are in
+`tests/platform/web/build/dist/web-js-shared/webapp` and
+`tests/platform/web/build/dist/web-wasm-shared/webapp`. The existing
+`tests_webgpu_build` tasks use standalone.
 
 The Java web backend owns the startup/runtime error overlay and its styling.
 Failures that prevent the application script or Wasm from executing are reported
-by the browser console; the generated HTML contains only the page structure
-and application launch.
+by the browser console.
 
 The local web runner serves files with bounded buffers and supports GET, HEAD,
 and single HTTP byte ranges. This allows deferred assets and streamed audio to

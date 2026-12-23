@@ -1,5 +1,6 @@
 package io.github.libfdx.tests;
 
+import com.github.xpenatan.webgpu.JWebGPU;
 import io.github.libfdx.graphics.wgpu.*;
 import com.github.xpenatan.webgpu.WGPUCommandEncoder;
 import com.github.xpenatan.webgpu.WGPUCommandEncoderDescriptor;
@@ -103,7 +104,7 @@ final class WGPUDeviceLossTest {
                         }
 
                         // A real Dawn Destroyed notification, without invalid GPU commands or a host reset.
-                        context.nativeDevice().destroy();
+                        context.nativeDevice().destroyHandle();
                         await(() -> {
                             WGPUDesktopTestAccess.processNativeEvents(context);
                             return WGPUDesktopTestAccess.deviceLoss(context) != null;
@@ -172,12 +173,12 @@ final class WGPUDeviceLossTest {
                                 return ShaderModuleDescriptor.wgsl("pending at loss", SOURCE);
                             }), pipeline, ShaderPassId.FORWARD, 1));
                     waitLatch(entered);
-                    context.nativeDevice().destroy();
+                    context.nativeDevice().destroyHandle();
                     assertNull(WGPUDesktopTestAccess.deviceLoss(context), "Pinned wgpu destroy does not notify alone");
                     // Audited CPU-side call returns DeviceError::Lost and invokes the real upstream
                     // callback. No encoder is used or submitted; no hardware reset is induced.
-                    WGPUCommandEncoderDescriptor descriptor = new WGPUCommandEncoderDescriptor();
-                    WGPUCommandEncoder encoder = new WGPUCommandEncoder();
+                    WGPUCommandEncoderDescriptor descriptor = new JWebGPU().createWGPUCommandEncoderDescriptor();
+                    WGPUCommandEncoder encoder = new JWebGPU().createWGPUCommandEncoder();
                     try { context.nativeDevice().createCommandEncoder(descriptor, encoder); }
                     finally { if (encoder.isValid()) encoder.release(); encoder.dispose(); descriptor.dispose(); }
                     assertNotNull(WGPUDesktopTestAccess.deviceLoss(context));
