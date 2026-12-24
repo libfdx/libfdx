@@ -15,8 +15,8 @@ libfdxArtifact("d3d12_core")
 dependencies {
     api(project(":libfdx:framework:fdx:core"))
     api(project(":libfdx:framework:graphics"))
-    testImplementation(libs.junit.jupiter)
-    testRuntimeOnly(libs.junit.platform.launcher)
+    testImplementation(libs.junit)
+    testRuntimeOnly(libs.junit.launcher)
 }
 
 tasks.test {

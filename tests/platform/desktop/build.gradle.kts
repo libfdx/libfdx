@@ -78,8 +78,8 @@ val interactiveGraphicsRuntimeClasspath = files(
 
 dependencies {
     implementation(project(":tests:runner"))
-    testImplementation(libs.junit.jupiter)
-    testRuntimeOnly(libs.junit.platform.launcher)
+    testImplementation(libs.junit)
+    testRuntimeOnly(libs.junit.launcher)
     implementation(project(":tests:core"))
     implementation(project(":libfdx:backends:desktop"))
     implementation(project(":libfdx:extensions:audio:openal"))

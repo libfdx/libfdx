@@ -7,6 +7,6 @@ libfdxArtifact("meshoptimizer_core")
 
 dependencies {
     api(project(":libfdx:framework:g3d"))
-    testImplementation(libs.junit.jupiter)
-    testRuntimeOnly(libs.junit.platform.launcher)
+    testImplementation(libs.junit)
+    testRuntimeOnly(libs.junit.launcher)
 }

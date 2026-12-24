@@ -20,8 +20,8 @@ dependencies {
     implementation(project(":libfdx:framework:g2d"))
     implementation(project(":libfdx:extensions:maps:tiled"))
     implementation(project(":libfdx:extensions:audio:loaders"))
-    testImplementation(libs.junit.jupiter)
-    testRuntimeOnly(libs.junit.platform.launcher)
+    testImplementation(libs.junit)
+    testRuntimeOnly(libs.junit.launcher)
 }
 
 tasks.named<Test>("test") {

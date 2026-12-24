@@ -11,6 +11,6 @@ dependencies {
     api(project(":libfdx:framework:display"))
     api(project(":libfdx:framework:input"))
 
-    testImplementation(libs.junit.jupiter)
-    testRuntimeOnly(libs.junit.platform.launcher)
+    testImplementation(libs.junit)
+    testRuntimeOnly(libs.junit.launcher)
 }

@@ -11,6 +11,6 @@ extra["libfdx.portable"] = true
 dependencies {
     api(project(":libfdx:extensions:graphics:shader-graph:core"))
     api(project(":libfdx:framework:graphics"))
-    testImplementation(libs.junit.jupiter)
-    testRuntimeOnly(libs.junit.platform.launcher)
+    testImplementation(libs.junit)
+    testRuntimeOnly(libs.junit.launcher)
 }

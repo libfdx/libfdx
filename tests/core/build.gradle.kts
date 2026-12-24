@@ -32,8 +32,8 @@ dependencies {
     api(project(":libfdx:extensions:scenario_validator:core"))
     api(project(":libfdx:extensions:scenario_validator:ui-kit"))
 
-    testImplementation(libs.junit.jupiter)
-    testRuntimeOnly(libs.junit.platform.launcher)
+    testImplementation(libs.junit)
+    testRuntimeOnly(libs.junit.launcher)
 }
 
 tasks.named<Test>("test") {

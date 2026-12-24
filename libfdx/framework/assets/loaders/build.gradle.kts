@@ -13,8 +13,8 @@ dependencies {
     compileOnly(libs.teavm.jso)
     compileOnly(libs.teavm.jso.apis)
     compileOnly("org.teavm:teavm-core:${libs.versions.teavm.get()}")
-    testImplementation(libs.junit.jupiter)
-    testRuntimeOnly(libs.junit.platform.launcher)
+    testImplementation(libs.junit)
+    testRuntimeOnly(libs.junit.launcher)
 }
 
 configurations.compileClasspath {

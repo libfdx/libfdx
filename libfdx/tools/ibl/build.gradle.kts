@@ -8,8 +8,8 @@ libfdxArtifact("tools_ibl")
 
 dependencies {
     api(project(":libfdx:framework:g3d"))
-    testImplementation(libs.junit.jupiter)
-    testRuntimeOnly(libs.junit.platform.launcher)
+    testImplementation(libs.junit)
+    testRuntimeOnly(libs.junit.launcher)
 }
 application { mainClass.set("io.github.libfdx.tools.ibl.IblMain") }
 tasks.named<JavaExec>("run") { workingDir(rootProject.projectDir) }

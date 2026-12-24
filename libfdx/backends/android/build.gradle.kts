@@ -45,8 +45,8 @@ dependencies {
     api(project(":libfdx:framework:graphics"))
     api(project(":libfdx:extensions:graphics:gl:core"))
     api(project(":libfdx:extensions:graphics:vulkan:core"))
-    testImplementation(libs.junit.jupiter)
-    testRuntimeOnly(libs.junit.platform.launcher)
+    testImplementation(libs.junit)
+    testRuntimeOnly(libs.junit.launcher)
 }
 
 tasks.withType<Test>().configureEach { useJUnitPlatform() }

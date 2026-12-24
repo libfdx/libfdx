@@ -8,8 +8,7 @@ jnative = "bc0115e-SNAPSHOT"
 androidGradlePlugin = "9.1.0"
 jwebgpu = "5f261ea-SNAPSHOT"
 jparser = "a391447-SNAPSHOT"
-junitJupiter = "5.13.4"
-junitPlatform = "1.13.4"
+junit = "5.13.4"
 jmh = "1.37"
 javaWebsocket = "1.5.7"
 lwjgl = "3.4.3"
@@ -31,8 +30,8 @@ jwebgpu-core = { module = "com.github.xpenatan.jWebGPU:webgpu-core", version.ref
 jwebgpu-ffm = { module = "com.github.xpenatan.jWebGPU:webgpu-ffm", version.ref = "jwebgpu" }
 jwebgpu-jni = { module = "com.github.xpenatan.jWebGPU:webgpu-jni", version.ref = "jwebgpu" }
 jwebgpu-web = { module = "com.github.xpenatan.jWebGPU:webgpu-web", version.ref = "jwebgpu" }
-junit-jupiter = { module = "org.junit.jupiter:junit-jupiter", version.ref = "junitJupiter" }
-junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher", version.ref = "junitPlatform" }
+junit = { module = "org.junit.jupiter:junit-jupiter", version.ref = "junit" }
+junit-launcher = { module = "org.junit.platform:junit-platform-launcher" }
 jmh-core = { module = "org.openjdk.jmh:jmh-core", version.ref = "jmh" }
 jmh-generator-annprocess = { module = "org.openjdk.jmh:jmh-generator-annprocess", version.ref = "jmh" }
 java-websocket = { module = "org.java-websocket:Java-WebSocket", version.ref = "javaWebsocket" }

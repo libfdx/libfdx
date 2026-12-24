@@ -43,8 +43,8 @@ dependencies {
     runtimeOnly(project(":libfdx:extensions:graphics:gl:platform:desktop"))
     runtimeOnly(project(":libfdx:extensions:graphics:vulkan:platform:desktop"))
     runtimeOnly(project(":libfdx:extensions:graphics:wgpu:platform:desktop_ffm"))
-    testImplementation(libs.junit.jupiter)
-    testRuntimeOnly(libs.junit.platform.launcher)
+    testImplementation(libs.junit)
+    testRuntimeOnly(libs.junit.launcher)
 }
 
 tasks.register<JavaExec>("verify_node_picker") {

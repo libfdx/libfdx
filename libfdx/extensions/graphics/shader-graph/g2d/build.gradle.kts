@@ -8,6 +8,6 @@ libfdxArtifact("shader_graph_g2d")
 dependencies {
     api(project(":libfdx:extensions:graphics:shader-graph:runtime"))
     api(project(":libfdx:framework:g2d"))
-    testImplementation(libs.junit.jupiter)
-    testRuntimeOnly(libs.junit.platform.launcher)
+    testImplementation(libs.junit)
+    testRuntimeOnly(libs.junit.launcher)
 }

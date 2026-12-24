@@ -14,6 +14,6 @@ dependencies {
     api(project(":libfdx:framework:json"))
     api(project(":libfdx:framework:assets:manager"))
     api(project(":libfdx:framework:assets:loaders"))
-    testImplementation(libs.junit.jupiter)
-    testRuntimeOnly(libs.junit.platform.launcher)
+    testImplementation(libs.junit)
+    testRuntimeOnly(libs.junit.launcher)
 }

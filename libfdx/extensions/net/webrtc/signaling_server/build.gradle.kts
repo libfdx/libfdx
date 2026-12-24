@@ -10,8 +10,8 @@ libfdxArtifact("webrtc_signaling_server")
 dependencies {
     api(project(":libfdx:extensions:net:webrtc:core"))
     api(libs.java.websocket)
-    testImplementation(libs.junit.jupiter)
-    testRuntimeOnly(libs.junit.platform.launcher)
+    testImplementation(libs.junit)
+    testRuntimeOnly(libs.junit.launcher)
 }
 
 val signalingMainClass = "io.github.libfdx.net.webrtc.signaling.server.WebRtcSignalingServerLauncher"

@@ -16,8 +16,8 @@ dependencies {
     api(project(":libfdx:framework:application"))
     api(project(":libfdx:framework:g3d"))
     implementation(project(":libfdx:framework:input"))
-    testImplementation(libs.junit.jupiter)
-    testRuntimeOnly(libs.junit.platform.launcher)
+    testImplementation(libs.junit)
+    testRuntimeOnly(libs.junit.launcher)
 }
 
 val sampleRoot = layout.projectDirectory.dir("..")

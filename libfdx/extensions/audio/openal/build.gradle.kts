@@ -13,6 +13,6 @@ dependencies {
         runtimeOnly("org.lwjgl:lwjgl:${libs.versions.lwjgl.get()}:natives-$platform")
         runtimeOnly("org.lwjgl:lwjgl-openal:${libs.versions.lwjgl.get()}:natives-$platform")
     }
-    testImplementation(libs.junit.jupiter)
-    testRuntimeOnly(libs.junit.platform.launcher)
+    testImplementation(libs.junit)
+    testRuntimeOnly(libs.junit.launcher)
 }

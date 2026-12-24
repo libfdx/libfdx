@@ -9,9 +9,9 @@ dependencies {
     api(project(":libfdx:framework:maps"))
     api(project(":libfdx:framework:assets:manager"))
     api(project(":libfdx:framework:json"))
-    testImplementation(libs.junit.jupiter)
+    testImplementation(libs.junit)
     testImplementation(project(":libfdx:framework:g2d"))
-    testRuntimeOnly(libs.junit.platform.launcher)
+    testRuntimeOnly(libs.junit.launcher)
 }
 sourceSets.named("test") {
     resources.srcDir(rootProject.layout.projectDirectory.dir("tests/assets"))

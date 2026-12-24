@@ -22,8 +22,8 @@ dependencies {
     implementation(project(":libfdx:backends:desktop_cpp"))
     runtimeOnly(project(":libfdx:extensions:graphics:gl:platform:desktop_cpp"))
     runtimeOnly(project(":libfdx:extensions:graphics:vulkan:platform:desktop_cpp"))
-    testImplementation(libs.junit.jupiter)
-    testRuntimeOnly(libs.junit.platform.launcher)
+    testImplementation(libs.junit)
+    testRuntimeOnly(libs.junit.launcher)
 }
 
 tasks.withType<Test>().configureEach { useJUnitPlatform() }

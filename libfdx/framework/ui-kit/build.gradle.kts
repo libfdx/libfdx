@@ -14,6 +14,6 @@ dependencies {
     api(project(":libfdx:framework:assets:loaders"))
     api(project(":libfdx:framework:graphics"))
     api(project(":libfdx:framework:g2d"))
-    testImplementation(libs.junit.jupiter)
-    testRuntimeOnly(libs.junit.platform.launcher)
+    testImplementation(libs.junit)
+    testRuntimeOnly(libs.junit.launcher)
 }

@@ -10,8 +10,8 @@ dependencies {
     api(project(":libfdx:framework:assets:manager"))
     implementation(project(":libfdx:backends:desktop"))
     runtimeOnly(project(":libfdx:extensions:graphics:gl:platform:desktop"))
-    testImplementation(libs.junit.jupiter)
-    testRuntimeOnly(libs.junit.platform.launcher)
+    testImplementation(libs.junit)
+    testRuntimeOnly(libs.junit.launcher)
 }
 
 tasks.named<Test>("test") {

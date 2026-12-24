@@ -12,6 +12,6 @@ dependencies {
     api(project(":libfdx:framework:assets:loaders"))
     api(project(":libfdx:framework:collections"))
     implementation(project(":libfdx:framework:fdx:core"))
-    testImplementation(libs.junit.jupiter)
-    testRuntimeOnly(libs.junit.platform.launcher)
+    testImplementation(libs.junit)
+    testRuntimeOnly(libs.junit.launcher)
 }

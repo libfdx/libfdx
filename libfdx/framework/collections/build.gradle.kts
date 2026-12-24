@@ -9,10 +9,10 @@ plugins {
 libfdxArtifact("collections")
 
 dependencies {
-    testImplementation(libs.junit.jupiter)
+    testImplementation(libs.junit)
     testImplementation(libs.jmh.core)
     testAnnotationProcessor(libs.jmh.generator.annprocess)
-    testRuntimeOnly(libs.junit.platform.launcher)
+    testRuntimeOnly(libs.junit.launcher)
 }
 
 val collectionBenchmarkNames = listOf(

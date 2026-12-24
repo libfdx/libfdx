@@ -7,6 +7,6 @@ libfdxArtifact("fdx")
 
 dependencies {
     api(project(":libfdx:framework:collections"))
-    testImplementation(libs.junit.jupiter)
-    testRuntimeOnly(libs.junit.platform.launcher)
+    testImplementation(libs.junit)
+    testRuntimeOnly(libs.junit.launcher)
 }

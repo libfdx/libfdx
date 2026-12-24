@@ -30,8 +30,8 @@ dependencies {
     implementation("org.teavm:teavm-platform:${libs.versions.teavm.get()}")
     compileOnly(libs.teavm.core)
 
-    testImplementation(libs.junit.jupiter)
-    testRuntimeOnly(libs.junit.platform.launcher)
+    testImplementation(libs.junit)
+    testRuntimeOnly(libs.junit.launcher)
 }
 
 // A separate entry point keeps the worker free of application lifecycle and GPU state.

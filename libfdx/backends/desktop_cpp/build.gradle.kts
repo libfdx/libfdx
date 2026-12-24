@@ -23,8 +23,8 @@ dependencies {
     runtimeOnly("org.lwjgl:lwjgl-openal:${libs.versions.lwjgl.get()}:natives-macos")
     runtimeOnly("org.lwjgl:lwjgl-openal:${libs.versions.lwjgl.get()}:natives-macos-arm64")
     implementation(project(":libfdx:framework:assets:loaders"))
-    testImplementation(libs.junit.jupiter)
-    testRuntimeOnly(libs.junit.platform.launcher)
+    testImplementation(libs.junit)
+    testRuntimeOnly(libs.junit.launcher)
     add(nativeClasses.implementationConfigurationName,
         files(tasks.named<JavaCompile>("compileJava").flatMap { it.destinationDirectory }))
 }

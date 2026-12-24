@@ -11,8 +11,8 @@ extra["libfdx.portable"] = true
 dependencies {
     api(project(":libfdx:framework:graphics"))
     api(project(":libfdx:framework:json"))
-    testImplementation(libs.junit.jupiter)
-    testRuntimeOnly(libs.junit.platform.launcher)
+    testImplementation(libs.junit)
+    testRuntimeOnly(libs.junit.launcher)
 }
 
 val runtimeFdxBuildProject = project(":libfdx:framework:fdx:fdx-build")
