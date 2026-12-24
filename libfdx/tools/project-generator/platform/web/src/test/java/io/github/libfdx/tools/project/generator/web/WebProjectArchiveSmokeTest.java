@@ -43,8 +43,11 @@ public final class WebProjectArchiveSmokeTest {
                 "Missing generated application in ZIP.");
         require(entries.contains(
                 "platform/web/src/main/java/io/github/libfdx/samples/g2d/platformer/web/"
-                        + "PlatformerWebJsLauncher.java"),
+                        + "PlatformerWebLauncher.java"),
                 "Missing selected web launcher in ZIP.");
+        require(entries.contains("platform/web/build.gradle.kts"), "Missing web build in ZIP.");
+        require(entries.stream().noneMatch(path -> path.endsWith("WebJsLauncher.java")
+                || path.endsWith("WebWasmLauncher.java")), "Runtime-specific launcher in ZIP.");
         require(!entries.contains("platform/desktop/build.gradle.kts"),
                 "Unselected desktop platform was included in ZIP.");
         require(entries.contains("assets/levels/atlases/shared-0.png")
@@ -59,6 +62,11 @@ public final class WebProjectArchiveSmokeTest {
             ZipEntry entry = zip.getNextEntry();
             while (entry != null) {
                 entries.add(entry.getName());
+                if ("platform/web/build.gradle.kts".equals(entry.getName())) {
+                    String script = new String(zip.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+                    require(script.contains("web {") && !script.contains("js {") && !script.contains("wasm {")
+                            && script.contains("PlatformerWebLauncher"), "Unexpected web target in ZIP.");
+                }
                 zip.closeEntry();
                 entry = zip.getNextEntry();
             }

@@ -30,7 +30,7 @@ final class WebAppWriterTest {
     void fillWindowFollowsBrowserControlsAndFixedEmbedsKeepTheirSize() throws Exception {
         for (boolean fill : new boolean[]{true, false}) {
             Path webapp = temporaryDirectory.resolve(fill ? "full" : "embed");
-            WebAppWriter.write(WebApp.builder().webappDirectory(webapp).targetFileName("game.js")
+            WebAppWriter.write(WebApp.builder().webappDirectory(webapp).targetFileName("game.wasm")
                     .width(fill ? 0 : 640).height(fill ? 0 : 480).build());
             String html = Files.readString(webapp.resolve("index.html"));
             assertEquals(fill, html.contains("height: 100vh; height: 100dvh;"));
@@ -40,23 +40,29 @@ final class WebAppWriterTest {
     }
 
     @Test
-    void indexStartsConfiguredApplicationForBothTargets() throws Exception {
-        for (boolean wasm : new boolean[]{false, true}) {
-            Path webapp = temporaryDirectory.resolve(wasm ? "wasm" : "js");
-            String target = wasm ? "game.wasm" : "game.js";
-            WebAppWriter.write(WebApp.builder().webappDirectory(webapp).wasm(wasm)
-                    .targetFileName(target).entryPointName("launch").mainClassArgs("\"one\",\"two\"").build());
-            String html = Files.readString(webapp.resolve("index.html"));
-            assertTrue(html.contains("[\"launch\"]([\"one\",\"two\"]);"));
-            assertTrue(html.contains("src=\"" + target + (wasm ? "-runtime.js" : "") + "\""));
-            assertEquals(wasm, html.contains("TeaVM.wasmGC.load(\"game.wasm\")"));
-            assertFalse(html.contains("libfdxStartupError"));
-            assertFalse(html.contains("libfdx-error"));
-            assertFalse(html.contains("addEventListener"));
-            assertFalse(html.contains("onerror="));
-            assertTrue(html.indexOf("src=\"") < html.indexOf("[\"launch\"]"));
-            assertDirectStartup(webapp);
-        }
+    void legacyJavascriptBuildRequestExplainsHowToMigrate() throws IOException {
+        Path request = temporaryDirectory.resolve("web.properties");
+        Files.writeString(request, "formatVersion=1\nwasm=false\n");
+        IllegalArgumentException failure = assertThrows(IllegalArgumentException.class,
+                () -> WebAppTool.main(new String[]{request.toString()}));
+        assertTrue(failure.getMessage().contains("libfdx { web {"));
+    }
+
+    @Test
+    void indexStartsConfiguredApplication() throws Exception {
+        Path webapp = temporaryDirectory.resolve("game");
+        WebAppWriter.write(WebApp.builder().webappDirectory(webapp)
+                .targetFileName("game.wasm").entryPointName("launch").mainClassArgs("\"one\",\"two\"").build());
+        String html = Files.readString(webapp.resolve("index.html"));
+        assertTrue(html.contains("[\"launch\"]([\"one\",\"two\"]);"));
+        assertTrue(html.contains("src=\"game.wasm-runtime.js\""));
+        assertTrue(html.contains("TeaVM.wasmGC.load(\"game.wasm\")"));
+        assertFalse(html.contains("libfdxStartupError"));
+        assertFalse(html.contains("libfdx-error"));
+        assertFalse(html.contains("addEventListener"));
+        assertFalse(html.contains("onerror="));
+        assertTrue(html.indexOf("src=\"") < html.indexOf("[\"launch\"]"));
+        assertDirectStartup(webapp);
     }
 
     @Test
@@ -251,6 +257,8 @@ final class WebAppWriterTest {
         assertFalse(html.contains("runtimeBase"));
         assertFalse(html.contains("scripts/"));
         assertFalse(html.contains("shaderCompilerIdentity"));
+        assertTrue(html.contains("TeaVM.wasmGC.load("));
+        assertFalse(html.contains("src=\"app.js\""));
         assertEquals(2, html.split("<script", -1).length - 1);
         if (Files.exists(webapp.resolve("scripts"))) {
             try (var files = Files.walk(webapp.resolve("scripts"))) {
@@ -407,7 +415,7 @@ final class WebAppWriterTest {
         assertTrue(Files.exists(webapp.resolve("scripts/example.wasm")));
         assertFalse(Files.exists(webapp.resolve("scripts/jparser.js")));
         assertFalse(Files.exists(webapp.resolve("scripts/example.loader.js")));
-        WebAppWriter.write(WebApp.builder().webappDirectory(webapp).wasm(true)
+        WebAppWriter.write(WebApp.builder().webappDirectory(webapp)
                 .targetFileName("game.wasm").runtimeClasspath(adapter).runtimeClasspath(runtime).build());
         String wasmPage = Files.readString(webapp.resolve("index.html"));
         assertFalse(wasmPage.contains("jpLoadWasmGC(\"game.wasm\""));

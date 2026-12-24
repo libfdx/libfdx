@@ -74,7 +74,7 @@ public final class DrawValidation {
             int records = instance ? instances : count;
             int remaining = buffer.size() - layout.attributeEnd();
             // Equivalent to (start + records - 1) * stride + end <= size.
-            // Keep the hot path in the signed int range, even on the JS backend.
+            // Keep the hot path in the signed int range.
             if (remaining < 0 || records - 1 > remaining / layout.arrayStride() - start) {
                 long required = ((long) start + records - 1) * layout.arrayStride() + layout.attributeEnd();
                 throw new FdxException("Pipeline '" + label + "' " + layout.stepMode() + " buffer slot " + slot

@@ -11,7 +11,7 @@ import org.teavm.jso.JSObject;
 import org.teavm.jso.typedarrays.Uint8Array;
 
 /**
- * Application-owned, origin-local IndexedDB artifact storage for JS and Wasm applications.
+ * Application-owned, origin-local IndexedDB artifact storage for web applications.
  * Use a stable database name private to this cache. Storage operations are asynchronous and
  * serialized; writes atomically replace entries and evict oldest writes to the byte budget and
  * 4096-entry limit, including across tabs. At most 256 operations may wait. Quota, blocked opens,

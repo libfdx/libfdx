@@ -19,7 +19,7 @@ final class WebGamepads implements Disposable {
     private static final GamepadAxis[] AXES=GamepadAxis.values();
     final DefaultGamepads registry=new DefaultGamepads();
     private final DefaultGamepad[] slots=new DefaultGamepad[16];
-    // Keep browser references in a JS array so null stores use the same representation in JS and Wasm GC.
+    // Keep browser references in a JS array so null stores use the same representation across the browser boundary.
     private final JSArray<JSObject> identities=new JSArray<>(16);
     private boolean disposed;
 

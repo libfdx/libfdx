@@ -11,7 +11,7 @@ dependencies {
 }
 
 libfdx {
-    js {
+    web {
         mainClass.set("io.github.libfdx.samples.scoreboard.web.ScoreboardWebLauncher")
         htmlTitle.set("Scoreboard")
         canvasId.set("libfdx-canvas")

@@ -7,7 +7,7 @@ import io.github.libfdx.backend.web.WebShaderCacheStore;
 import io.github.libfdx.core.concurrent.FdxFuture;
 import io.github.libfdx.graphics.shader.runtime.ShaderArtifactCache;
 
-/** Actual IndexedDB transaction/budget/lifetime checks on JS and Wasm, selected by the web launcher. */
+/** Actual IndexedDB transaction/budget/lifetime checks selected by the web launcher. */
 public final class WebShaderCacheStoreTest extends ApplicationAdapter {
     private static final String A = "0".repeat(64), B = "1".repeat(64), C = "2".repeat(64);
     private WebShaderCacheStore first, second;

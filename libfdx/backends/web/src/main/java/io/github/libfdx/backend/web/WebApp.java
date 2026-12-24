@@ -12,6 +12,8 @@ import java.util.Objects;
  * @author xpenatan
  */
 public final class WebApp {
+    public static final String DEFAULT_TARGET_FILE_NAME = "app.wasm";
+
     private final Path webappDirectory;
     private final String title;
     private final int width;
@@ -20,7 +22,6 @@ public final class WebApp {
     private final String entryPointName;
     private final String mainClassArgs;
     private final String targetFileName;
-    private final boolean wasm;
     private final List<Path> assets;
     private final List<Path> runtimeClasspath;
 
@@ -33,7 +34,6 @@ public final class WebApp {
         this.entryPointName = builder.entryPointName;
         this.mainClassArgs = builder.mainClassArgs;
         this.targetFileName = builder.targetFileName;
-        this.wasm = builder.wasm;
         this.assets = List.copyOf(builder.assets);
         this.runtimeClasspath = List.copyOf(builder.runtimeClasspath);
     }
@@ -120,15 +120,6 @@ public final class WebApp {
     }
 
     /**
-     * Returns whether Wasm is enabled or true.
-     *
-     * @return true if Wasm is enabled or true; false otherwise
-     */
-    public boolean isWasm() {
-        return wasm;
-    }
-
-    /**
      * Returns the assets.
      *
      * @return the get assets
@@ -163,8 +154,7 @@ public final class WebApp {
         private String canvasId = "libfdx-canvas";
         private String entryPointName = "main";
         private String mainClassArgs = "";
-        private String targetFileName = "app.js";
-        private boolean wasm;
+        private String targetFileName = DEFAULT_TARGET_FILE_NAME;
         private final ArrayList<Path> assets = new ArrayList<>();
         private final ArrayList<Path> runtimeClasspath = new ArrayList<>();
 
@@ -256,17 +246,6 @@ public final class WebApp {
          */
         public Builder targetFileName(String targetFileName) {
             this.targetFileName = Objects.requireNonNull(targetFileName, "targetFileName");
-            return this;
-        }
-
-        /**
-         * Sets the Wasm and returns this builder.
-         *
-         * @param wasm the Wasm
-         * @return this builder for chaining
-         */
-        public Builder wasm(boolean wasm) {
-            this.wasm = wasm;
             return this;
         }
 

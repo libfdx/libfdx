@@ -14,7 +14,7 @@ dependencies {
 
 libfdx {
     assets(layout.projectDirectory.dir("../../assets"))
-    js {
+    web {
         mainClass.set("io.github.libfdx.samples.shadergraph.web.ShaderGraphWebLauncher")
         htmlTitle.set("Shader graph gallery")
         canvasId.set("libfdx-canvas")

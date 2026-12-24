@@ -9,7 +9,7 @@ launcher and build wiring required by that platform.
 
 The desktop JVM launcher supports OpenGL, WGPU, Vulkan, and Direct3D 12.
 Android supports OpenGL ES, WGPU, Vulkan, and Vulkan-to-OpenGL fallback.
-Web supports JavaScript with WebGL or WebGPU and WebAssembly with WebGL.
+Web supports WebGL and WebGPU.
 
 For a quick desktop run from the libFDX repository:
 

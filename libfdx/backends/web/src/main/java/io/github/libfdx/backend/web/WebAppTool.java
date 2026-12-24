@@ -26,6 +26,9 @@ public final class WebAppTool {
      */
     public static void main(String[] args) throws IOException {
         Properties request = loadRequest(args);
+        if (!"true".equals(required(request, "wasm"))) {
+            throw new IllegalArgumentException("Unsupported web target. Migrate the project to libfdx { web { ... } }.");
+        }
         WebAppWriter.write(
                 WebApp.builder()
                         .webappDirectory(path(request, "webappDirectory"))
@@ -36,7 +39,6 @@ public final class WebAppTool {
                         .entryPointName(required(request, "entryPointName"))
                         .mainClassArgs(required(request, "mainClassArgs"))
                         .targetFileName(required(request, "targetFileName"))
-                        .wasm(Boolean.parseBoolean(required(request, "wasm")))
                         .assets(paths(request, "assets"))
                         .runtimeClasspath(paths(request, "runtimeClasspath"))
                         .build());

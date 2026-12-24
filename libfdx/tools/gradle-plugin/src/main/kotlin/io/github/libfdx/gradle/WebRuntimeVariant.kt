@@ -37,7 +37,6 @@ internal class WebRuntimeVariant(
             entryPointName.set(app.entryPointName)
             mainClassArgs.set(app.mainClassArgs)
             targetFileName.set(app.targetFileName)
-            wasm.set(app.wasm)
             assets.from(app.assets)
             toolClasspath.from(app.toolClasspath)
             runtimeClasspath.from(app.runtimeClasspath.minus(original), selected)

@@ -15,8 +15,8 @@ The browser and Android launchers run the standalone gallery with the same model
 
 | Target | Gradle command |
 | --- | --- |
-| WebGL 2 | `.\gradlew.bat :samples:graphics:shader-graph:platform:web:libfdx_web_js_webgl2_run` |
-| WebGPU | `.\gradlew.bat :samples:graphics:shader-graph:platform:web:libfdx_web_js_webgpu_run` |
+| WebGL 2 | `.\gradlew.bat :samples:graphics:shader-graph:platform:web:libfdx_web_webgl2_run` |
+| WebGPU | `.\gradlew.bat :samples:graphics:shader-graph:platform:web:libfdx_web_webgpu_run` |
 | Android OpenGL ES | `.\gradlew.bat :samples:graphics:shader-graph:platform:android:libfdx_android_gles_run` |
 
 For the web tasks, open the localhost URL printed by Gradle. The Android task installs and opens the gallery on a connected device or emulator.

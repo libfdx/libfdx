@@ -19,8 +19,7 @@ public final class VisualCheck {
     public static GraphicsMatrixRunner.Result verify(Path directory, String stem, String variant, Path capture) {
         try {
             String provider = switch (variant) {
-                case "js-webgpu", "wasm-webgpu", "wgpu_jni" -> "wgpu";
-                case "js-webgl", "wasm-webgl" -> "webgl";
+                case "webgpu", "wgpu_jni" -> "wgpu";
                 default -> variant;
             };
             String log = Files.readString(directory.resolve(stem + ".log"));

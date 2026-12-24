@@ -2,30 +2,33 @@ package io.github.libfdx.samples.multiplayer.webrtc.web;
 
 import io.github.libfdx.backend.web.WebApplicationBackend;
 import io.github.libfdx.backend.web.WebApplicationConfig;
-import io.github.libfdx.graphics.attachment.GraphicsAttachmentProvider;
+import io.github.libfdx.graphics.gl.web.WebGLProvider;
+import io.github.libfdx.graphics.wgpu.WebWGPUProvider;
 import io.github.libfdx.net.webrtc.web.WebWebRtcPlatform;
 import io.github.libfdx.samples.multiplayer.webrtc.MultiplayerWebRtcApplication;
 import io.github.libfdx.samples.multiplayer.webrtc.MultiplayerWebRtcConfig;
 import org.teavm.jso.JSBody;
 
 /**
- * Shared web launcher support for the WebRTC multiplayer 2D sample.
+ * Launches the WebRTC multiplayer sample in a browser.
  *
  * @author xpenatan
  */
-final class MultiplayerWebRtcWebLauncherSupport {
+public final class MultiplayerWebRtcWebLauncher {
     private static final String CANVAS_ID = "libfdx-canvas";
 
-    private MultiplayerWebRtcWebLauncherSupport() {
+    private MultiplayerWebRtcWebLauncher() {
     }
 
-    static void start(String runtimeName, boolean webgpu, GraphicsAttachmentProvider graphics) {
-        String graphicsName = webgpu ? "WebGPU" : "WebGL";
+    /**
+     * @param args launch options supplied by TeaVM
+     */
+    public static void main(String[] args) {
         WebApplicationConfig config = new WebApplicationConfig()
-                .title("libfdx WebRTC Multiplayer 2D - " + graphicsName + " " + runtimeName)
+                .title("libfdx WebRTC Multiplayer 2D")
                 .size(0, 0)
                 .canvasId(CANVAS_ID)
-                .graphics(graphics);
+                .graphics(webGpuRequested(args) ? new WebWGPUProvider() : new WebGLProvider());
         MultiplayerWebRtcConfig sampleConfig = MultiplayerWebRtcConfig.builder(WebWebRtcPlatform.factory())
                 .signalingUrl(query("signaling", "ws://127.0.0.1:7777"))
                 .playerName(query("player", "Web"))
@@ -55,7 +58,7 @@ final class MultiplayerWebRtcWebLauncherSupport {
         return "webgpu".equalsIgnoreCase(graphics) || "wgpu".equalsIgnoreCase(graphics);
     }
 
-    static boolean webGpuRequested(String[] args) {
+    private static boolean webGpuRequested(String[] args) {
         return isWebGPU(graphics(args));
     }
 
@@ -64,4 +67,5 @@ final class MultiplayerWebRtcWebLauncherSupport {
                     "var value = params.get(name);\n" +
                     "return value || fallback;")
     private static native String query(String name, String fallback);
+
 }

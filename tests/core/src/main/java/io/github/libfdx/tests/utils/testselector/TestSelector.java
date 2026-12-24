@@ -25,6 +25,7 @@ import io.github.libfdx.tests.StorageTest;
 import io.github.libfdx.application.ApplicationListener;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.graphics.GraphicsCapabilities;
+import io.github.libfdx.graphics.GraphicsContext;
 import io.github.libfdx.graphics.GraphicsFeature;
 import io.github.libfdx.tests.Billboard3DTest;
 import io.github.libfdx.tests.AssetLoadingTest;
@@ -184,11 +185,32 @@ public final class TestSelector {
                 return false;
             }
             for (int i = 0; i < requiredFeatures.length; i++) {
-                if (!capabilities.supports(requiredFeatures[i])) {
+                if (!supportsFeature(capabilities, requiredFeatures[i])) {
                     return false;
                 }
             }
             return true;
+        }
+
+        private static boolean supportsFeature(GraphicsCapabilities capabilities, GraphicsFeature feature) {
+            // StandardPbrTechnique also controls blending through complete pipeline state.
+            return capabilities.supports(feature) || (feature == GraphicsFeature.ALPHA_BLEND_CONTROL
+                    && capabilities.supports(GraphicsFeature.COMPLETE_RENDER_PIPELINE_STATE));
+        }
+
+        /** Returns the reason this test cannot start on the current device, or an empty string if available. */
+        public String unavailableReason(GraphicsContext graphics, boolean hasAudio) {
+            if (requiresAudio() && !hasAudio) return "platform has no audio provider";
+            var device = graphics.device();
+            if (!supports(device.capabilities())) {
+                return "provider " + graphics.providerId().value() + " does not support "
+                        + unsupportedFeatures(device.capabilities());
+            }
+            if ((testClass == ShaderPreloadingTest.class || testClass == ShadowShaderPreparationTest.class)
+                    && !device.shaderPreparationCapabilities().runtimeNonblocking()) {
+                return "provider " + graphics.providerId().value() + " does not support nonblocking shader preparation";
+            }
+            return "";
         }
 
         /** Whether this scenario needs an audio service supplied by its platform launcher. */
@@ -207,7 +229,7 @@ public final class TestSelector {
             StringBuilder builder = new StringBuilder();
             for (int i = 0; i < requiredFeatures.length; i++) {
                 GraphicsFeature feature = requiredFeatures[i];
-                if (capabilities != null && capabilities.supports(feature)) {
+                if (capabilities != null && supportsFeature(capabilities, feature)) {
                     continue;
                 }
                 if (builder.length() > 0) {

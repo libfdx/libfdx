@@ -34,7 +34,6 @@ import io.github.libfdx.ui.UiRoot;
 import io.github.libfdx.ui.UiToolkit;
 import java.util.ArrayList;
 import java.util.List;
-import org.teavm.classlib.PlatformDetector;
 import org.teavm.jso.JSBody;
 import org.teavm.jso.browser.AnimationFrameCallback;
 import org.teavm.jso.browser.Window;
@@ -48,8 +47,6 @@ import org.teavm.jso.dom.events.TouchEvent;
 import org.teavm.jso.dom.events.WheelEvent;
 import org.teavm.jso.dom.html.HTMLCanvasElement;
 import org.teavm.jso.dom.html.HTMLDocument;
-import org.teavm.platform.Platform;
-import org.teavm.platform.PlatformRunnable;
 import org.teavm.runtime.Fiber;
 
 /**
@@ -70,7 +67,7 @@ public final class WebApplicationBackend implements ApplicationBackend, Applicat
             runAnimationFrame(frameTimestamp);
         }
     };
-    private final PlatformRunnable jsFrameRunner = frameRunner::run;
+
     private GraphicsAttachmentProvider startupProvider;
     private WebApplicationConfig.PipelineFailureAction pipelineFailureAction;
     private FdxException primaryGraphicsFailure;
@@ -474,11 +471,7 @@ public final class WebApplicationBackend implements ApplicationBackend, Applicat
     @Override
     public void onAnimationFrame(double timestamp) {
         frameTimestamp = timestamp;
-        if (PlatformDetector.isJavaScript()) {
-            Platform.startThread(jsFrameRunner);
-        } else {
-            Fiber.start(frameRunner, true);
-        }
+        Fiber.start(frameRunner, true);
     }
 
     private void runAnimationFrame(double timestamp) {

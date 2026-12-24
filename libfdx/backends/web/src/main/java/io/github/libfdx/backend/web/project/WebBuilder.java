@@ -7,10 +7,10 @@ import io.github.libfdx.backend.web.WebAsset;
 import io.github.libfdx.backend.web.WebAssets;
 import io.github.libfdx.tools.font.BitmapFontGenerator;
 import io.github.libfdx.tools.font.BitmapFontSpec;
-import org.teavm.backend.javascript.JSModuleType;
 import org.teavm.diagnostics.ProblemSeverity;
 import org.teavm.tooling.EmptyTeaVMToolLog;
 import org.teavm.tooling.TeaVMSourceFilePolicy;
+import org.teavm.tooling.TeaVMTargetType;
 import org.teavm.tooling.TeaVMToolLog;
 import org.teavm.tooling.builder.BuildException;
 import org.teavm.tooling.builder.BuildResult;
@@ -38,7 +38,6 @@ import java.util.stream.Stream;
  * @author xpenatan
  */
 public final class WebBuilder {
-    private final WebTarget target;
     private final ArrayList<Path> classpath = new ArrayList<>();
     private final ArrayList<Path> runtimeClasspath = new ArrayList<>();
     private final ArrayList<Path> assets = new ArrayList<>();
@@ -47,7 +46,7 @@ public final class WebBuilder {
     private Path webappDirectory;
     private Path cacheDirectory;
     private String mainClass;
-    private String targetFileName;
+    private String targetFileName = WebApp.DEFAULT_TARGET_FILE_NAME;
     private String entryPointName = "main";
     private String title = "libfdx";
     private String canvasId = "libfdx-canvas";
@@ -66,27 +65,12 @@ public final class WebBuilder {
     private boolean wasmRuntimeModular;
     private TeaVMToolLog log;
 
-    private WebBuilder(WebTarget target) {
-        this.target = Objects.requireNonNull(target, "target");
-        this.targetFileName = target.getDefaultTargetFileName();
+    private WebBuilder() {
     }
 
-    /**
-     * Creates a web builder.
-     *
-     * @return a new web builder
-     */
-    public static WebBuilder javascript() {
-        return new WebBuilder(WebTarget.JAVASCRIPT);
-    }
-
-    /**
-     * Creates a web builder.
-     *
-     * @return a new web builder
-     */
-    public static WebBuilder wasm() {
-        return new WebBuilder(WebTarget.WASM);
+    /** Creates a builder for a browser application. */
+    public static WebBuilder create() {
+        return new WebBuilder();
     }
 
     /**
@@ -450,9 +434,9 @@ public final class WebBuilder {
     }
 
     /**
-     * Sets the Wasm runtime modular and returns this web builder.
+     * Chooses whether to emit the browser loader as a JavaScript module.
      *
-     * @param wasmRuntimeModular the Wasm runtime modular
+     * @param wasmRuntimeModular true to emit a module
      * @return this web builder for chaining
      */
     public WebBuilder wasmRuntimeModular(boolean wasmRuntimeModular) {
@@ -516,10 +500,7 @@ public final class WebBuilder {
         TeaVMAssetProperties.putRuntimeClasspath(teaVMProperties, actualRuntimeClasspath, output);
         Set<Path> generatedFiles = compile(actualMainClass, actualClasspath, output, teaVMProperties);
         try {
-            if (target.isWasm()) {
-                WebAppWriter.copyWasmRuntime(output.resolve(targetFileName + "-runtime.js"), wasmRuntimeModular,
-                        obfuscated);
-            }
+            WebAppWriter.copyWasmRuntime(output.resolve(targetFileName + "-runtime.js"), wasmRuntimeModular, obfuscated);
             List<WebAsset> copiedAssets = WebAppWriter.write(WebApp.builder()
                     .webappDirectory(output)
                     .title(title)
@@ -529,11 +510,10 @@ public final class WebBuilder {
                     .entryPointName(entryPointName)
                     .mainClassArgs(mainClassArgs)
                     .targetFileName(targetFileName)
-                    .wasm(target.isWasm())
                     .assets(actualAssets)
                     .runtimeClasspath(actualRuntimeClasspath)
                     .build());
-            return new WebBuildResult(target, output, output.resolve(targetFileName), copiedAssets, generatedFiles);
+            return new WebBuildResult(output, output.resolve(targetFileName), copiedAssets, generatedFiles);
         } catch (IOException error) {
             throw new BuilderException("Could not write libfdx web application to " + output, error);
         }
@@ -545,7 +525,7 @@ public final class WebBuilder {
         BuildStrategy strategy = new InProcessBuildStrategy();
         strategy.init();
         strategy.setLog(actualLog);
-        strategy.setTargetType(target.teaVMTargetType());
+        strategy.setTargetType(TeaVMTargetType.WEBASSEMBLY_GC);
         strategy.setMainClass(actualMainClass);
         if (entryPointName != null) {
             strategy.setEntryPointName(entryPointName);
@@ -556,7 +536,6 @@ public final class WebBuilder {
         strategy.setOptimizationLevel(optimization.teaVMOptimizationLevel());
         strategy.setObfuscated(obfuscated);
         strategy.setStrict(strict);
-        strategy.setJsModuleType(JSModuleType.NONE);
         strategy.setDebugInformationGenerated(debugInformation);
         strategy.setSourceMapsFileGenerated(sourceMaps);
         strategy.setSourceFilesCopied(sourceFilesCopied);

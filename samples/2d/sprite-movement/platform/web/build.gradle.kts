@@ -29,33 +29,21 @@ dependencies {
 libfdx {
     assets(sampleRoot.dir("assets"))
 
-    js {
-        mainClass.set("io.github.libfdx.samples.g2d.spritemovement.web.SpriteMovementWebJsLauncher")
-        htmlTitle.set("libfdx 2D Sprite Movement - WebGL JS")
+    web {
+        mainClass.set("io.github.libfdx.samples.g2d.spritemovement.web.SpriteMovementWebLauncher")
+        htmlTitle.set("libfdx 2D Sprite Movement")
         canvasId.set("libfdx-canvas")
         htmlWidth.set(0)
         htmlHeight.set(0)
 
         target("webgl") {
-            buildDescription.set("Builds the 2D Sprite Movement WebGL JavaScript web application.")
-            runDescription.set("Builds and serves the 2D Sprite Movement WebGL JavaScript web application.")
+            buildDescription.set("Builds Sprite Movement with WebGL.")
+            runDescription.set("Builds and serves Sprite Movement with WebGL.")
         }
         target("webgpu") {
             defaultPath.set("/?graphics=webgpu")
-            buildDescription.set("Builds the 2D Sprite Movement WebGPU JavaScript web application.")
-            runDescription.set("Builds and serves the 2D Sprite Movement WebGPU JavaScript web application.")
-        }
-    }
-    wasm {
-        mainClass.set("io.github.libfdx.samples.g2d.spritemovement.web.SpriteMovementWebWasmLauncher")
-        htmlTitle.set("libfdx 2D Sprite Movement - WebGL Wasm")
-        canvasId.set("libfdx-canvas")
-        htmlWidth.set(0)
-        htmlHeight.set(0)
-
-        target("webgl") {
-            buildDescription.set("Builds the 2D Sprite Movement WebGL Wasm web application.")
-            runDescription.set("Builds and serves the 2D Sprite Movement WebGL Wasm web application.")
+            buildDescription.set("Builds Sprite Movement with WebGPU.")
+            runDescription.set("Builds and serves Sprite Movement with WebGPU.")
         }
     }
 }

@@ -80,10 +80,10 @@ Open Font License is packaged beside the font.
 
 ## Hosted web generator
 
-The public project generator is a WebGPU Wasm application. Build it with:
+The public project generator starts with WebGPU. Build it with
 
 ```powershell
-./gradlew :libfdx:tools:project-generator:platform:web:project_generator_webgpu_wasm_build
+./gradlew :libfdx:tools:project-generator:platform:web:project_generator_webgpu_build
 ```
 
 ## Validation

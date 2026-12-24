@@ -165,9 +165,6 @@ abstract class LibfdxWebAppTask @Inject constructor(
     @get:Input
     abstract val targetFileName: Property<String>
 
-    @get:Input
-    abstract val wasm: Property<Boolean>
-
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val assets: ConfigurableFileCollection
@@ -189,7 +186,7 @@ abstract class LibfdxWebAppTask @Inject constructor(
             value("entryPointName", entryPointName.get())
             value("mainClassArgs", mainClassArgs.get())
             value("targetFileName", targetFileName.get())
-            value("wasm", wasm.get())
+            value("wasm", true) // Version 1 request format.
             paths("assets", assets.files.map(File::toPath))
             paths("runtimeClasspath", runtimeClasspath.files.map(File::toPath))
         }.write(File(temporaryDir, "web-app.properties"))

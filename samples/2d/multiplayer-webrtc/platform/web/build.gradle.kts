@@ -26,8 +26,8 @@ dependencies {
 }
 
 libfdx {
-    js {
-        mainClass.set("io.github.libfdx.samples.multiplayer.webrtc.web.MultiplayerWebRtcWebJsLauncher")
+    web {
+        mainClass.set("io.github.libfdx.samples.multiplayer.webrtc.web.MultiplayerWebRtcWebLauncher")
         htmlTitle.set("libfdx WebRTC Multiplayer 2D")
         canvasId.set("libfdx-canvas")
         htmlWidth.set(0)
@@ -35,26 +35,13 @@ libfdx {
 
         target("webgl") {
             defaultPath.set("/?graphics=webgl")
-            buildDescription.set("Builds the WebRTC multiplayer 2D WebGL JavaScript web application.")
-            runDescription.set("Builds and serves the WebRTC multiplayer 2D WebGL JavaScript web application.")
+            buildDescription.set("Builds the WebRTC multiplayer sample with WebGL.")
+            runDescription.set("Builds and serves the WebRTC multiplayer sample with WebGL.")
         }
         target("webgpu") {
             defaultPath.set("/?graphics=webgpu")
-            buildDescription.set("Builds the WebRTC multiplayer 2D WebGPU JavaScript web application.")
-            runDescription.set("Builds and serves the WebRTC multiplayer 2D WebGPU JavaScript web application.")
-        }
-    }
-    wasm {
-        mainClass.set("io.github.libfdx.samples.multiplayer.webrtc.web.MultiplayerWebRtcWebWasmLauncher")
-        htmlTitle.set("libfdx WebRTC Multiplayer 2D")
-        canvasId.set("libfdx-canvas")
-        htmlWidth.set(0)
-        htmlHeight.set(0)
-
-        target("webgl") {
-            defaultPath.set("/?graphics=webgl")
-            buildDescription.set("Builds the WebRTC multiplayer 2D WebGL Wasm web application.")
-            runDescription.set("Builds and serves the WebRTC multiplayer 2D WebGL Wasm web application.")
+            buildDescription.set("Builds the WebRTC multiplayer sample with WebGPU.")
+            runDescription.set("Builds and serves the WebRTC multiplayer sample with WebGPU.")
         }
     }
 }

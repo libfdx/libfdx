@@ -34,7 +34,7 @@ Run a desktop or browser build from the repository root.
 
 ```powershell
 .\gradlew.bat :samples:2d:platformer:platform:desktop:libfdx_desktop_jvm_gl_run
-.\gradlew.bat :samples:2d:platformer:platform:web:libfdx_web_js_webgl_run
+.\gradlew.bat :samples:2d:platformer:platform:web:libfdx_web_webgl_run
 ```
 
 | Action | Keyboard | Gamepad |

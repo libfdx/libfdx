@@ -10,7 +10,7 @@ Sunlight passes through the ring density profile to cast a banded shadow onto th
 
 ```shell
 ./gradlew :samples:3d:orbit-scene:platform:desktop:libfdx_desktop_jvm_gl_run
-./gradlew :samples:3d:orbit-scene:platform:web:libfdx_web_js_webgl_run
+./gradlew :samples:3d:orbit-scene:platform:web:libfdx_web_webgl_run
 ```
 
 In an exported project, the corresponding task paths start with `:platform:desktop:` or `:platform:web:`.

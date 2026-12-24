@@ -19,45 +19,45 @@ public final class WebBootstrapRunner {
         try (Playwright playwright = Playwright.create();
              Browser browser = playwright.chromium().launch(new BrowserType.LaunchOptions().setHeadless(true)
                      .setChannel(System.getProperty("libfdx.test.autoWebChannel", "chrome")))) {
-            for (String target : List.of("Js", "Wasm")) {
-                Path root = Path.of(System.getProperty("libfdx.test.autoWeb" + target + "Directory")).toAbsolutePath();
-                try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-                    HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-                    server.setExecutor(executor);
-                    server.createContext("/nested/game/", exchange -> {
-                        String relative = exchange.getRequestURI().getPath().substring("/nested/game/".length());
-                        Path file = root.resolve(relative.isEmpty() ? "index.html" : relative).normalize();
-                        if (!file.startsWith(root) || !Files.isRegularFile(file)) {
-                            exchange.sendResponseHeaders(404, -1); exchange.close(); return;
+            Path root = Path.of(System.getProperty("libfdx.test.autoWebDirectory")).toAbsolutePath();
+            try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+                HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+                server.setExecutor(executor);
+                server.createContext("/nested/game/", exchange -> {
+                    String relative = exchange.getRequestURI().getPath().substring("/nested/game/".length());
+                    Path file = root.resolve(relative.isEmpty() ? "index.html" : relative).normalize();
+                    if (!file.startsWith(root) || !Files.isRegularFile(file)) {
+                        exchange.sendResponseHeaders(404, -1); exchange.close(); return;
+                    }
+                    String mime = relative.endsWith(".wasm") ? "application/wasm"
+                            : relative.endsWith(".js") ? "application/javascript" : Files.probeContentType(file);
+                    exchange.getResponseHeaders().set("Content-Type", mime == null ? "application/octet-stream" : mime);
+                    exchange.sendResponseHeaders(200, Files.size(file));
+                    try (var stream = exchange.getResponseBody()) { Files.copy(file, stream); }
+                });
+                server.createContext("/favicon.ico", exchange -> { exchange.sendResponseHeaders(204, -1); exchange.close(); });
+                server.start();
+                try {
+                    for (String graphics : List.of("webgl", "webgpu")) {
+                        for (String scenario : List.of("delayed-script", "delayed-wasm", "dispose", "missing-script",
+                                "invalid-script", "missing-wasm", "invalid-wasm", "missing-app", "invalid-app",
+                                "runtime-error", "runtime-rejection")) {
+                            run(browser, root, graphics, scenario,
+                                    "http://127.0.0.1:" + server.getAddress().getPort() + "/nested/game/");
                         }
-                        String mime = relative.endsWith(".wasm") ? "application/wasm"
-                                : relative.endsWith(".js") ? "application/javascript" : Files.probeContentType(file);
-                        exchange.getResponseHeaders().set("Content-Type", mime == null ? "application/octet-stream" : mime);
-                        exchange.sendResponseHeaders(200, Files.size(file));
-                        try (var stream = exchange.getResponseBody()) { Files.copy(file, stream); }
-                    });
-                    server.createContext("/favicon.ico", exchange -> { exchange.sendResponseHeaders(204, -1); exchange.close(); });
-                    server.start();
-                    try {
-                        for (String graphics : List.of("webgl", "webgpu")) {
-                            for (String scenario : List.of("delayed-script", "delayed-wasm", "dispose", "missing-script",
-                                    "invalid-script", "missing-wasm", "invalid-wasm", "missing-app", "invalid-app",
-                                    "runtime-error", "runtime-rejection")) {
-                                run(browser, root, target.equals("Wasm"), graphics, scenario,
-                                        "http://127.0.0.1:" + server.getAddress().getPort() + "/nested/game/");
-                            }
-                        }
-                    } finally { server.stop(0); }
-                }
+                    }
+                } finally { server.stop(0); }
             }
         }
     }
 
-    private static void run(Browser browser, Path root, boolean wasm, String graphics, String scenario, String url) throws Exception {
+    private static void run(Browser browser, Path root, String graphics, String scenario, String url) throws Exception {
         String html = Files.readString(root.resolve("index.html"));
         if (html.contains("libfdx-bootstrap-data") || html.contains("runtimeBase") || html.contains("application/json")
-                || html.contains("scripts/")) throw new AssertionError("Framework metadata leaked into index.html");
-        String label = (wasm ? "wasm" : "js") + "-" + graphics + " " + scenario;
+                || html.contains("scripts/fdx.js") || html.contains("scripts/fdx.wasm")) {
+            throw new AssertionError("Framework metadata leaked into index.html");
+        }
+        String label = graphics + " " + scenario;
         System.out.println("BOOTSTRAP_START " + label);
         var options = new Browser.NewContextOptions();
         boolean mobile = scenario.equals("runtime-error");
@@ -93,10 +93,10 @@ public final class WebBootstrapRunner {
                 else route.resume();
             });
             if (scenario.equals("missing-app") || scenario.equals("invalid-app")) {
-                String app = wasm ? (scenario.equals("missing-app") ? "app.wasm-runtime.js" : "app.wasm") : "app.js";
+                String app = scenario.equals("missing-app") ? "app.wasm-runtime.js" : "app.wasm";
                 page.route("**/" + app, route -> route.fulfill(new Route.FulfillOptions()
                         .setStatus(scenario.equals("missing-app") ? 404 : 200)
-                        .setContentType(wasm && app.endsWith(".wasm") ? "application/wasm" : "application/javascript")
+                        .setContentType(app.endsWith(".wasm") ? "application/wasm" : "application/javascript")
                         .setBody(scenario.equals("missing-app") ? "" : "invalid application")));
             }
             page.navigate(url + "?bootstrapProbe=true&graphics=" + graphics,
@@ -171,8 +171,9 @@ public final class WebBootstrapRunner {
             require(page, "() => window.libfdxPublishedAssets===undefined && window.libfdxShaderCompilerIdentity===undefined"
                     + " && window.libfdxRuntimeBaseUrl===undefined", "Legacy page configuration remains");
             if (requests.stream().anyMatch(request -> request.contains("fdx-loader.js"))) throw new AssertionError("Legacy loader requested");
+            if (requests.stream().anyMatch(request -> request.endsWith("/app.js"))) throw new AssertionError("Legacy application requested");
             if (!scenario.endsWith("-app")) {
-                int application = indexOf(requests, wasm ? "/app.wasm" : "/app.js");
+                int application = indexOf(requests, "/app.wasm");
                 int nativeRequest = indexOf(requests, "/scripts/fdx.js");
                 if (application < 0 || nativeRequest <= application) throw new AssertionError("Application must load before native runtime: " + requests);
             }

@@ -340,68 +340,29 @@ listOf("cpp", "native").forEach { runtime ->
     }
 }
 
-data class PagesSample(val category: String, val slug: String, val title: String, val runtimeSelector: Boolean = false) {
+data class PagesSample(val category: String, val slug: String, val title: String, val graphicsSelector: Boolean = false) {
     val path get() = "$category/$slug"
-    val webProject get() = ":samples:$category:$slug:platform:web"
 }
 
-val pagesSamples = listOf(
-    PagesSample("2d", "sprite-movement", "Sprite Movement", runtimeSelector = true),
-    PagesSample("2d", "platformer", "Platformer", runtimeSelector = true),
-    PagesSample("3d", "cedar-inlet", "Cedar Inlet")
-)
+val spriteMovementPage = PagesSample("2d", "sprite-movement", "Sprite Movement", graphicsSelector = true)
+val platformerPage = PagesSample("2d", "platformer", "Platformer", graphicsSelector = true)
+val cedarInletPage = PagesSample("3d", "cedar-inlet", "Cedar Inlet")
+val pagesSamples = listOf(spriteMovementPage, platformerPage, cedarInletPage)
 val pagesStagingDir = layout.buildDirectory.dir("pages")
 
 tasks.register<Sync>("stage_pages") {
     group = "publishing"
     description = "Builds and stages hosted web outputs under build/pages."
     into(pagesStagingDir)
-    pagesWebapp(
-        projectPath = ":libfdx:tools:project-generator:platform:web",
-        buildTaskName = "project_generator_webgpu_wasm_build",
-        webappPath = "dist/webgpu-wasm/webapp",
-        pagesPath = "project-generator"
-    )
-    pagesWebapp(
-        projectPath = ":tests:platform:web",
-        buildTaskName = "libfdx_web_js_tests_webgl_build",
-        webappPath = "dist/web-js/webapp",
-        pagesPath = "tests/webgl-js"
-    )
-    pagesWebapp(
-        projectPath = ":tests:platform:web",
-        buildTaskName = "libfdx_web_wasm_tests_webgl_build",
-        webappPath = "dist/web-wasm/webapp",
-        pagesPath = "tests/webgl-wasm"
-    )
-    pagesWebapp(
-        projectPath = ":tests:platform:web",
-        buildTaskName = "libfdx_web_js_tests_webgpu_build",
-        webappPath = "dist/web-js/webapp",
-        pagesPath = "tests/webgpu-js"
-    )
-    for (sample in pagesSamples) {
-        val root = "samples/${sample.path}"
-        val web = sample.webProject
-        if (sample.runtimeSelector) {
-            pagesWebapp(web, "libfdx_web_js_webgl_build", "dist/web-js/webapp", "$root/webgl-js")
-            pagesWebapp(web, "libfdx_web_wasm_webgl_build", "dist/web-wasm/webapp", "$root/webgl-wasm")
-            pagesWebapp(web, "libfdx_web_js_webgpu_build", "dist/web-js/webapp", "$root/webgpu-js")
-        } else {
-            pagesWebapp(web, "libfdx_web_js_webgl_build", "dist/web-js/webapp", root)
-        }
-    }
+    pagesWebapp(":libfdx:tools:project-generator:platform:web", "project_generator_webgpu_build",
+        "dist/webgpu/webapp", "project-generator")
+    pagesWebapp(":tests:platform:web", "libfdx_web_tests_webgl_build", "dist/web/webapp", "tests/run")
+    pagesSample(spriteMovementPage)
+    pagesSample(platformerPage)
+    pagesSample(cedarInletPage)
     doLast {
         val root = pagesStagingDir.get().asFile
-        writeSelectorPage(
-            root.resolve("tests/index.html"),
-            "Tests",
-            listOf(
-                "WebGL JS" to "webgl-js/",
-                "WebGL Wasm" to "webgl-wasm/",
-                "WebGPU JS" to "webgpu-js/?graphics=webgpu"
-            )
-        )
+        writeGraphicsPage(root.resolve("tests"), "Tests")
         writeSelectorPage(
             root.resolve("samples/index.html"), "Samples",
             pagesSamples.map { it.title to "${it.path}/" }, "Choose a sample to play."
@@ -412,34 +373,32 @@ tasks.register<Sync>("stage_pages") {
                 samples.map { it.title to "${it.slug}/" }, "Choose a sample to play."
             )
         }
-        for (sample in pagesSamples.filter { it.runtimeSelector }) {
-            writeSelectorPage(
-                root.resolve("samples/${sample.path}/index.html"), sample.title,
-                listOf(
-                    "WebGL JS" to "webgl-js/",
-                    "WebGL Wasm" to "webgl-wasm/",
-                    "WebGPU JS" to "webgpu-js/?graphics=webgpu"
-                )
-            )
+        for (sample in pagesSamples.filter { it.graphicsSelector }) {
+            writeGraphicsPage(root.resolve("samples/${sample.path}"), sample.title)
         }
     }
+}
+
+fun Sync.pagesSample(sample: PagesSample) {
+    val destination = if (sample.graphicsSelector) "samples/${sample.path}/run" else "samples/${sample.path}"
+    pagesWebapp(":samples:${sample.category}:${sample.slug}:platform:web", "libfdx_web_webgl_build",
+        "dist/web/webapp", destination)
 }
 
 fun Sync.pagesWebapp(
     projectPath: String,
     buildTaskName: String,
     webappPath: String,
-    pagesPath: String,
-    outputProjectPath: String = projectPath
+    pagesPath: String
 ) {
     dependsOn("$projectPath:$buildTaskName")
-    from(project(outputProjectPath).layout.buildDirectory.dir(webappPath)) {
+    from(project(projectPath).layout.buildDirectory.dir(webappPath)) {
         exclude("webgpu.html")
         into(pagesPath)
     }
 }
 
-fun writeSelectorPage(output: File, title: String, links: List<Pair<String, String>>, prompt: String = "Select a web runtime and graphics API.") {
+fun writeSelectorPage(output: File, title: String, links: List<Pair<String, String>>, prompt: String) {
     output.parentFile.mkdirs()
     val linkHtml = links.joinToString("\n") { (label, href) ->
         """        <a href="$href">$label</a>"""
@@ -485,25 +444,35 @@ fun writeSelectorPage(output: File, title: String, links: List<Pair<String, Stri
     )
 }
 
-fun writeRedirectPage(output: File, target: String) {
+fun writeGraphicsPage(directory: File, title: String) {
+    writeSelectorPage(directory.resolve("index.html"), title,
+        listOf("WebGL" to "run/", "WebGPU" to "run/?graphics=webgpu"), "Select a graphics API.")
+    writeRedirectPage(directory.resolve("webgl-js/index.html"))
+    writeRedirectPage(directory.resolve("webgl-wasm/index.html"))
+    writeRedirectPage(directory.resolve("webgpu-js/index.html"), webGPU = true)
+}
+
+fun writeRedirectPage(output: File, webGPU: Boolean = false) {
     output.parentFile.mkdirs()
-    val scriptTarget = if ('?' in target) {
-        """"$target" + location.hash"""
-    } else {
-        """"$target" + location.search + location.hash"""
-    }
+    val target = if (webGPU) "../run/?graphics=webgpu" else "../run/"
     output.writeText(
         """
         <!doctype html>
         <html lang="en">
           <head>
             <meta charset="utf-8">
-            <meta http-equiv="refresh" content="0; url=$target">
-            <title>Platformer moved</title>
-            <script>location.replace($scriptTarget);</script>
+            <title>Launch web application</title>
+            <script>
+              const next = new URL("../run/", location.href);
+              next.search = location.search;
+              next.hash = location.hash;
+              if ($webGPU && !next.searchParams.has("graphics")) next.searchParams.set("graphics", "webgpu");
+              location.replace(next.href);
+            </script>
+            <noscript><meta http-equiv="refresh" content="0; url=$target"></noscript>
           </head>
           <body>
-            <p>This sample moved to <a href="$target">Platformer</a>.</p>
+            <p><a href="$target">Continue</a></p>
           </body>
         </html>
         """.trimIndent(),

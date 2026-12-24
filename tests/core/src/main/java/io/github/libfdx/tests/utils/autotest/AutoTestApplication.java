@@ -285,17 +285,14 @@ public final class AutoTestApplication extends ApplicationAdapter {
 
     private void nextTest() {
         currentIndex++;
-        while (currentIndex < tests.length
-                && (!tests[currentIndex].supports(graphics.device().capabilities())
-                || (tests[currentIndex].requiresAudio() && fdx.audio() == null))) {
-            TestSelector.TestDescriptor skipped = tests[currentIndex];
+        while (currentIndex < tests.length) {
+            TestSelector.TestDescriptor candidate = tests[currentIndex];
+            String reason = candidate.unavailableReason(graphics, fdx.audio() != null);
+            if (reason.isEmpty()) break;
             skippedTests++;
             completedTests++;
             System.out.println("[info] Auto test " + (currentIndex + 1) + "/" + tests.length + ": "
-                    + skipped.name() + " skipped; "
-                    + (skipped.requiresAudio() && fdx.audio() == null ? "platform has no audio provider"
-                    : "provider " + graphics.providerId().value() + " does not support "
-                    + skipped.unsupportedFeatures(graphics.device().capabilities())));
+                    + candidate.name() + " skipped; " + reason);
             currentIndex++;
         }
         if (currentIndex >= tests.length) {

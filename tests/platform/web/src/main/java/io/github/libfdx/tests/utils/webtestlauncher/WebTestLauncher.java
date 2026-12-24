@@ -45,20 +45,24 @@ import io.github.libfdx.tests.utils.autotest.ManagedTestApplication;
 import io.github.libfdx.ui.text.UiFonts;
 
 /**
- * Represents a web test launcher support.
+ * Launches the web test chooser or a requested test.
  *
  * @author xpenatan
  */
-public final class WebTestLauncherSupport {
+public final class WebTestLauncher {
     private static final String SELECTED_TEST_PROPERTY = "libfdx.test.selected";
     private static final String SELECTED_TEST_STORE = "test-selector";
     private static final String SELECTED_TEST_KEY = "selected";
 
-    private WebTestLauncherSupport() {
+    private WebTestLauncher() {
     }
 
-    public static void start(String runtimeName, String[] args, boolean webgpu,
-            GraphicsAttachmentProvider graphicsProvider) {
+    /**
+     * @param args launch options supplied by TeaVM
+     */
+    public static void main(String[] args) {
+        boolean webgpu = webGpuRequested(args);
+        GraphicsAttachmentProvider graphicsProvider = webgpu ? new WebWGPUProvider() : new WebGLProvider();
         String graphicsName = webgpu ? "WebGPU" : "WebGL";
         String requestedTestName = option(args, "test", query("test"), "");
         String mode = option(args, "mode", query("mode"), hasOption(args, "auto") || hasQuery("auto")
@@ -76,13 +80,13 @@ public final class WebTestLauncherSupport {
                 || "ConcurrentGltfLoadingTest".equals(testName)) WebLoadingProbe.start();
         syncSelectedTest(testName);
         System.out.println("[info] WebTestLauncher starting " + testName
-                + " with " + graphicsName + " " + runtimeName
+                + " with " + graphicsName
                 + ", frames=" + frames
                 + ", modelAsset=" + modelAsset);
         System.setProperty("libfdx.test.desktopImageCapture", "false");
 
         WebApplicationConfig config = new WebApplicationConfig()
-                .title("libfdx Tests - " + graphicsName + " " + runtimeName + ": " + testName)
+                .title("libfdx Tests - " + graphicsName + ": " + testName)
                 .size(0, 0)
                 .canvasId("libfdx-canvas")
                 .deferAssets("streaming/", "atlas/", "deferred-image/")
@@ -198,7 +202,7 @@ public final class WebTestLauncherSupport {
         return "webgpu".equalsIgnoreCase(graphics) || "wgpu".equalsIgnoreCase(graphics);
     }
 
-    public static boolean webGpuRequested(String[] args) {
+    private static boolean webGpuRequested(String[] args) {
         String graphics = option(args, "graphics", query("graphics"), "");
         if (graphics.length() == 0) {
             graphics = option(args, "api", query("api"), "webgl");
@@ -609,4 +613,5 @@ public final class WebTestLauncherSupport {
             return name + ".png";
         }
     }
+
 }

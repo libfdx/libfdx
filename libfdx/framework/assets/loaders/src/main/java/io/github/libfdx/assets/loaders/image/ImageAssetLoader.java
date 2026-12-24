@@ -236,7 +236,7 @@ public final class ImageAssetLoader implements AssetLoader<ImageData> {
     private static native void nextDecodeFrame(DecodeStep step);
 
     private static boolean isBrowserRuntime() {
-        try { return PlatformDetector.isJavaScript() || PlatformDetector.isWebAssemblyGC(); }
+        try { return PlatformDetector.isWebAssemblyGC(); }
         catch(LinkageError ignored) { return false; }
     }
 
@@ -269,7 +269,7 @@ public final class ImageAssetLoader implements AssetLoader<ImageData> {
 
     private static ImageData decodeWithBrowser(String path) {
         try {
-            if ((!PlatformDetector.isJavaScript() && !PlatformDetector.isWebAssemblyGC())
+            if (!isBrowserRuntime()
                     || path == null || path.length() == 0) {
                 return null;
             }

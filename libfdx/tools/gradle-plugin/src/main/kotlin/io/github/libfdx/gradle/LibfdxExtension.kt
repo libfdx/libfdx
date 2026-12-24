@@ -20,7 +20,6 @@ import org.teavm.gradle.api.OptimizationLevel
 import org.teavm.gradle.api.SourceFilePolicy
 import org.teavm.gradle.api.TeaVMConfiguration
 import org.teavm.gradle.api.TeaVMExtension
-import org.teavm.gradle.api.TeaVMJSConfiguration
 import org.teavm.gradle.api.TeaVMWasmGCConfiguration
 import javax.inject.Inject
 
@@ -32,6 +31,8 @@ open class LibfdxExtension @Inject constructor(
     private val teavm: TeaVMExtension by lazy {
         project.pluginManager.apply(TeaVMPlugin::class.java)
         // The upstream plugin registers all targets, even for a web-only build.
+        project.tasks.named(TeaVMPlugin.JS_TASK_NAME).configure { enabled = false }
+        project.tasks.named(TeaVMPlugin.JS_DEV_SERVER_TASK_NAME).configure { enabled = false }
         project.tasks.named(TeaVMPlugin.C_TASK_NAME).configure {
             enabled = false
             group = null
@@ -49,12 +50,8 @@ open class LibfdxExtension @Inject constructor(
     val shaders: LibfdxShadersExtension =
         objects.newInstance(LibfdxShadersExtension::class.java, project, objects)
 
-    val js: LibfdxJsExtension by lazy {
-        objects.newInstance(LibfdxJsExtension::class.java, project, teavm.getJs())
-    }
-
-    val wasm: LibfdxWasmExtension by lazy {
-        objects.newInstance(LibfdxWasmExtension::class.java, project, teavm.getWasmGC())
+    val web: LibfdxWebExtension by lazy {
+        objects.newInstance(LibfdxWebExtension::class.java, project, teavm.getWasmGC())
     }
 
     val desktopCPP: LibfdxDesktopCppExtension by lazy {
@@ -90,14 +87,9 @@ open class LibfdxExtension @Inject constructor(
         action.execute(shaders)
     }
 
-    fun js(action: Action<in LibfdxJsExtension>) {
-        declaredTargets.add(LibfdxTarget.JS)
-        action.execute(js)
-    }
-
-    fun wasm(action: Action<in LibfdxWasmExtension>) {
-        declaredTargets.add(LibfdxTarget.WASM)
-        action.execute(wasm)
+    fun web(action: Action<in LibfdxWebExtension>) {
+        declaredTargets.add(LibfdxTarget.WEB)
+        action.execute(web)
     }
 
     fun desktopCPP(action: Action<in LibfdxDesktopCppExtension>) {
@@ -359,13 +351,52 @@ open class LibfdxTargetExtension internal constructor(
     }
 }
 
+@Suppress("UNCHECKED_CAST")
 open class LibfdxWebExtension @Inject constructor(
     private val objects: ObjectFactory,
     project: Project,
-    teavmConfig: TeaVMConfiguration
-) : LibfdxTargetExtension(teavmConfig) {
+    private val webConfig: TeaVMWasmGCConfiguration
+) : LibfdxTargetExtension(webConfig) {
+    init {
+        outputDir.convention(project.layout.buildDirectory.dir("dist/web"))
+        relativePathInOutputDir.convention("webapp")
+        targetFileName.convention("app.wasm")
+        optimization.convention(OptimizationLevel.AGGRESSIVE)
+        debugInformation.convention(false)
+        fastGlobalAnalysis.convention(false)
+        outOfProcess.convention(false)
+        processMemory.convention(512)
+        obfuscated.convention(true)
+        strict.convention(false)
+        copyRuntime.convention(true)
+        modularRuntime.convention(false)
+        sourceMap.convention(false)
+        sourceFilePolicy.convention(SourceFilePolicy.LINK_LOCAL_FILES)
+    }
+
+    val targetFileName: Property<String>
+        get() = webConfig.targetFileName as Property<String>
+
+    val obfuscated: Property<Boolean>
+        get() = webConfig.obfuscated as Property<Boolean>
+
+    val strict: Property<Boolean>
+        get() = webConfig.strict as Property<Boolean>
+
+    val copyRuntime: Property<Boolean>
+        get() = webConfig.copyRuntime as Property<Boolean>
+
+    val modularRuntime: Property<Boolean>
+        get() = webConfig.modularRuntime as Property<Boolean>
+
+    val sourceMap: Property<Boolean>
+        get() = webConfig.sourceMap as Property<Boolean>
+
+    val sourceFilePolicy: Property<SourceFilePolicy>
+        get() = webConfig.sourceFilePolicy as Property<SourceFilePolicy>
+
     val asyncEnabled: Property<Boolean> = teavmConfig.asyncEnabled.convention(true)
-    open val entryPointName: Property<String> = objects.property(String::class.java).convention("main")
+    val entryPointName: Property<String> = objects.property(String::class.java).convention("main")
     val mainClassArgs: Property<String> = objects.property(String::class.java).convention("")
     val htmlTitle: Property<String> = objects.property(String::class.java).convention("libfdx")
     val htmlWidth: Property<Int> = objects.property(Int::class.javaObjectType).convention(640)
@@ -408,94 +439,8 @@ open class LibfdxWebTargetExtension @Inject constructor(
     }
 }
 
-@Suppress("UNCHECKED_CAST")
-open class LibfdxJsExtension @Inject constructor(
-    objects: ObjectFactory,
-    project: Project,
-    private val jsConfig: TeaVMJSConfiguration
-) : LibfdxWebExtension(objects, project, jsConfig) {
-    init {
-        outputDir.convention(project.layout.buildDirectory.dir("dist/web-js"))
-        relativePathInOutputDir.convention("webapp")
-        targetFileName.convention("app.js")
-        optimization.convention(OptimizationLevel.BALANCED)
-        debugInformation.convention(false)
-        fastGlobalAnalysis.convention(false)
-        outOfProcess.convention(false)
-        processMemory.convention(512)
-        obfuscated.convention(true)
-        strict.convention(false)
-        sourceMap.convention(false)
-        sourceFilePolicy.convention(SourceFilePolicy.LINK_LOCAL_FILES)
-    }
-
-    override val entryPointName: Property<String>
-        get() = jsConfig.entryPointName as Property<String>
-
-    val targetFileName: Property<String>
-        get() = jsConfig.targetFileName as Property<String>
-
-    val obfuscated: Property<Boolean>
-        get() = jsConfig.obfuscated as Property<Boolean>
-
-    val strict: Property<Boolean>
-        get() = jsConfig.strict as Property<Boolean>
-
-    val sourceMap: Property<Boolean>
-        get() = jsConfig.sourceMap as Property<Boolean>
-
-    val sourceFilePolicy: Property<SourceFilePolicy>
-        get() = jsConfig.sourceFilePolicy as Property<SourceFilePolicy>
-}
-
-@Suppress("UNCHECKED_CAST")
-open class LibfdxWasmExtension @Inject constructor(
-    objects: ObjectFactory,
-    project: Project,
-    private val wasmConfig: TeaVMWasmGCConfiguration
-) : LibfdxWebExtension(objects, project, wasmConfig) {
-    init {
-        outputDir.convention(project.layout.buildDirectory.dir("dist/web-wasm"))
-        relativePathInOutputDir.convention("webapp")
-        targetFileName.convention("app.wasm")
-        optimization.convention(OptimizationLevel.AGGRESSIVE)
-        debugInformation.convention(false)
-        fastGlobalAnalysis.convention(false)
-        outOfProcess.convention(false)
-        processMemory.convention(512)
-        obfuscated.convention(true)
-        strict.convention(false)
-        copyRuntime.convention(true)
-        modularRuntime.convention(false)
-        sourceMap.convention(false)
-        sourceFilePolicy.convention(SourceFilePolicy.LINK_LOCAL_FILES)
-    }
-
-    val targetFileName: Property<String>
-        get() = wasmConfig.targetFileName as Property<String>
-
-    val obfuscated: Property<Boolean>
-        get() = wasmConfig.obfuscated as Property<Boolean>
-
-    val strict: Property<Boolean>
-        get() = wasmConfig.strict as Property<Boolean>
-
-    val copyRuntime: Property<Boolean>
-        get() = wasmConfig.copyRuntime as Property<Boolean>
-
-    val modularRuntime: Property<Boolean>
-        get() = wasmConfig.modularRuntime as Property<Boolean>
-
-    val sourceMap: Property<Boolean>
-        get() = wasmConfig.sourceMap as Property<Boolean>
-
-    val sourceFilePolicy: Property<SourceFilePolicy>
-        get() = wasmConfig.sourceFilePolicy as Property<SourceFilePolicy>
-}
-
 internal enum class LibfdxTarget {
-    JS,
-    WASM,
+    WEB,
     DESKTOP_JVM,
     ANDROID,
     DESKTOP_CPP

@@ -28,7 +28,7 @@ dependencies {
     implementation(libs.teavm.jso.apis)
     implementation(libs.teavm.jso.impl)
     implementation("org.teavm:teavm-platform:${libs.versions.teavm.get()}")
-    compileOnly("org.teavm:teavm-core:${libs.versions.teavm.get()}")
+    compileOnly(libs.teavm.core)
 
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)

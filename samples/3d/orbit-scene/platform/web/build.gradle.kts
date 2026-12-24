@@ -15,7 +15,7 @@ dependencies {
 libfdx {
     assets(sampleRoot.dir("assets"))
 
-    js {
+    web {
         mainClass.set("io.github.libfdx.samples.orbitscene.web.OrbitSceneWebLauncher")
         htmlTitle.set("Orbit Scene")
         canvasId.set("libfdx-canvas")

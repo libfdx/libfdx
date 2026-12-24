@@ -3,7 +3,7 @@ package io.github.libfdx.backend.web.project;
 import org.teavm.vm.TeaVMOptimizationLevel;
 
 /**
- * Optimization levels for JavaScript and WebAssembly builds.
+ * Optimization levels for web builds.
  *
  * @author xpenatan
  */

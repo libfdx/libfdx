@@ -73,8 +73,8 @@ Applications may still explicitly borrow a worker through
 `G3DAssetLoaders.register(assets, graphics, preparation, preparation)`, then dispose
 it after all borrowing managers. Static `ImageAssetLoader.decodeAsync` and direct
 `TextureMipmaps` APIs keep their existing execution behavior. The bundled
-worker runs the same Java PNG/mipmap code, compiled as a separate JavaScript entry
-point, for both JavaScript and Wasm GC applications. Browser image formats outside
+worker runs the same Java PNG/mipmap code, compiled as a separate worker entry
+point. Browser image formats outside
 the raw PNG path use `createImageBitmap` and worker `OffscreenCanvas` conversion.
 
 The worker processes one job at a time, accepting at most eight jobs and 64 MiB of

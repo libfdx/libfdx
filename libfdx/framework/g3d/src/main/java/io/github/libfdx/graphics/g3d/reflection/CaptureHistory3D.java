@@ -60,8 +60,8 @@ public final class CaptureHistory3D {
         valid = false;
         this.origin = Objects.requireNonNull(origin);
         source.inverseViewMatrix().copyValues(basis, 0);
-        // Preserve the source scalars. Matrix inversion and, on JS, storing a scalar
-        // in a Float32Array can both introduce drift even when the eye is stationary.
+        // Preserve the source scalars. Reconstructing the eye from a matrix
+        // can introduce drift even when the eye is stationary.
         eyeX = source.position().x();
         eyeY = source.position().y();
         eyeZ = source.position().z();

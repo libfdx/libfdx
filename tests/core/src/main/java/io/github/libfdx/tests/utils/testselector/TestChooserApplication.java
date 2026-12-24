@@ -348,6 +348,12 @@ public final class TestChooserApplication extends ApplicationAdapter {
             status = "Unknown test: " + testName;
             return;
         }
+        String reason = descriptor.unavailableReason(graphics, fdx.audio() != null);
+        if (!reason.isEmpty()) {
+            status = descriptor.displayName() + " unavailable: " + reason;
+            refreshChooserUi();
+            return;
+        }
         currentTestName = descriptor.name();
         try {
             currentTest = testFactory.apply(descriptor.name(), 0L);

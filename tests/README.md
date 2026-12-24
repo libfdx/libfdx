@@ -60,7 +60,7 @@ differences between linear and sRGB targets. It measures correctness only.
 | Named Gradle task | Platform checks |
 | --- | --- |
 | `:tests:platform:desktop:validate_desktop_visuals` | GL and WGPU on macOS, plus Vulkan on Linux and Windows, plus D3D12 on Windows |
-| `:tests:platform:web:validate_web_visuals` | Installed Chrome, JS and Wasm, WebGL and WebGPU, rejects known software or missing renderer identities |
+| `:tests:platform:web:validate_web_visuals` | Installed Chrome, WebGL and WebGPU, rejects known software or missing renderer identities |
 | `:tests:platform:web:validate_web_visuals_software` | The same four browser cases with explicit software rendering for the local test page |
 | `:tests:platform:android:validate_android_visuals_emulator` | GLES on one authorized emulator |
 | `:tests:platform:android:validate_android_visuals` | GLES, Vulkan and WGPU JNI on one authorized device |
@@ -117,14 +117,14 @@ make Gradle fail after the matrix finishes, keeping the report available.
 | --- | --- | --- |
 | `validate_desktop_graphics` | GL, Vulkan, Direct3D 12, WGPU | Desktop graphics drivers |
 | `validate_android_graphics` | GLES, Vulkan, WGPU JNI | One authorized ADB device; use `ANDROID_SERIAL` to select it |
-| `validate_web_graphics` | JS/WebGL, JS/WebGPU, Wasm/WebGL, Wasm/WebGPU | Chromium, or an installed Chrome/Edge channel |
+| `validate_web_graphics` | WebGL, WebGPU | Chromium, or an installed Chrome/Edge channel |
 
 Android installs the debug APK once, then force-stops and relaunches the test
 application for every pair. Completion uses a unique token emitted after
 activity/backend cleanup; logcat is scoped to the test application's UID.
 The supervisor also force-stops the app after a timed-out worker.
 
-Web builds the applications once and serves them locally with the Gradle web
+Web builds the application once and serves it locally with the Gradle web
 runner's HTTP byte-range support for deferred assets. Every pair uses a
 fresh browser worker with console/error collection, an activation click after
 the test is ready, and completion verification after backend disposal.
@@ -144,18 +144,22 @@ On macOS or Linux use `./gradlew` in place of `.\gradlew.bat`.
 
 Both run `InstancingBasicTest`, also included in the full matrices. The web
 task uses installed Chrome by default and checks the displayed canvas on
-WebGL and WebGPU for both JS and Wasm. It saves a live `.instancing.png`
+WebGL and WebGPU. It saves a live `.instancing.png`
 beside the case log. The desktop task checks GL and WGPU, plus Vulkan on
 Linux and Windows and Direct3D 12 on Windows. The test reads the framebuffer
 when supported. It checks a batch, a single stream, a single instance after
 a pipeline switch, and the clear color. A missing draw fails the case even
 when the driver reports no error.
 
-Install the pinned test Chromium once, or use an already installed channel:
+Run `:tests:platform:web:validate_web_loading` in isolation to check input response,
+frame gaps and worker cleanup while loading 12 models concurrently on both renderers.
+
+Run the full web matrix in installed headless Chrome, or install the pinned
+Chromium once for the default headed task.
 
 ```powershell
+.\gradlew.bat :tests:platform:web:validate_web_graphics_chrome
 .\gradlew.bat :tests:platform:web:install_test_browser
-.\gradlew.bat validate_web_graphics '-Dlibfdx.test.autoWebChannel=msedge'
 ```
 
 `autoWebChannel` accepts Playwright Chromium channels such as `chrome` and
@@ -166,12 +170,12 @@ Install the pinned test Chromium once, or use an already installed channel:
 All matrix tasks accept `libfdx.test.autoTests` (comma-separated test class
 names), `libfdx.test.autoGraphics` (combinations from the table, using
 `gl,vulkan,d3d12,wgpu`, `gles,vulkan,wgpu_jni`, or
-`js-webgl,js-webgpu,wasm-webgl,wasm-webgpu`), `autoTimeoutSeconds` (180 by default),
+`webgl,webgpu`), `autoTimeoutSeconds` (180 by default),
 `autoDurationSeconds` (six by default), and `autoReportDirectory`.
 These are system properties with the `libfdx.test.` prefix. For example:
 
 ```powershell
-.\gradlew.bat validate_web_graphics '-Dlibfdx.test.autoTests=CircleTest,TextureTest' '-Dlibfdx.test.autoGraphics=js-webgl,js-webgpu'
+.\gradlew.bat validate_web_graphics '-Dlibfdx.test.autoTests=CircleTest,TextureTest' '-Dlibfdx.test.autoGraphics=webgl,webgpu'
 ```
 
 The report distinguishes PASS, FAIL, TIMEOUT, UNSUPPORTED, LAUNCH ERROR,
@@ -241,14 +245,20 @@ frame capture and device-loss checks.
 ## Web
 
 ```powershell
-.\gradlew.bat :tests:platform:web:libfdx_web_js_tests_webgl_run
+.\gradlew.bat :tests:platform:web:libfdx_web_tests_webgl_run
 ```
 
 Open the served page in a real browser. Append `?auto` for the automatic run,
 or use the chooser to open individual scenarios. Keep the tab visible because
 browsers can throttle background rendering. Retain console errors and the final
-summary. WebGPU and WebAssembly launch tasks exercise different paths and must
-be reported separately when tested.
+summary. To check WebGPU, run `:tests:platform:web:libfdx_web_tests_webgpu_run`.
+Verify the active renderer and report WebGL and WebGPU separately.
+
+The chooser explains unavailable device features. Its Auto run lists these
+scenarios as skipped. The isolated graphics matrix still attempts every pair
+and reports unsupported features as unsuccessful. Both browser providers
+prepare shaders during loading. Tests that require nonblocking preparation
+during gameplay need a provider that supports it.
 
 ## Model LOD
 

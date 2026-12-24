@@ -28,34 +28,22 @@ dependencies {
 libfdx {
     assets(sampleRoot.dir("assets"))
 
-    js {
-        mainClass.set("io.github.libfdx.samples.g2d.platformer.web.PlatformerWebJsLauncher")
-        htmlTitle.set("libfdx Platformer - WebGL JS")
+    web {
+        mainClass.set("io.github.libfdx.samples.g2d.platformer.web.PlatformerWebLauncher")
+        htmlTitle.set("libfdx Platformer")
         canvasId.set("libfdx-canvas")
         htmlWidth.set(0)
         htmlHeight.set(0)
 
         target("webgl") {
-            buildDescription.set("Builds the platformer WebGL JavaScript web application.")
-            runDescription.set("Builds and serves the platformer WebGL JavaScript web application.")
+            buildDescription.set("Builds Platformer with WebGL.")
+            runDescription.set("Builds and serves Platformer with WebGL.")
         }
 
         target("webgpu") {
             defaultPath.set("/?graphics=webgpu")
-            buildDescription.set("Builds the platformer WebGPU JavaScript web application.")
-            runDescription.set("Builds and serves the platformer WebGPU JavaScript web application.")
-        }
-    }
-    wasm {
-        mainClass.set("io.github.libfdx.samples.g2d.platformer.web.PlatformerWebWasmLauncher")
-        htmlTitle.set("libfdx Platformer - WebGL Wasm")
-        canvasId.set("libfdx-canvas")
-        htmlWidth.set(0)
-        htmlHeight.set(0)
-
-        target("webgl") {
-            buildDescription.set("Builds the platformer WebGL Wasm web application.")
-            runDescription.set("Builds and serves the platformer WebGL Wasm web application.")
+            buildDescription.set("Builds Platformer with WebGPU.")
+            runDescription.set("Builds and serves Platformer with WebGPU.")
         }
     }
 }

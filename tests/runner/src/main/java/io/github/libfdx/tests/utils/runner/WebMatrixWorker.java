@@ -17,7 +17,7 @@ public final class WebMatrixWorker {
         String testName = System.getProperty("libfdx.test.name");
         String visualFile = System.getProperty("libfdx.test.visualFile");
         boolean software = Boolean.getBoolean("libfdx.test.autoWebSoftware");
-        String serverUrl = System.getProperty(variant.startsWith("wasm-") ? "libfdx.test.autoWebWasmUrl" : "libfdx.test.autoWebJsUrl");
+        String serverUrl = System.getProperty("libfdx.test.autoWebUrl");
         Path marker = Path.of(System.getProperty("libfdx.test.autoCompletionFile"));
         try (Playwright playwright = Playwright.create()) {
             BrowserType.LaunchOptions options = new BrowserType.LaunchOptions()
@@ -29,7 +29,7 @@ public final class WebMatrixWorker {
             if (software) {
                 // Headless Linux needs a Vulkan compositor that can share the WebGPU swap texture.
                 // Keep the Vulkan surface enabled or Chromium can return a black canvas without an error.
-                boolean linuxWebGpu = variant.endsWith("webgpu") && System.getProperty("os.name").equals("Linux");
+                boolean linuxWebGpu = variant.equals("webgpu") && System.getProperty("os.name").equals("Linux");
                 options.setArgs(linuxWebGpu
                         ? List.of("--use-angle=vulkan", "--enable-features=Vulkan", "--use-vulkan=swiftshader",
                                 "--enable-unsafe-swiftshader", "--enable-unsafe-webgpu")
@@ -101,9 +101,8 @@ public final class WebMatrixWorker {
                             }
                         };
                         """);
-                String api = variant.endsWith("webgpu") ? "webgpu" : "webgl";
                 String url = serverUrl + "/?test="
-                        + testName + "&graphics=" + api + "&frames=-1&autoChild=true&autoDurationSeconds="
+                        + testName + "&graphics=" + variant + "&frames=-1&autoChild=true&autoDurationSeconds="
                         + System.getProperty("libfdx.test.autoDurationSeconds", "6");
                 StringBuilder optionsQuery = new StringBuilder(url);
                 for (String option : List.of("shaderAsync", "shaderLoadingOnly", "shaderPreload", "shaderCount",
@@ -124,7 +123,7 @@ public final class WebMatrixWorker {
                     Path capture = visualFile == null ? Path.of(marker + ".instancing.png") : Path.of(visualFile);
                     page.locator("#libfdx-canvas").screenshot(new Locator.ScreenshotOptions().setPath(capture));
                     if (visualFile != null) {
-                        verifyRenderer(page, api, software);
+                        verifyRenderer(page, variant, software);
                     } else {
                         var image = ImageIO.read(capture.toFile());
                         InstancingPixels.verify(image.getWidth(), image.getHeight(), image::getRGB);

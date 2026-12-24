@@ -40,7 +40,7 @@ libfdx {
 }
 ```
 
-The plugin supports `desktopJvm`, `desktopCPP`, `android`, `js`, and `wasm`.
+The plugin supports `desktopJvm`, `desktopCPP`, `android`, and `web`.
 Named targets produce named build/run/generate tasks.
 Inspect the tasks created for the current project rather than relying on a
 copied catalog:
@@ -158,13 +158,42 @@ commit or package them.
 
 ## Local web serving
 
-The `js` and `wasm` targets enable TeaVM async support by default so WebGPU
-readback can suspend while the browser maps a buffer. Applications that have
-no reachable suspending methods can set `asyncEnabled.set(false)` on either target.
+Use one `web` block in the launcher module. Web applications require a browser
+with WebAssembly GC support. WebGL and WebGPU can share one compiled game.
+The launcher selects the graphics provider at startup.
 
-Generated `index.html` starts the TeaVM application directly: the JavaScript target
-loads the application script, and the Wasm target uses TeaVM's companion runtime
-to load the application Wasm and call its entry point. The Java web backend then
+```kotlin
+libfdx {
+    web {
+        mainClass.set("example.GameWebLauncher")
+        target("webgl") {}
+        target("webgpu") {
+            defaultPath.set("/?graphics=webgpu")
+        }
+    }
+}
+```
+
+With these targets, run `libfdx_web_webgl_run` or `libfdx_web_webgpu_run`.
+Without named targets use `libfdx_web_build` and `libfdx_web_run`. The default
+output is `build/dist/web/webapp`. The plugin enables TeaVM async support so
+WebGPU readback can suspend while the browser maps a buffer. Applications
+with no reachable suspending methods can set `asyncEnabled.set(false)`.
+
+### Migrating existing web projects
+
+Upgrade the plugin and backend together. Merge the old `js` and `wasm`
+blocks into `web`, keep one launcher with the renderer selection logic,
+and change both `libfdx_web_js_` and `libfdx_web_wasm_` task prefixes to
+`libfdx_web_`. Update scripts that read the old output directories.
+Java build integrations use `WebBuilder.create()` in place of the former
+runtime factories. Remove calls to `WebApp.Builder.wasm(...)`, `WebApp.isWasm()`
+and `WebBuildResult.getTarget()`. Use `getTargetFile()` for the compiled file.
+
+### Startup and native dependencies
+
+Generated `index.html` uses TeaVM's companion runtime to load the application
+and call its entry point. The Java web backend then
 loads `scripts/fdx.js` and initializes `scripts/fdx.wasm` asynchronously before
 creating preload or game listeners. The asset inventory (including shared
 classpath assets) and native compiler cache identity are embedded during TeaVM
@@ -178,13 +207,13 @@ inline script before the application launch in custom HTML. The standalone
 WebGPU provider loads the factories under `scripts/` on first use. The default
 WebGL build works without fetching jWebGPU.
 
-For shared Wasm GC, select a single jParser main such as jWebGPU's
+For shared memory, select a single jParser main such as jWebGPU's
 `wasm-shared` classifier in place of its standalone runtime. The Builder selects
 the native files when packaging the game. TeaVM starts normally. On first
 WebGPU use, the shared runtime reserves its own regions in the running
 game's memory. Direct buffers allocated before initialization remain valid.
-No extra game code or TeaVM property is needed. JavaScript and standalone
-builds keep separate storage.
+No extra game code or TeaVM property is needed. Standalone builds keep
+separate storage.
 
 Use ordinary runtime dependencies when the game supplies its own native
 JARs. The libFDX WebGPU provider supplies `wasm-standalone` by default. To override
@@ -203,16 +232,13 @@ uploads that need padding can still require staging.
 
 The [web test targets](../../../tests/platform/web/build.gradle.kts) use
 published dependencies by default. Run
-`:tests:platform:web:libfdx_web_js_tests_webgpu_shared_build` or
-`:tests:platform:web:libfdx_web_wasm_tests_webgpu_shared_build` to package
-the same test application with the shared host. The outputs are in
-`tests/platform/web/build/dist/web-js-shared/webapp` and
-`tests/platform/web/build/dist/web-wasm-shared/webapp`. The corresponding
-`libfdx_web_js_tests_webgpu_build` and `libfdx_web_wasm_tests_webgpu_build`
-tasks use `wasm-standalone`.
+`:tests:platform:web:libfdx_web_tests_webgpu_shared_build` to package
+the same test application with the shared host in
+`tests/platform/web/build/dist/web-shared/webapp`. The default
+`libfdx_web_tests_webgpu_build` task uses `wasm-standalone`.
 
 The Java web backend owns the startup/runtime error overlay and its styling.
-Failures that prevent the application script or Wasm from executing are reported
+Failures that prevent the application from starting are reported
 by the browser console.
 
 The local web runner serves files with bounded buffers and supports GET, HEAD,

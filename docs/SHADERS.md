@@ -133,8 +133,8 @@ the Dawn native library matching its loader configuration. Always inspect device
 capabilities. Native cleanup has failed after device loss. Test that path
 separately from successful pipeline preparation.
 
-Browser WebGPU uses `createRenderPipelineAsync` for GPU pipeline completion on
-both TeaVM JavaScript and Wasm GC application targets. Java source generation,
+Browser WebGPU uses `createRenderPipelineAsync` for GPU pipeline completion.
+Java source generation,
 shader modules and descriptor setup run only during `updateLoading()`; Tint
 validation/reflection uses the backend's compiler worker described below.
 Capabilities report CPU `OWNER_THREAD`, native
@@ -378,7 +378,7 @@ Browser WebGL accepts the same application-owned cache:
 WebGLProvider provider = new WebGLProvider().shaderCache(artifacts);
 ```
 
-On both JS and Wasm, WebGL persists validated WGSL/reflection in `SOURCE` and
+WebGL persists validated WGSL/reflection in `SOURCE` and
 translated GLSL/interface artifacts in `TRANSLATION`. Matching hits bypass the
 corresponding libFDX Tint calls. Source generation still runs to establish content
 identity, and the browser still compiles/links GLSL. Native program binaries are
@@ -390,7 +390,7 @@ poll a previously submitted program but cannot start a new compilation. A reject
 cached translation permits one loading-only rebuild. Cancelling a pending storage
 read discards its continuation without using a closed or lost graphics context.
 
-The store works on TeaVM JS and Wasm GC. It uses asynchronous transactions, atomically
+The store uses asynchronous transactions, atomically
 replaces entries and evicts oldest writes within the configured byte budget and
 4096-entry limit. Separate connections share that transaction boundary. Storage
 denial, quota failures and corrupt records fall back to normal loading preparation.

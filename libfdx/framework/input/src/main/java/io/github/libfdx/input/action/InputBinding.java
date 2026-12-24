@@ -31,7 +31,7 @@ public final class InputBinding {
         this.kind=kind; this.key=key; this.mouse=mouse; this.button=button; this.axis=axis;
         this.gamepad=gamepad; this.scale=scale; this.deadZone=deadZone;
         this.x=x; this.y=y;
-        // Normalize roundoff at the surface edge consistently on JVM and JavaScript.
+        // Normalize roundoff at the surface edge consistently across platforms.
         this.width=kind==Kind.TOUCH ? Math.min(width,1-x) : width;
         this.height=kind==Kind.TOUCH ? Math.min(height,1-y) : height;
     }

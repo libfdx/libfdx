@@ -65,7 +65,7 @@ class LibfdxGradlePlugin : Plugin<Project> {
             }
             registerBitmapFontTasks(project, extension, toolClasspaths.bitmapFont)
             registerShaderTasks(project, extension, toolClasspaths.shader)
-            if(extension.isDeclared(LibfdxTarget.JS) || extension.isDeclared(LibfdxTarget.WASM)) {
+            if(extension.isDeclared(LibfdxTarget.WEB)) {
                 configureWebAssets(project, extension)
             }
             registerTasks(project, extension, toolClasspaths)
@@ -171,19 +171,10 @@ class LibfdxGradlePlugin : Plugin<Project> {
                 }
             }
         }
-        if(extension.isDeclared(LibfdxTarget.JS)) {
-            extension.js.teavmConfig.properties.putAll(entries)
-            project.tasks.named(TeaVMPlugin.JS_TASK_NAME).configure {
-                dependsOn(extension.assets)
-                inputs.files(extension.assets).withPropertyName("libfdxAssets").withPathSensitivity(org.gradle.api.tasks.PathSensitivity.RELATIVE)
-            }
-        }
-        if(extension.isDeclared(LibfdxTarget.WASM)) {
-            extension.wasm.teavmConfig.properties.putAll(entries)
-            project.tasks.named(TeaVMPlugin.WASM_GC_TASK_NAME).configure {
-                dependsOn(extension.assets)
-                inputs.files(extension.assets).withPropertyName("libfdxAssets").withPathSensitivity(org.gradle.api.tasks.PathSensitivity.RELATIVE)
-            }
+        extension.web.teavmConfig.properties.putAll(entries)
+        project.tasks.named(TeaVMPlugin.WASM_GC_TASK_NAME).configure {
+            dependsOn(extension.assets)
+            inputs.files(extension.assets).withPropertyName("libfdxAssets").withPathSensitivity(org.gradle.api.tasks.PathSensitivity.RELATIVE)
         }
     }
 
@@ -192,11 +183,8 @@ class LibfdxGradlePlugin : Plugin<Project> {
         extension: LibfdxExtension,
         toolClasspaths: LibfdxToolClasspaths
     ) {
-        if(extension.isDeclared(LibfdxTarget.JS)) {
-            registerJsTasks(project, extension, toolClasspaths.web)
-        }
-        if(extension.isDeclared(LibfdxTarget.WASM)) {
-            registerWasmTasks(project, extension, toolClasspaths.web)
+        if(extension.isDeclared(LibfdxTarget.WEB)) {
+            registerWebTasks(project, extension, toolClasspaths.web)
         }
         if(extension.isDeclared(LibfdxTarget.DESKTOP_JVM)) {
             registerDesktopJvmTasks(project, extension)
@@ -254,7 +242,7 @@ class LibfdxGradlePlugin : Plugin<Project> {
         }
     }
 
-    private fun registerJsTasks(
+    private fun registerWebTasks(
         project: Project,
         extension: LibfdxExtension,
         toolClasspath: FileCollection
@@ -265,105 +253,50 @@ class LibfdxGradlePlugin : Plugin<Project> {
             ?.findProject(":libfdx:framework:fdx:platform:web")
         val runtimeFdxWebResources = runtimeFdxWeb?.tasks?.matching { it.name == "generate_runtime_fdx_web_native" }
         val runtimeFdxWebResourcesDir = runtimeFdxWeb?.layout?.buildDirectory?.dir("generated/resources/runtimeFdxWeb")
-        val hasTargets = extension.js.targets.isNotEmpty()
+        val hasTargets = extension.web.targets.isNotEmpty()
         val prepare = project.tasks.register<LibfdxWebAppTask>(
-            internalTaskName("libfdx_web_js_prepare", hasTargets)
+            internalTaskName("libfdx_web_prepare", hasTargets)
         ) {
             group = if(hasTargets) null else TASK_GROUP
-            description = "Generate the libfdx Web JavaScript web application shell."
-            dependsOn(project.tasks.named(TeaVMPlugin.JS_TASK_NAME))
-            runtimeFdxWebResources?.let { dependsOn(it) }
-            webappDir.set(extension.js.webappDir())
-            title.set(extension.js.htmlTitle)
-            width.set(extension.js.htmlWidth)
-            height.set(extension.js.htmlHeight)
-            canvasId.set(extension.js.canvasId)
-            entryPointName.set(extension.js.entryPointName)
-            mainClassArgs.set(extension.js.mainClassArgs)
-            targetFileName.set(extension.js.targetFileName)
-            wasm.set(false)
-            assets.from(extension.assets)
-            this.runtimeClasspath.from(runtimeClasspath)
-            runtimeFdxWebResourcesDir?.let { this.runtimeClasspath.from(it) }
-            this.toolClasspath.from(toolClasspath)
-        }
-        if(!hasTargets) {
-            val build = project.tasks.register("libfdx_web_js_build") {
-                group = TASK_GROUP
-                description = "Build the libfdx Web JavaScript web application."
-                dependsOn(prepare)
-            }
-            project.tasks.register<LibfdxRunWebTask>("libfdx_web_js_run") {
-                group = TASK_GROUP
-                description = "Build and serve the libfdx Web JavaScript web application."
-                dependsOn(build)
-                webappDir.set(extension.js.webappDir())
-                port.set(extension.js.serverPort)
-                defaultPath.set("/")
-            }
-        }
-        registerWebTargets(project, extension.js, "libfdx_web_js", prepare)
-        configureWebRuntimeMetadata(project, extension.js, TeaVMPlugin.JS_TASK_NAME, prepare)
-        runtimeFdxWebResources?.let { resources -> project.tasks.named(TeaVMPlugin.JS_TASK_NAME).configure { dependsOn(resources) } }
-    }
-
-    private fun registerWasmTasks(
-        project: Project,
-        extension: LibfdxExtension,
-        toolClasspath: FileCollection
-    ) {
-        val runtimeClasspath = project.extensions.getByType<SourceSetContainer>().getByName("main").runtimeClasspath
-        val runtimeFdxWeb = project.takeIf { usesLocalLibfdxRuntime(it) }
-            ?.rootProject
-            ?.findProject(":libfdx:framework:fdx:platform:web")
-        val runtimeFdxWebResources = runtimeFdxWeb?.tasks?.matching { it.name == "generate_runtime_fdx_web_native" }
-        val runtimeFdxWebResourcesDir = runtimeFdxWeb?.layout?.buildDirectory?.dir("generated/resources/runtimeFdxWeb")
-        val hasTargets = extension.wasm.targets.isNotEmpty()
-        val prepare = project.tasks.register<LibfdxWebAppTask>(
-            internalTaskName("libfdx_web_wasm_prepare", hasTargets)
-        ) {
-            group = if(hasTargets) null else TASK_GROUP
-            description = "Generate the libfdx Web Wasm web application shell."
+            description = "Generate the libFDX web application shell."
             dependsOn(project.tasks.named(TeaVMPlugin.BUILD_WASM_GC_TASK_NAME))
             runtimeFdxWebResources?.let { dependsOn(it) }
-            webappDir.set(extension.wasm.webappDir())
-            title.set(extension.wasm.htmlTitle)
-            width.set(extension.wasm.htmlWidth)
-            height.set(extension.wasm.htmlHeight)
-            canvasId.set(extension.wasm.canvasId)
-            entryPointName.set(extension.wasm.entryPointName)
-            mainClassArgs.set(extension.wasm.mainClassArgs)
-            targetFileName.set(extension.wasm.targetFileName)
-            wasm.set(true)
+            webappDir.set(extension.web.webappDir())
+            title.set(extension.web.htmlTitle)
+            width.set(extension.web.htmlWidth)
+            height.set(extension.web.htmlHeight)
+            canvasId.set(extension.web.canvasId)
+            entryPointName.set(extension.web.entryPointName)
+            mainClassArgs.set(extension.web.mainClassArgs)
+            targetFileName.set(extension.web.targetFileName)
             assets.from(extension.assets)
             this.runtimeClasspath.from(runtimeClasspath)
             runtimeFdxWebResourcesDir?.let { this.runtimeClasspath.from(it) }
             this.toolClasspath.from(toolClasspath)
         }
         if(!hasTargets) {
-            val build = project.tasks.register("libfdx_web_wasm_build") {
+            val build = project.tasks.register("libfdx_web_build") {
                 group = TASK_GROUP
-                description = "Build the libfdx Web Wasm web application."
+                description = "Build the libFDX web application."
                 dependsOn(prepare)
             }
-            project.tasks.register<LibfdxRunWebTask>("libfdx_web_wasm_run") {
+            project.tasks.register<LibfdxRunWebTask>("libfdx_web_run") {
                 group = TASK_GROUP
-                description = "Build and serve the libfdx Web Wasm web application."
+                description = "Build and serve the libFDX web application."
                 dependsOn(build)
-                webappDir.set(extension.wasm.webappDir())
-                port.set(extension.wasm.serverPort)
+                webappDir.set(extension.web.webappDir())
+                port.set(extension.web.serverPort)
                 defaultPath.set("/")
             }
         }
-        registerWebTargets(project, extension.wasm, "libfdx_web_wasm", prepare)
-        configureWebRuntimeMetadata(project, extension.wasm, TeaVMPlugin.WASM_GC_TASK_NAME, prepare)
+        registerWebTargets(project, extension.web, prepare)
+        configureWebRuntimeMetadata(project, extension.web, prepare)
         runtimeFdxWebResources?.let { resources -> project.tasks.named(TeaVMPlugin.WASM_GC_TASK_NAME).configure { dependsOn(resources) } }
     }
 
     private fun configureWebRuntimeMetadata(
         project: Project,
         web: LibfdxWebExtension,
-        compileTask: String,
         prepare: TaskProvider<LibfdxWebAppTask>
     ) {
         // Use packaging's exact classpath without making compilation depend on packaging.
@@ -376,7 +309,7 @@ class LibfdxGradlePlugin : Plugin<Project> {
                 paths.forEachIndexed { index, path -> put("libfdx.web.runtimeClasspath.$index", path.absolutePath) }
             }
         })
-        project.tasks.named(compileTask).configure {
+        project.tasks.named(TeaVMPlugin.WASM_GC_TASK_NAME).configure {
             dependsOn(runtimeInputs)
             inputs.files(runtimeInputs).withPropertyName("libfdxWebRuntimeMetadata")
                 .withNormalizer(org.gradle.api.tasks.ClasspathNormalizer::class.java)
@@ -386,11 +319,10 @@ class LibfdxGradlePlugin : Plugin<Project> {
     private fun registerWebTargets(
         project: Project,
         web: LibfdxWebExtension,
-        taskBaseName: String,
         prepare: TaskProvider<LibfdxWebAppTask>
     ) {
         web.targets.forEach { target ->
-            val targetTaskBaseName = targetTaskBase(taskBaseName, target.name)
+            val targetTaskBaseName = targetTaskBase("libfdx_web", target.name)
             val app = target.runtime?.register(project, targetTaskBaseName, prepare) ?: prepare
             val build = project.tasks.register("${targetTaskBaseName}_build") {
                 group = TASK_GROUP

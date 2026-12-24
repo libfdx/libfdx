@@ -254,14 +254,12 @@ public final class WebAppWriter {
         String entry = "[\"" + inlineJs(app.getEntryPointName()) + "\"]";
         String args = "[" + app.getMainClassArgs().replace("</", "<\\/") + "]";
         String wasm = "TeaVM.wasmGC.load(\"" + inlineJs(target) + "\")";
-        String start = app.isWasm()
-                ? wasm + ".then(function(app) { return app.exports"
-                        + entry + "(" + args + "); });"
-                : "window" + entry + "(" + args + ");";
+        String start = wasm + ".then(function(app) { return app.exports"
+                + entry + "(" + args + "); });";
         return """
                 <script src="%s"></script>
                     <script>%s</script>
-                """.formatted(html(target + (app.isWasm() ? "-runtime.js" : "")), start).trim();
+                """.formatted(html(target + "-runtime.js"), start).trim();
     }
 
     private static String inlineJs(String value) {

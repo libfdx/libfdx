@@ -15,5 +15,5 @@ Run the desktop sample from the repository root.
 Run the WebGL version in a browser.
 
 ```powershell
-.\gradlew.bat :samples:2d:sprite-movement:platform:web:libfdx_web_js_webgl_run
+.\gradlew.bat :samples:2d:sprite-movement:platform:web:libfdx_web_webgl_run
 ```

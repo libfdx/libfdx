@@ -8,7 +8,7 @@ Use **+1 point** on either team's card to score. **New match** resets both score
 
 ```shell
 ./gradlew :samples:ui:scoreboard:platform:desktop:libfdx_desktop_jvm_gl_run
-./gradlew :samples:ui:scoreboard:platform:web:libfdx_web_js_webgl_run
+./gradlew :samples:ui:scoreboard:platform:web:libfdx_web_webgl_run
 ```
 
 In an exported project, the corresponding task paths start with `:platform:desktop:` or `:platform:web:`.

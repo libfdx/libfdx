@@ -32,14 +32,13 @@ dependencies {
     implementation(libs.teavm.jso.impl)
 }
 
-val jsWebappDir = layout.buildDirectory.dir("dist/web-js/webapp")
-val wasmWebappDir = layout.buildDirectory.dir("dist/web-wasm/webapp")
-val webGpuWasmWebappDir = layout.buildDirectory.dir("dist/webgpu-wasm/webapp")
+val webGlWebappDir = layout.buildDirectory.dir("dist/webgl/webapp")
+val webGpuWebappDir = layout.buildDirectory.dir("dist/webgpu/webapp")
 val builderClasspath = sourceSets["main"].runtimeClasspath
 val webPort = providers.gradleProperty("libfdx.web.port").map(String::toInt).orElse(8080)
 
-fun registerWebBuild(taskName: String, descriptionText: String, target: String, mainClassName: String,
-        title: String, outputPath: Provider<Directory>, optimization: String,
+fun registerWebBuild(taskName: String, descriptionText: String,
+        outputPath: Provider<Directory>,
         mainClassArgs: List<String> = emptyList()) {
     tasks.register(taskName) {
         group = "application"
@@ -52,11 +51,7 @@ fun registerWebBuild(taskName: String, descriptionText: String, target: String, 
         doLast {
             runWebBuilder(
                 builderClasspath,
-                target,
-                mainClassName,
-                title,
                 outputPath.get().asFile,
-                optimization,
                 mainClassArgs
             )
         }
@@ -76,64 +71,34 @@ fun registerWebRun(taskName: String, descriptionText: String, buildTaskName: Str
     }
 }
 
-registerWebBuild("project_generator_webgl_js_build",
-        "Builds the libfdx project generator WebGL JavaScript web application.",
-        "js",
-        "io.github.libfdx.tools.project.generator.web.ProjectGeneratorWebJsLauncher",
-        "libfdx Project Generator - WebGL JS",
-        jsWebappDir,
-        "BALANCED")
+registerWebBuild("project_generator_webgl_build",
+        "Builds the libfdx project generator WebGL application.",
+        webGlWebappDir)
 
-registerWebBuild("project_generator_webgl_wasm_build",
-        "Builds the libfdx project generator WebGL Wasm web application.",
-        "wasm",
-        "io.github.libfdx.tools.project.generator.web.ProjectGeneratorWebWasmLauncher",
-        "libfdx Project Generator - WebGL Wasm",
-        wasmWebappDir,
-        "AGGRESSIVE")
-
-registerWebBuild("project_generator_webgpu_wasm_build",
-        "Builds the libfdx project generator WebGPU Wasm web application.",
-        "wasm",
-        "io.github.libfdx.tools.project.generator.web.ProjectGeneratorWebWasmLauncher",
-        "libfdx Project Generator - WebGPU Wasm",
-        webGpuWasmWebappDir,
-        "AGGRESSIVE",
+registerWebBuild("project_generator_webgpu_build",
+        "Builds the libfdx project generator WebGPU application.",
+        webGpuWebappDir,
         listOf("--graphics=webgpu"))
 
-tasks.register("project_generator_webgpu_js_build") {
-    group = "application"
-    description = "Builds the libfdx project generator WebGPU JavaScript web application."
-    dependsOn("project_generator_webgl_js_build")
-}
+registerWebRun("project_generator_webgl_run",
+        "Builds and serves the libfdx project generator WebGL application.",
+        "project_generator_webgl_build", webGlWebappDir, "/")
 
-registerWebRun("project_generator_webgl_js_run",
-        "Builds and serves the libfdx project generator WebGL JavaScript web application.",
-        "project_generator_webgl_js_build", jsWebappDir, "/")
+registerWebRun("project_generator_webgpu_run",
+        "Builds and serves the libfdx project generator WebGPU application.",
+        "project_generator_webgpu_build", webGpuWebappDir, "/")
 
-registerWebRun("project_generator_webgl_wasm_run",
-        "Builds and serves the libfdx project generator WebGL Wasm web application.",
-        "project_generator_webgl_wasm_build", wasmWebappDir, "/")
-
-registerWebRun("project_generator_webgpu_js_run",
-        "Builds and serves the libfdx project generator WebGPU JavaScript web application.",
-        "project_generator_webgpu_js_build", jsWebappDir, "/?graphics=webgpu")
-
-registerWebRun("project_generator_webgpu_wasm_run",
-        "Builds and serves the libfdx project generator WebGPU Wasm web application.",
-        "project_generator_webgpu_wasm_build", webGpuWasmWebappDir, "/")
-
-fun runWebBuilder(classpath: FileCollection, target: String, mainClassName: String, title: String, outputDir: File,
-        optimization: String, mainClassArgs: List<String> = emptyList()) {
+fun runWebBuilder(classpath: FileCollection, outputDir: File,
+        mainClassArgs: List<String> = emptyList()) {
     withBuilderClassLoader(classpath) { classLoader ->
         val builderClass = classLoader.loadClass("io.github.libfdx.backend.web.project.WebBuilder")
-        var builder = builderClass.getMethod(if (target == "wasm") "wasm" else "javascript").invoke(null)
+        var builder = builderClass.getMethod("create").invoke(null)
         val paths = classpath.files.map { it.toPath() }
         builder = invokeBuilder(builder, "classpath", listOf(Collection::class.java), listOf(paths))
         builder = invokeBuilder(builder, "runtimeClasspath", listOf(Collection::class.java), listOf(paths))
         builder = invokeBuilder(builder, "webappDirectory", listOf(Path::class.java), listOf(outputDir.toPath()))
-        builder = invokeBuilder(builder, "mainClass", listOf(String::class.java), listOf(mainClassName))
-        builder = invokeBuilder(builder, "title", listOf(String::class.java), listOf(title))
+        builder = invokeBuilder(builder, "mainClass", listOf(String::class.java), listOf("io.github.libfdx.tools.project.generator.web.ProjectGeneratorWebLauncher"))
+        builder = invokeBuilder(builder, "title", listOf(String::class.java), listOf("libfdx Project Generator"))
         builder = invokeBuilder(builder, "canvasId", listOf(String::class.java), listOf("libfdx-canvas"))
         builder = invokeBuilder(builder, "size", listOf(Integer.TYPE, Integer.TYPE), listOf(0, 0))
         if (mainClassArgs.isNotEmpty()) {
@@ -145,7 +110,7 @@ fun runWebBuilder(classpath: FileCollection, target: String, mainClassName: Stri
             )
         }
         val optimizationClass = classLoader.loadClass("io.github.libfdx.backend.web.project.TeaVMOptimization")
-        builder = invokeBuilder(builder, "optimization", listOf(optimizationClass), listOf(enumValue(optimizationClass, optimization)))
+        builder = invokeBuilder(builder, "optimization", listOf(optimizationClass), listOf(enumValue(optimizationClass, "AGGRESSIVE")))
         invokeBuilder(builder, "build", emptyList(), emptyList())
     }
 }

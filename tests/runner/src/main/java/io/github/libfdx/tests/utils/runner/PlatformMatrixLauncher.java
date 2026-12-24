@@ -19,7 +19,7 @@ public final class PlatformMatrixLauncher {
         }
         int result = GraphicsMatrixRunner.run(command,
                 android ? AndroidMatrixWorker.class.getName() : WebMatrixWorker.class.getName(),
-                android ? List.of("gles", "vulkan", "wgpu_jni") : List.of("js-webgl", "js-webgpu", "wasm-webgl", "wasm-webgpu"),
+                android ? List.of("gles", "vulkan", "wgpu_jni") : List.of("webgl", "webgpu"),
                 platform, android ? AndroidMatrixWorker::stopApp : () -> {});
         System.exit(result);
     }

@@ -27,33 +27,21 @@ dependencies {
 libfdx {
     assets(sampleRoot.dir("assets"))
 
-    js {
-        mainClass.set("io.github.libfdx.samples.starter.web.StarterProjectWebJsLauncher")
-        htmlTitle.set("libFDX Starter Project - Web")
+    web {
+        mainClass.set("io.github.libfdx.samples.starter.web.StarterProjectWebLauncher")
+        htmlTitle.set("libFDX Starter Project")
         canvasId.set("libfdx-canvas")
         htmlWidth.set(0)
         htmlHeight.set(0)
 
         target("webgl") {
-            buildDescription.set("Builds the Starter Project WebGL JavaScript web application.")
-            runDescription.set("Builds and serves the Starter Project WebGL JavaScript web application.")
+            buildDescription.set("Builds the Starter Project with WebGL.")
+            runDescription.set("Builds and serves the Starter Project with WebGL.")
         }
         target("webgpu") {
             defaultPath.set("/?graphics=webgpu")
-            buildDescription.set("Builds the Starter Project WebGPU JavaScript web application.")
-            runDescription.set("Builds and serves the Starter Project WebGPU JavaScript web application.")
-        }
-    }
-    wasm {
-        mainClass.set("io.github.libfdx.samples.starter.web.StarterProjectWebWasmLauncher")
-        htmlTitle.set("libFDX Starter Project - WebAssembly")
-        canvasId.set("libfdx-canvas")
-        htmlWidth.set(0)
-        htmlHeight.set(0)
-
-        target("webgl") {
-            buildDescription.set("Builds the Starter Project WebGL WebAssembly web application.")
-            runDescription.set("Builds and serves the Starter Project WebGL WebAssembly web application.")
+            buildDescription.set("Builds the Starter Project with WebGPU.")
+            runDescription.set("Builds and serves the Starter Project with WebGPU.")
         }
     }
 }

@@ -27,10 +27,10 @@ class GraphicsRegressionRunnerTest {
             for (int x = 0; x < image.getWidth(); x++) image.setRGB(x, y, reference.pixels().argb(x, y));
         }
         ImageIO.write(image, "png", capture.toFile());
-        assertEquals("PASS", VisualCheck.verify(directory, "web", "js-webgpu", capture).status());
+        assertEquals("PASS", VisualCheck.verify(directory, "web", "webgpu", capture).status());
         image.setRGB(1, 2, 0);
         ImageIO.write(image, "png", capture.toFile());
-        var result = VisualCheck.verify(directory, "web", "wasm-webgpu", capture);
+        var result = VisualCheck.verify(directory, "web", "webgpu", capture);
         assertEquals("FAIL", result.status());
         assertTrue(result.detail().contains("different=1 unexpectedBlack=1 maxDelta=255 first=1,2"));
         assertEquals(0xffff00ff, ImageIO.read(directory.resolve("web-difference.png").toFile()).getRGB(1, 2));
