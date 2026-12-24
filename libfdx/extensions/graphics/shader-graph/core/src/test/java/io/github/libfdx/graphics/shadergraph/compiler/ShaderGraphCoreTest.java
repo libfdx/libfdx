@@ -59,8 +59,6 @@ final class ShaderGraphCoreTest {
             ShaderGraphType.vector(ShaderScalarType.F32, 2);
     private static final ShaderGraphType VEC3 =
             ShaderGraphType.vector(ShaderScalarType.F32, 3);
-    private static final ShaderGraphType VEC4 =
-            ShaderGraphType.vector(ShaderScalarType.F32, 4);
 
     @Test
     void semanticCodecAndHashAreIndependentOfConstructionAndEditorOrder() {

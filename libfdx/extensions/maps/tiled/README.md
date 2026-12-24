@@ -224,5 +224,6 @@ metadata do not configure the application's framebuffer clear operation.
 The [fixtures](../../../../tests/assets/tiled/) are authored JSON with generated
 diagnostic atlases. Parser and lifecycle tests share them with the runtime
 scenario. They are not an export or screenshot from an installed Tiled editor.
-The capture checker independently verifies the corner colors for every flip
-and a non-square diagonal tile. Physics-body creation remains application-owned.
+When inspecting the diagnostic atlas, compare the corner colors for every
+flip, including the non-square tile with a diagonal flip. The application
+creates any physics bodies.

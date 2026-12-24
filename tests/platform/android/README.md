@@ -78,11 +78,8 @@ Supported `wgpuLoss` cases are defined
 by `WGPUAndroidDeviceLossChecks`; one worker makes held/queued-source checks
 deterministic. Run each case in a fresh app process and check for both
 `ANDROID_WGPU_NATIVE_LOSS NOTIFIED` and `ANDROID_WGPU_NATIVE_LOSS PASS`.
-The notification marker alone does not prove cleanup succeeded. Retain native
-crash logs as failed results. See
-[WGPU-001](../../../docs/UNRESOLVED_ISSUES.md#wgpu-001-crash-releasing-an-acquired-frame-after-device-loss)
-for the acquired-frame cleanup failure, affected versions and retest criteria.
-Android Dawn/Vulkan has a separate surface cleanup crash, including without an
-acquired frame: see
-[WGPU-002](../../../docs/UNRESOLVED_ISSUES.md#wgpu-002-android-dawn-vulkan-surface-cleanup-crash-after-device-destruction).
-A subsequent fresh-session render verifies recovery separately.
+Keep the log through teardown. A native crash after `NOTIFIED` still counts as
+a failure. The [device-loss checks](src/main/java/io/github/libfdx/graphics/wgpu/WGPUAndroidDeviceLossChecks.java)
+hold an acquired frame in the `open-pass` and `ended-pass` cases. If cleanup
+fails, record the loader, graphics backend, case and native crash log. Run a
+fresh session to verify that rendering can restart.

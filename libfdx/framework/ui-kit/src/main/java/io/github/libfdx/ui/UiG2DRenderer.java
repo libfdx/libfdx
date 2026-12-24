@@ -2246,27 +2246,6 @@ public final class UiG2DRenderer implements UiRenderer {
         return text.length();
     }
 
-    private int lineEnd(String value, int start) {
-        String text = value != null ? value : "";
-        int index = Math.max(0, Math.min(start, text.length()));
-        while (index < text.length() && text.charAt(index) != '\n') {
-            index++;
-        }
-        return index;
-    }
-
-    private int lineIndexForOffset(String value, int offset) {
-        String text = value != null ? value : "";
-        int clamped = Math.max(0, Math.min(offset, text.length()));
-        int line = 0;
-        for (int i = 0; i < clamped; i++) {
-            if (text.charAt(i) == '\n') {
-                line++;
-            }
-        }
-        return line;
-    }
-
     private float textLineHeight(UiRoot root, UiTextStyle style) {
         UiTextStyle actual = style != null ? style : UiTextStyle.text();
         BitmapFont font = root.textFont(actual);

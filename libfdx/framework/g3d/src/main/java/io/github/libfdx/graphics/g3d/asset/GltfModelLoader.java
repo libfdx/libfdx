@@ -1333,24 +1333,6 @@ final class GltfModelLoader implements AssetLoader<Model> {
         return document.accessors.viewBytes(index);
     }
 
-    private Color materialColor(GltfDocument document, int materialIndex) {
-        if (materialIndex < 0) {
-            return Color.WHITE;
-        }
-        ArrayView<JsonValue> materials = array(document.root, "materials");
-        if (materialIndex >= materials.size()) {
-            return Color.WHITE;
-        }
-        JsonValue material = object(materials.get(materialIndex), "material");
-        JsonValue pbr = object(material.get("pbrMetallicRoughness"), "pbr", true);
-        ArrayView<JsonValue> factor = pbr != null ? array(pbr, "baseColorFactor") : EMPTY_JSON_ARRAY;
-        if (factor.size() >= 4) {
-            return new Color(number(factor.get(0), 1.0f), number(factor.get(1), 1.0f),
-                    number(factor.get(2), 1.0f), number(factor.get(3), 1.0f));
-        }
-        return Color.WHITE;
-    }
-
     private static byte[] decodeDataUri(String uri) {
         int comma = uri.indexOf(',');
         if (comma < 0 || uri.indexOf(";base64") < 0) {

@@ -21,7 +21,7 @@ and stops its loop. The supported reconstruction boundary is a fresh backend/
 provider context with newly created batches, targets and managed graphics assets;
 reloading the hosting page is one way to establish it. A native
 `webglcontextrestored` event does not revive the old application or its handles.
-This follows WebGL's [resource invalidation rule](https://registry.khronos.org/webgl/specs/1.0.3/#5.15.2).
+This follows WebGL's [resource invalidation rule](https://registry.khronos.org/webgl/specs/1.0.3/#CONTEXT_LOST).
 
 Other GL adapters retain the default `GLApi.isContextLost()` behavior until they
 implement reset detection. No automatic recovery, state replay, WGPU device-loss

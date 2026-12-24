@@ -74,8 +74,8 @@ snapshots for 90 days.
 
 ## Guides
 
-- [Unresolved issues](docs/UNRESOLVED_ISSUES.md): known failures and criteria for
-  revisiting them after dependency updates.
+- [Testing guide](tests/README.md) covers running the test suite and checking
+  rendered frames on desktop, Android, and web.
 - [Shaders](docs/SHADERS.md): WGSL authoring and provider translation.
 - Run three saved or Java-authored surfaces in a standalone game window, or open
   them in the editor. [Shader graph sample](samples/graphics/shader-graph/)

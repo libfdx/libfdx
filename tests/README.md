@@ -35,7 +35,7 @@ under `io.github.libfdx.tests.utils.<lowercase-test-class>`. For example,
 - A skipped scenario was not validated. Read its reason: missing graphics
   features and an absent audio provider are platform limitations.
 - A visual check requires inspecting the rendered scene or comparing a capture
-  with the relevant fixture checker. A clear-only screen, a successful build,
+  with the expected image. A clear-only screen, a successful build,
   or an automatic pass is not proof that a picture is correct.
 - Input, camera controls and audible playback also need interaction. In a
   browser, click the audio scene to activate playback. An unactivated automatic
@@ -235,11 +235,13 @@ Use a booted emulator or device with enough space to install the app. With
 multiple devices, set `ANDROID_SERIAL` to the intended device before launching.
 Inspect a real frame and retain the app's log output through the final summary;
 installation and launch success do not prove that the suite finished.
+See [Android graphics tests](platform/android/README.md) for backend selection,
+frame capture and device-loss checks.
 
 ## Web
 
 ```powershell
-.\gradlew.bat :tests:platform:web:libfdx_web_js_webgl_run
+.\gradlew.bat :tests:platform:web:libfdx_web_js_tests_webgl_run
 ```
 
 Open the served page in a real browser. Append `?auto` for the automatic run,
@@ -331,7 +333,7 @@ graph program displays its actual offscreen outputs: a blue triangle, plus an
 orange triangle when multiple render targets are available. A plain status color
 would not demonstrate that the shader drew anything.
 
-Fixture-specific expectations and image comparison commands live beside their
-checkers under `core/src/test/fixtures`. Use those instructions for exact poses,
-capture sizes and tolerances rather than applying one generic image threshold
-to every scene.
+Use the expectations for each scene when inspecting a capture. The
+[glTF material fixtures](assets/gltf-materials/README.md) describe which
+regions to compare and the allowed rounding error. The
+[visual regression tasks](#visual-regression) check a separate color grid.

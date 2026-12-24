@@ -90,12 +90,6 @@ public final class ShadowMap3DTest extends ApplicationAdapter implements TestRea
     private static final float DEFAULT_LIGHT_YAW_DEGREES = 210.0f;
     private static final float DEFAULT_LIGHT_PITCH_DEGREES = -60.0f;
     private static final int[] SHADOW_RESOLUTIONS = { 1024, 2048, 4096 };
-    private static final float[][] CASCADE_DEBUG_COLORS = {
-            { 1.0f, 0.02f, 0.02f, 0.96f },
-            { 0.02f, 0.90f, 0.12f, 0.96f },
-            { 0.05f, 0.15f, 1.0f, 0.96f },
-            { 0.95f, 0.00f, 1.0f, 0.96f }
-    };
 
     private final long exitAfterFrames;
     private Application application;

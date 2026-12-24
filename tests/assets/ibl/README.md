@@ -1,12 +1,8 @@
 # Original IBL fixtures
 
-All assets here are generated for libFDX and use the repository license. There are
-no third-party images. Regenerate the analytic fixtures and original studio HDR:
-
-```powershell
-python tests/core/src/test/fixtures/ibl/generate.py
-.\gradlew.bat :libfdx:tools:ibl:run '--args=tests/assets/ibl/studio.hdr tests/assets/ibl/studio.fdxibl 256 32 64 512'
-```
+The analytic fixtures and studio image are checked in and use the repository
+license. The [IBL tool](../../../libfdx/tools/ibl/README.md) prepares
+[`studio.fdxibl`](studio.fdxibl) from [`studio.hdr`](studio.hdr).
 
 `controls.fdxibl` contains deliberately labeled numeric levels, diffuse directions
 and BRDF coefficients. It tests runtime sampling independently of the convolution

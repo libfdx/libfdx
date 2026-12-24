@@ -857,7 +857,7 @@ graph/program/technique
 A standard PBR surface graph can read `normal` and `viewDirection` as
 world-space directions and write `alpha` and `emissive`. The forward masked
 pass applies the material cutoff after evaluating the graph. The
-[dissolve and rim highlight sample](../samples/graphics/shader-graph/#build-the-dissolve-and-rim-highlight)
+[dissolve and rim highlight sample](../samples/graphics/shader-graph/README.md#explore-dissolve-and-rim-in-the-editor)
 shows how to wire Noise 2D, Smoothstep and Fresnel into those outputs.
 
 SpriteBatch and ModelBatch use the same public `ShaderProvider` vocabulary:

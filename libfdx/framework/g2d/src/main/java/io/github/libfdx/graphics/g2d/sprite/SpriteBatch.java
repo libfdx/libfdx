@@ -62,7 +62,6 @@ public final class SpriteBatch implements Batch2D {
     private static final VertexLayout SPRITE_VERTEX_LAYOUT =
             SpriteShaderAbi.ORDINARY.vertexLayouts()[0];
     private static final int WHITE_FLOATS_PER_VERTEX = 4;
-    private static final int WHITE_BYTES_PER_VERTEX = WHITE_FLOATS_PER_VERTEX * 4;
     private static final VertexLayout WHITE_SPRITE_VERTEX_LAYOUT =
             SpriteShaderAbi.WHITE.vertexLayouts()[0];
     private static final int INSTANCED_INDEXED_QUAD_VERTICES = 4;

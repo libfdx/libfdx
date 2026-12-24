@@ -20,7 +20,6 @@ import io.github.libfdx.graphics.shader.validation.ShaderValidationResult;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
-import java.util.Arrays;
 import java.util.Map;
 import java.util.TreeMap;
 

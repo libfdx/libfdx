@@ -187,28 +187,29 @@ No extra game code or TeaVM property is needed. JavaScript and standalone
 builds keep separate storage.
 
 Use ordinary runtime dependencies when the game supplies its own native
-JARs. The libFDX WebGPU provider already supplies standalone. To override
+JARs. The libFDX WebGPU provider supplies `wasm-standalone` by default. To override
 that default or build both distributions in one project, a web target can call
 `replaceRuntime(original, selected, output)` with two file collections and
 a distinct output directory. Both targets reuse the same compiled game.
 Only the native runtime and startup code change. For local composites, keep
 the classifier selector on the `webgpu-web` substitution. Gradle builds the
 selected native dependency from the included jWebGPU web binding.
-See the [web test targets](../../../tests/platform/web/build.gradle.kts).
 
 The current web binding borrows positioned direct buffers for queue writes
 and mapped reads. With a common heap, it passes offsets into the original
 buffer. With separate heaps, it passes typed views. The GPU transfer and
-the mapped-range copy into the destination still occur. Padding, heap
-buffers and older bindings can still require staging.
+the mapped-range copy into the destination still occur. Heap buffers and
+uploads that need padding can still require staging.
 
-With the jParser and jWebGPU composite builds enabled, run
+The [web test targets](../../../tests/platform/web/build.gradle.kts) use
+published dependencies by default. Run
 `:tests:platform:web:libfdx_web_js_tests_webgpu_shared_build` or
 `:tests:platform:web:libfdx_web_wasm_tests_webgpu_shared_build` to package
 the same test application with the shared host. The outputs are in
 `tests/platform/web/build/dist/web-js-shared/webapp` and
-`tests/platform/web/build/dist/web-wasm-shared/webapp`. The existing
-`tests_webgpu_build` tasks use standalone.
+`tests/platform/web/build/dist/web-wasm-shared/webapp`. The corresponding
+`libfdx_web_js_tests_webgpu_build` and `libfdx_web_wasm_tests_webgpu_build`
+tasks use `wasm-standalone`.
 
 The Java web backend owns the startup/runtime error overlay and its styling.
 Failures that prevent the application script or Wasm from executing are reported

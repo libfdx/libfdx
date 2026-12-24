@@ -115,7 +115,7 @@ final class WGPUWebGraphicsAttachment implements GraphicsAttachment, GraphicsAtt
         }
         // The context owns the instance and binds the canvas only after device selection.
         context = new WGPUContext(configuration, instance, nativeWindow, true);
-        context.scratch.transfers = WGPUWebUploads.available();
+        context.scratch.transfers = WGPUWebUploads.INSTANCE;
         context.deferCallbackRetirement(work -> Window.setTimeout(work::run, 0));
         context.initializeAsync();
         context.resize(width, height);

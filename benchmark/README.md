@@ -8,8 +8,8 @@ Establish correctness before using benchmark results as evidence. Compare
 providers with the same scene, workload, duration, visibility, and frame-limit
 settings.
 
-The [jNative performance comparisons](JNATIVE_PERFORMANCE.md) list measurements,
-runtime comparisons, and the next target.
+The [October 2026 performance report](JNATIVE_PERFORMANCE.md) compares
+jNative and GraalVM on Windows x64.
 
 The default libFDX CPU sprite workload follows the per-sprite algorithm used by
 gdx-teavm's stock SpriteBatchTest. Each sprite refreshes its cached vertices when

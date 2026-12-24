@@ -9,10 +9,9 @@ import com.github.xpenatan.webgpu.WGPUWebBuffers;
 import java.nio.ByteBuffer;
 
 final class WGPUWebUploads implements WGPUScratch.Transfers {
-    private static final WGPUWebUploads INSTANCE = new WGPUWebUploads();
+    static final WGPUWebUploads INSTANCE = new WGPUWebUploads();
 
-    static WGPUScratch.Transfers available() {
-        return INSTANCE;
+    private WGPUWebUploads() {
     }
 
     @Override

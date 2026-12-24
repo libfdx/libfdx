@@ -41,7 +41,6 @@ import io.github.libfdx.ui.style.UiStyle;
 
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
-import java.util.Locale;
 
 /**
  * Reproduces float camera movement quantization far from the origin.

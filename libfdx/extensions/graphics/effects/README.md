@@ -146,22 +146,17 @@ renderability, filtering and blending. WGPU's half-float declaration follows the
 
 ## Rendered verification
 
-The `effects` test scenario shows identical flat and normal-mapped scenes under each
-preset. The highest unsupported preset is reported and explicitly replaced. The
+[EffectsTest](../../../../tests/core/src/main/java/io/github/libfdx/tests/EffectsTest.java)
+shows the same scene with and without normal maps. The third preset uses
+the highest supported quality. If HDR filtering or blending is unavailable,
+the log reports `EffectsTest HIGH NOT_RUN` and the selected fallback. The
 scenario exercises repeated resize and logs target estimates plus CPU recording
 durations after warm-up. Those times exclude GPU execution/presentation and cannot
 establish a GPU speedup; there is currently no common asynchronous GPU timing API.
 
-The independent [capture verifier](../../../../tests/core/src/test/fixtures/effects/verify-capture.py)
-reconstructs upload texels, lighting, intermediate quantization, bloom, tone mapping
-and edge decisions without using provider images as its expected result:
-
-```text
-python tests/core/src/test/fixtures/effects/verify-capture.py <capture.ppm-or-png>
-python tests/core/src/test/fixtures/effects/verify-capture.py <capture.ppm-or-png> --hdr
-```
-
-It checks 497,664 effect pixels and all 116,736 margins at 960×640. All but at most
-16 pixels per panel must match within 3/255. Isolated edge-filter threshold decisions
-may differ by at most 8/255. CPU contract tests cover unsupported formats, partial
-allocation, atomic replacement, borrowed resources and recording/cleanup failures.
+Inspect the rendered panels before and after resizing. Check the selected
+quality in the log when comparing captures across providers.
+[EffectContractsTest](src/test/java/io/github/libfdx/graphics/effects/EffectContractsTest.java)
+covers format support, target replacement, partial allocation and cleanup
+after recording failures. Run it with
+`./gradlew :libfdx:extensions:graphics:effects:test`.

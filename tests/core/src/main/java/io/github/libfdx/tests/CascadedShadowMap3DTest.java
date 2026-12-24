@@ -83,10 +83,7 @@ public final class CascadedShadowMap3DTest extends ApplicationAdapter implements
     private static final float CAMERA_HEIGHT = 8.0f;
     private static final float CAMERA_ORBIT_RADIUS = 40.0f;
     private static final float SHADOW_CENTER_X = 0.0f;
-    private static final float SHADOW_CENTER_Y = 0.25f;
     private static final float SHADOW_CENTER_Z = -44.0f;
-    private static final float SHADOW_NEAR = 0.1f;
-    private static final float SHADOW_FAR = 190.0f;
     private static final float DEFAULT_LIGHT_YAW_DEGREES = 210.0f;
     private static final float DEFAULT_LIGHT_PITCH_DEGREES = -60.0f;
     private static final int[] SHADOW_RESOLUTIONS = { 1024, 2048, 4096 };

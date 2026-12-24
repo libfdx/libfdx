@@ -1,9 +1,23 @@
 # jNative performance comparisons
 
-Latest rendering runs (S8–S13): **2026-10-09**; CPU/kernel rows: **2026-10-08**. Windows x64, Core Ultra 9 275HX. jNative worktree builds and GraalVM 25.0.0.
-**Rightmost = latest measured result; arrows retain earlier measurements. Bold = best latest median.** Lower is better except FPS. Both rendering executables include the same GL capability fix; the compiler/runtime and CPU workloads are unchanged.
-T1/T2/T4/T6 share one 500k-pass workload; T3/T5/T7 share its 1M-pass version. Each adjacent C pair also shares a workload. Historical IDs remain for comparison and reuse the same current measurement; they are not separate unresolved issues.
-CPU and trig: 20 samples/runtime/case across two rounds; other kernels and staging: 10. These use CPU 0. Rendering: normal scheduling, 4 runs/runtime, 5 s warmup + 10 s measured. Cross-session arrows alone do not establish an optimization's effect; the gains below compare retained old/new jNative executables within the same run sets.
+These Windows x64 measurements used a Core Ultra 9 275HX, local jNative builds
+and GraalVM 25.0.0. The CPU and kernel runs date from October 8, 2026 and the
+S8–S13 rendering runs from October 9. See the [benchmark guide](README.md)
+for the current workloads and launch tasks.
+
+Read each row from left to right in measurement order. Bold marks the best
+final median. Lower is better except for FPS. Both rendering executables
+include the same GL capability fix.
+
+T1, T2, T4 and T6 share a 500,000-pass workload. T3, T5 and T7 share its
+one-million-pass version. Each adjacent C pair also shares a workload. The
+table repeats the measurement under each historical ID.
+
+The CPU and trigonometry cases used 20 samples per runtime over two rounds.
+Other kernels and staging used 10. These cases ran on CPU 0. Rendering used
+normal scheduling and four runs per runtime, each with a five-second warmup
+and ten seconds of measurement. Only the paired comparisons below used old
+and new jNative executables in the same run sets.
 
 | ID | Measurement | jNative | GraalVM |
 | --- | --- | ---: | ---: |
@@ -44,10 +58,10 @@ CPU and trig: 20 samples/runtime/case across two rounds; other kernels and stagi
 
 **Matched results:** jNative submission **26.289 → 4.449 µs (83.1% less time)**; all four candidate runs were 4.05–4.75 µs. Rendering **2,712.520 → 2,954.000 FPS (+8.9%)**; four nearby old/new pairs improved 0.7–29.2%. Other phases still vary: profiled upload was 25.3% slower in this set. Phase changes should not be treated as independent speedups.
 
-**Next S12 target:** prepare immutable pipeline/vertex state once and submit it through fewer native calls. Driver-free controls identify about **0.90 µs of wrapper overhead** plus **0.89 µs of additional managed work** in jNative. These are diagnostic costs, not new rendering results; GC and error handling must remain intact. [Measurements and method](../build/s12-bindings-20261009/commands.txt).
+The S12 controls measured about **0.90 µs of wrapper overhead** and **0.89 µs
+of additional managed work** in jNative without the driver. These figures
+isolate submission costs. They do not measure the effect on frame rate.
 
 **Earlier CPU gains retained:** full sprite CPU time 16.8% lower, cached draws 32.4%, batch draws 9.3%; transform/staging remain gaps. Previous compiler changes moved root registration into collecting paths and reduced primitive-array headers from 72 to 40 bytes. GraalVM still leads most CPU workloads.
 
 **Validation:** 78 GL tests passed, including capability reuse, shared contexts, state-call order and loss/disposal. The Windows x64 native builds passed. The profile and rendering runs passed frame accounting and identity checks, and a rendered frame was inspected. Other platforms were not run.
-
-[Current S12 investigation, samples and commands](../build/s12-performance-20261009/commands.txt) · [Previous S measurements](../build/s-performance-20261008/commands.txt) · [Previous C/T results](../build/root-handoff-20261008/commands.txt) · [Earlier C/T results](../build/c-kernels-20261008/commands.txt) · [Previous kernel/application results](../build/performance-broader-20261007/commands.txt) · [T1 runtime measurements](../build/t1-production-20261007/commands.txt) · [T2 revalidation](../build/t2-validation-20261007/commands.txt) · [Previous rerun](../build/performance-rerun-20261007/commands.txt) · [Earlier compiler results](../build/t1-full-20261007/commands.txt) · [Original comparison](../build/performance-refresh-20261007/commands.txt).
