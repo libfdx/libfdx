@@ -31,18 +31,18 @@ tasks.startScripts {
 }
 
 dependencies {
-    api(project(":libfdx:extensions:graphics:shader-graph:core"))
+    api(project(":libfdx:framework:shader-graph:core"))
     api(project(":libfdx:framework:application"))
     implementation(project(":libfdx:framework:files"))
     implementation(project(":libfdx:framework:graphics"))
     implementation(project(":libfdx:extensions:graphics:shader-graph:ui-kit"))
     implementation(project(":libfdx:framework:ui-kit"))
     implementation(project(":libfdx:backends:desktop"))
-    implementation(project(":libfdx:extensions:graphics:d3d12:core"))
-    implementation(project(":libfdx:extensions:graphics:wgpu:core"))
-    runtimeOnly(project(":libfdx:extensions:graphics:gl:platform:desktop"))
-    runtimeOnly(project(":libfdx:extensions:graphics:vulkan:platform:desktop"))
-    runtimeOnly(project(":libfdx:extensions:graphics:wgpu:platform:desktop_ffm"))
+    implementation(project(":libfdx:framework:providers:graphics:d3d12:core"))
+    implementation(project(":libfdx:framework:providers:graphics:wgpu:core"))
+    runtimeOnly(project(":libfdx:framework:providers:graphics:gl:platform:desktop"))
+    runtimeOnly(project(":libfdx:framework:providers:graphics:vulkan:platform:desktop"))
+    runtimeOnly(project(":libfdx:framework:providers:graphics:wgpu:platform:desktop_ffm"))
     testImplementation(libs.junit)
     testRuntimeOnly(libs.junit.launcher)
 }

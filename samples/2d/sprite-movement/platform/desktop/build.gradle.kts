@@ -41,13 +41,13 @@ dependencies {
     implementation(project("$sampleProjectPath:core"))
     implementation(project(":libfdx:framework:application"))
     implementation(project(":libfdx:framework:display"))
-    implementation(project(":libfdx:extensions:graphics:d3d12:core"))
-    implementation(project(":libfdx:extensions:graphics:wgpu:core"))
+    implementation(project(":libfdx:framework:providers:graphics:d3d12:core"))
+    implementation(project(":libfdx:framework:providers:graphics:wgpu:core"))
     implementation(project(":libfdx:backends:desktop"))
 
-    glRuntimeClasspath(project(":libfdx:extensions:graphics:gl:platform:desktop"))
-    vulkanRuntimeClasspath(project(":libfdx:extensions:graphics:vulkan:platform:desktop"))
-    wgpuRuntimeClasspath(project(":libfdx:extensions:graphics:wgpu:platform:desktop_ffm"))
+    glRuntimeClasspath(project(":libfdx:framework:providers:graphics:gl:platform:desktop"))
+    vulkanRuntimeClasspath(project(":libfdx:framework:providers:graphics:vulkan:platform:desktop"))
+    wgpuRuntimeClasspath(project(":libfdx:framework:providers:graphics:wgpu:platform:desktop_ffm"))
 }
 
 libfdx {

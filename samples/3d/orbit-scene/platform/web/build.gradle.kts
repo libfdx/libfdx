@@ -9,7 +9,7 @@ val sampleRoot = layout.projectDirectory.dir("../..")
 dependencies {
     implementation(project("$sampleProjectPath:core"))
     implementation(project(":libfdx:backends:web"))
-    implementation(project(":libfdx:extensions:graphics:gl:platform:web"))
+    implementation(project(":libfdx:framework:providers:graphics:gl:platform:web"))
 }
 
 libfdx {

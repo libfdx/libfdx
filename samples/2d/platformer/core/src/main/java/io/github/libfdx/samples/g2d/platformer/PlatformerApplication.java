@@ -21,7 +21,7 @@ import io.github.libfdx.graphics.g2d.sprite.SpriteBatch;
 import io.github.libfdx.graphics.texture.Texture;
 import io.github.libfdx.input.Input;
 import io.github.libfdx.input.InputRouter;
-import io.github.libfdx.maps.tiled.TiledMapLoader;
+import io.github.libfdx.tiled.TiledMapLoader;
 import io.github.libfdx.samples.g2d.platformer.input.*;
 import io.github.libfdx.samples.g2d.platformer.render.*;
 import io.github.libfdx.samples.g2d.platformer.render.PlatformerHud.Screen;

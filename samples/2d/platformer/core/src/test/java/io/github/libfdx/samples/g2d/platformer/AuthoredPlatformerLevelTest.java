@@ -3,8 +3,8 @@ package io.github.libfdx.samples.g2d.platformer;
 import io.github.libfdx.assets.AssetDescriptor;
 import io.github.libfdx.assets.DefaultAssetManager;
 import io.github.libfdx.files.DefaultFileSystem;
-import io.github.libfdx.maps.TileMap;
-import io.github.libfdx.maps.tiled.TiledMapLoader;
+import io.github.libfdx.tiled.TiledMap;
+import io.github.libfdx.tiled.TiledMapLoader;
 import io.github.libfdx.samples.g2d.platformer.input.TestPlatformerInput;
 import org.junit.jupiter.api.Test;
 import java.util.HashSet;
@@ -20,10 +20,10 @@ final class AuthoredPlatformerLevelTest {
         try {
             TiledMapLoader.register(assets);
             for (Trail trail : Trail.values()) {
-                var lease = assets.acquire(AssetDescriptor.of(trail.mapPath(), TileMap.class));
+                var lease = assets.acquire(AssetDescriptor.of(trail.mapPath(), TiledMap.class));
                 try {
                     for (int i = 0; i < 100 && !lease.future().isDone(); i++) assets.update(4, Long.MAX_VALUE);
-                    TileMap map = lease.future().get();
+                    TiledMap map = lease.future().get();
                     var input = new TestPlatformerInput();
                     var game = PlatformerLevel.create(input, map);
                     assertEquals(4, game.siteCount(), trail.title);

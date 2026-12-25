@@ -3,10 +3,10 @@ package io.github.libfdx.samples.g2d.platformer.render;
 import io.github.libfdx.assets.AssetDescriptor;
 import io.github.libfdx.assets.DefaultAssetManager;
 import io.github.libfdx.files.DefaultFileSystem;
-import io.github.libfdx.maps.MapObject;
-import io.github.libfdx.maps.TileMap;
-import io.github.libfdx.maps.layer.ObjectLayer;
-import io.github.libfdx.maps.tiled.TiledMapLoader;
+import io.github.libfdx.tiled.MapObject;
+import io.github.libfdx.tiled.TiledMap;
+import io.github.libfdx.tiled.layer.ObjectLayer;
+import io.github.libfdx.tiled.TiledMapLoader;
 import io.github.libfdx.samples.g2d.platformer.PlatformerLevel;
 import io.github.libfdx.samples.g2d.platformer.Trail;
 import io.github.libfdx.samples.g2d.platformer.input.TestPlatformerInput;
@@ -24,10 +24,10 @@ final class PlatformerFootingTest {
                 path -> getClass().getResourceAsStream("/" + path)));
         try {
             TiledMapLoader.register(assets);
-            var lease = assets.acquire(AssetDescriptor.of(trail.mapPath(), TileMap.class));
+            var lease = assets.acquire(AssetDescriptor.of(trail.mapPath(), TiledMap.class));
             try {
                 while (!lease.future().isDone()) assets.update(4, Long.MAX_VALUE);
-                TileMap map = lease.future().get();
+                TiledMap map = lease.future().get();
                 var terrain = (ObjectLayer) map.mapLayer(0);
                 var actors = (ObjectLayer) map.mapLayer(1);
                 var occupied = new ArrayList<Footprint>();

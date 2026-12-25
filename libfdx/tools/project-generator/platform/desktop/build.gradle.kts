@@ -21,7 +21,7 @@ dependencies {
     implementation(project(":libfdx:tools:project-generator:core"))
     implementation(project(":libfdx:tools:project-generator:ui"))
     implementation(project(":libfdx:backends:desktop"))
-    runtimeOnly(project(":libfdx:extensions:graphics:gl:platform:desktop"))
+    runtimeOnly(project(":libfdx:framework:providers:graphics:gl:platform:desktop"))
 }
 
 val generatorMainClass = "io.github.libfdx.tools.project.generator.desktop.ProjectGeneratorDesktopLauncher"

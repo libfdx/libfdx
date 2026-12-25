@@ -34,7 +34,6 @@ public final class G2DAssetLoaders {
         assets.registerLoader(SpriteAtlas.class, new SpriteAtlasLoader());
         assets.registerLoader(io.github.libfdx.graphics.texture.Texture.class, new TextureAssetLoader(graphics));
         assets.registerLoader(TextureRegion.class, new TextureRegionAssetLoader());
-        assets.registerLoader(TileMapAsset.class, new TileMapAssetLoader());
         assets.registerLoader(BitmapFont.class, new BitmapFontAssetLoader(graphics));
     }
 }

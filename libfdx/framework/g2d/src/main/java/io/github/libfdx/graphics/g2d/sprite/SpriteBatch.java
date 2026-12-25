@@ -7,6 +7,7 @@ import io.github.libfdx.graphics.GraphicsFrame;
 import io.github.libfdx.graphics.buffer.Buffer;
 import io.github.libfdx.graphics.buffer.BufferDescriptor;
 import io.github.libfdx.graphics.g2d.Batch2D;
+import io.github.libfdx.graphics.g2d.ImageTransform;
 import io.github.libfdx.graphics.g2d.TextureRegion;
 import io.github.libfdx.graphics.pass.LoadOp;
 import io.github.libfdx.graphics.pass.RenderPass;
@@ -30,7 +31,6 @@ import io.github.libfdx.graphics.shader.runtime.ShaderRequest;
 import io.github.libfdx.graphics.shader.runtime.ShaderSkippedDraws;
 import io.github.libfdx.graphics.texture.Texture;
 import io.github.libfdx.graphics.vertex.VertexLayout;
-import io.github.libfdx.maps.TileTransform;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
@@ -684,7 +684,7 @@ public final class SpriteBatch implements Batch2D {
             float originX, float originY, float rotationDegrees, int transform) {
         ensureDrawing();
         if (region == null) { throw new FdxException("TextureRegion cannot be null"); }
-        TileTransform.check(transform);
+        ImageTransform.check(transform);
         draw(region.texture(), region.u(), region.v(), region.u2(), region.v2(), x, y, width, height,
                 originX, originY, rotationDegrees, transform);
     }
@@ -728,11 +728,11 @@ public final class SpriteBatch implements Batch2D {
 
         if (transform != 0) {
             // Move source UV corners to their transformed destinations. This also
-            // preserves the rectangle for diagonal transforms of non-square tiles.
-            int c1 = TileTransform.corner(0, transform);
-            int c2 = TileTransform.corner(1, transform);
-            int c3 = TileTransform.corner(2, transform);
-            int c4 = TileTransform.corner(3, transform);
+            // preserves the rectangle for diagonal transforms of non-square images.
+            int c1 = ImageTransform.corner(0, transform);
+            int c2 = ImageTransform.corner(1, transform);
+            int c3 = ImageTransform.corner(2, transform);
+            int c4 = ImageTransform.corner(3, transform);
             float tx1 = corner(c1, x1, x2, x3, x4), ty1 = corner(c1, y1, y2, y3, y4);
             float tx2 = corner(c2, x1, x2, x3, x4), ty2 = corner(c2, y1, y2, y3, y4);
             float tx3 = corner(c3, x1, x2, x3, x4), ty3 = corner(c3, y1, y2, y3, y4);

@@ -24,11 +24,11 @@ dependencies {
     compileOnly(project(":libfdx:tools:shader-graph-editor"))
     editorRuntime(project(":libfdx:tools:shader-graph-editor"))
     implementation(project(":libfdx:backends:desktop"))
-    implementation(project(":libfdx:extensions:graphics:d3d12:core"))
-    implementation(project(":libfdx:extensions:graphics:wgpu:core"))
-    runtimeOnly(project(":libfdx:extensions:graphics:gl:platform:desktop"))
-    runtimeOnly(project(":libfdx:extensions:graphics:vulkan:platform:desktop"))
-    runtimeOnly(project(":libfdx:extensions:graphics:wgpu:platform:desktop_ffm"))
+    implementation(project(":libfdx:framework:providers:graphics:d3d12:core"))
+    implementation(project(":libfdx:framework:providers:graphics:wgpu:core"))
+    runtimeOnly(project(":libfdx:framework:providers:graphics:gl:platform:desktop"))
+    runtimeOnly(project(":libfdx:framework:providers:graphics:vulkan:platform:desktop"))
+    runtimeOnly(project(":libfdx:framework:providers:graphics:wgpu:platform:desktop_ffm"))
 }
 
 libfdx {

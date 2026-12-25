@@ -18,7 +18,7 @@ dependencies {
     implementation(project(":libfdx:framework:ui-kit"))
     implementation(project(":libfdx:framework:graphics"))
     implementation(project(":libfdx:framework:g2d"))
-    implementation(project(":libfdx:extensions:maps:tiled"))
+    implementation(project(":libfdx:extensions:tiled:core"))
     implementation(project(":libfdx:extensions:audio:loaders"))
     testImplementation(libs.junit)
     testRuntimeOnly(libs.junit.launcher)

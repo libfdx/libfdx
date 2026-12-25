@@ -34,8 +34,8 @@ and application state—are constructed explicitly.
 
 | Folder | Responsibility |
 | --- | --- |
-| `libfdx/framework/` | Portable first-party contracts and high-level framework features. |
-| `libfdx/extensions/` | Optional providers and opt-in feature families. |
+| `libfdx/framework/` | Portable contracts, high-level rendering and UI, and separately packaged graphics providers. |
+| `libfdx/extensions/` | Opt-in feature families and providers for services such as audio and networking. |
 | `libfdx/backends/` | Platform lifecycle, windows/views, input/files, and provider attachment. |
 | `libfdx/tools/` | Build-time tools, Gradle integration, and project generation. |
 | `tests/` | Shared executable scenarios and platform runners. |
@@ -53,6 +53,8 @@ Samples and tests separate shared logic from platform launchers.
 
 ```text
 libfdx/framework/<feature>
+libfdx/framework/providers/graphics/<provider>/core
+libfdx/framework/providers/graphics/<provider>/platform/<variant>
 libfdx/extensions/<domain>/<provider>/core
 libfdx/extensions/<domain>/<provider>/platform/<variant>
 libfdx/backends/<platform>
@@ -75,6 +77,11 @@ Common graphics owns contexts, devices, resources, frames, descriptors, and
 command recording. It does not depend on 2D, 3D, UI, a graphics provider, or a
 backend. Higher-level rendering and UI modules build on common graphics.
 
+The [particle extension](../libfdx/extensions/graphics/particles/core/README.md)
+shares volume and solid rendering through common graphics. Its 2D and 3D
+emitters depend on G2D and G3D independently. Sprite batches and billboards
+remain available in the framework without particles.
+
 Source data and provider resources remain separate ownership domains. For
 example, decoded image data is not a texture; a loader that creates a GPU
 resource belongs in a module that already depends on graphics.
@@ -84,10 +91,9 @@ playback voices. Backends own optional audio services; applications own sounds,
 streamed music, mixers, and their asset scopes. Audio providers and decoding integration remain optional
 extensions. See [audio ownership and playback](../libfdx/framework/audio/README.md).
 
-Canonical CPU map data belongs to `framework/maps`. G2D binds borrowed map data
-to textures and draws it; format importers remain opt-in extensions. Existing
-G2D tile-map entry points are compatibility subclasses using the canonical data.
-See the [map model](../libfdx/framework/maps/README.md) for ownership and migration.
+The [Tiled extension](../libfdx/extensions/tiled/core/README.md) owns 2D map
+loading and data. Its optional rendering module binds textures and draws through
+a borrowed G2D batch. Plain G2D and UI Kit have no map dependency.
 
 Optional application features remain application-owned and opt-in. They may
 depend on the portable framework contracts their APIs require, but libFDX does
@@ -96,8 +102,13 @@ not depend back on application-specific architecture.
 ## Backends And Providers
 
 A backend owns application lifecycle and platform integration. A provider
-implements an optional capability such as a graphics API or network transport.
+implements a capability such as a graphics API or network transport.
 Backends attach compatible providers through provider-neutral setup contracts.
+
+Graphics providers are part of the framework. Each provider depends on
+common graphics and ships separately. Applications can use the portable
+graphics, G2D, G3D and UI Kit APIs without selecting a provider until they
+compose a platform launcher.
 
 Dependencies determine which providers are available; launcher configuration
 chooses the active provider. Selection must be explicit when more than one
@@ -119,12 +130,15 @@ directly or compile typed shader graphs to canonical WGSL; providers either
 consume WGSL or translate it while creating shader modules. See
 [Shaders](SHADERS.md).
 
-The shader-graph core and runtime are provider-neutral layers above common
-graphics. They compile semantic graphs to canonical WGSL and complete
-interfaces, then resolve one technique pass through the common
-`ShaderProvider` contract. Graphics providers consume ordinary shader
-artifacts and do not depend on graph classes. Standard G2D/G3D techniques may
-use this headless runtime; the standard G3D PBR implementation does so.
+The framework owns shader graph core and runtime under
+`libfdx/framework/shader-graph`. Core compiles semantic graphs to canonical
+WGSL and complete shader interfaces. Runtime resolves a technique pass
+through the common `ShaderProvider` contract. Standard G3D PBR uses this
+runtime. Graphics providers consume ordinary shader artifacts and remain
+independent of graph classes.
+
+The G2D and G3D technique adapters and the UI Kit editor remain optional
+under `libfdx/extensions/graphics/shader-graph`.
 
 One versioned `.fdxgraph` owns required semantics plus optional editor state and
 an optional compiled cache. Runtime loading selects an exact embedded entry or
@@ -165,9 +179,10 @@ names are defined by Gradle source.
 
 Public packages start with `io.github.libfdx`. Group related types under the
 module that owns their feature. Keep the root small and use a short lowercase
-topic name when a family has its own vocabulary and callers. For example,
-frustum and occlusion tests belong together in `graphics.g3d.culling`.
-This keeps one `g3d` artifact while making its features easy to browse.
+topic name when a family has its own vocabulary and callers. A package can span
+artifacts. For example, G3D provides frustum culling in `graphics.g3d.culling`
+and the [visibility extension](../libfdx/extensions/graphics/visibility/README.md)
+adds occlusion and instance range selection in the same package.
 Use the same rule for smaller modules. In Camera, projection and camera state
 stay at the root, viewport layouts and strategies live in `viewport`, and
 input and motion controllers live in `controller`.
@@ -185,8 +200,8 @@ at the `graphics.camera` root. This also runs with
 ## Invariants
 
 - One portable concept has one owning module and one public type family.
-- Dependencies point toward portable foundation contracts, never toward
-  providers or backends.
+- Portable framework modules depend on foundation contracts and remain
+  independent of concrete providers and backends.
 - `Fdx` remains finite, typed, and backend-owned.
 - Application-owned features remain explicit and optional.
 - Providers are selected at setup boundaries and expose advanced access

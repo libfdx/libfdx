@@ -75,15 +75,18 @@ public final class TextureRegion {
         this.v2 = origin.v((y + height) / (float) texture.height());
     }
 
-    /** Tile-only sampling view; retains pixel metadata and the borrowed texture. */
-    TextureRegion tileSamplingRegion() {
+    /**
+     * Creates a view sampling between the outermost texel centers to avoid atlas bleed.
+     * The view preserves the pixel bounds and borrows the same texture. Cache it before drawing.
+     */
+    public TextureRegion texelCentered() {
         return new TextureRegion(this);
     }
 
     private TextureRegion(TextureRegion source) {
         texture = source.texture;
         x = source.x; y = source.y; width = source.width; height = source.height;
-        // Keep the complete nearest/linear filter footprint inside this tile.
+        // Keep the complete nearest/linear filter footprint inside this region.
         // Interpolating the existing UV direction also preserves rendered-texture origins.
         float halfU = (source.u2 - source.u) / width * .5f;
         float halfV = (source.v2 - source.v) / height * .5f;

@@ -1,11 +1,11 @@
 package io.github.libfdx.samples.g2d.platformer;
 
 import io.github.libfdx.core.FdxException;
-import io.github.libfdx.maps.*;
-import io.github.libfdx.maps.layer.GroupLayer;
-import io.github.libfdx.maps.layer.MapLayer;
-import io.github.libfdx.maps.layer.ObjectLayer;
-import io.github.libfdx.maps.property.MapProperty;
+import io.github.libfdx.tiled.*;
+import io.github.libfdx.tiled.layer.GroupLayer;
+import io.github.libfdx.tiled.layer.MapLayer;
+import io.github.libfdx.tiled.layer.ObjectLayer;
+import io.github.libfdx.tiled.property.MapProperty;
 import io.github.libfdx.samples.g2d.platformer.input.PlatformerInput;
 
 /**
@@ -26,7 +26,7 @@ public final class PlatformerLevel {
      * entity points are copied; imported layers/properties are never mutated. Unknown
      * gameplay classes, rotated collision shapes and invalid spawns fail before use.
      */
-    public static PlatformerGame create(PlatformerInput input, TileMap map) {
+    public static PlatformerGame create(PlatformerInput input, TiledMap map) {
         if (map == null || map.worldWidth() < VIEW_WIDTH || map.worldHeight() < VIEW_HEIGHT) {
             throw new FdxException("Platformer maps must be at least 300 pixels wide and at least 180 pixels high");
         }
@@ -41,7 +41,7 @@ public final class PlatformerLevel {
     }
     public static float world(float pixel) { return pixel / PIXELS_PER_UNIT - 1; }
     public static float pixel(float world) { return (world + 1) * PIXELS_PER_UNIT; }
-    private static void objects(PlatformerGame game, TileMap map, MapLayer layer, float x, float y, boolean parallax) {
+    private static void objects(PlatformerGame game, TiledMap map, MapLayer layer, float x, float y, boolean parallax) {
         x += layer.offsetX(); y += layer.offsetY();
         parallax |= layer.parallaxX() != 1 || layer.parallaxY() != 1;
         if (layer instanceof GroupLayer group) {

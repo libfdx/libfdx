@@ -43,8 +43,8 @@ dependencies {
     api(project(":libfdx:framework:files"))
     api(project(":libfdx:framework:input"))
     api(project(":libfdx:framework:graphics"))
-    api(project(":libfdx:extensions:graphics:gl:core"))
-    api(project(":libfdx:extensions:graphics:vulkan:core"))
+    api(project(":libfdx:framework:providers:graphics:gl:core"))
+    api(project(":libfdx:framework:providers:graphics:vulkan:core"))
     testImplementation(libs.junit)
     testRuntimeOnly(libs.junit.launcher)
 }

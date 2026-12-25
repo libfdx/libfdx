@@ -9,7 +9,7 @@ dependencies {
     api(project(":libfdx:framework:ui-kit"))
     api(project(":libfdx:framework:assets:manager"))
     implementation(project(":libfdx:backends:desktop"))
-    runtimeOnly(project(":libfdx:extensions:graphics:gl:platform:desktop"))
+    runtimeOnly(project(":libfdx:framework:providers:graphics:gl:platform:desktop"))
     testImplementation(libs.junit)
     testRuntimeOnly(libs.junit.launcher)
 }

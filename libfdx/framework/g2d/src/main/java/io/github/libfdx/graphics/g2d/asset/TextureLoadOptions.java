@@ -10,7 +10,7 @@ import io.github.libfdx.graphics.texture.TextureFormat;
 import io.github.libfdx.graphics.texture.TextureWrap;
 
 /**
- * Immutable GPU texture settings shared by texture, region, atlas, and map bindings. CPU
+ * Immutable GPU texture settings shared by textures, regions and atlases. CPU
  * ImageData remains shared independently. A manager permits one configuration per
  * image path/type; conflicting settings fail instead of returning an incompatible
  * cached texture. This does not convert/premultiply pixel bytes or select shader output.
@@ -36,10 +36,10 @@ public final class TextureLoadOptions {
                 || filter == null || wrap == null) throw new IllegalArgumentException("RGBA8 format, filter and wrap required");
         this.format = format; this.filter = filter; this.wrap = wrap;
     }
-    /** Builds a typed texture/region/atlas/map request; default settings use the legacy empty options. */
+    /** Builds a texture, region or atlas request. Default settings use empty options. */
     public <T> AssetDescriptor<T> descriptor(String path, Class<T> type) {
-        if (type != Texture.class && type != TextureRegion.class && type != TileMapAsset.class && type != SpriteAtlas.class) {
-            throw new IllegalArgumentException("Texture settings require Texture, TextureRegion, SpriteAtlas, or TileMapAsset");
+        if (type != Texture.class && type != TextureRegion.class && type != SpriteAtlas.class) {
+            throw new IllegalArgumentException("Texture settings require Texture, TextureRegion or SpriteAtlas");
         }
         if (equals(DEFAULT)) return AssetDescriptor.of(path, type);
         ObjectMap<String, Object> options = new ObjectMap<String, Object>(1);

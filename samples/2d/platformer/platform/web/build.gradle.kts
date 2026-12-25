@@ -21,8 +21,8 @@ dependencies {
     implementation(libs.teavm.jso.impl)
     implementation(project(":libfdx:backends:web"))
     implementation(project(":libfdx:extensions:audio:web"))
-    implementation(project(":libfdx:extensions:graphics:gl:platform:web"))
-    implementation(project(":libfdx:extensions:graphics:wgpu:platform:web"))
+    implementation(project(":libfdx:framework:providers:graphics:gl:platform:web"))
+    implementation(project(":libfdx:framework:providers:graphics:wgpu:platform:web"))
 }
 
 libfdx {

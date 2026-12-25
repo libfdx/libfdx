@@ -11,10 +11,10 @@ The scene stays loaded until the test closes.
 - The same toggles are available as buttons beside the scene.
 
 The launcher contains only this tile-related test. Its ID and displayed name
-match its Java class, `TiledMapTest`. Importer and streaming regression
-tests remain with their owning extensions.
+match its Java class, `TiledMapTest`. Import and rendering tests live in the
+[Tiled extension](../../../libfdx/extensions/tiled/core/README.md).
 
-The atlas deliberately has no padding. The shared `TileMapRenderer` protects tile
+The atlas deliberately has no padding. The extension's `TiledMapRenderer` protects tile
 sampling at fractional camera positions and zoom levels.
 
 Desktop captures can set `libfdx.test.tiled.zoom`, `libfdx.test.tiled.panX`, and

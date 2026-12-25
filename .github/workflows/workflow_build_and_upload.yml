@@ -192,8 +192,8 @@ jobs:
           path: |
             libfdx/framework/fdx/platform/android/build/outputs/aar/*.aar
             libfdx/backends/android/build/outputs/aar/*.aar
-            libfdx/extensions/graphics/vulkan/platform/android_jni/build/outputs/aar/*.aar
-            libfdx/extensions/graphics/wgpu/platform/android_jni/build/outputs/aar/*.aar
+            libfdx/framework/providers/graphics/vulkan/platform/android_jni/build/outputs/aar/*.aar
+            libfdx/framework/providers/graphics/wgpu/platform/android_jni/build/outputs/aar/*.aar
             libfdx/extensions/net/webrtc/platform/android_jni/build/outputs/aar/*.aar
           if-no-files-found: error
 
@@ -312,8 +312,8 @@ jobs:
             "libfdx/framework/fdx/platform/web/build/generated/resources/runtimeFdxWeb/fdx.wasm"
             "libfdx/framework/fdx/platform/android/build/outputs/aar/fdx_android-release.aar"
             "libfdx/backends/android/build/outputs/aar/backend_android-release.aar"
-            "libfdx/extensions/graphics/vulkan/platform/android_jni/build/outputs/aar/vulkan_android_jni-release.aar"
-            "libfdx/extensions/graphics/wgpu/platform/android_jni/build/outputs/aar/wgpu_android_jni-release.aar"
+            "libfdx/framework/providers/graphics/vulkan/platform/android_jni/build/outputs/aar/vulkan_android_jni-release.aar"
+            "libfdx/framework/providers/graphics/wgpu/platform/android_jni/build/outputs/aar/wgpu_android_jni-release.aar"
             "libfdx/extensions/net/webrtc/platform/android_jni/build/outputs/aar/webrtc_android_jni-release.aar"
           )
           for file in "${required_files[@]}"; do

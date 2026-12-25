@@ -27,6 +27,19 @@ within that scene must already be composited against its opaque background.
 Use [TextureBlitter](../../../framework/g2d/README.md#offscreen-composition) for
 transparent layer composition.
 
+## Height mapping and diffuse probes
+
+Add `graphics_effects` to use these helpers previously included in G3D.
+Their Java imports are unchanged. Both work independently of the G3D renderer.
+
+- [`HeightMapping3D.WGSL`](src/main/java/io/github/libfdx/graphics/g3d/material/HeightMapping3D.java)
+  provides the ray and height search for material parallax. The material shader
+  supplies the height samples and applies the resulting offset.
+- [`DiffuseProbeGrid`](src/main/java/io/github/libfdx/graphics/g3d/lighting/DiffuseProbeGrid.java)
+  defines the probe layout and path encoding used by a baker. Include
+  `DiffuseProbeGrid.WGSL` in the shader to decode paths and sample the grid.
+  The application owns the textures and decides when to update them.
+
 ## Post-processing and quality
 
 `PostProcessor` runs these selected operations in order:

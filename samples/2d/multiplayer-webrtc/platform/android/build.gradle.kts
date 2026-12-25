@@ -31,8 +31,8 @@ android {
 dependencies {
     implementation(project("$sampleProjectPath:core"))
     implementation(project(":libfdx:backends:android"))
-    implementation(project(":libfdx:extensions:graphics:wgpu:platform:android_jni"))
-    implementation(project(":libfdx:extensions:graphics:vulkan:platform:android_jni"))
+    implementation(project(":libfdx:framework:providers:graphics:wgpu:platform:android_jni"))
+    implementation(project(":libfdx:framework:providers:graphics:vulkan:platform:android_jni"))
     implementation(project(":libfdx:extensions:net:webrtc:platform:android_jni"))
 }
 

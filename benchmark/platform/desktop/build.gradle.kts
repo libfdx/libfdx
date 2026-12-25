@@ -43,13 +43,13 @@ val windowsX64 = System.getProperty("os.name", "").lowercase().startsWith("windo
 dependencies {
     implementation(project(":benchmark:core"))
     implementation(project(":libfdx:backends:desktop"))
-    implementation(project(":libfdx:extensions:graphics:d3d12:core"))
-    implementation(project(":libfdx:extensions:graphics:wgpu:core"))
+    implementation(project(":libfdx:framework:providers:graphics:d3d12:core"))
+    implementation(project(":libfdx:framework:providers:graphics:wgpu:core"))
 
-    glRuntimeClasspath(project(":libfdx:extensions:graphics:gl:platform:desktop"))
-    vulkanRuntimeClasspath(project(":libfdx:extensions:graphics:vulkan:platform:desktop"))
-    wgpuJniRuntimeClasspath(project(":libfdx:extensions:graphics:wgpu:platform:desktop_jni"))
-    wgpuFfmRuntimeClasspath(project(":libfdx:extensions:graphics:wgpu:platform:desktop_ffm"))
+    glRuntimeClasspath(project(":libfdx:framework:providers:graphics:gl:platform:desktop"))
+    vulkanRuntimeClasspath(project(":libfdx:framework:providers:graphics:vulkan:platform:desktop"))
+    wgpuJniRuntimeClasspath(project(":libfdx:framework:providers:graphics:wgpu:platform:desktop_jni"))
+    wgpuFfmRuntimeClasspath(project(":libfdx:framework:providers:graphics:wgpu:platform:desktop_ffm"))
 }
 
 val benchmarkMainClass = "io.github.libfdx.benchmark.desktop.DesktopBenchmarkLauncher"

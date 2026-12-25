@@ -5,10 +5,8 @@ import io.github.libfdx.assets.*;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.graphics.GraphicsFrame;
 import io.github.libfdx.graphics.g2d.TextureRegion;
-import io.github.libfdx.graphics.g2d.TileMapRenderer;
 import io.github.libfdx.graphics.g2d.asset.G2DAssetLoaders;
 import io.github.libfdx.graphics.g2d.asset.TextureLoadOptions;
-import io.github.libfdx.graphics.g2d.asset.TileMapAsset;
 import io.github.libfdx.graphics.g2d.sprite.SpriteBatch;
 import io.github.libfdx.graphics.pass.LoadOp;
 import io.github.libfdx.graphics.pass.RenderPass;
@@ -21,10 +19,13 @@ import io.github.libfdx.input.InputAdapter;
 import io.github.libfdx.input.Key;
 import io.github.libfdx.input.event.KeyEvent;
 import io.github.libfdx.input.event.PointerEvent;
-import io.github.libfdx.maps.MapObject;
-import io.github.libfdx.maps.layer.ObjectLayer;
-import io.github.libfdx.maps.tiled.TiledMapLoader;
 import io.github.libfdx.tests.utils.shared.*;
+import io.github.libfdx.tiled.MapObject;
+import io.github.libfdx.tiled.TiledMapLoader;
+import io.github.libfdx.tiled.g2d.TiledMapAsset;
+import io.github.libfdx.tiled.g2d.TiledMapAssetLoader;
+import io.github.libfdx.tiled.g2d.TiledMapRenderer;
+import io.github.libfdx.tiled.layer.ObjectLayer;
 import java.nio.ByteBuffer;
 
 /** One explorable authored Tiled scene; controls exercise the imported map in place. */
@@ -32,11 +33,11 @@ public final class TiledMapTest extends GraphicsParityTest {
     @Override
     protected boolean readyForCapture() { return ready; }
     private final AssetExecutor executor;
-    private final TileMapRenderer renderer = new TileMapRenderer();
+    private final TiledMapRenderer renderer = new TiledMapRenderer();
     private final RenderPassDescriptor screen = new RenderPassDescriptor().label("Tiled coastal village")
             .colorLoadOp(LoadOp.clear(.125f, .416f, .518f, 1)).colorStoreOp(StoreOp.store());
     private DefaultAssetManager assets;
-    private AssetLease<TileMapAsset> map;
+    private AssetLease<TiledMapAsset> map;
     private ShowcaseFont font;
     private ShowcaseHud hud;
     private SpriteBatch sprites;
@@ -99,11 +100,13 @@ public final class TiledMapTest extends GraphicsParityTest {
         panX = Float.parseFloat(System.getProperty("libfdx.test.tiled.panX", "0"));
         panY = Float.parseFloat(System.getProperty("libfdx.test.tiled.panY", "0"));
         assets = new DefaultAssetManager(fdx.files(), executor);
-        TiledMapLoader.register(assets); G2DAssetLoaders.register(assets, graphics);
+        TiledMapLoader.register(assets);
+        G2DAssetLoaders.register(assets, graphics);
+        TiledMapAssetLoader.register(assets);
         AssetScope scope = assets.createScope();
         TextureLoadOptions textureOptions = Boolean.parseBoolean(System.getProperty("libfdx.test.tiled.linear", "false"))
                 ? TextureLoadOptions.DEFAULT : TextureLoadOptions.PIXEL_ART;
-        map = scope.load(textureOptions.descriptor("tiled/coast.tmj", TileMapAsset.class));
+        map = scope.load(TiledMapAssetLoader.descriptor("tiled/coast.tmj", textureOptions));
         font = new ShowcaseFont(scope, false);
         hud = new ShowcaseHud(fdx);
         hud.controls(input, this::buildControls);
@@ -138,7 +141,7 @@ public final class TiledMapTest extends GraphicsParityTest {
         batch.begin(pass);
         if (map.isLoaded()) {
             if (!paused) time += dt * 1000;
-            TileMapAsset asset = map.asset();
+            TiledMapAsset asset = map.asset();
             asset.tiles().animationTime((long)time);
             asset.map().mapLayer(2).visible(mist);
             renderer.camera(sceneWidth / z / 2, height / z / 2);

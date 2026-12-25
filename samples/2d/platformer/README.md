@@ -52,7 +52,7 @@ Touch brings up movement, jump and drop buttons during play. Hold a direction wi
 
 ## How it works
 
-The [six Tiled maps](assets/levels) define each trail’s cliffs, pass-through bridges, cable lifts, working mills, encounter points and discoveries. Characters, props and puzzle instruments use a shared sprite atlas. Each trail also loads its own scenery atlas with three places and a destination landmark. Terrain and sky textures are in the [art folder](assets/levels/art). The fixed-step simulation drives the lifts, collisions and contact effects. See the [Tiled importer](../../../libfdx/extensions/maps/tiled/README.md) for format details.
+The [six Tiled maps](assets/levels) define each trail’s cliffs, pass-through bridges, cable lifts, working mills, encounter points and discoveries. Characters, props and puzzle instruments use a shared sprite atlas. Each trail also loads its own scenery atlas with three places and a destination landmark. Terrain and sky textures are in the [art folder](assets/levels/art). The fixed-step simulation drives the lifts, collisions and contact effects. See the [Tiled importer](../../../libfdx/extensions/tiled/core/README.md) for format details.
 
 The [packed atlases](assets/levels/atlases) store the sprite artwork. Each atlas has a PNG page and a JSON file that names the regions on that page. The game loads these files directly.
 

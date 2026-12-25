@@ -20,8 +20,8 @@ tasks.processResources {
 dependencies {
     implementation(project(":tests:core"))
     implementation(project(":libfdx:backends:desktop_cpp"))
-    runtimeOnly(project(":libfdx:extensions:graphics:gl:platform:desktop_cpp"))
-    runtimeOnly(project(":libfdx:extensions:graphics:vulkan:platform:desktop_cpp"))
+    runtimeOnly(project(":libfdx:framework:providers:graphics:gl:platform:desktop_cpp"))
+    runtimeOnly(project(":libfdx:framework:providers:graphics:vulkan:platform:desktop_cpp"))
     testImplementation(libs.junit)
     testRuntimeOnly(libs.junit.launcher)
 }

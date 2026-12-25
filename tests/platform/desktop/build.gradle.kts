@@ -78,18 +78,20 @@ val interactiveGraphicsRuntimeClasspath = files(
 
 dependencies {
     implementation(project(":tests:runner"))
+    testImplementation(project(":libfdx:extensions:graphics:fog-of-war:g2d"))
+    testImplementation(project(":libfdx:extensions:graphics:fog-of-war:g3d"))
     testImplementation(libs.junit)
     testRuntimeOnly(libs.junit.launcher)
     implementation(project(":tests:core"))
     implementation(project(":libfdx:backends:desktop"))
     implementation(project(":libfdx:extensions:audio:openal"))
-    implementation(project(":libfdx:extensions:graphics:d3d12:core"))
-    implementation(project(":libfdx:extensions:graphics:wgpu:core"))
+    implementation(project(":libfdx:framework:providers:graphics:d3d12:core"))
+    implementation(project(":libfdx:framework:providers:graphics:wgpu:core"))
 
-    glRuntimeClasspath(project(":libfdx:extensions:graphics:gl:platform:desktop"))
-    vulkanRuntimeClasspath(project(":libfdx:extensions:graphics:vulkan:platform:desktop"))
-    wgpuRuntimeClasspath(project(":libfdx:extensions:graphics:wgpu:platform:desktop_ffm"))
-    wgpuJniRuntimeClasspath(project(":libfdx:extensions:graphics:wgpu:platform:desktop_jni"))
+    glRuntimeClasspath(project(":libfdx:framework:providers:graphics:gl:platform:desktop"))
+    vulkanRuntimeClasspath(project(":libfdx:framework:providers:graphics:vulkan:platform:desktop"))
+    wgpuRuntimeClasspath(project(":libfdx:framework:providers:graphics:wgpu:platform:desktop_ffm"))
+    wgpuJniRuntimeClasspath(project(":libfdx:framework:providers:graphics:wgpu:platform:desktop_jni"))
     runtimeFdxClasspath(project(":libfdx:framework:fdx:platform:desktop"))
 }
 
@@ -224,6 +226,15 @@ fun JavaExec.desktopGraphicsCheck(test: String) {
     if ("libfdx.test.autoGraphics" !in systemProperties && !os.startsWith("windows")) {
         systemProperty("libfdx.test.autoGraphics", if (os.startsWith("mac")) "gl,wgpu" else "gl,vulkan,wgpu")
     }
+}
+
+tasks.register<JavaExec>("verify_fog_of_war") {
+    group = "verification"
+    description = "Checks covered and revealed pixels from both fog-of-war extensions on OpenGL."
+    classpath(sourceSets["test"].runtimeClasspath, glRuntimeClasspath)
+    mainClass.set("io.github.libfdx.tests.FogOfWarOverlayTest")
+    jvmArgs("--enable-native-access=ALL-UNNAMED")
+    systemProperty("libfdx.test.capture", layout.buildDirectory.file("reports/fog-of-war/overlays.ppm").get().asFile.absolutePath)
 }
 
 tasks.register<JavaExec>("validate_desktop_instancing") {

@@ -1,0 +1,16 @@
+plugins {
+    id("libfdx.java-library")
+    id("libfdx.junit")
+}
+
+libfdxArtifact("shader_graph_runtime")
+
+// Provider-neutral runtime; checked transitively with its framework consumers.
+extra["libfdx.portable"] = true
+
+dependencies {
+    api(project(":libfdx:framework:shader-graph:core"))
+    api(project(":libfdx:framework:graphics"))
+    testImplementation(libs.junit)
+    testRuntimeOnly(libs.junit.launcher)
+}

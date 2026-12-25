@@ -8,7 +8,7 @@ libfdxArtifact("g3d")
 dependencies {
     api(project(":libfdx:framework:collections"))
     api(project(":libfdx:framework:graphics"))
-    api(project(":libfdx:extensions:graphics:shader-graph:runtime"))
+    api(project(":libfdx:framework:shader-graph:runtime"))
     api(project(":libfdx:framework:camera"))
     api(project(":libfdx:framework:math"))
     api(project(":libfdx:framework:json"))

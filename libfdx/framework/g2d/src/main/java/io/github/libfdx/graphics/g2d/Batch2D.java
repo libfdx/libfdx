@@ -118,7 +118,7 @@ public interface Batch2D extends Disposable {
     void draw(TextureRegion region, float x, float y, float width, float height,
             float originX, float originY, float rotationDegrees);
 
-    /** Draws with image-axis transforms from {@link io.github.libfdx.maps.TileTransform}. */
+    /** Draws with image-axis transforms from {@link ImageTransform}. */
     default void draw(TextureRegion region, float x, float y, float width, float height, int transform) {
         draw(region, x, y, width, height, 0, 0, 0, transform);
     }
@@ -130,7 +130,7 @@ public interface Batch2D extends Disposable {
      */
     default void draw(TextureRegion region, float x, float y, float width, float height,
             float originX, float originY, float rotationDegrees, int transform) {
-        if (transform != 0) { throw new io.github.libfdx.core.FdxException("Batch does not support tile transforms"); }
+        if (transform != 0) { throw new io.github.libfdx.core.FdxException("Batch does not support image transforms"); }
         draw(region, x, y, width, height, originX, originY, rotationDegrees);
     }
 

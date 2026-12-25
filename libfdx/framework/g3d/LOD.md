@@ -92,19 +92,9 @@ and let storage grow if needed. A sorted, transparent pass needs its own order.
 
 ### Multi-view impostors
 
-When distant geometry needs a relightable silhouette, share one
-`graphics.g3d.impostor.ImpostorAtlas` layout between asset generation and
-runtime. Use `ImpostorBaker` in the build-time `:libfdx:tools:impostor` project
-to generate paired colour/coverage and normal/depth tiles per model. Place
-the model freely at runtime. A layout or model change requires new tiles.
-Camera movement, instance placement and lighting changes use the same data.
-
-Evaluate `ImpostorTransition` independently for each eye. Its conservative
-tests can admit both representations. Use the matching WGSL weight to fade
-between them. The application supplies the geometry, material, texture
-bindings and fade technique. Provide the actual upper bound on travel and
-zoom between visibility updates. For selection every frame use zero travel
-and a zoom ratio of one.
+Use the optional [impostor extension](../../extensions/graphics/impostors/README.md)
+to replace distant meshes with relightable silhouettes. G3D's model LOD
+selection works independently of the extension.
 
 ## Views, availability and ownership
 

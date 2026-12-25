@@ -8,10 +8,6 @@ import io.github.libfdx.core.logging.Logger;
 import io.github.libfdx.display.Display;
 import io.github.libfdx.graphics.GraphicsContext;
 import io.github.libfdx.graphics.g2d.TextureRegion;
-import io.github.libfdx.graphics.g2d.TileLayer;
-import io.github.libfdx.graphics.g2d.TileMap;
-import io.github.libfdx.graphics.g2d.TileMapRenderer;
-import io.github.libfdx.graphics.g2d.TileSet;
 import io.github.libfdx.graphics.g2d.sprite.SpriteBatch;
 import io.github.libfdx.graphics.pass.LoadOp;
 import io.github.libfdx.graphics.texture.Texture;
@@ -112,9 +108,7 @@ public final class MultiplayerWebRtcApplication extends ApplicationAdapter {
     private Logger logger;
     private UiRoot ui;
     private SpriteBatch batch;
-    private TileMapRenderer tileRenderer;
-    private TileMap map;
-    private TileSet tileSet;
+    private final TextureRegion[] arena = new TextureRegion[MAP_WIDTH * MAP_HEIGHT];
     private Texture tileAtlas;
     private Texture playerAtlas;
     private Texture bulletTexture;
@@ -193,9 +187,7 @@ public final class MultiplayerWebRtcApplication extends ApplicationAdapter {
         platformFactory = config.platformFactory();
         network = new WebRtcNetworkProvider(platformFactory).createNetwork();
         batch = new SpriteBatch(graphics);
-        tileRenderer = new TileMapRenderer();
         createGeneratedAssets();
-        createArena();
         ui = new UiToolkit(fdx.files()).root(display, graphics).input(input);
         ui.setContent(this::buildUi);
         connectLobby();
@@ -485,10 +477,8 @@ public final class MultiplayerWebRtcApplication extends ApplicationAdapter {
             return;
         }
         updateCamera(localPlayer());
-        float mapX = -map.worldWidth() * 0.5f;
-        float mapY = -map.worldHeight() * 0.5f;
         batch.begin(LoadOp.clear(0.055f, 0.065f, 0.085f, 1.0f));
-        tileRenderer.render(map, tileSet, batch, viewX(mapX), viewY(mapY));
+        drawArena();
         for (int i = 0; i < bullets.length; i++) {
             Bullet bullet = bullets[i];
             if (bullet.active) {
@@ -1185,7 +1175,7 @@ public final class MultiplayerWebRtcApplication extends ApplicationAdapter {
     private void createGeneratedAssets() {
         tileAtlas = createTexture("webrtc-sample-tiles", TILE_SIZE * TILE_COLUMNS, TILE_SIZE,
                 this::writeTilePixel);
-        tileSet = TileSet.from(TextureRegion.split(tileAtlas, TILE_SIZE, TILE_SIZE));
+        createArena();
         playerAtlas = createTexture("webrtc-sample-players", 32 * MAX_PLAYERS, 32, this::writePlayerPixel);
         playerRegions = new TextureRegion[MAX_PLAYERS];
         for (int i = 0; i < MAX_PLAYERS; i++) {
@@ -1262,17 +1252,31 @@ public final class MultiplayerWebRtcApplication extends ApplicationAdapter {
     }
 
     private void createArena() {
-        map = new TileMap(MAP_WIDTH, MAP_HEIGHT, TILE_WORLD_SIZE, TILE_WORLD_SIZE);
-        TileLayer ground = map.addLayer();
+        TextureRegion[] tiles = TextureRegion.split(tileAtlas, TILE_SIZE, TILE_SIZE)[0];
+        for (int i = 0; i < tiles.length; i++) {
+            tiles[i] = tiles[i].texelCentered();
+        }
         for (int y = 0; y < MAP_HEIGHT; y++) {
             for (int x = 0; x < MAP_WIDTH; x++) {
-                int tile = 1 + (x + y) % 2;
+                int tile = (x + y) % 2;
                 if (x == 0 || y == 0 || x == MAP_WIDTH - 1 || y == MAP_HEIGHT - 1) {
-                    tile = 4;
-                } else if (x == MAP_WIDTH / 2 || y == MAP_HEIGHT / 2) {
                     tile = 3;
+                } else if (x == MAP_WIDTH / 2 || y == MAP_HEIGHT / 2) {
+                    tile = 2;
                 }
-                ground.tile(x, y, tile);
+                arena[y * MAP_WIDTH + x] = tiles[tile];
+            }
+        }
+    }
+
+    private void drawArena() {
+        float left = viewX(-MAP_WIDTH * TILE_WORLD_SIZE * 0.5f);
+        float bottom = viewY(-MAP_HEIGHT * TILE_WORLD_SIZE * 0.5f);
+        for (int y = 0; y < MAP_HEIGHT; y++) {
+            float dy = (float)(bottom + y * (double)TILE_WORLD_SIZE);
+            for (int x = 0; x < MAP_WIDTH; x++) {
+                float dx = (float)(left + x * (double)TILE_WORLD_SIZE);
+                batch.draw(arena[y * MAP_WIDTH + x], dx, dy, TILE_WORLD_SIZE, TILE_WORLD_SIZE);
             }
         }
     }

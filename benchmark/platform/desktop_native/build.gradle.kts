@@ -20,12 +20,12 @@ val graalSourceSet = sourceSets.create("graal")
 dependencies {
     add(graalSourceSet.implementationConfigurationName, project(":benchmark:core"))
     add(graalSourceSet.implementationConfigurationName, project(":libfdx:backends:desktop"))
-    add(graalSourceSet.runtimeOnlyConfigurationName, project(":libfdx:extensions:graphics:gl:platform:desktop"))
-    add(graalSourceSet.runtimeOnlyConfigurationName, project(":libfdx:extensions:graphics:vulkan:platform:desktop"))
+    add(graalSourceSet.runtimeOnlyConfigurationName, project(":libfdx:framework:providers:graphics:gl:platform:desktop"))
+    add(graalSourceSet.runtimeOnlyConfigurationName, project(":libfdx:framework:providers:graphics:vulkan:platform:desktop"))
     implementation(project(":benchmark:core"))
     implementation(project(":libfdx:backends:desktop_cpp"))
-    runtimeOnly(project(":libfdx:extensions:graphics:gl:platform:desktop_cpp"))
-    runtimeOnly(project(":libfdx:extensions:graphics:vulkan:platform:desktop_cpp"))
+    runtimeOnly(project(":libfdx:framework:providers:graphics:gl:platform:desktop_cpp"))
+    runtimeOnly(project(":libfdx:framework:providers:graphics:vulkan:platform:desktop_cpp"))
 }
 
 // native-build-tools creates a self-project dependency during plugin application,

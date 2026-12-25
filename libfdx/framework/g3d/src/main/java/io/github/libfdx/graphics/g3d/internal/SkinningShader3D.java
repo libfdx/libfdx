@@ -1,8 +1,10 @@
 package io.github.libfdx.graphics.g3d.internal;
 
+import io.github.libfdx.graphics.g3d.skinning.SkinningPalette;
+
 /** Shared affine skin transform for the built-in visible and shadow passes. */
 public final class SkinningShader3D {
-    public static final int MAX_BONES=64;
+    public static final int MAX_BONES = SkinningPalette.MAX_GPU_BONES;
     public static final String FUNCTION="""
             fn skinTransform(joints : vec4f, sourceWeights : vec4f) -> mat4x4<f32> {
                 let identity = mat4x4<f32>(vec4f(1.0, 0.0, 0.0, 0.0), vec4f(0.0, 1.0, 0.0, 0.0),

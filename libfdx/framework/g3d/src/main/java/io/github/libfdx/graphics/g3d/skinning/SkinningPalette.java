@@ -11,6 +11,9 @@ import io.github.libfdx.math.Matrix4;
  * @author xpenatan
  */
 public final class SkinningPalette {
+    /** Maximum bones per draw in the built-in GPU skinning shaders. CPU palettes may be larger. */
+    public static final int MAX_GPU_BONES = 64;
+
     private final Skin skin;
     private final Bone[] bones;
     private final Matrix4[] boneMatrices;

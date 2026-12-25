@@ -1,14 +1,5 @@
 # 2D pixels and texture loading
 
-`TileMapRenderer` draws [canonical maps](../maps/README.md) through a borrowed active
-batch. Infinite maps require an explicit visible rectangle. `chunkLimits` allocates
-reusable query/row storage and bounds visible chunks and visited cells per layer;
-exceeding a limit fails before that layer draws. Sparse rows merge in global cell
-painter order, including transparent overhangs across unequal chunk seams. Camera
-offsets use double intermediates before narrowing final vertices; input positions
-and the batch remain float APIs. Keep view coordinates near the origin when
-rendering distant chunks. The renderer is confined to one nonreentrant caller.
-
 `SpriteBatch` receives clip-space positions. `PixelArtViewport` converts a
 logical pixel grid into those coordinates, using integer scale, optional camera
 and vertex snapping, and centered letterboxing. When the framebuffer is smaller
@@ -36,7 +27,7 @@ introduce resampling even when the camera is snapped.
 
 `TextureLoadOptions.PIXEL_ART.descriptor(path, TextureRegion.class)` requests
 nearest sampling through the asset manager. The same options work with `Texture`
-and `SpriteAtlas`/`TileMapAsset`, propagating to the underlying image textures. Defaults preserve
+and `SpriteAtlas`, propagating to the underlying image textures. Defaults preserve
 linear filtering, clamped wrapping, and raw RGBA8_UNORM storage. Options are
 immutable and compared by value. One manager admits one configuration per image
 path/type: conflicting settings fail explicitly. CPU image data remains shared.
@@ -53,8 +44,8 @@ See [3D color and composition](../g3d/README.md) for PBR material transfer behav
 
 `pixel-color` is the rendered reference scenario for equivalent PBR encodings,
 sRGB sampling/targets, nearest pixel boundaries, and uneven-size letterboxing.
-Map ownership/import details remain in the [map model](../maps/README.md) and
-[Tiled importer](../../extensions/maps/tiled/README.md).
+The [Tiled extension](../../extensions/tiled/core/README.md) provides map loading
+and rendering for applications that need them.
 
 ## Font loading
 
@@ -134,7 +125,11 @@ lose hidden RGB and some precision at low alpha. The synchronous
 `ImageAssetLoader.decode` needs prepared browser cache data for those fallback
 formats; `decodeAsync` also prepares uncached browser images.
 
-## Particle effects
+## Optional effects
 
-See [particle effects](../graphics/particles.md) for presets, custom sprites,
-lifetime curves, ownership, and transparency behavior.
+Add the optional [2D particle extension](../../extensions/graphics/particles/core/README.md)
+for emitters, presets, custom sprites and lifetime curves.
+The [fog-of-war extension](../../extensions/graphics/fog-of-war/README.md)
+draws a 2D overlay with circular reveals.
+Use the [outline extension](../../extensions/graphics/outlines/README.md)
+to trace a sprite's alpha silhouette.

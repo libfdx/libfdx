@@ -105,6 +105,10 @@ infinite reversed-depth projections. Camera-relative plane tests preserve local
 detail at large coordinates. Touching a plane stays visible. Updating/testing and
 queue compaction reuse storage; all access is confined to one thread.
 
+For occlusion tests against opaque surfaces or grouped instance selection by
+distance and frustum, add the [visibility extension](../../extensions/graphics/visibility/README.md).
+G3D provides `FrustumCuller3D` on its own.
+
 The standard PBR shader treats material factors as linear and base-color/emissive
 image bytes as sRGB. It uses piecewise transfer for UNORM color textures and hardware
 decoding for sRGB textures. Normal, metallic/roughness and occlusion textures require
@@ -117,7 +121,20 @@ The `pixel-color` rendered scenario exercises the forward graph with equivalent
 material/texture encodings. The `offscreen-composition` scenario checks orientation,
 alpha, explicit depth clear, depth preservation, resize and available resolve paths.
 
-## Particle effects
+## Optional extensions
 
-See [particle effects](../graphics/particles.md) for presets, custom sprites,
-lifetime curves, ownership, and transparency behavior.
+Use the [terrain extension](../../extensions/graphics/terrain/README.md)
+for tile streaming, terrain visibility and surface queries.
+The [wind extension](../../extensions/graphics/wind/README.md) lets CPU
+simulation and vertex shaders sample the same gusts.
+The [planar reflections extension](../../extensions/graphics/planar-reflections/README.md)
+provides mirror transforms and tracks when a captured view can be reused.
+For height mapping and diffuse probe grids, use the
+[effects extension](../../extensions/graphics/effects/README.md#height-mapping-and-diffuse-probes).
+
+Add the optional [3D particle extension](../../extensions/graphics/particles/core/README.md)
+for emitters, presets, custom sprites and lifetime curves.
+The [fog-of-war extension](../../extensions/graphics/fog-of-war/README.md)
+draws a horizontal fog plane in world space.
+Use the [outline extension](../../extensions/graphics/outlines/README.md)
+for mesh shells and screen-space selection outlines.

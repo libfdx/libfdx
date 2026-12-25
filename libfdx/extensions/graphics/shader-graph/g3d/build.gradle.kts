@@ -6,7 +6,7 @@ plugins {
 libfdxArtifact("shader_graph_g3d")
 
 dependencies {
-    api(project(":libfdx:extensions:graphics:shader-graph:runtime"))
+    api(project(":libfdx:framework:shader-graph:runtime"))
     api(project(":libfdx:framework:g3d"))
     testImplementation(libs.junit)
     testRuntimeOnly(libs.junit.launcher)

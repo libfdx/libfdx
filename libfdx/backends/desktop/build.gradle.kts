@@ -23,8 +23,8 @@ dependencies {
     api(project(":libfdx:framework:files"))
     api(project(":libfdx:framework:input"))
     api(project(":libfdx:framework:graphics"))
-    api(project(":libfdx:extensions:graphics:gl:core"))
-    api(project(":libfdx:extensions:graphics:vulkan:core"))
+    api(project(":libfdx:framework:providers:graphics:gl:core"))
+    api(project(":libfdx:framework:providers:graphics:vulkan:core"))
 
     runtimeOnly(project(":libfdx:framework:fdx:platform:desktop"))
 
@@ -35,7 +35,7 @@ dependencies {
     compileOnly(libs.lwjgl.vulkan)
 
     testImplementation(libs.junit)
-    testImplementation(project(":libfdx:extensions:graphics:d3d12:core"))
+    testImplementation(project(":libfdx:framework:providers:graphics:d3d12:core"))
     testRuntimeOnly(libs.junit.launcher)
     testImplementation(libs.lwjgl.opengl)
     testImplementation(libs.lwjgl.vulkan)

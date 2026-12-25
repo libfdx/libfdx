@@ -8,10 +8,10 @@ import io.github.libfdx.graphics.g2d.TextureRegion;
 import io.github.libfdx.graphics.g2d.atlas.AtlasRegion;
 import io.github.libfdx.graphics.g2d.atlas.SpriteAtlas;
 import io.github.libfdx.graphics.texture.Texture;
-import io.github.libfdx.maps.TileMap;
+import io.github.libfdx.tiled.TiledMap;
 
 /** The level scope retains all of the borrowed artwork and the optional soundtrack. */
-public record PlatformerLevelAsset(Trail trail, TileMap map, Texture panorama, Texture ground,
+public record PlatformerLevelAsset(Trail trail, TiledMap map, Texture panorama, Texture ground,
         SpriteAtlas sharedAtlas, TextureRegion[] props, TextureRegion[] instruments, TextureRegion[] places, TextureRegion landmark,
         TextureRegion[] actors, TextureRegion[] shots, Music music) {
 
@@ -40,7 +40,7 @@ public record PlatformerLevelAsset(Trail trail, TileMap map, Texture panorama, T
             @Override
             public FdxFuture<PlatformerLevelAsset> load(AssetLoadContext context, AssetDescriptor<PlatformerLevelAsset> descriptor) {
                 Trail trail = Trail.forMap(descriptor.path());
-                var map = context.dependency(AssetDescriptor.of(descriptor.path(), TileMap.class));
+                var map = context.dependency(AssetDescriptor.of(descriptor.path(), TiledMap.class));
                 String prefix = "levels/art/" + trail.id + "-";
                 var panorama = texture(context, prefix + "sky.jpg");
                 var ground = texture(context, prefix + "ground.png");

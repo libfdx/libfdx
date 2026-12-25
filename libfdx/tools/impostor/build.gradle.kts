@@ -6,7 +6,7 @@ plugins {
 libfdxArtifact("tools_impostor")
 
 dependencies {
-    api(project(":libfdx:framework:g3d"))
+    api(project(":libfdx:extensions:graphics:impostors"))
     testImplementation(libs.junit)
     testRuntimeOnly(libs.junit.launcher)
 }

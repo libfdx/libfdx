@@ -12,7 +12,7 @@ base {
 }
 
 dependencies {
-    api(project(":libfdx:extensions:graphics:shader-graph:core"))
+    api(project(":libfdx:framework:shader-graph:core"))
     api(project(":libfdx:framework:application"))
     api(project(":libfdx:framework:g3d"))
     implementation(project(":libfdx:framework:input"))
