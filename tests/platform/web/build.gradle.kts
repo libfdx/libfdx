@@ -80,6 +80,13 @@ tasks.register<WebGraphicsValidation>("validate_web_loading") {
     systemProperty("libfdx.test.autoWebHeadless", "true")
 }
 
+tasks.register<WebGraphicsValidation>("validate_web_workers") {
+    description = "Checks automatic asset loading, image preparation, PBR and shader workers on WebGL and WebGPU."
+    systemProperty("libfdx.test.autoTests", "GltfLoadingTest,WebAssetPreparationTest,WebPbrSourceTest,WebShaderWorkerTest")
+    systemProperty("libfdx.test.autoWebChannel", "chrome")
+    systemProperty("libfdx.test.autoWebHeadless", "true")
+}
+
 tasks.register<WebGraphicsValidation>("validate_web_instancing") {
     description = "Checks displayed pixels for packed and instanced draws in Chrome on WebGL and WebGPU."
     systemProperty("libfdx.test.autoTests", "InstancingBasicTest")

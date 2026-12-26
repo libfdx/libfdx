@@ -201,6 +201,13 @@ compilation. Rebuild the application when those inputs change. The backend
 resolves runtime and asset paths relative to the page, so the complete generated
 directory can be served from a subdirectory.
 
+The default asset loaders use browser workers for image decoding and mipmap
+generation when available. Games need no worker configuration or separate
+script deployment. The backend build runs `:libfdx:backends:web:compileWebWorkers`
+with `WebBuilder` to package the preparation and optional model LOD scripts.
+TeaVM embeds the scripts used by the application. If a browser cannot start
+an asset worker, loading falls back to the application thread.
+
 The packager copies public `.js` and `.wasm` files from runtime JARs that
 contain WebAssembly into `scripts/`, preserving their paths. Each library
 owns its startup. On first WebGPU use, the provider calls `JWebGPULoader.init`

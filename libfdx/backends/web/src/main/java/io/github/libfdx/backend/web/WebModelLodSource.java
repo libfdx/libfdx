@@ -6,12 +6,17 @@ import java.nio.charset.StandardCharsets;
 
 /** Compiler-only resource reader replaced with a string constant by the web plugin. */
 final class WebModelLodSource {
+    static final String RESOURCE = "io/github/libfdx/backend/web/internal/lod-worker.js";
+
     private WebModelLodSource() { }
+
     static String source() {
-        String path = "io/github/libfdx/backend/web/internal/lod-worker.js";
-        try(var stream = WebModelLodSource.class.getClassLoader().getResourceAsStream(path)) {
-            if(stream == null) throw new IllegalStateException("Missing compiled LOD worker: " + path);
+        try (var stream = WebModelLodSource.class.getClassLoader().getResourceAsStream(RESOURCE)) {
+            if (stream == null) throw new IllegalStateException("Missing compiled LOD worker: " + RESOURCE);
             return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
-        } catch(IOException error) { throw new UncheckedIOException(error); }
+        } catch (IOException error) {
+            throw new UncheckedIOException(error);
+        }
     }
+
 }

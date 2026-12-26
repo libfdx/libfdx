@@ -467,6 +467,7 @@ public final class WebAppWriter {
         return firstSegment.equalsIgnoreCase("META-INF")
                 || firstSegment.equalsIgnoreCase("WEB-INF")
                 || resourcePath.equalsIgnoreCase(WebWorkerSource.RESOURCE)
+                || resourcePath.equalsIgnoreCase(WebModelLodSource.RESOURCE)
                 // TeaVM packages compiler inputs as JavaScript resources; they are not webapp runtime scripts.
                 || resourcePath.regionMatches(true, 0, TEAVM_INTERNAL_RESOURCE_PREFIX, 0,
                         TEAVM_INTERNAL_RESOURCE_PREFIX.length());

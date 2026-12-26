@@ -1,3 +1,5 @@
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+
 plugins {
     id("libfdx.java-library")
     id("libfdx.junit")
@@ -33,43 +35,20 @@ dependencies {
     testRuntimeOnly(libs.junit.launcher)
 }
 
-// A separate entry point keeps the worker free of application lifecycle and GPU state.
-val workerCompiler = sourceSets.create("workerCompiler")
-val workerLibraries = configurations.create("workerLibraries")
-dependencies {
-    add(workerCompiler.implementationConfigurationName, libs.teavm.tooling)
-    add(workerLibraries.name, libs.teavm.classlib)
-    add(workerLibraries.name, libs.teavm.jso.impl)
-}
-val workerResources = layout.buildDirectory.dir("generated/resources/preparationWorker")
-val workerInputs = files(sourceSets.main.get().output.classesDirs, sourceSets.main.get().compileClasspath, workerLibraries)
-val compilePreparationWorker = tasks.register<JavaExec>("compilePreparationWorker") {
-    description = "Compiles Java preparation worker code for embedding as an application string."
-    dependsOn(tasks.named("compileJava"), tasks.named(workerCompiler.classesTaskName))
-    classpath = workerCompiler.runtimeClasspath
-    mainClass.set("io.github.libfdx.backend.web.tooling.PreparationWorkerCompiler")
-    inputs.files(workerInputs)
-    inputs.files(workerCompiler.runtimeClasspath)
+val workerResources = layout.buildDirectory.dir("generated/resources/webWorkers")
+val compileWebWorkers = tasks.register<JavaExec>("compileWebWorkers") {
+    description = "Builds the bundled preparation and model LOD workers with WebBuilder."
+    val main = sourceSets.main.get()
+    // Include compile-only model code and TeaVM's runtime libraries without the resources being built.
+    val libraries = configurations.runtimeClasspath.get().incoming.artifactView {
+        componentFilter { it is ModuleComponentIdentifier }
+    }
+    classpath(main.output.classesDirs, main.compileClasspath, libraries.files)
+    mainClass.set("io.github.libfdx.backend.web.WebAppTool")
+    args("--workers", workerResources.get().asFile.absolutePath)
     outputs.dir(workerResources)
-    doFirst { args(workerResources.get().asFile.absolutePath, workerInputs.asPath) }
-}
-tasks.named<ProcessResources>("processResources") {
-    dependsOn(compilePreparationWorker)
-    from(workerResources)
 }
 
-// Kept separate so applications without runtime LOD do not embed the optimizer worker.
-val lodWorkerResources = layout.buildDirectory.dir("generated/resources/lodWorker")
-val compileLodWorker = tasks.register<JavaExec>("compileLodWorker") {
-    dependsOn(tasks.named("compileJava"), tasks.named(workerCompiler.classesTaskName))
-    classpath = workerCompiler.runtimeClasspath
-    mainClass.set("io.github.libfdx.backend.web.tooling.PreparationWorkerCompiler")
-    inputs.files(workerInputs, workerCompiler.runtimeClasspath)
-    outputs.dir(lodWorkerResources)
-    doFirst { args(lodWorkerResources.get().asFile.absolutePath, workerInputs.asPath,
-        "io.github.libfdx.backend.web.internal.ModelLodWorkerMain", "io/github/libfdx/backend/web/internal/lod-worker.js") }
-}
 tasks.named<ProcessResources>("processResources") {
-    dependsOn(compileLodWorker)
-    from(lodWorkerResources)
+    from(compileWebWorkers)
 }

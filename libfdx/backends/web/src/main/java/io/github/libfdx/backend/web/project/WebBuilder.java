@@ -7,6 +7,7 @@ import io.github.libfdx.backend.web.WebAsset;
 import io.github.libfdx.backend.web.WebAssets;
 import io.github.libfdx.tools.font.BitmapFontGenerator;
 import io.github.libfdx.tools.font.BitmapFontSpec;
+import org.teavm.backend.javascript.JSModuleType;
 import org.teavm.diagnostics.ProblemSeverity;
 import org.teavm.tooling.EmptyTeaVMToolLog;
 import org.teavm.tooling.TeaVMSourceFilePolicy;
@@ -479,17 +480,14 @@ public final class WebBuilder {
     }
 
     /**
-     * Returns the build.
+     * Compiles the Wasm GC application and packages its runtime and assets.
      *
-     * @return the created value
+     * @return the application output, generated files and copied assets
      */
     public WebBuildResult build() {
         Path output = requirePath(webappDirectory, "webappDirectory");
         String actualMainClass = requireText(mainClass, "mainClass");
-        List<Path> actualClasspath = normalized(classpath);
-        if (actualClasspath.isEmpty()) {
-            throw new BuilderException("Classpath is empty. Add game/framework jars or call classpathFromCurrentJvm().");
-        }
+        List<Path> actualClasspath = requireClasspath();
         List<Path> actualRuntimeClasspath = runtimeClasspath.isEmpty() ? actualClasspath : normalized(runtimeClasspath);
         List<Path> actualAssets = new ArrayList<>(normalized(assets));
         actualAssets.addAll(generateBitmapFontAssets(output.resolve("generated-assets/bitmap-fonts")));
@@ -498,8 +496,9 @@ public final class WebBuilder {
         teaVMProperties.putAll(properties);
         TeaVMAssetProperties.putInto(teaVMProperties, assetEntries);
         TeaVMAssetProperties.putRuntimeClasspath(teaVMProperties, actualRuntimeClasspath, output);
-        Set<Path> generatedFiles = compile(actualMainClass, actualClasspath, output, teaVMProperties);
+        compile(TeaVMTargetType.WEBASSEMBLY_GC, actualMainClass, actualClasspath, output, targetFileName, teaVMProperties);
         try {
+            Set<Path> generatedFiles = generatedFiles(output);
             WebAppWriter.copyWasmRuntime(output.resolve(targetFileName + "-runtime.js"), wasmRuntimeModular, obfuscated);
             List<WebAsset> copiedAssets = WebAppWriter.write(WebApp.builder()
                     .webappDirectory(output)
@@ -519,19 +518,48 @@ public final class WebBuilder {
         }
     }
 
-    private Set<Path> compile(String actualMainClass, List<Path> actualClasspath, Path output,
-            Properties teaVMProperties) {
+    /**
+     * Compiles the configured main class as a JavaScript worker without building an application shell.
+     * The web backend uses this when packaging its built-in workers. Games receive them automatically.
+     *
+     * @param outputFile destination for the worker script
+     */
+    public void buildWorker(Path outputFile) {
+        Path script = requirePath(outputFile, "outputFile");
+        if (script.getFileName() == null || Files.isDirectory(script)) {
+            throw new BuilderException("outputFile must name a worker script");
+        }
+        String workerMain = requireText(mainClass, "mainClass");
+        Properties workerProperties = new Properties();
+        workerProperties.putAll(properties);
+        compile(TeaVMTargetType.JAVASCRIPT, workerMain, requireClasspath(), script.getParent(),
+                script.getFileName().toString(), workerProperties);
+    }
+
+    private List<Path> requireClasspath() {
+        if (classpath.isEmpty()) {
+            throw new BuilderException("Classpath is empty. Add game/framework jars or call classpathFromCurrentJvm().");
+        }
+        return normalized(classpath);
+    }
+
+    private void compile(TeaVMTargetType target, String actualMainClass, List<Path> actualClasspath,
+            Path output, String fileName, Properties teaVMProperties) {
         TeaVMToolLog actualLog = log != null ? log : new EmptyTeaVMToolLog();
         BuildStrategy strategy = new InProcessBuildStrategy();
         strategy.init();
         strategy.setLog(actualLog);
-        strategy.setTargetType(TeaVMTargetType.WEBASSEMBLY_GC);
+        strategy.setTargetType(target);
+        if (target == TeaVMTargetType.JAVASCRIPT) {
+            // The browser starts a classic worker and calls its exported main function.
+            strategy.setJsModuleType(JSModuleType.UMD);
+        }
         strategy.setMainClass(actualMainClass);
         if (entryPointName != null) {
             strategy.setEntryPointName(entryPointName);
         }
         strategy.setClassPathEntries(actualClasspath.stream().map(Path::toString).toList());
-        strategy.setTargetFileName(targetFileName);
+        strategy.setTargetFileName(fileName);
         strategy.setTargetDirectory(output.toString());
         strategy.setOptimizationLevel(optimization.teaVMOptimizationLevel());
         strategy.setObfuscated(obfuscated);
@@ -552,6 +580,7 @@ public final class WebBuilder {
         strategy.setAsyncEnabled(asyncEnabled);
         String failureMessage = "TeaVM web build failed for " + actualMainClass;
         try {
+            Files.createDirectories(output);
             BuildResult result = strategy.build();
             int errorCount = 0;
             for (RenderedProblem problem : result.getProblems()) {
@@ -567,11 +596,10 @@ public final class WebBuilder {
                 throw new BuilderException(failureMessage + ": TeaVM reported "
                         + errorCount + " severe problem(s)");
             }
-            return generatedFiles(output);
         } catch (BuildException error) {
             throw new BuilderException(failureMessage, error);
         } catch (IOException error) {
-            throw new BuilderException("Could not inspect TeaVM output in " + output, error);
+            throw new BuilderException("Could not create TeaVM output directory " + output, error);
         }
     }
 

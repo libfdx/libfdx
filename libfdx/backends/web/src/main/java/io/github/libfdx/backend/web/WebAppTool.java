@@ -1,5 +1,9 @@
 package io.github.libfdx.backend.web;
 
+import io.github.libfdx.backend.web.internal.ModelLodWorkerMain;
+import io.github.libfdx.backend.web.internal.PreparationWorkerMain;
+import io.github.libfdx.backend.web.project.TeaVMOptimization;
+import io.github.libfdx.backend.web.project.WebBuilder;
 import java.io.IOException;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
@@ -10,7 +14,7 @@ import java.util.List;
 import java.util.Properties;
 
 /**
- * Command-line entry point used by build integrations to generate a web application shell.
+ * Command-line entry point for the web backend build and application packaging.
  *
  * @author xpenatan
  */
@@ -19,12 +23,23 @@ public final class WebAppTool {
     }
 
     /**
-     * Generates the web application described by the versioned request file.
+     * Builds the backend's bundled workers or generates a web application shell.
      *
-     * @param args the request-file path
+     * @param args the request-file path, or {@code --workers} and the backend resource directory
      * @throws IOException if the request or generated files cannot be read or written
      */
     public static void main(String[] args) throws IOException {
+        if (args.length == 2 && "--workers".equals(args[0])) {
+            Path resources = Path.of(args[1]);
+            WebBuilder builder = WebBuilder.create().classpathFromCurrentJvm()
+                    .optimization(TeaVMOptimization.NONE).asyncEnabled(false);
+            builder.mainClass(PreparationWorkerMain.class.getName())
+                    .buildWorker(resources.resolve(WebWorkerSource.RESOURCE));
+            // Keep the optimizer out of games that do not use runtime LOD.
+            builder.mainClass(ModelLodWorkerMain.class.getName())
+                    .buildWorker(resources.resolve(WebModelLodSource.RESOURCE));
+            return;
+        }
         Properties request = loadRequest(args);
         if (!"true".equals(required(request, "wasm"))) {
             throw new IllegalArgumentException("Unsupported web target. Migrate the project to libfdx { web { ... } }.");

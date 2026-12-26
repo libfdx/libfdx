@@ -21,7 +21,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 final class WebAppWriterTest {
-    private static final String WORKER_RESOURCE = "io/github/libfdx/backend/web/internal/worker.js";
     private static final byte[] WORKER_PAYLOAD = "/* bundled worker fixture */".getBytes(StandardCharsets.UTF_8);
     @TempDir
     Path temporaryDirectory;
@@ -196,6 +195,8 @@ final class WebAppWriterTest {
         LinkedHashMap<String, byte[]> entries = new LinkedHashMap<>();
         entries.put("plugin/bootstrap.js", javascript);
         entries.put("plugin/native/runtime.wasm", webAssembly);
+        entries.put(WebWorkerSource.RESOURCE, WORKER_PAYLOAD);
+        entries.put(WebModelLodSource.RESOURCE, WORKER_PAYLOAD);
         entries.put("plugin/bootstrap.js.map", javascript);
         entries.put("META-INF/build.js", javascript);
         entries.put("WEB-INF/server.wasm", webAssembly);
@@ -207,6 +208,8 @@ final class WebAppWriterTest {
 
         assertArrayEquals(javascript, Files.readAllBytes(webapp.resolve("scripts/plugin/bootstrap.js")));
         assertArrayEquals(webAssembly, Files.readAllBytes(webapp.resolve("scripts/plugin/native/runtime.wasm")));
+        assertFalse(Files.exists(webapp.resolve("scripts").resolve(WebWorkerSource.RESOURCE)));
+        assertFalse(Files.exists(webapp.resolve("scripts").resolve(WebModelLodSource.RESOURCE)));
         assertFalse(Files.exists(webapp.resolve("scripts/plugin/bootstrap.js.map")));
         assertFalse(Files.exists(webapp.resolve("scripts/META-INF/build.js")));
         assertFalse(Files.exists(webapp.resolve("scripts/WEB-INF/server.wasm")));
@@ -214,9 +217,21 @@ final class WebAppWriterTest {
     }
 
     @Test
-    void keepsWorkerCompilerInputOutOfThePageAndDeployment() throws Exception {
+    void bundlesPreparationAndModelLodWorkersSeparately() {
+        String preparation = WebWorkerSource.source();
+        String lod = WebModelLodSource.source();
+        assertTrue(preparation.contains("libfdx-assets"));
+        assertTrue(preparation.contains("libfdx-pbr"));
+        assertTrue(preparation.contains("libfdx-shader"));
+        assertFalse(lod.isBlank());
+        assertFalse(lod.contains("libfdx-assets"));
+    }
+
+    @Test
+    void keepsBundledWorkersOutOfThePageAndDeployment() throws Exception {
         LinkedHashMap<String, byte[]> entries = new LinkedHashMap<>();
-        entries.put(WORKER_RESOURCE, WORKER_PAYLOAD);
+        entries.put(WebWorkerSource.RESOURCE, WORKER_PAYLOAD);
+        entries.put(WebModelLodSource.RESOURCE, WORKER_PAYLOAD);
         entries.put("embedded/admin-tool.js", "internal".getBytes(StandardCharsets.UTF_8));
         Path jar = createJar("javascript-only.jar", entries);
         Path webapp = temporaryDirectory.resolve("webapp");
@@ -231,7 +246,8 @@ final class WebAppWriterTest {
     void excludesDirectoryWorkerAndRemovesStaleDeploymentScripts() throws Exception {
         Path runtime = temporaryDirectory.resolve("runtime");
         Path webapp = temporaryDirectory.resolve("webapp");
-        write(runtime.resolve(WORKER_RESOURCE), WORKER_PAYLOAD);
+        write(runtime.resolve(WebWorkerSource.RESOURCE), WORKER_PAYLOAD);
+        write(runtime.resolve(WebModelLodSource.RESOURCE), WORKER_PAYLOAD);
         write(webapp.resolve("scripts/fdx-loader.js"), WORKER_PAYLOAD);
         write(webapp.resolve("scripts/libfdx-asset-worker.js"), WORKER_PAYLOAD);
         write(webapp.resolve("scripts/libfdx-pbr-worker.js"), WORKER_PAYLOAD);
@@ -241,11 +257,12 @@ final class WebAppWriterTest {
     }
 
     @Test
-    void startupPackagingDoesNotRequireWorkerCompilerInputs() throws Exception {
+    void startupPackagingDoesNotRequireWorkerScripts() throws Exception {
         Path webapp = temporaryDirectory.resolve("webapp");
         WebAppWriter.write(WebApp.builder().webappDirectory(webapp).build());
         assertDirectStartup(webapp);
     }
+
     private static void assertDirectStartup(Path webapp) throws IOException {
         String html = Files.readString(webapp.resolve("index.html"));
         assertFalse(Files.exists(webapp.resolve("scripts/fdx-loader.js")));

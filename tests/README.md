@@ -169,6 +169,10 @@ when supported. It checks a batch, a single stream, a single instance after
 a pipeline switch, and the clear color. A missing draw fails the case even
 when the driver reports no error.
 
+Run `:tests:platform:web:validate_web_workers` to verify automatic worker use during
+glTF loading, image decoding, mipmaps, PBR and shader preparation, including fallback
+and disposal on WebGL and WebGPU.
+
 Run `:tests:platform:web:validate_web_loading` in isolation to check input response,
 frame gaps and worker cleanup while loading 12 models concurrently on both renderers.
 
