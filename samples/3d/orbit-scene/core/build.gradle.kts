@@ -15,7 +15,3 @@ dependencies {
     api(project(":libfdx:framework:application"))
     implementation(project(":libfdx:framework:g3d"))
 }
-
-tasks.processResources {
-    from(layout.projectDirectory.dir("../assets"))
-}

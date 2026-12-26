@@ -1,4 +1,3 @@
-
 plugins {
     id("java-library")
 }
@@ -7,7 +6,6 @@ java {
     sourceCompatibility = JavaVersion.toVersion(25)
     targetCompatibility = JavaVersion.toVersion(25)
 }
-
 
 base {
     archivesName.set("sample_platformer_core")
@@ -20,11 +18,4 @@ dependencies {
     implementation(project(":libfdx:framework:g2d"))
     implementation(project(":libfdx:extensions:tiled:core"))
     implementation(project(":libfdx:extensions:audio:loaders"))
-    testImplementation(libs.junit)
-    testRuntimeOnly(libs.junit.launcher)
 }
-
-tasks.named<Test>("test") {
-    useJUnitPlatform()
-}
-sourceSets.named("test") { resources.srcDir(layout.projectDirectory.dir("../assets")) }

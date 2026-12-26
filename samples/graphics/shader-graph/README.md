@@ -99,11 +99,10 @@ To change the lava speed, select the `cycles_per_second` Float constant and choo
 
 Drag from an output to an input to connect nodes. **Fit** frames the graph. The preview updates after shader edits and keeps the last working result after a failed compilation. **Save** stores the graph and node layout. **Save with compiled cache** also embeds portable WGSL that the standalone application can reuse on any graphics provider.
 
-## Regenerate and verify
+## Regenerate the graphs
 
-The generation task writes all three Java-authored graphs under the core module’s `build/generated-shader-graphs` directory. The verification task checks file/Java parity for both portable shader profiles, exercises the compiled cache, runs the editor tests, and opens a finite WGPU editor session.
+The generation task writes all three Java-authored graphs under the core module’s `build/generated-shader-graphs` directory.
 
 ```powershell
 .\gradlew.bat :samples:graphics:shader-graph:core:shader_graph_sample_generate_asset
-.\gradlew.bat :samples:graphics:shader-graph:platform:desktop:shader_graph_sample_verify_reload
 ```

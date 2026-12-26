@@ -15,10 +15,15 @@ the concurrency, failure, offset and disposal contracts.
 | Provider path | Bounded behavior |
 | --- | --- |
 | Default filesystem disk files | Synchronous reads, known length, forward/backward offsets. Backward seeks reopen the stream. |
-| Default packaged/classpath streams | Sequential reads, potentially unknown length; arbitrary offsets fail. |
+| Desktop JVM classpath files and JAR entries | Backward seeks reopen the same resource. Skipping through compressed data can require decompression. |
+| Other classpath streams | Sequential reads with potentially unknown length unless the resolver supplies a reopenable stream. |
 | Browser preloaded/writable assets | Bounded copies from existing encoded storage; no additional whole-file copy. The existing preload still consumes memory. |
 | Browser deferred HTTP files | Asynchronous byte ranges, known length after the opening probe, seekable; one request in flight. |
 | Other file providers | Optional; the default fails explicitly instead of buffering the entire file. |
+
+The default filesystem looks for internal files in `assets/`, then the local
+root, then the classpath. Applications can register extra roots with
+`DefaultFileSystem.addInternalRoot`.
 
 For streaming on web, configure `WebApplicationConfig.deferAssets("music/")` or
 exact filenames. Files remain packaged and discoverable in the manifest, while

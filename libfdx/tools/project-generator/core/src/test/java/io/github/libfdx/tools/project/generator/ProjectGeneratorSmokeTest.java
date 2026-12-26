@@ -127,6 +127,7 @@ public final class ProjectGeneratorSmokeTest {
                         .contains("version(\"libfdx\", providers.gradleProperty(\"libfdxVersion\").get())"),
                 "catalog and plugin are not driven by the same version property");
         String catalog = project.file("gradle/libs.versions.toml").textContent();
+        require(!catalog.contains("junit"), "generated application catalog contains JUnit");
         require(catalog.contains("libfdx = \"" + generator.libfdxVersion() + "\""),
                 "catalog version does not match the generator");
         require(catalog.contains("libfdx-application = { module = \"io.github.libfdx:application\", "
@@ -147,7 +148,11 @@ public final class ProjectGeneratorSmokeTest {
                     .platforms(sample.platforms().toArray(new ProjectPlatform[0]))
                     .build()).project();
             for (GeneratedFile file : exported.files()) {
+                require(!file.path().contains("/src/test/"),
+                        sample.id() + " still exports test sources in " + file.path());
                 if (file.path().endsWith("build.gradle.kts")) {
+                    require(!file.textContent().contains("libs.junit"),
+                            sample.id() + "/" + file.path() + " still depends on JUnit");
                     require(!file.textContent().contains("project(\":libfdx:"),
                             sample.id() + "/" + file.path() + " still references a libFDX checkout project");
                 }

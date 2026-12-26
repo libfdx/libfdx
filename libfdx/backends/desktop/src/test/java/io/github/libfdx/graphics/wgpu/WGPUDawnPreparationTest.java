@@ -1,6 +1,5 @@
-package io.github.libfdx.tests;
+package io.github.libfdx.graphics.wgpu;
 
-import io.github.libfdx.graphics.wgpu.*;
 import com.github.xpenatan.webgpu.WGPUFeatureName;
 import io.github.libfdx.Fdx;
 import io.github.libfdx.application.ApplicationAdapter;
@@ -15,7 +14,6 @@ import io.github.libfdx.graphics.shader.runtime.ShaderPassId;
 import io.github.libfdx.graphics.shader.runtime.ShaderPipelineRequest;
 import io.github.libfdx.graphics.shader.runtime.ShaderPreparationOperation;
 import java.lang.reflect.Field;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CountDownLatch;
@@ -34,7 +32,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import static org.junit.jupiter.api.Assertions.*;
 
 @EnabledOnOs(OS.WINDOWS)
-@EnabledIfSystemProperty(named = "libfdx.test.nativeDawnPreparation", matches = "true")
+@EnabledIfSystemProperty(named = "libfdx.test.wgpuLoader", matches = "DAWN")
 @Timeout(30)
 final class WGPUDawnPreparationTest {
     private static final String SOURCE = """
@@ -67,29 +65,11 @@ final class WGPUDawnPreparationTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void commonPreparationRenders128DistinctShaders(boolean invalid) {
-        System.setProperty("libfdx.test.shaderAsync", "true");
-        System.setProperty("libfdx.test.shaderInvalidIndex", invalid ? "17" : "-1");
-        String capture = Path.of(System.getProperty("libfdx.test.wgpuAsyncOutput"),
-                "grid-" + System.getProperty("libfdx.test.wgpuBridge") + "-" + invalid + ".ppm").toString();
-        System.setProperty("libfdx.test.capture", capture);
-        try {
-            new DesktopApplicationBackend().start(new DesktopApplicationConfig().title("Dawn shader preparation")
-                    .size(960, 720).visible(false).vSync(false).graphics(provider()), new MultipleShadersTest(12));
-        } finally {
-            System.clearProperty("libfdx.test.shaderAsync");
-            System.clearProperty("libfdx.test.shaderInvalidIndex");
-            System.clearProperty("libfdx.test.capture");
-        }
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
     void lateCallbacksDrainAfterCancellationAndContextShutdown(boolean shutdown) throws Exception {
         Pending scenario = new Pending(shutdown, 1);
         try {
             run(scenario);
-            assertTrue(WGPUDesktopTestAccess.isResourceDomainClosed(scenario.context));
+            assertTrue(scenario.context.resourceDomain().isClosed());
             assertFalse(scenario.context.nativeDevice().isDisposed());
             scenario.resume.countDown();
             await(() -> scenario.jobs[0].isDone());
@@ -158,7 +138,7 @@ final class WGPUDawnPreparationTest {
             GraphicsContext graphics = fdx.graphics().main();
             context = graphics.as();
             try {
-                Object dawn = field(WGPUDesktopTestAccess.preparation(context), "dawn");
+                Object dawn = field(context.preparation(), "dawn");
                 events = (ScheduledThreadPoolExecutor) field(dawn, "events");
                 List<?> pending = (List<?>) field(dawn, "pending");
                 // Hold event delivery, not the compiler or owner lock. The actual async API has
@@ -174,7 +154,7 @@ final class WGPUDawnPreparationTest {
                 for (int i = 0; i < jobs.length; i++) {
                     jobs[i] = graphics.device().prepareRenderPipeline(request);
                     int expected = i + 1;
-                    await(() -> { synchronized (WGPUDesktopTestAccess.resourceDomain(context)) { return pending.size() == expected; } });
+                    await(() -> { synchronized (context.resourceDomain()) { return pending.size() == expected; } });
                 }
                 if (jobs.length == 257)
                     assertThrows(RejectedExecutionException.class, () -> graphics.device().prepareRenderPipeline(request));

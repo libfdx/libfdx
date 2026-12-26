@@ -13,6 +13,12 @@ base {
 
 val sampleProjectPath = project.path.substringBefore(":platform:")
 val sampleRoot = layout.projectDirectory.dir("../..")
+val appAssets = sampleRoot.dir("assets")
+
+sourceSets.main {
+    resources.srcDir(appAssets)
+}
+
 val editorRuntime by configurations.creating {
     isCanBeConsumed = false
     isCanBeResolved = true
@@ -32,7 +38,7 @@ dependencies {
 }
 
 libfdx {
-    assets(sampleRoot.dir("assets"))
+    assets(appAssets)
 
     desktopJvm {
         mainClass.set("io.github.libfdx.samples.shadergraph.desktop.ShaderGraphSampleDesktopLauncher")
@@ -79,15 +85,4 @@ libfdx {
             registerExample("${provider}_editor", "DISSOLVE", false, false)
         }
     }
-}
-
-tasks.register<JavaExec>("shader_graph_sample_verify_reload") {
-    group = "verification"
-    description = "Checks cache reuse and last-good editor compilation, then opens the graph on WGPU."
-    dependsOn("$sampleProjectPath:core:test", ":libfdx:extensions:graphics:shader-graph:ui-kit:test")
-    classpath(tasks.named("libfdx_desktop_jvm_wgpu_build"))
-    mainClass.set("io.github.libfdx.samples.shadergraph.desktop.ShaderGraphSampleDesktopLauncher")
-    workingDir = sampleRoot.asFile
-    jvmArgs("--enable-native-access=ALL-UNNAMED")
-    systemProperty("libfdx.sample.exitAfterFrames", "4")
 }

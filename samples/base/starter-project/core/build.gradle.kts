@@ -15,9 +15,3 @@ dependencies {
     api(project(":libfdx:framework:application"))
     implementation(project(":libfdx:framework:g2d"))
 }
-
-val sampleRoot = layout.projectDirectory.dir("..")
-
-tasks.processResources {
-    from(sampleRoot.dir("assets"))
-}

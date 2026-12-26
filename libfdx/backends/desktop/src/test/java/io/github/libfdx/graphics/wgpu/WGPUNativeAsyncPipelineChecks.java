@@ -29,7 +29,7 @@ import javax.imageio.ImageIO;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Test-only native WebGPU setup for the async pipeline assertions. */
-public final class WGPUNativeAsyncPipelineChecks {
+final class WGPUNativeAsyncPipelineChecks {
     private static final String SOURCE = """
             @vertex fn vertexMain(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
                 let p = array<vec2f, 3>(vec2f(-.8, -.8), vec2f(.8, -.8), vec2f(0, .8));
@@ -39,7 +39,7 @@ public final class WGPUNativeAsyncPipelineChecks {
             @compute @workgroup_size(1) fn computeMain() {}
             """;
 
-    public static void verify(WGPUBackend backend) {
+    static void verify(WGPUBackend backend) {
         WGPULoaderBackend loader = WGPULoaderBackend.valueOf(System.getProperty("libfdx.test.wgpuLoader", "DAWN"));
         Scenario scenario = new Scenario(loader, backend);
         WGPUProvider provider = new WGPUProvider();

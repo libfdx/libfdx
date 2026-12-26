@@ -1,4 +1,4 @@
-package io.github.libfdx.tests;
+package io.github.libfdx.graphics.wgpu;
 
 import io.github.libfdx.Fdx;
 import io.github.libfdx.application.Application;
@@ -32,7 +32,6 @@ import io.github.libfdx.graphics.shader.target.artifact.ShaderStageArtifact;
 import io.github.libfdx.graphics.shader.target.artifact.ShaderTargetArtifact;
 import io.github.libfdx.graphics.shader.target.binding.ShaderTranslatedInterface;
 import io.github.libfdx.graphics.shader.target.verification.ShaderTargetVerification;
-import io.github.libfdx.graphics.wgpu.*;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.ServiceLoader;
@@ -45,14 +44,12 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import java.util.stream.Stream;
-import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Native JNI/FFM checks: concurrent driver rejection, unpublished outputs and retained teardown. */
 @EnabledOnOs(OS.WINDOWS)
-@EnabledIfSystemProperty(named = "libfdx.test.nativeWgpuPreparation", matches = "true")
 @Timeout(25)
 final class WGPUPreparationTest {
     private static final String SHADER = """
@@ -87,7 +84,7 @@ final class WGPUPreparationTest {
         Teardown scenario = new Teardown(false);
         try {
             run(scenario, 2, backend);
-            assertTrue(WGPUDesktopTestAccess.isResourceDomainClosed(scenario.nativeContext));
+            assertTrue(scenario.nativeContext.resourceDomain().isClosed());
             assertFalse(scenario.nativeContext.nativeDevice().isDisposed(), "Device died while source still runs");
             assertFalse(scenario.held.isDone());
             assertThrows(CancellationException.class, scenario.completed::finish);
@@ -148,7 +145,7 @@ final class WGPUPreparationTest {
                 .size(128, 128).visible(false).vSync(false).graphics(provider), scenario);
     }
 
-    private static boolean dawn() { return Boolean.getBoolean("libfdx.test.nativeDawnPreparation"); }
+    private static boolean dawn() { return "DAWN".equals(System.getProperty("libfdx.test.wgpuLoader")); }
 
     private static Stream<WGPUBackend> backends() {
         return dawn() ? Stream.of(WGPUBackend.D3D12) : Stream.of(WGPUBackend.VULKAN, WGPUBackend.D3D12);
@@ -327,7 +324,8 @@ final class WGPUPreparationTest {
                 if (job == null || !job.isDone()) continue;
                 ShaderPreparedResult result = job.finish();
                 try {
-                    var bindings = WGPUDesktopTestAccess.resourceBindings(result.pass().pipeline());
+                    WGPURenderPipelineHandle pipeline = result.pass().pipeline().as();
+                    var bindings = pipeline.resourceBindings();
                     assertEquals(1, bindings.uniformBufferCount());
                     assertEquals(1, bindings.sampledTextureCount());
                     assertEquals(1, bindings.samplerCount());

@@ -33,6 +33,11 @@ base {
 
 val sampleProjectPath = project.path.substringBefore(":platform:")
 val sampleRoot = layout.projectDirectory.dir("../..")
+val appAssets = sampleRoot.dir("assets")
+
+sourceSets.main {
+    resources.srcDir(appAssets)
+}
 
 dependencies {
     implementation(project("$sampleProjectPath:core"))
@@ -48,7 +53,7 @@ dependencies {
 }
 
 libfdx {
-    assets(sampleRoot.dir("assets"))
+    assets(appAssets)
 
     desktopJvm {
         mainClass.set("io.github.libfdx.samples.starter.desktop.StarterProjectDesktopLauncher")

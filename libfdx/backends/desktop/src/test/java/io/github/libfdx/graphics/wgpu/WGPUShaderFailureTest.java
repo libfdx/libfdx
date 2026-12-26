@@ -1,4 +1,4 @@
-package io.github.libfdx.tests;
+package io.github.libfdx.graphics.wgpu;
 
 import io.github.libfdx.Fdx;
 import io.github.libfdx.application.Application;
@@ -22,9 +22,6 @@ import io.github.libfdx.graphics.shader.target.artifact.ShaderStageArtifact;
 import io.github.libfdx.graphics.shader.target.artifact.ShaderTargetArtifact;
 import io.github.libfdx.graphics.shader.target.binding.ShaderTranslatedInterface;
 import io.github.libfdx.graphics.shader.target.verification.ShaderTargetVerification;
-import io.github.libfdx.graphics.wgpu.WGPUBackend;
-import io.github.libfdx.graphics.wgpu.WGPUContext;
-import io.github.libfdx.graphics.wgpu.WGPUProvider;
 import java.awt.image.BufferedImage;
 import java.nio.ByteBuffer;
 import java.nio.file.Files;
@@ -39,7 +36,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Opt-in native JNI/FFM regression; deliberately reaches wgpu-native validation rather than Tint. */
 @EnabledOnOs(OS.WINDOWS)
-@EnabledIfSystemProperty(named = "libfdx.test.nativeWgpuShaderFailure", matches = "true")
+@EnabledIfSystemProperty(named = "libfdx.test.wgpuLoader", matches = "WGPU")
 @Timeout(30)
 final class WGPUShaderFailureTest extends ApplicationAdapter {
     private static final int SIZE = 128;

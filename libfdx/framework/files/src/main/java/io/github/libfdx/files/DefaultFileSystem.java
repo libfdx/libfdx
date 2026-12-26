@@ -47,7 +47,6 @@ public final class DefaultFileSystem implements FileSystem {
         this.externalRoot = externalRoot != null ? externalRoot : this.localRoot;
         this.cacheRoot = cacheRoot != null ? cacheRoot : new File(System.getProperty("java.io.tmpdir"));
         addInternalRoot(new File("assets"));
-        addInternalRoot(new File("tests/assets"));
         addInternalRoot(this.localRoot);
     }
 
@@ -199,6 +198,9 @@ public final class DefaultFileSystem implements FileSystem {
             FileDataSource.validateLimit(maximum);
             InputStream input = openForRead(handle);
             if (input == null) { throw new FdxException("File not found: " + handle.path()); }
+            if (input instanceof ClasspathResourceResolver.ReopenableStream resource) {
+                return FdxFuture.completed(new StreamFileDataSource(input, resource::reopen, resource.length(), maximum));
+            }
             File file = handle.location == FileLocation.CLASSPATH ? null : resolveFile(handle);
             boolean seekable = file != null && file.isFile() && input instanceof FileInputStream;
             return FdxFuture.completed(new StreamFileDataSource(input,

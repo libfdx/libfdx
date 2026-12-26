@@ -1,4 +1,5 @@
 import org.gradle.api.tasks.testing.Test
+import org.gradle.api.attributes.java.TargetJvmVersion
 
 plugins {
     id("libfdx.java-library")
@@ -13,6 +14,21 @@ val lwjglNativeClassifiers = arrayOf(
     "natives-macos",
     "natives-macos-arm64"
 )
+
+// Each native test JVM must load exactly one WebGPU bridge and one native library.
+fun nativeTestRuntime(name: String) = configurations.create(name) {
+    isCanBeConsumed = false
+    attributes {
+        attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_RUNTIME))
+        attribute(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 25)
+    }
+}
+
+val wgpuFfm = nativeTestRuntime("wgpuFfm")
+val wgpuJni = nativeTestRuntime("wgpuJni")
+val dawnFfm = nativeTestRuntime("dawnFfm")
+val dawnJni = nativeTestRuntime("dawnJni")
+val localWebGpu = gradle.includedBuilds.find { it.name == "jWebGPU" }?.projectDir
 
 dependencies {
     api(project(":libfdx:framework:fdx:core"))
@@ -36,9 +52,25 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(project(":libfdx:framework:providers:graphics:d3d12:core"))
+    testImplementation(project(":libfdx:framework:providers:graphics:wgpu:core"))
     testRuntimeOnly(libs.junit.launcher)
     testImplementation(libs.lwjgl.opengl)
     testImplementation(libs.lwjgl.vulkan)
+
+    wgpuFfm(project(":libfdx:framework:providers:graphics:wgpu:platform:desktop_ffm"))
+    wgpuJni(project(":libfdx:framework:providers:graphics:wgpu:platform:desktop_jni"))
+
+    // The normal desktop runtime brings wgpu-native. Dawn uses the same bridge classes.
+    dawnFfm(project(":libfdx:framework:providers:graphics:wgpu:platform:desktop_ffm")) { isTransitive = false }
+    dawnFfm(libs.jwebgpu.ffm)
+    dawnFfm(variantOf(libs.jwebgpu.ffm) { classifier("windows-x86_64-dawn") })
+    dawnJni(project(":libfdx:framework:providers:graphics:wgpu:platform:desktop_jni")) { isTransitive = false }
+    dawnJni(libs.jwebgpu.jni)
+    dawnJni(variantOf(libs.jwebgpu.jni) { classifier("windows-x86_64-dawn") })
+    if (localWebGpu != null) {
+        dawnFfm(fileTree(localWebGpu.resolve("webgpu/bindings/ffm/build/classifiers")) { include("*windows-x86_64-dawn.jar") })
+        dawnJni(fileTree(localWebGpu.resolve("webgpu/bindings/jni/build/classifiers")) { include("*windows-x86_64-dawn.jar") })
+    }
 
     lwjglNativeClassifiers.forEach { classifier ->
         api("org.lwjgl:lwjgl:$lwjglVersion:$classifier")
@@ -58,11 +90,46 @@ fun Test.enableNativeLifecycle() {
 }
 
 tasks.test {
+    exclude("io/github/libfdx/graphics/wgpu/**")
     val includeNative = providers.systemProperty(nativeLifecycleProperty).orNull == "true"
     useJUnitPlatform {
         if (!includeNative) excludeTags(nativeLifecycleTag)
     }
     if (includeNative) enableNativeLifecycle()
+}
+
+fun Test.webGpuNativeTests(runtime: Configuration, bridge: String, loader: String) {
+    group = "verification"
+    description = "Runs Windows WebGPU driver tests with $loader over $bridge."
+    val tests = sourceSets.test.get()
+    testClassesDirs = tests.output.classesDirs
+    classpath = tests.runtimeClasspath + runtime
+    useJUnitPlatform()
+    include("io/github/libfdx/graphics/wgpu/*Test.class")
+    systemProperty("libfdx.test.wgpuBridge", bridge)
+    systemProperty("libfdx.test.wgpuLoader", loader)
+    val output = layout.buildDirectory.dir("reports/$name").get().asFile
+    systemProperty("libfdx.test.wgpuAsyncOutput", output)
+    systemProperty("libfdx.test.wgpuFailureOutput", output)
+    jvmArgs("--enable-native-access=ALL-UNNAMED")
+    if (bridge == "jni") jvmArgs("-Xcheck:jni")
+    doNotTrackState("Driver and device state can change between runs.")
+}
+
+tasks.register<Test>("test_desktop_wgpu_ffm") {
+    webGpuNativeTests(wgpuFfm, "ffm", "WGPU")
+}
+
+tasks.register<Test>("test_desktop_wgpu_jni") {
+    webGpuNativeTests(wgpuJni, "jni", "WGPU")
+}
+
+tasks.register<Test>("test_desktop_dawn_ffm") {
+    webGpuNativeTests(dawnFfm, "ffm", "DAWN")
+}
+
+tasks.register<Test>("test_desktop_dawn_jni") {
+    webGpuNativeTests(dawnJni, "jni", "DAWN")
 }
 
 tasks.register<Test>("test_desktop_native_lifecycle") {

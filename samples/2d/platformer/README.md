@@ -58,8 +58,4 @@ The [packed atlases](assets/levels/atlases) store the sprite artwork. Each atlas
 
 `PlatformerLevel` reads each map into the fixed-step simulation. `PlatformerApplication` manages the trail’s asset scope, input router and audio mixer. `PlatformerHud` uses UI Kit for menus, touch controls and the results card. The illustrated assets and synthesized audio use the repository license.
 
-Run the sample tests from the repository root.
-
-```powershell
-.\gradlew.bat :samples:2d:platformer:core:test
-```
+The desktop JAR includes the contents of [assets](assets/) as application resources. Android and web builds use the same folder.

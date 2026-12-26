@@ -20,6 +20,10 @@ double-click (or double-tap) to open it. Clear restores the full list.
 
 ## Adding a test
 
+Keep JUnit tests in the library module that owns the behavior. The chooser and
+samples are runnable applications. The chooser uses the shared [assets](assets/)
+folder for its platform builds, including the desktop JAR.
+
 Use `io.github.libfdx.tests` for the executable class. Keep dedicated helpers
 under `io.github.libfdx.tests.utils.<lowercase-test-class>`. For example,
 `UiKitTest` uses `io.github.libfdx.tests.utils.uikittest`. See the
@@ -93,6 +97,17 @@ The standalone desktop C++ launchers have no capture job here.
 Projects with complex shaders need additional fixtures that exercise them.
 
 ## Windows
+
+### WebGPU driver checks
+
+The desktop backend runs its WebGPU checks in separate JVMs so each one
+loads a single native library and binding. Run the task for the combination
+you want to check from the repository root.
+
+| Driver | FFM | JNI |
+| --- | --- | --- |
+| wgpu-native | `./gradlew :libfdx:backends:desktop:test_desktop_wgpu_ffm` | `./gradlew :libfdx:backends:desktop:test_desktop_wgpu_jni` |
+| Dawn | `./gradlew :libfdx:backends:desktop:test_desktop_dawn_ffm` | `./gradlew :libfdx:backends:desktop:test_desktop_dawn_jni` |
 
 ### Complete platform matrices
 

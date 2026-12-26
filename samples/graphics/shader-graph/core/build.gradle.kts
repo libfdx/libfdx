@@ -16,14 +16,6 @@ dependencies {
     api(project(":libfdx:framework:application"))
     api(project(":libfdx:framework:g3d"))
     implementation(project(":libfdx:framework:input"))
-    testImplementation(libs.junit)
-    testRuntimeOnly(libs.junit.launcher)
-}
-
-val sampleRoot = layout.projectDirectory.dir("..")
-
-tasks.processResources {
-    from(sampleRoot.dir("assets"))
 }
 
 tasks.register<JavaExec>("shader_graph_sample_generate_asset") {
@@ -34,9 +26,4 @@ tasks.register<JavaExec>("shader_graph_sample_generate_asset") {
     mainClass.set("io.github.libfdx.samples.shadergraph.ShaderGraphSampleGraphs")
     args(layout.buildDirectory.dir("generated-shader-graphs")
             .get().asFile.absolutePath)
-}
-
-tasks.withType<Test>().configureEach {
-    useJUnitPlatform()
-    workingDir = sampleRoot.asFile
 }

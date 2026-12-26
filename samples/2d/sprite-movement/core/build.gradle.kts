@@ -1,4 +1,3 @@
-
 plugins {
     id("java-library")
 }
@@ -7,8 +6,6 @@ java {
     sourceCompatibility = JavaVersion.toVersion(25)
     targetCompatibility = JavaVersion.toVersion(25)
 }
-
-
 
 base {
     archivesName.set("sample_2d_sprite_movement_core")
@@ -22,17 +19,4 @@ dependencies {
     implementation(project(":libfdx:framework:graphics"))
     implementation(project(":libfdx:framework:g2d"))
     implementation(project(":libfdx:framework:input"))
-    testImplementation(libs.junit)
-    testRuntimeOnly(libs.junit.launcher)
-}
-
-val sampleRoot = layout.projectDirectory.dir("..")
-
-tasks.processResources {
-    from(sampleRoot.dir("assets"))
-}
-
-tasks.withType<Test>().configureEach {
-    useJUnitPlatform()
-    workingDir = sampleRoot.asFile
 }

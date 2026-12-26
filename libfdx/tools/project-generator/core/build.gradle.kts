@@ -197,7 +197,9 @@ val generateBundledSamples = tasks.register("generate_bundled_project_samples") 
         val catalogText = rootProject.layout.projectDirectory
             .file("gradle/libs.versions.toml")
             .asFile
-            .readText()
+            .readLines()
+            .filterNot { it.startsWith("junit =") || it.startsWith("junit-") }
+            .joinToString("\n", postfix = "\n")
             .replaceFirst("[versions]", "[versions]\nlibfdx = \"$bundledLibfdxVersion\"")
             .replaceFirst("[libraries]", "[libraries]\n$publishedAliases")
 

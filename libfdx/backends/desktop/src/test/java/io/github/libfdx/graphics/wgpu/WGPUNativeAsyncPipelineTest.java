@@ -1,10 +1,7 @@
-package io.github.libfdx.tests;
+package io.github.libfdx.graphics.wgpu;
 
-import io.github.libfdx.graphics.wgpu.WGPUBackend;
-import io.github.libfdx.graphics.wgpu.WGPUNativeAsyncPipelineChecks;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -12,7 +9,6 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 /** Exercises native async entry points with each loader in a separate JVM. */
 @EnabledOnOs(OS.WINDOWS)
-@EnabledIfSystemProperty(named = "libfdx.test.nativeWgpuAsync", matches = "true")
 @Timeout(25)
 final class WGPUNativeAsyncPipelineTest {
     @ParameterizedTest

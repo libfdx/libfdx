@@ -22,11 +22,7 @@ dependencies {
     implementation(project(":libfdx:backends:desktop_cpp"))
     runtimeOnly(project(":libfdx:framework:providers:graphics:gl:platform:desktop_cpp"))
     runtimeOnly(project(":libfdx:framework:providers:graphics:vulkan:platform:desktop_cpp"))
-    testImplementation(libs.junit)
-    testRuntimeOnly(libs.junit.launcher)
 }
-
-tasks.withType<Test>().configureEach { useJUnitPlatform() }
 
 val nativeFrames = providers.gradleProperty("nativeFrames").orElse("0")
 val nativeTest = providers.gradleProperty("nativeTest").orElse("selector")

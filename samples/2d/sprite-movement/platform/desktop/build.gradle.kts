@@ -1,11 +1,8 @@
-
 import org.gradle.api.attributes.java.TargetJvmVersion
 
 plugins {
     id("io.github.libfdx")
 }
-
-
 
 java {
     sourceCompatibility = JavaVersion.toVersion(25)
@@ -36,6 +33,11 @@ base {
 
 val sampleProjectPath = project.path.substringBefore(":platform:")
 val sampleRoot = layout.projectDirectory.dir("../..")
+val appAssets = sampleRoot.dir("assets")
+
+sourceSets.main {
+    resources.srcDir(appAssets)
+}
 
 dependencies {
     implementation(project("$sampleProjectPath:core"))
@@ -51,7 +53,7 @@ dependencies {
 }
 
 libfdx {
-    assets(sampleRoot.dir("assets"))
+    assets(appAssets)
 
     desktopJvm {
         mainClass.set("io.github.libfdx.samples.g2d.spritemovement.desktop.SpriteMovementDesktopLauncher")

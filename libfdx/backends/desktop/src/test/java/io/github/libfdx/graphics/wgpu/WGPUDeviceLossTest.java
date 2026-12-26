@@ -1,7 +1,6 @@
-package io.github.libfdx.tests;
+package io.github.libfdx.graphics.wgpu;
 
 import com.github.xpenatan.webgpu.JWebGPU;
-import io.github.libfdx.graphics.wgpu.*;
 import com.github.xpenatan.webgpu.WGPUCommandEncoder;
 import com.github.xpenatan.webgpu.WGPUCommandEncoderDescriptor;
 import io.github.libfdx.Fdx;
@@ -38,12 +37,14 @@ import java.util.concurrent.locks.LockSupport;
 import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import static org.junit.jupiter.api.Assertions.*;
 
-@EnabledIfSystemProperty(named = "libfdx.test.nativeWgpuAsync", matches = "true")
+@EnabledOnOs(OS.WINDOWS)
 @Timeout(25)
 final class WGPUDeviceLossTest {
     private static final String SOURCE = """
@@ -55,6 +56,7 @@ final class WGPUDeviceLossTest {
             """;
 
     @ParameterizedTest
+    @EnabledIfSystemProperty(named = "libfdx.test.wgpuLoader", matches = "DAWN")
     @ValueSource(strings = {"source", "native", "unpublished", "published", "frame"})
     void nativeLossInvalidatesPreparationAndDrainsSafely(String stage) throws Exception {
         WGPUContext[] retained = {null};
@@ -75,7 +77,7 @@ final class WGPUDeviceLossTest {
                     retained[0] = context;
                     Object identity = graphics.device().resourceDomain();
                     try {
-                        Object dawn = field(WGPUDesktopTestAccess.preparation(context), "dawn");
+                        Object dawn = field(context.preparation(), "dawn");
                         List<?> pending = (List<?>) field(dawn, "pending");
                         if (stage.equals("native")) {
                             ScheduledThreadPoolExecutor events = (ScheduledThreadPoolExecutor) field(dawn, "events");
@@ -92,7 +94,7 @@ final class WGPUDeviceLossTest {
                         operation[0] = graphics.device().prepareRenderPipeline(request);
                         if (stage.equals("source")) waitLatch(entered);
                         else if (stage.equals("native"))
-                            await(() -> { synchronized (WGPUDesktopTestAccess.resourceDomain(context)) { return !pending.isEmpty(); } });
+                            await(() -> { synchronized (context.resourceDomain()) { return !pending.isEmpty(); } });
                         else await(operation[0]::isDone);
                         if (stage.equals("published") || stage.equals("frame")) result[0] = operation[0].finish();
                         if (stage.equals("frame")) {
@@ -106,8 +108,10 @@ final class WGPUDeviceLossTest {
                         // A real Dawn Destroyed notification, without invalid GPU commands or a host reset.
                         context.nativeDevice().destroyHandle();
                         await(() -> {
-                            WGPUDesktopTestAccess.processNativeEvents(context);
-                            return WGPUDesktopTestAccess.deviceLoss(context) != null;
+                            synchronized (context.resourceDomain()) {
+                                context.nativeInstance().processEvents();
+                            }
+                            return context.resourceDomain().deviceLoss() != null;
                         });
                         assertFalse(context.isReady());
                         assertNotSame(identity, graphics.device().resourceDomain());
@@ -119,8 +123,8 @@ final class WGPUDeviceLossTest {
                             assertThrows(GraphicsContextLostException.class, context::endFrame);
                         }
                         if (result[0] != null) {
-                            assertThrows(FdxException.class, () -> WGPUDesktopTestAccess.requirePipeline(
-                                    result[0].pass().pipeline(), context, "Lost pipeline"));
+                            assertThrows(FdxException.class, () -> WGPUResources.requirePipeline(
+                                    result[0].pass().pipeline(), context.resourceDomain(), "Lost pipeline"));
                             result[0].dispose();
                         }
                         if (stage.equals("source") || stage.equals("native"))
@@ -144,6 +148,7 @@ final class WGPUDeviceLossTest {
     }
 
     @ParameterizedTest
+    @EnabledIfSystemProperty(named = "libfdx.test.wgpuLoader", matches = "WGPU")
     @EnumSource(value = WGPUBackend.class, names = {"VULKAN", "D3D12"})
     void wgpuNativeReportedLossRejectsResultsAndRetainsPendingInputs(WGPUBackend backend) throws Exception {
         WGPUContext[] retained = {null};
@@ -174,14 +179,14 @@ final class WGPUDeviceLossTest {
                             }), pipeline, ShaderPassId.FORWARD, 1));
                     waitLatch(entered);
                     context.nativeDevice().destroyHandle();
-                    assertNull(WGPUDesktopTestAccess.deviceLoss(context), "Pinned wgpu destroy does not notify alone");
+                    assertNull(context.resourceDomain().deviceLoss(), "Pinned wgpu destroy does not notify alone");
                     // Audited CPU-side call returns DeviceError::Lost and invokes the real upstream
                     // callback. No encoder is used or submitted; no hardware reset is induced.
                     WGPUCommandEncoderDescriptor descriptor = new JWebGPU().createWGPUCommandEncoderDescriptor();
                     WGPUCommandEncoder encoder = new JWebGPU().createWGPUCommandEncoder();
                     try { context.nativeDevice().createCommandEncoder(descriptor, encoder); }
                     finally { if (encoder.isValid()) encoder.release(); encoder.dispose(); descriptor.dispose(); }
-                    assertNotNull(WGPUDesktopTestAccess.deviceLoss(context));
+                    assertNotNull(context.resourceDomain().deviceLoss());
                     assertFalse(context.isReady());
                     assertNotSame(identity, context.device().resourceDomain());
                     assertThrows(GraphicsContextLostException.class, context::processEvents);

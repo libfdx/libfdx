@@ -1,4 +1,4 @@
-package io.github.libfdx.tests;
+package io.github.libfdx.graphics.wgpu;
 
 import io.github.libfdx.Fdx;
 import io.github.libfdx.application.ApplicationAdapter;
@@ -18,7 +18,6 @@ import io.github.libfdx.graphics.shader.runtime.ShaderPipelineRequest;
 import io.github.libfdx.graphics.shader.runtime.ShaderPreparationOperation;
 import io.github.libfdx.graphics.shader.runtime.ShaderPreparationPhase;
 import io.github.libfdx.graphics.shader.runtime.ShaderPreparedResult;
-import io.github.libfdx.graphics.wgpu.*;
 import java.awt.image.BufferedImage;
 import java.lang.reflect.Field;
 import java.lang.management.ManagementFactory;
@@ -50,7 +49,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Opt-in real-driver stress. Stack samples must bracket the lifecycle action inside the same
  * native pipeline call. Merely seeing PIPELINE, or cancelling source/translation, is not a pass. */
 @EnabledOnOs(OS.WINDOWS)
-@EnabledIfSystemProperty(named = "libfdx.test.nativeWgpuPreparation", matches = "true")
+@EnabledIfSystemProperty(named = "libfdx.test.wgpuLoader", matches = "WGPU")
 @Timeout(90)
 final class WGPUCompilationStressTest {
     private static final ThreadMXBean THREADS = ManagementFactory.getThreadMXBean();
@@ -116,6 +115,7 @@ final class WGPUCompilationStressTest {
         NativeScenario(String backend, boolean shutdown, int attempt) {
             this.backend = backend; this.shutdown = shutdown; this.steps = 512 + attempt * 128;
         }
+
         @Override
         public void create(Fdx fdx) {
             device = fdx.graphics().main().device(); context = fdx.graphics().main().as();
@@ -241,14 +241,14 @@ final class WGPUCompilationStressTest {
     }
 
     private static void assertRetired(WGPUContext context) throws Exception {
-        Object queue = WGPUDesktopTestAccess.preparation(context);
+        Object queue = context.preparation();
         ThreadPoolExecutor executor = (ThreadPoolExecutor) field(queue, "executor");
         assertTrue(executor.awaitTermination(10, TimeUnit.SECONDS), "Compiler worker failed to retire");
         assertTrue(((Set<?>) field(queue, "jobs")).isEmpty(), "Queue retained cancelled jobs");
-        assertTrue(WGPUDesktopTestAccess.isResourceDomainClosed(context));
-        assertEquals(0, field(WGPUDesktopTestAccess.resourceDomain(context), "preparationReferences"));
-        assertEquals(0, WGPUDesktopTestAccess.contextReferences(context));
-        assertNull(field(WGPUDesktopTestAccess.resourceDomain(context), "nativeRelease"));
+        assertTrue(context.resourceDomain().isClosed());
+        assertEquals(0, field(context.resourceDomain(), "preparationReferences"));
+        assertEquals(0, context.resourceDomain().contextReferences());
+        assertNull(field(context.resourceDomain(), "nativeRelease"));
         assertTrue(context.nativeDevice().isDisposed(), "Retained native device did not drain");
     }
 

@@ -26,6 +26,8 @@ import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static io.github.libfdx.graphics.shader.runtime.ShaderPreparationCapabilities.Execution.WORKERS;
 import static org.junit.jupiter.api.Assertions.*;
@@ -56,6 +58,51 @@ class SpritePreparationTest {
         assertEquals(1, replay.jobs.size());
         first.dispose(); cold.close(); second.dispose(); scope.dispose(); replay.close();
     }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void preparedSpriteFramesReusePipelinesAndCaptureDraws(boolean instanced) {
+        Fixture f = new Fixture(instanced);
+        SpriteBatch batch = f.batch();
+        TextureRegion region = new TextureRegion(f.texture);
+        float[] x = {1, 3, 5}, y = {2, 4, 6};
+        var capture = f.service.captureRuntime("sprites");
+        Runnable frame = () -> {
+            f.service.update();
+            batch.begin(f.pass);
+            batch.color(1, 1, 1, 1).draw(f.texture, 0, 0, 4, 4);
+            batch.color(1, 0, 0, 1).draw(f.texture, 4, 0, 4, 4);
+            batch.draw(region, x, y, 3, 4, 4, 0, 0, 0);
+            batch.end();
+        };
+        try {
+            frame.run();
+            f.service.update();
+            f.jobs.forEach(job -> job.done = true);
+            f.service.update();
+            int initialDraws = f.draws;
+            frame.run();
+            int drawsPerFrame = f.draws - initialDraws;
+            int requests = f.jobs.size();
+            int drawsBeforeFrames = f.draws;
+            for (int i = 0; i < 100; i++) frame.run();
+            assertEquals(requests, f.jobs.size(), "Ready frames requested more compilation");
+            assertEquals(0, batch.skippedDrawsLastFrame().total());
+            assertTrue(drawsPerFrame >= 2);
+            assertEquals(100 * drawsPerFrame, f.draws - drawsBeforeFrames);
+            assertFalse(f.service.hasPendingWork());
+            assertTrue(f.writes > 0);
+            var discoveries = capture.snapshot().discoveries();
+            assertFalse(discoveries.isEmpty());
+            for (var discovery : discoveries) {
+                assertTrue(discovery.timings().firstDrawNanos() >= 0, "Captured path did not draw");
+            }
+        } finally {
+            batch.dispose();
+            f.close();
+        }
+    }
+
     static final RenderTargetLayout TARGET = RenderTargetLayout.color(TextureFormat.RGBA8_UNORM);
     static final ShaderResourceLayout RESOURCES = ShaderResourceLayout.all(
             ShaderReflection.builder(ShaderProfile.PORTABLE_WEBGPU)

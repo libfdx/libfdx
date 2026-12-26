@@ -1,6 +1,4 @@
 import io.github.libfdx.gradle.LibfdxDesktopJvmTargetExtension
-import java.time.Duration
-import org.gradle.api.artifacts.component.ModuleComponentSelector
 import org.gradle.api.attributes.java.TargetJvmVersion
 import org.gradle.api.tasks.Delete
 
@@ -31,57 +29,16 @@ val wgpuRuntimeClasspath = configurations.create("wgpuRuntimeClasspath") {
     }
 }
 
-val runtimeFdxClasspath = configurations.create("runtimeFdxClasspath") {
-    isCanBeConsumed = false
-    isCanBeResolved = true
-    attributes {
-        attribute(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 25)
-    }
-}
-
-val wgpuJniRuntimeClasspath = configurations.create("wgpuJniRuntimeClasspath") {
-    isCanBeConsumed = false
-    isCanBeResolved = true
-    attributes {
-        attribute(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 25)
-    }
-}
-
-// jParser requires a single native provider for each platform on the test classpath.
-if (System.getProperty("libfdx.test.nativeWgpuAsync") == "true" &&
-        System.getProperty("libfdx.test.wgpuLoader", "DAWN") == "DAWN") {
-    fun Configuration.useDawn(binding: ModuleIdentifier) {
-        resolutionStrategy.dependencySubstitution.all {
-            if ((requested as? ModuleComponentSelector)?.moduleIdentifier == binding) {
-                artifactSelection {
-                    if (requestedSelectors.singleOrNull()?.classifier == "windows-x86_64-wgpu") {
-                        withoutArtifactSelectors()
-                        selectArtifact("jar", "jar", "windows-x86_64-dawn")
-                    }
-                }
-            }
-        }
-    }
-    wgpuRuntimeClasspath.useDawn(libs.jwebgpu.ffm.get().module)
-    wgpuJniRuntimeClasspath.useDawn(libs.jwebgpu.jni.get().module)
-}
-
 val interactiveGraphicsRuntimeClasspath = files(
     glRuntimeClasspath,
     vulkanRuntimeClasspath,
     wgpuRuntimeClasspath,
 )
 
-//base {
-//    archivesName.set("tests_desktop")
-//}
-
 dependencies {
     implementation(project(":tests:runner"))
-    testImplementation(project(":libfdx:extensions:graphics:fog-of-war:g2d"))
-    testImplementation(project(":libfdx:extensions:graphics:fog-of-war:g3d"))
-    testImplementation(libs.junit)
-    testRuntimeOnly(libs.junit.launcher)
+    implementation(project(":libfdx:extensions:graphics:fog-of-war:g2d"))
+    implementation(project(":libfdx:extensions:graphics:fog-of-war:g3d"))
     implementation(project(":tests:core"))
     implementation(project(":libfdx:backends:desktop"))
     implementation(project(":libfdx:extensions:audio:openal"))
@@ -91,43 +48,12 @@ dependencies {
     glRuntimeClasspath(project(":libfdx:framework:providers:graphics:gl:platform:desktop"))
     vulkanRuntimeClasspath(project(":libfdx:framework:providers:graphics:vulkan:platform:desktop"))
     wgpuRuntimeClasspath(project(":libfdx:framework:providers:graphics:wgpu:platform:desktop_ffm"))
-    wgpuJniRuntimeClasspath(project(":libfdx:framework:providers:graphics:wgpu:platform:desktop_jni"))
-    runtimeFdxClasspath(project(":libfdx:framework:fdx:platform:desktop"))
 }
 
-tasks.named<Test>("test") {
-    useJUnitPlatform()
-    // Discover nested tests through their enclosing class, not callback/helper class files.
-    // Optional native callback parents must not be loaded by ordinary JVM test discovery.
-    exclude("**/*${'$'}*.class")
-    val temporaryDirectory = layout.buildDirectory.dir("tmp/tests")
-    systemProperty("java.io.tmpdir", temporaryDirectory.get().asFile.absolutePath)
-    doFirst { temporaryDirectory.get().asFile.mkdirs() }
-    if (System.getProperty("libfdx.test.nativeWgpuShaderFailure") == "true"
-            || System.getProperty("libfdx.test.nativeWgpuPreparation") == "true"
-            || System.getProperty("libfdx.test.nativeWgpuAsync") == "true") {
-        val bridge = System.getProperty("libfdx.test.wgpuBridge", "ffm")
-        classpath += when (bridge) {
-            "ffm" -> wgpuRuntimeClasspath
-            "jni" -> wgpuJniRuntimeClasspath
-            else -> throw GradleException("libfdx.test.wgpuBridge must be ffm or jni")
-        } + runtimeFdxClasspath
-        systemProperty("libfdx.test.wgpuBridge", bridge)
-        systemProperty("libfdx.test.nativeWgpuAsync", System.getProperty("libfdx.test.nativeWgpuAsync", "false"))
-        systemProperty("libfdx.test.wgpuLoader", System.getProperty("libfdx.test.wgpuLoader", "DAWN"))
-        val dawnPreparation = System.getProperty("libfdx.test.nativeDawnPreparation") == "true"
-        systemProperty("libfdx.test.wgpuAsyncOutput", rootProject.layout.buildDirectory.dir(
-            if (dawnPreparation) "native-dawn-preparation" else "dawn-snapshot-validation").get().asFile)
-        if (dawnPreparation) workingDir(rootProject.projectDir)
-        if (bridge == "jni") jvmArgs("-Xcheck:jni")
-        systemProperty("libfdx.test.nativeWgpuShaderFailure", System.getProperty("libfdx.test.nativeWgpuShaderFailure", "false"))
-        systemProperty("libfdx.test.nativeWgpuPreparation", System.getProperty("libfdx.test.nativeWgpuPreparation", "false"))
-        systemProperty("libfdx.test.nativeDawnPreparation", System.getProperty("libfdx.test.nativeDawnPreparation", "false"))
-        systemProperty("libfdx.test.wgpuFailureOutput", layout.buildDirectory.dir("wgpu-shader-failure").get().asFile)
-        jvmArgs("--enable-native-access=ALL-UNNAMED")
-        timeout.set(Duration.ofSeconds(60))
-        testLogging.showStandardStreams = true
-    }
+val appAssets = layout.projectDirectory.dir("../../assets")
+
+sourceSets.main {
+    resources.srcDir(appAssets)
 }
 
 fun LibfdxDesktopJvmTargetExtension.graphics(name: String, label: String) {
@@ -138,7 +64,7 @@ fun LibfdxDesktopJvmTargetExtension.graphics(name: String, label: String) {
 }
 
 libfdx {
-    assets(rootProject.layout.projectDirectory.dir("tests/assets"))
+    assets(appAssets)
 
     uiPreview {
         runtimeClasspath.from(interactiveGraphicsRuntimeClasspath)
@@ -231,7 +157,7 @@ fun JavaExec.desktopGraphicsCheck(test: String) {
 tasks.register<JavaExec>("verify_fog_of_war") {
     group = "verification"
     description = "Checks covered and revealed pixels from both fog-of-war extensions on OpenGL."
-    classpath(sourceSets["test"].runtimeClasspath, glRuntimeClasspath)
+    classpath(sourceSets["main"].runtimeClasspath, glRuntimeClasspath)
     mainClass.set("io.github.libfdx.tests.FogOfWarOverlayTest")
     jvmArgs("--enable-native-access=ALL-UNNAMED")
     systemProperty("libfdx.test.capture", layout.buildDirectory.file("reports/fog-of-war/overlays.ppm").get().asFile.absolutePath)
