@@ -132,7 +132,7 @@ make Gradle fail after the matrix finishes, keeping the report available.
 | --- | --- | --- |
 | `validate_desktop_graphics` | GL, Vulkan, Direct3D 12, WGPU | Desktop graphics drivers |
 | `validate_android_graphics` | GLES, Vulkan, WGPU JNI | One authorized ADB device; use `ANDROID_SERIAL` to select it |
-| `validate_web_graphics` | WebGL, WebGPU | Chromium, or an installed Chrome/Edge channel |
+| `validate_web_graphics` | WebGL, WebGPU | Installed Chrome or Chromium |
 
 Android installs the debug APK once, then force-stops and relaunches the test
 application for every pair. Completion uses a unique token emitted after
@@ -144,8 +144,10 @@ runner's HTTP byte-range support for deferred assets. Every pair uses a
 fresh browser worker with console/error collection, an activation click after
 the test is ready, and completion verification after backend disposal.
 The browser version is logged. The final-page PNG helps diagnose failures.
-Headed Chromium is the default so graphics support reflects an ordinary
-desktop browser. Headless results can differ.
+The libFDX Java runner controls the installed browser directly through the
+Chrome DevTools Protocol. It uses a loopback connection and a temporary profile
+under the web module's build directory. The default task opens a browser
+window so graphics support reflects an ordinary desktop session.
 
 Games automatically [validate graphics calls and check startup drawing](../docs/COMMON_API.md#graphics-and-frame-lifetime)
 during normal play. The following optional tests compare the displayed output
@@ -169,18 +171,20 @@ when the driver reports no error.
 Run `:tests:platform:web:validate_web_loading` in isolation to check input response,
 frame gaps and worker cleanup while loading 12 models concurrently on both renderers.
 
-Run the full web matrix in installed headless Chrome, or install the pinned
-Chromium once for the default headed task.
+Run the full web matrix in headless Chrome or check startup separately.
+The startup task exercises delayed and failed downloads, disposal, and
+mobile error reporting on both WebGL and WebGPU.
 
 ```powershell
 .\gradlew.bat :tests:platform:web:validate_web_graphics_chrome
-.\gradlew.bat :tests:platform:web:install_test_browser
+.\gradlew.bat :tests:platform:web:validate_web_bootstrap
 ```
 
-`autoWebChannel` accepts Playwright Chromium channels such as `chrome` and
-`msedge`; `autoWebExecutable` selects an explicit browser executable.
-`autoWebHeadless=true` selects headless mode. No browser is downloaded by
-`validate_web_graphics`; missing browsers are recorded as failures with launch diagnostics in the case log.
+The runner checks standard Chrome install locations and the system `PATH`.
+The default matrix looks for Chrome first, then Chromium. It never downloads a
+browser. Set `autoWebChannel` to `chrome` or `chromium` to select one, or
+`autoWebExecutable` to override discovery with an explicit browser path.
+`autoWebHeadless=true` selects headless mode.
 
 All matrix tasks accept `libfdx.test.autoTests` (comma-separated test class
 names), `libfdx.test.autoGraphics` (combinations from the table, using

@@ -1,5 +1,4 @@
 [versions]
-playwright = "1.58.0"
 libfdxGroup = "io.github.libfdx"
 libfdxRelease = "0.0.2"
 
@@ -21,7 +20,6 @@ easyPublishing = { id = "com.github.xpenatan.easy-publishing", version.ref = "ea
 [libraries]
 jnative-core = { module = "com.github.xpenatan.jNative:jnative-core", version.ref = "jnative" }
 jnative-interop = { module = "com.github.xpenatan.jNative:jnative-interop", version.ref = "jnative" }
-playwright = { module = "com.microsoft.playwright:playwright", version.ref = "playwright" }
 jparser-builder = { module = "com.github.xpenatan.jParser:gen-build-tool", version.ref = "jparser" }
 jwebgpu-core = { module = "com.github.xpenatan.jWebGPU:webgpu-core", version.ref = "jwebgpu" }
 jwebgpu-ffm = { module = "com.github.xpenatan.jWebGPU:webgpu-ffm", version.ref = "jwebgpu" }

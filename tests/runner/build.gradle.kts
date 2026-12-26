@@ -7,5 +7,5 @@ java {
 
 dependencies {
     implementation(project(":tests:core"))
-    compileOnly(libs.playwright)
+    implementation(project(":libfdx:framework:json"))
 }
