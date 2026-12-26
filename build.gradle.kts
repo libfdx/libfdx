@@ -348,19 +348,24 @@ data class PagesSample(
     val category: String,
     val slug: String,
     val title: String,
-    val graphicsSelector: Boolean = false,
-    val externalUrl: String? = null
+    val graphicsSelector: Boolean = false
 ) {
     val path get() = "$category/$slug"
 }
 
 val spriteMovementPage = PagesSample("2d", "sprite-movement", "Sprite Movement", graphicsSelector = true)
 val platformerPage = PagesSample("2d", "platformer", "Platformer", graphicsSelector = true)
-// The website deploys Cedar Inlet from its own repository.
-val cedarInletPage = PagesSample("3d", "cedar-inlet", "Cedar Inlet",
-    externalUrl = "https://libfdx.github.io/samples/3d/cedar-inlet/")
-val pagesSamples = listOf(spriteMovementPage, platformerPage, cedarInletPage)
 val pagesStagingDir = layout.buildDirectory.dir("pages")
+
+fun playgroundPage(index: File): PagesSample {
+    val slug = index.parentFile.name
+    val category = index.parentFile.parentFile.name
+    val segment = Regex("[a-z0-9][a-z0-9-]*")
+    require(segment.matches(category) && segment.matches(slug)) { "Invalid playground path: $index" }
+    val title = Regex("<title>([^<]+)</title>").find(index.readText())?.groupValues?.get(1)?.trim()
+    require(!title.isNullOrEmpty()) { "Missing browser title in $index" }
+    return PagesSample(category, slug, title)
+}
 
 tasks.register<Sync>("stage_pages") {
     group = "publishing"
@@ -371,17 +376,27 @@ tasks.register<Sync>("stage_pages") {
     pagesWebapp(":tests:platform:web", "libfdx_web_tests_webgl_build", "dist/web/webapp", "tests/run")
     pagesSample(spriteMovementPage)
     pagesSample(platformerPage)
+    // The website builds FDX Playground separately with the same published libFDX version.
+    val playground = providers.environmentVariable("LIBFDX_PLAYGROUND_SAMPLES").orNull?.let { fileTree(it) }
+    val indexes = playground?.matching { include("*/*/index.html") }
+    if (playground != null) {
+        from(playground) { into("samples") }
+    }
     doLast {
         val root = pagesStagingDir.get().asFile
+        val examples = indexes?.files.orEmpty().map { playgroundPage(it) }.sortedBy { it.path }
+        check(playground == null || examples.isNotEmpty()) { "No staged FDX Playground examples found" }
+        val pagesSamples = listOf(spriteMovementPage, platformerPage) + examples
+        check(pagesSamples.distinctBy { it.path }.size == pagesSamples.size) { "Duplicate browser sample path" }
         writeGraphicsPage(root.resolve("tests"), "Tests")
         writeSelectorPage(
             root.resolve("samples/index.html"), "Samples",
-            pagesSamples.map { it.title to (it.externalUrl ?: "${it.path}/") }, "Choose a sample to play."
+            pagesSamples.map { it.title to "${it.path}/" }, "Choose a sample to play."
         )
         for ((category, samples) in pagesSamples.groupBy { it.category }) {
             writeSelectorPage(
                 root.resolve("samples/$category/index.html"), "${category.uppercase()} Samples",
-                samples.map { it.title to (it.externalUrl ?: "${it.slug}/") }, "Choose a sample to play."
+                samples.map { it.title to "${it.slug}/" }, "Choose a sample to play."
             )
         }
         for (sample in pagesSamples.filter { it.graphicsSelector }) {

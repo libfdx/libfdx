@@ -12,8 +12,9 @@ When the generator core is compiled, its build discovers every directory under
 resource with the code and ready-to-use assets. The sample's top-level `art/`
 directory stays in the repository.
 
-The [Cedar Inlet graphics showcase](https://github.com/libfdx/cedar-inlet)
-has its own standalone Gradle project, including its source art and tools.
+[FDX Playground](https://github.com/libfdx/fdx-playground) hosts additional
+examples outside the generator. The [Cedar Inlet graphics showcase](https://github.com/libfdx/fdx-playground/tree/master/3d/cedar-inlet)
+includes its source art and tools.
 You can also [play it in the browser](https://libfdx.github.io/samples/3d/cedar-inlet/).
 
 The desktop generator reads the ZIP locally. The web generator fetches the

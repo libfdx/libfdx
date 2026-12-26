@@ -65,9 +65,10 @@ Hosted tools and demos:
   bundled sample into a standalone project pinned to the generator's libFDX
   version.
 - [Tests](https://libfdx.github.io/tests/)
-- [Play Cedar Inlet](https://libfdx.github.io/samples/3d/cedar-inlet/), explore its
-  [standalone source and art](https://github.com/libfdx/cedar-inlet), or
-  [browse all hosted samples](https://libfdx.github.io/samples/).
+- [Browse all hosted samples](https://libfdx.github.io/samples/) or explore the
+  [FDX Playground](https://github.com/libfdx/fdx-playground) examples.
+  [Play Cedar Inlet](https://libfdx.github.io/samples/3d/cedar-inlet/) or
+  [view its source and art](https://github.com/libfdx/fdx-playground/tree/master/3d/cedar-inlet).
 
 For direct Maven or Gradle use, the development version of libFDX and its
 Gradle plugin is `<first-seven-commit-characters>-SNAPSHOT`. Generated
