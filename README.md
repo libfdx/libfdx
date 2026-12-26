@@ -89,6 +89,7 @@ snapshots for 90 days.
   validation flows.
 - The physics adapters have independent releases. [Box2D](https://github.com/libfdx/fdx-box2d), [Box3D](https://github.com/libfdx/fdx-box3d), and [Jolt](https://github.com/libfdx/fdx-jolt).
 - The ImGui adapter provides rendering, input, and viewport integration. [ImGui](https://github.com/libfdx/fdx-imgui).
+- [WebRTC](https://github.com/libfdx/fdx-webrtc) includes data channels, a signaling server, and a multiplayer sample for desktop, Android, and web.
 - [2D samples](samples/2d/) and [benchmarks](benchmark/README.md): executable
   examples and performance entry points.
 

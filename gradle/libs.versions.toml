@@ -10,11 +10,8 @@ jwebgpu = "5f261ea-SNAPSHOT"
 jparser = "a391447-SNAPSHOT"
 junit = "5.13.4"
 jmh = "1.37"
-javaWebsocket = "1.5.7"
 lwjgl = "3.4.3"
 teavm = "0.17.1"
-webrtcAndroid = "137.7151.05"
-webrtcJava = "0.14.0"
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "androidGradlePlugin" }
@@ -34,7 +31,6 @@ junit = { module = "org.junit.jupiter:junit-jupiter", version.ref = "junit" }
 junit-launcher = { module = "org.junit.platform:junit-platform-launcher" }
 jmh-core = { module = "org.openjdk.jmh:jmh-core", version.ref = "jmh" }
 jmh-generator-annprocess = { module = "org.openjdk.jmh:jmh-generator-annprocess", version.ref = "jmh" }
-java-websocket = { module = "org.java-websocket:Java-WebSocket", version.ref = "javaWebsocket" }
 lwjgl = { module = "org.lwjgl:lwjgl", version.ref = "lwjgl" }
 lwjgl-freetype = { module = "org.lwjgl:lwjgl-freetype", version.ref = "lwjgl" }
 lwjgl-glfw = { module = "org.lwjgl:lwjgl-glfw", version.ref = "lwjgl" }
@@ -50,5 +46,3 @@ teavm-platform = { module = "org.teavm:teavm-platform", version.ref = "teavm" }
 teavm-jso = { module = "org.teavm:teavm-jso", version.ref = "teavm" }
 teavm-jso-apis = { module = "org.teavm:teavm-jso-apis", version.ref = "teavm" }
 teavm-jso-impl = { module = "org.teavm:teavm-jso-impl", version.ref = "teavm" }
-webrtc-android = { module = "io.github.webrtc-sdk:android", version.ref = "webrtcAndroid" }
-webrtc-java = { module = "dev.onvoid.webrtc:webrtc-java", version.ref = "webrtcJava" }

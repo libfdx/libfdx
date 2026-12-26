@@ -28,7 +28,7 @@ public final class ProjectGeneratorSmokeTest {
         require(containsSample(samples, "base/starter-project"), "Starter Project sample missing");
         require(containsSample(samples, "2d/sprite-movement"), "Sprite Movement sample missing");
         require(containsSample(samples, "2d/platformer"), "Platformer sample missing");
-        require(containsSample(samples, "2d/multiplayer-webrtc"), "WebRTC sample missing");
+        require(containsSample(samples, "3d/orbit-scene"), "Orbit Scene sample missing");
         require(containsSample(samples, "graphics/shader-graph"), "Shader Graph sample missing");
         require(generator.libfdxVersion().length() > 0, "Bundled libFDX version is empty");
         if ("snapshot".equals(generator.channel())) {

@@ -175,11 +175,6 @@ val libfdxPublishableProjectPaths = listOf(
     ":libfdx:extensions:graphics:shader-graph:g2d",
     ":libfdx:extensions:graphics:shader-graph:g3d",
     ":libfdx:extensions:graphics:shader-graph:ui-kit",
-    ":libfdx:extensions:net:webrtc:core",
-    ":libfdx:extensions:net:webrtc:signaling_server",
-    ":libfdx:extensions:net:webrtc:platform:desktop_jni",
-    ":libfdx:extensions:net:webrtc:platform:web",
-    ":libfdx:extensions:net:webrtc:platform:android_jni",
     ":libfdx:backends:desktop",
     ":libfdx:backends:desktop_cpp",
     ":libfdx:backends:android",
@@ -275,8 +270,7 @@ val nativeArtifactTaskPaths = listOf(
     ":libfdx:framework:fdx:platform:android:assembleRelease",
     ":libfdx:backends:android:assembleRelease",
     ":libfdx:framework:providers:graphics:vulkan:platform:android_jni:assembleRelease",
-    ":libfdx:framework:providers:graphics:wgpu:platform:android_jni:assembleRelease",
-    ":libfdx:extensions:net:webrtc:platform:android_jni:assembleRelease"
+    ":libfdx:framework:providers:graphics:wgpu:platform:android_jni:assembleRelease"
 )
 
 tasks.register("libfdx_build_native_artifacts") {
@@ -322,8 +316,7 @@ tasks.register("libfdx_build_android_native_artifacts_prebuilt") {
         ":libfdx:framework:fdx:platform:android:assemble_runtime_fdx_android_release_prebuilt",
         ":libfdx:backends:android:assembleRelease",
         ":libfdx:framework:providers:graphics:vulkan:platform:android_jni:assembleRelease",
-        ":libfdx:framework:providers:graphics:wgpu:platform:android_jni:assembleRelease",
-        ":libfdx:extensions:net:webrtc:platform:android_jni:assembleRelease"
+        ":libfdx:framework:providers:graphics:wgpu:platform:android_jni:assembleRelease"
     )
 }
 
