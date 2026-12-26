@@ -351,13 +351,21 @@ listOf("cpp", "native").forEach { runtime ->
     }
 }
 
-data class PagesSample(val category: String, val slug: String, val title: String, val graphicsSelector: Boolean = false) {
+data class PagesSample(
+    val category: String,
+    val slug: String,
+    val title: String,
+    val graphicsSelector: Boolean = false,
+    val externalUrl: String? = null
+) {
     val path get() = "$category/$slug"
 }
 
 val spriteMovementPage = PagesSample("2d", "sprite-movement", "Sprite Movement", graphicsSelector = true)
 val platformerPage = PagesSample("2d", "platformer", "Platformer", graphicsSelector = true)
-val cedarInletPage = PagesSample("3d", "cedar-inlet", "Cedar Inlet")
+// The website deploys Cedar Inlet from its own repository.
+val cedarInletPage = PagesSample("3d", "cedar-inlet", "Cedar Inlet",
+    externalUrl = "https://libfdx.github.io/samples/3d/cedar-inlet/")
 val pagesSamples = listOf(spriteMovementPage, platformerPage, cedarInletPage)
 val pagesStagingDir = layout.buildDirectory.dir("pages")
 
@@ -370,18 +378,17 @@ tasks.register<Sync>("stage_pages") {
     pagesWebapp(":tests:platform:web", "libfdx_web_tests_webgl_build", "dist/web/webapp", "tests/run")
     pagesSample(spriteMovementPage)
     pagesSample(platformerPage)
-    pagesSample(cedarInletPage)
     doLast {
         val root = pagesStagingDir.get().asFile
         writeGraphicsPage(root.resolve("tests"), "Tests")
         writeSelectorPage(
             root.resolve("samples/index.html"), "Samples",
-            pagesSamples.map { it.title to "${it.path}/" }, "Choose a sample to play."
+            pagesSamples.map { it.title to (it.externalUrl ?: "${it.path}/") }, "Choose a sample to play."
         )
         for ((category, samples) in pagesSamples.groupBy { it.category }) {
             writeSelectorPage(
                 root.resolve("samples/$category/index.html"), "${category.uppercase()} Samples",
-                samples.map { it.title to "${it.slug}/" }, "Choose a sample to play."
+                samples.map { it.title to (it.externalUrl ?: "${it.slug}/") }, "Choose a sample to play."
             )
         }
         for (sample in pagesSamples.filter { it.graphicsSelector }) {

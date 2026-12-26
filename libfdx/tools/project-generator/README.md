@@ -10,8 +10,11 @@ code and assets of their sample.
 When the generator core is compiled, its build discovers every directory under
 `samples/` that owns a `core/build.gradle.kts`. It streams each sample into a ZIP
 resource with the code and ready-to-use assets. The sample's top-level `art/`
-directory stays in the repository. Use the [Cedar Inlet source art](../../../samples/3d/cedar-inlet/art/README.md)
-from a checkout to edit models or regenerate assets.
+directory stays in the repository.
+
+The [Cedar Inlet graphics showcase](https://github.com/libfdx/cedar-inlet)
+has its own standalone Gradle project, including its source art and tools.
+You can also [play it in the browser](https://libfdx.github.io/samples/3d/cedar-inlet/).
 
 The desktop generator reads the ZIP locally. The web generator fetches the
 selected sample from the same deployment when you choose **Create project**.
