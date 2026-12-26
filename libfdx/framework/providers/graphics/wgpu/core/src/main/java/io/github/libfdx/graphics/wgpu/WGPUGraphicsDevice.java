@@ -14,6 +14,7 @@ import com.github.xpenatan.webgpu.WGPUBlendComponent;
 import io.github.libfdx.math.ClipDepthRange;
 import com.github.xpenatan.webgpu.WGPUBuffer;
 import com.github.xpenatan.webgpu.WGPUBufferDescriptor;
+import com.github.xpenatan.webgpu.WGPUBuffers;
 import com.github.xpenatan.webgpu.WGPUBufferUsage;
 import com.github.xpenatan.webgpu.WGPUAddressMode;
 import com.github.xpenatan.webgpu.WGPUBindGroupLayout;
@@ -146,7 +147,6 @@ import io.github.libfdx.graphics.shader.runtime.ShaderPreparationOperation;
 final class WGPUGraphicsDevice implements GraphicsDevice {
     static final int MAX_VERTEX_BUFFERS = 8;
     private static final int COPY_BUFFER_WRITE_ALIGNMENT = 4;
-    private static final int COPY_BYTES_PER_ROW_ALIGNMENT = 256;
     private static final GraphicsCapabilities CAPABILITIES = GraphicsCapabilities.builder()
             .profile(ShaderProfile.PORTABLE_WEBGL2)
             .profile(ShaderProfile.PORTABLE_WEBGPU)
@@ -204,8 +204,7 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
             .build();
     private final WGPUContext context;
     private final Object closedDomain = new Object();
-    private ByteBuffer paddedBufferUpload;
-    private ByteBuffer paddedTextureUpload;
+    private ByteBuffer uploadScratch;
 
     WGPUGraphicsDevice(WGPUContext context) {
         this.context = context;
@@ -278,8 +277,8 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
             WGPUBuffer newBuffer = createNativeBuffer(wgpuBuffer.label(), wgpuBuffer.size(), wgpuBuffer.usage());
             wgpuBuffer.replaceAllocation(new WGPUBufferAllocation(context.resourceDomain(), newBuffer));
         }
-        ByteBuffer uploadData = bufferUploadData(data, byteCount, uploadByteCount);
-        context.scratch.writeBuffer(context.nativeQueue(), wgpuBuffer.nativeBuffer(), 0, uploadData, uploadByteCount);
+        ByteBuffer uploadData = directUpload(data, byteCount, uploadByteCount);
+        WGPUBuffers.writeBuffer(context.nativeQueue(), wgpuBuffer.nativeBuffer(), 0, uploadData, uploadByteCount);
     }
 
     @Override
@@ -292,7 +291,9 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
         io.github.libfdx.graphics.buffer.BufferInitialization.validate(target, offset, data);
         if (target.allocation().hasRecordingReferences())
             throw new FdxException("Cannot initialize a buffer referenced by recorded commands");
-        context.scratch.writeBuffer(context.nativeQueue(), target.nativeBuffer(), offset, data, data.remaining());
+        int byteCount = data.remaining();
+        ByteBuffer uploadData = directUpload(data, byteCount, byteCount);
+        WGPUBuffers.writeBuffer(context.nativeQueue(), target.nativeBuffer(), offset, uploadData, byteCount);
     }
 
     @Override
@@ -316,39 +317,46 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
         return context.mapReadbackBuffer(wgpuBuffer.nativeBuffer(), offset, size);
     }
 
-    private ByteBuffer bufferUploadData(ByteBuffer data, int byteCount, int uploadByteCount) {
-        if (byteCount == uploadByteCount) {
+    private ByteBuffer directUpload(ByteBuffer data, int byteCount, int uploadByteCount) {
+        if (data.isDirect() && byteCount == uploadByteCount) {
             return data;
         }
-        paddedBufferUpload = ensureBuffer(paddedBufferUpload, uploadByteCount);
-        paddedBufferUpload.clear();
+        if (uploadScratch == null || uploadScratch.capacity() < uploadByteCount) {
+            uploadScratch = ByteBuffer.allocateDirect(uploadByteCount);
+        }
+        uploadScratch.clear();
         int sourcePosition = data.position();
+        int sourceLimit = data.limit();
         try {
             data.limit(sourcePosition + byteCount);
-            paddedBufferUpload.put(data);
-        }
-        finally {
+            uploadScratch.put(data);
+        } finally {
             data.position(sourcePosition);
+            data.limit(sourceLimit);
         }
-        while (paddedBufferUpload.position() < uploadByteCount) {
-            paddedBufferUpload.put((byte)0);
+        while (uploadScratch.position() < uploadByteCount) {
+            uploadScratch.put((byte)0);
         }
-        paddedBufferUpload.flip();
-        return paddedBufferUpload;
+        uploadScratch.flip();
+        return uploadScratch;
+    }
+
+    static void setBufferUsage(WGPUBufferDescriptor descriptor, BufferUsage usage) {
+        int flags = switch (usage) {
+            case VERTEX -> WGPUBufferUsage.Vertex.getValue();
+            case INDEX -> WGPUBufferUsage.Index.getValue();
+            case UNIFORM -> WGPUBufferUsage.Uniform.getValue();
+            case STORAGE -> WGPUBufferUsage.CopySrc.getValue() | WGPUBufferUsage.Storage.getValue();
+            case READBACK -> WGPUBufferUsage.MapRead.getValue();
+        };
+        descriptor.setUsage(WGPUBufferUsage.CUSTOM.setValue(WGPUBufferUsage.CopyDst.getValue() | flags));
     }
 
     private WGPUBuffer createNativeBuffer(String label, int size, BufferUsage usage) {
         WGPUBufferDescriptor bufferDescriptor = context.scratch.bufferDescriptor;
         bufferDescriptor.setLabel(label);
         bufferDescriptor.setSize(size);
-        WGPUBufferUsage nativeUsage = switch (usage) {
-            case VERTEX -> WGPUBufferUsage.CopyDst.or(WGPUBufferUsage.Vertex);
-            case INDEX -> WGPUBufferUsage.CopyDst.or(WGPUBufferUsage.Index);
-            case UNIFORM -> WGPUBufferUsage.CopyDst.or(WGPUBufferUsage.Uniform);
-            case STORAGE -> WGPUBufferUsage.CopyDst.or(WGPUBufferUsage.CopySrc).or(WGPUBufferUsage.Storage);
-            case READBACK -> WGPUBufferUsage.CopyDst.or(WGPUBufferUsage.MapRead);
-        };
-        bufferDescriptor.setUsage(nativeUsage);
+        setBufferUsage(bufferDescriptor, usage);
         bufferDescriptor.setMappedAtCreation(false);
         WGPUBuffer buffer = API.createWGPUBuffer();
         try {
@@ -415,20 +423,14 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
             int sampleCount, TextureFormat format, TextureUsage usage, TextureFilter filter,
             TextureFilter magFilter, TextureMipmapFilter mipmapFilter, int maxAnisotropy, TextureWrap wrapS, TextureWrap wrapT,
             boolean copySource) {
-        WGPUTextureUsage nativeUsage = sampleCount == 1 ? WGPUTextureUsage.CopyDst : WGPUTextureUsage.None;
-        if (copySource) nativeUsage = nativeUsage.or(WGPUTextureUsage.CopySrc);
-        if (usage.sampled()) {
-            nativeUsage = nativeUsage.or(WGPUTextureUsage.TextureBinding);
-        }
-        if (usage.renderAttachment()) {
-            nativeUsage = nativeUsage.or(WGPUTextureUsage.RenderAttachment);
-        }
-        if (usage.storage()) {
-            nativeUsage = nativeUsage.or(WGPUTextureUsage.StorageBinding);
-        }
+        int flags = sampleCount == 1 ? WGPUTextureUsage.CopyDst.getValue() : WGPUTextureUsage.None.getValue();
+        if (copySource) flags |= WGPUTextureUsage.CopySrc.getValue();
+        if (usage.sampled()) flags |= WGPUTextureUsage.TextureBinding.getValue();
+        if (usage.renderAttachment()) flags |= WGPUTextureUsage.RenderAttachment.getValue();
+        if (usage.storage()) flags |= WGPUTextureUsage.StorageBinding.getValue();
         WGPUTextureDescriptor textureDescriptor = context.scratch.textureDescriptor;
         textureDescriptor.setLabel(label);
-        textureDescriptor.setUsage(nativeUsage);
+        textureDescriptor.setUsage(WGPUTextureUsage.fromValue(flags));
         textureDescriptor.setDimension(WGPUTextureDimension._2D);
         textureDescriptor.getSize().setWidth(width);
         textureDescriptor.getSize().setHeight(height);
@@ -448,8 +450,8 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
             WGPUTextureUsage viewUsage;
             if (usage.sampled()) {
                 viewUsage = usage.renderAttachment()
-                        ? WGPUTextureUsage.TextureBinding.or(
-                                WGPUTextureUsage.RenderAttachment)
+                        ? WGPUTextureUsage.fromValue(WGPUTextureUsage.TextureBinding.getValue()
+                                | WGPUTextureUsage.RenderAttachment.getValue())
                         : WGPUTextureUsage.TextureBinding;
             } else if (usage.renderAttachment()) {
                 viewUsage = WGPUTextureUsage.RenderAttachment;
@@ -611,7 +613,6 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
     }
 
     private void uploadTexture(WGPUTextureHandle target, ByteBuffer single, ByteBuffer[] levels) {
-        paddedRowBytes(target.width(), target.height(), target.format().bytesPerPixel());
         WGPUTextureAllocation original = target.allocation();
         WGPUTextureAllocation destination = original.hasRecordingReferences()
                 ? createTextureAllocation(target.label(), target.width(), target.height(), target.mipLevelCount(),
@@ -633,16 +634,7 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
 
     private void writeTextureLevel(WGPUTextureAllocation texture, TextureFormat format, int mipLevel,
             int width, int height, ByteBuffer data, int byteCount) {
-        int rowBytes = width * format.bytesPerPixel();
-        int bytesPerRow = paddedRowBytes(width, height, format.bytesPerPixel());
-        long paddedBytes = (long)bytesPerRow * height;
-        if (paddedBytes > Integer.MAX_VALUE) throw new FdxException("Padded texture upload exceeds buffer size limit");
-        ByteBuffer uploadData = data;
-        int uploadByteCount = byteCount;
-        if (bytesPerRow != rowBytes) {
-            uploadData = packTextureRows(data, height, rowBytes, bytesPerRow);
-            uploadByteCount = (int)paddedBytes;
-        }
+        ByteBuffer uploadData = directUpload(data, byteCount, byteCount);
 
         WGPUTexelCopyTextureInfo destination = context.scratch.texelCopyTextureInfo;
         destination.setTexture(texture.nativeTexture());
@@ -652,48 +644,15 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
 
         WGPUTexelCopyBufferLayout layout = context.scratch.texelCopyBufferLayout;
         layout.setOffset(0);
-        layout.setBytesPerRow(bytesPerRow);
+        // Queue writes accept tightly packed rows. Encoder copies have separate alignment rules.
+        layout.setBytesPerRow(width * format.bytesPerPixel());
         layout.setRowsPerImage(height);
 
         WGPUExtent3D size = context.scratch.extent3D;
         size.setWidth(width);
         size.setHeight(height);
         size.setDepthOrArrayLayers(1);
-        context.scratch.writeTexture(context.nativeQueue(), destination, uploadData, uploadByteCount, layout, size);
-    }
-
-    private int paddedRowBytes(int width, int height, int texelBytes) {
-        long row = (long)width * texelBytes;
-        long padded = (row + COPY_BYTES_PER_ROW_ALIGNMENT-1) / COPY_BYTES_PER_ROW_ALIGNMENT * COPY_BYTES_PER_ROW_ALIGNMENT;
-        if (padded > Integer.MAX_VALUE || padded*height > Integer.MAX_VALUE) {
-            throw new FdxException("Padded texture upload exceeds buffer size limit");
-        }
-        return (int)padded;
-    }
-
-    private ByteBuffer packTextureRows(ByteBuffer source, int height, int rowBytes, int bytesPerRow) {
-        int byteCount = bytesPerRow * height;
-        paddedTextureUpload = ensureBuffer(paddedTextureUpload, byteCount);
-        paddedTextureUpload.clear();
-        int sourcePosition = source.position();
-        for (int y = 0; y < height; y++) {
-            int sourceOffset = sourcePosition + y * rowBytes;
-            for (int x = 0; x < rowBytes; x++) {
-                paddedTextureUpload.put(source.get(sourceOffset + x));
-            }
-            for (int padding = rowBytes; padding < bytesPerRow; padding++) {
-                paddedTextureUpload.put((byte)0);
-            }
-        }
-        paddedTextureUpload.flip();
-        return paddedTextureUpload;
-    }
-
-    private ByteBuffer ensureBuffer(ByteBuffer buffer, int byteCount) {
-        if (buffer != null && buffer.capacity() >= byteCount) {
-            return buffer;
-        }
-        return ByteBuffer.allocateDirect(byteCount);
+        WGPUBuffers.writeTexture(context.nativeQueue(), destination, uploadData, byteCount, layout, size);
     }
 
     private int align(int value, int alignment) {
@@ -1246,20 +1205,12 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
 
     // Generated bitmask enums reuse CUSTOM; callers guard both combination and the consuming setter.
     private static WGPUColorWriteMask toNativeColorWriteMask(int mask) {
-        WGPUColorWriteMask result = WGPUColorWriteMask.None;
-        if ((mask & ColorWriteMask.RED) != 0) {
-            result = result.or(WGPUColorWriteMask.Red);
-        }
-        if ((mask & ColorWriteMask.GREEN) != 0) {
-            result = result.or(WGPUColorWriteMask.Green);
-        }
-        if ((mask & ColorWriteMask.BLUE) != 0) {
-            result = result.or(WGPUColorWriteMask.Blue);
-        }
-        if ((mask & ColorWriteMask.ALPHA) != 0) {
-            result = result.or(WGPUColorWriteMask.Alpha);
-        }
-        return result;
+        int flags = WGPUColorWriteMask.None.getValue();
+        if ((mask & ColorWriteMask.RED) != 0) flags |= WGPUColorWriteMask.Red.getValue();
+        if ((mask & ColorWriteMask.GREEN) != 0) flags |= WGPUColorWriteMask.Green.getValue();
+        if ((mask & ColorWriteMask.BLUE) != 0) flags |= WGPUColorWriteMask.Blue.getValue();
+        if ((mask & ColorWriteMask.ALPHA) != 0) flags |= WGPUColorWriteMask.Alpha.getValue();
+        return WGPUColorWriteMask.fromValue(flags);
     }
 
     private static void setStencilFace(
@@ -1345,17 +1296,11 @@ final class WGPUGraphicsDevice implements GraphicsDevice {
     }
 
     private static WGPUShaderStage toNative(ShaderStageVisibility visibility) {
-        WGPUShaderStage result = WGPUShaderStage.None;
-        if (visibility.contains(ShaderStage.VERTEX)) {
-            result = result.or(WGPUShaderStage.Vertex);
-        }
-        if (visibility.contains(ShaderStage.FRAGMENT)) {
-            result = result.or(WGPUShaderStage.Fragment);
-        }
-        if (visibility.contains(ShaderStage.COMPUTE)) {
-            result = result.or(WGPUShaderStage.Compute);
-        }
-        return result;
+        int flags = WGPUShaderStage.None.getValue();
+        if (visibility.contains(ShaderStage.VERTEX)) flags |= WGPUShaderStage.Vertex.getValue();
+        if (visibility.contains(ShaderStage.FRAGMENT)) flags |= WGPUShaderStage.Fragment.getValue();
+        if (visibility.contains(ShaderStage.COMPUTE)) flags |= WGPUShaderStage.Compute.getValue();
+        return WGPUShaderStage.fromValue(flags);
     }
 
     private static WGPUTextureSampleType toNative(ShaderTextureSampleType type) {

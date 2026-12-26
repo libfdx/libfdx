@@ -1,13 +1,9 @@
 package io.github.libfdx.graphics.wgpu;
 
-import com.github.xpenatan.jparser.api.NativeBuffer;
-import com.github.xpenatan.jparser.api.helper.NativeIntArray;
 import com.github.xpenatan.webgpu.JWebGPU;
 import com.github.xpenatan.webgpu.WGPUBindGroupDescriptor;
 import com.github.xpenatan.webgpu.WGPUBindGroupEntry;
-import com.github.xpenatan.webgpu.WGPUBuffer;
 import com.github.xpenatan.webgpu.WGPUBufferDescriptor;
-import com.github.xpenatan.webgpu.WGPUQueue;
 import com.github.xpenatan.webgpu.WGPUColor;
 import com.github.xpenatan.webgpu.WGPUCommandBufferDescriptor;
 import com.github.xpenatan.webgpu.WGPUCommandEncoderDescriptor;
@@ -26,8 +22,6 @@ import com.github.xpenatan.webgpu.WGPUTextureDescriptor;
 import com.github.xpenatan.webgpu.WGPUTextureViewDescriptor;
 import com.github.xpenatan.webgpu.WGPUVectorBindGroupEntry;
 import com.github.xpenatan.webgpu.WGPUVectorRenderPassColorAttachment;
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
 
 /** Reusable inputs for synchronous calls on the context's render thread. */
 final class WGPUScratch {
@@ -54,75 +48,8 @@ final class WGPUScratch {
     final WGPUBindGroupEntry bindGroupEntry = API.createWGPUBindGroupEntry();
     final WGPUBindGroupDescriptor bindGroupDescriptor = API.createWGPUBindGroupDescriptor();
     final WGPUSamplerDescriptor samplerDescriptor = API.createWGPUSamplerDescriptor();
-    private final NativeIntArray words = API.memory().ints(0);
-    private NativeBuffer.Lease lease;
-
-    // Queue writes and mapped copies use four-byte aligned ranges. Keep the same
-    // allocation and address until a larger transfer needs it, including on Wasm.
-    private long address(int bytes) {
-        if ((bytes & 3) != 0) throw new IllegalArgumentException("Unaligned WGPU copy");
-        int count = bytes / 4;
-        if (count > words.size()) {
-            if (lease != null) lease.close();
-            lease = null;
-            words.resize(Math.max(count, words.size() * 2));
-        }
-        if (lease == null) lease = words.bytes().borrow(API.memory(), true);
-        return lease.address();
-    }
-
-    interface Transfers {
-        void writeBuffer(WGPUQueue queue, WGPUBuffer target, int offset, ByteBuffer data, int bytes);
-
-        void writeTexture(WGPUQueue queue, WGPUTexelCopyTextureInfo target, ByteBuffer data, int bytes,
-                WGPUTexelCopyBufferLayout layout, WGPUExtent3D extent);
-
-        void read(WGPUBuffer buffer, int offset, ByteBuffer output);
-
-    }
-
-    Transfers transfers;
-
-    void writeBuffer(WGPUQueue queue, WGPUBuffer target, int offset, ByteBuffer data, int bytes) {
-        if (transfers != null && data.isDirect()) {
-            transfers.writeBuffer(queue, target, offset, data, bytes);
-        } else {
-            queue.writeBuffer(target, offset, upload(data, bytes), bytes);
-        }
-    }
-
-    void writeTexture(WGPUQueue queue, WGPUTexelCopyTextureInfo target, ByteBuffer data, int bytes,
-            WGPUTexelCopyBufferLayout layout, WGPUExtent3D extent) {
-        if (transfers != null && data.isDirect()) {
-            transfers.writeTexture(queue, target, data, bytes, layout, extent);
-        } else {
-            queue.writeTexture(target, upload(data, bytes), bytes, layout, extent);
-        }
-    }
-
-    private long upload(ByteBuffer data, int bytes) {
-        long address = address(bytes);
-        boolean reverse = data.order() != ByteOrder.nativeOrder();
-        for (int i = 0; i < bytes; i += 4) {
-            int value = data.getInt(data.position() + i);
-            words.set(i / 4, reverse ? Integer.reverseBytes(value) : value);
-        }
-        return address;
-    }
-
-    void read(WGPUBuffer buffer, int offset, ByteBuffer pixels) {
-        if (transfers != null && pixels.isDirect()) {
-            transfers.read(buffer, offset, pixels);
-            return;
-        }
-        int bytes = pixels.remaining();
-        buffer.getConstMappedRange(offset, bytes, address(bytes));
-        for (int i = 0; i < bytes; i += 4) pixels.putInt(i, words.get(i / 4));
-    }
 
     void dispose(WGPUCleanup cleanup) {
-        if (lease != null) cleanup.run(lease::close);
-        cleanup.run(words::dispose);
         cleanup.run(surfaceConfiguration::dispose);
         cleanup.run(textureDescriptor::dispose);
         cleanup.run(textureViewDescriptor::dispose);

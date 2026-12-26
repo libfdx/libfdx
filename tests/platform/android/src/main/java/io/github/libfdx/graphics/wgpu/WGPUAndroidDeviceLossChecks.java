@@ -1,9 +1,10 @@
 package io.github.libfdx.graphics.wgpu;
 
-import com.github.xpenatan.jparser.api.NativeObject;
 import com.github.xpenatan.webgpu.JWebGPU;
+import com.github.xpenatan.webgpu.WGPUAndroidWindow;
 import com.github.xpenatan.webgpu.WGPUCommandEncoder;
 import com.github.xpenatan.webgpu.WGPUCommandEncoderDescriptor;
+import com.github.xpenatan.webgpu.WGPUDeviceLostCallbackRegistration;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.graphics.GraphicsContextLostException;
 import io.github.libfdx.graphics.pass.LoadOp;
@@ -51,7 +52,7 @@ public final class WGPUAndroidDeviceLossChecks {
         boolean dawn = context.configuration().loaderBackend() == WGPULoaderBackend.DAWN;
         require(new JWebGPU().isDawnBackend() == dawn, "Loaded native implementation does not match configuration");
         System.out.println("ANDROID_WGPU_NATIVE_LOSS LOADED loader=" + (dawn ? "DAWN" : "WGPU"));
-        NativeObject callback = callback();
+        WGPUDeviceLostCallbackRegistration callback = callback();
         require(callback != null && !callback.isDisposed(), "Native loss callback not registered");
         String backend = context.configuration().backend().name();
         try {
@@ -150,7 +151,7 @@ public final class WGPUAndroidDeviceLossChecks {
         await(() -> context.nativeDevice().isDisposed() && callback.isDisposed());
         require(callback() == null, "Context retained retired callback storage");
         require(context.resourceDomain().contextReferences() == 0, "Context reference leaked");
-        require(((NativeObject) context.surfaceOwner()).isDisposed(), "Native window owner leaked");
+        require(((WGPUAndroidWindow) context.surfaceOwner()).isDisposed(), "Native window owner leaked");
         System.out.println("ANDROID_WGPU_NATIVE_LOSS PASS backend=" + backend + " mode=" + mode
                 + " loader=" + context.configuration().loaderBackend()
                 + " native_notification=true device_disposed=true callback_disposed=true queued_sources=" + queuedSources.get());
@@ -181,8 +182,8 @@ public final class WGPUAndroidDeviceLossChecks {
         }
     }
 
-    private NativeObject callback() {
-        return (NativeObject) field("deviceLostCallback");
+    private WGPUDeviceLostCallbackRegistration callback() {
+        return (WGPUDeviceLostCallbackRegistration) field("deviceLostCallback");
     }
 
     private Object field(String name) {

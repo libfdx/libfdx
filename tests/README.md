@@ -65,7 +65,8 @@ differences between linear and sRGB targets. It measures correctness only.
 | --- | --- |
 | `:tests:platform:desktop:validate_desktop_visuals` | GL and WGPU on macOS, plus Vulkan on Linux and Windows, plus D3D12 on Windows |
 | `:tests:platform:web:validate_web_visuals` | Installed Chrome, WebGL and WebGPU, rejects known software or missing renderer identities |
-| `:tests:platform:web:validate_web_visuals_software` | The same four browser cases with explicit software rendering for the local test page |
+| `:tests:platform:web:validate_web_visuals_software` | WebGL and WebGPU with explicit software rendering for the local test page |
+| `:tests:platform:web:validate_web_visuals_shared` | Installed Chrome, WebGPU with shared Wasm memory on the system GPU |
 | `:tests:platform:android:validate_android_visuals_emulator` | GLES on one authorized emulator |
 | `:tests:platform:android:validate_android_visuals` | GLES, Vulkan and WGPU JNI on one authorized device |
 
@@ -173,7 +174,8 @@ frame gaps and worker cleanup while loading 12 models concurrently on both rende
 
 Run the full web matrix in headless Chrome or check startup separately.
 The startup task exercises delayed and failed downloads, disposal, and
-mobile error reporting on both WebGL and WebGPU.
+mobile error reporting on both WebGL and WebGPU. It checks that WebGL skips
+the jWebGPU downloads and WebGPU fetches each runtime file exactly once.
 
 ```powershell
 .\gradlew.bat :tests:platform:web:validate_web_graphics_chrome

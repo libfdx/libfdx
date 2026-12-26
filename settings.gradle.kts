@@ -170,21 +170,6 @@ if (useLocalJNative) {
     }
 }
 
-if (settingsProperty("jparser.local").toBoolean()) {
-    includeBuild(settingsProperty("jparser.dir") ?: "../jParser") {
-        name = "jParser"
-        dependencySubstitution {
-            val group = "com.github.xpenatan.jParser"
-            substitute(module("$group:$group.gradle.plugin")).using(project(":gradle-plugin"))
-            substitute(module("$group:gen-build-tool")).using(project(":jParser:gen:gen-build-tool"))
-            substitute(module("$group:api-core")).using(project(":jParser:api:api-core"))
-            substitute(module("$group:loader-core")).using(project(":jParser:loader:loader-core"))
-            substitute(module("$group:loader-web")).using(project(":jParser:loader:loader-web"))
-            substitute(module("$group:jvm")).using(project(":jParser:runtime:core"))
-        }
-    }
-}
-
 if (settingsProperty("jwebgpu.local").toBoolean()) {
     includeBuild(settingsProperty("jwebgpu.dir") ?: "../jWebGPU") {
         name = "jWebGPU"

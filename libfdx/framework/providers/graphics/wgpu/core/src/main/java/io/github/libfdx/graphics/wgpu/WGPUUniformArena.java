@@ -8,7 +8,7 @@ import com.github.xpenatan.webgpu.WGPUBindGroupEntry;
 import com.github.xpenatan.webgpu.WGPUBindGroupLayout;
 import com.github.xpenatan.webgpu.WGPUBuffer;
 import com.github.xpenatan.webgpu.WGPUBufferDescriptor;
-import com.github.xpenatan.webgpu.WGPUBufferUsage;
+import com.github.xpenatan.webgpu.WGPUBuffers;
 import com.github.xpenatan.webgpu.WGPULimits;
 import com.github.xpenatan.webgpu.WGPURenderPassEncoder;
 import com.github.xpenatan.webgpu.WGPUVectorBindGroupEntry;
@@ -18,6 +18,7 @@ import io.github.libfdx.collections.array.Array;
 import io.github.libfdx.collections.iteration.ObjectIterator;
 import io.github.libfdx.collections.map.ObjectMap;
 import io.github.libfdx.core.FdxException;
+import io.github.libfdx.graphics.buffer.BufferUsage;
 
 import java.nio.ByteBuffer;
 
@@ -65,7 +66,7 @@ final class WGPUUniformArena {
         int offset = slot * size.stride;
         data.position(0);
         data.limit(byteCount);
-        context.scratch.writeBuffer(context.nativeQueue(), chunk.buffer, offset, data, byteCount);
+        WGPUBuffers.writeBuffer(context.nativeQueue(), chunk.buffer, offset, data, byteCount);
         WGPUBindGroup bindGroup = chunk.bindGroup(pipeline, uniformIndex);
         dynamicOffsets.clear();
         dynamicOffsets.push_back(offset);
@@ -167,7 +168,7 @@ final class WGPUUniformArena {
             WGPUBufferDescriptor descriptor = context.scratch.bufferDescriptor;
             descriptor.setLabel("libfdx uniform arena " + size.byteCount + " bytes " + index);
             descriptor.setSize(size.stride * SLOTS_PER_CHUNK);
-            descriptor.setUsage(WGPUBufferUsage.CopyDst.or(WGPUBufferUsage.Uniform));
+            WGPUGraphicsDevice.setBufferUsage(descriptor, BufferUsage.UNIFORM);
             descriptor.setMappedAtCreation(false);
             WGPUBuffer created = API.createWGPUBuffer();
             try {

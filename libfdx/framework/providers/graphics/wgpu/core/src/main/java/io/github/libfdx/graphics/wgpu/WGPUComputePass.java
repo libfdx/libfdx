@@ -7,7 +7,7 @@ import com.github.xpenatan.webgpu.WGPUBindGroupDescriptor;
 import com.github.xpenatan.webgpu.WGPUBindGroupEntry;
 import com.github.xpenatan.webgpu.WGPUBuffer;
 import com.github.xpenatan.webgpu.WGPUBufferDescriptor;
-import com.github.xpenatan.webgpu.WGPUBufferUsage;
+import com.github.xpenatan.webgpu.WGPUBuffers;
 import com.github.xpenatan.webgpu.WGPUComputePassEncoder;
 import com.github.xpenatan.webgpu.WGPUSampler;
 import com.github.xpenatan.webgpu.WGPUVectorBindGroupEntry;
@@ -146,14 +146,14 @@ final class WGPUComputePass implements ComputePass {
         WGPUBufferDescriptor descriptor = context.scratch.bufferDescriptor;
         descriptor.setLabel("libfdx compute parameter snapshot");
         descriptor.setSize(size);
-        descriptor.setUsage(WGPUBufferUsage.CopyDst.or(WGPUBufferUsage.Uniform));
+        WGPUGraphicsDevice.setBufferUsage(descriptor, BufferUsage.UNIFORM);
         descriptor.setMappedAtCreation(false);
         WGPUBuffer nativeBuffer = API.createWGPUBuffer();
         WGPUBufferAllocation allocation = null;
         try {
             context.nativeDevice().createBuffer(descriptor, nativeBuffer);
             allocation = new WGPUBufferAllocation(context.resourceDomain(), nativeBuffer);
-            context.scratch.writeBuffer(context.nativeQueue(), nativeBuffer, 0, block.readOnlyData(), block.byteSize());
+            WGPUBuffers.writeBuffer(context.nativeQueue(), nativeBuffer, 0, block.readOnlyData(), block.byteSize());
             context.markRecordedResource(allocation);
             allocation.retire();
             entry.setBuffer(nativeBuffer);

@@ -2,6 +2,7 @@ package io.github.libfdx.graphics.wgpu;
 
 import static io.github.libfdx.graphics.wgpu.WGPUScratch.API;
 
+import com.github.xpenatan.webgpu.JWebGPULoader;
 import com.github.xpenatan.webgpu.WGPUInstance;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.core.ProviderId;
@@ -11,7 +12,6 @@ import io.github.libfdx.graphics.attachment.GraphicsAttachment;
 import io.github.libfdx.graphics.attachment.GraphicsAttachmentReadiness;
 import io.github.libfdx.graphics.attachment.NativeWindow;
 import io.github.libfdx.graphics.texture.TextureFormat;
-import io.github.libfdx.graphics.wgpu.internal.WebModuleInitialization;
 import org.teavm.jso.JSBody;
 import org.teavm.jso.browser.Window;
 
@@ -43,7 +43,7 @@ final class WGPUWebGraphicsAttachment implements GraphicsAttachment, GraphicsAtt
         this.height = height;
         this.loadStartMillis = System.currentTimeMillis();
         publishDebugStatus("loader-start", null);
-        WebModuleInitialization.initialize((success, error) -> {
+        JWebGPULoader.init((success, error) -> {
             if (disposed) return;
             if (!success) {
                 loadState.error = error != null ? error : new FdxException("jWebGPU web backend failed to load");
@@ -115,7 +115,6 @@ final class WGPUWebGraphicsAttachment implements GraphicsAttachment, GraphicsAtt
         }
         // The context owns the instance and binds the canvas only after device selection.
         context = new WGPUContext(configuration, instance, nativeWindow, true);
-        context.scratch.transfers = WGPUWebUploads.INSTANCE;
         context.deferCallbackRetirement(work -> Window.setTimeout(work::run, 0));
         context.initializeAsync();
         context.resize(width, height);

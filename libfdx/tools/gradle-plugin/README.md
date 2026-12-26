@@ -201,26 +201,24 @@ compilation. Rebuild the application when those inputs change. The backend
 resolves runtime and asset paths relative to the page, so the complete generated
 directory can be served from a subdirectory.
 
-When a game includes jParser web libraries, the packager matches the Java bindings
-to their runtime JARs and embeds the registrations in `index.html`. Keep this
-inline script before the application launch in custom HTML. The standalone
-WebGPU provider loads the factories under `scripts/` on first use. The default
-WebGL build works without fetching jWebGPU.
+The packager copies public `.js` and `.wasm` files from runtime JARs that
+contain WebAssembly into `scripts/`, preserving their paths. Each library
+owns its startup. On first WebGPU use, the provider calls `JWebGPULoader.init`
+and jWebGPU loads its native files relative to the page. WebGL starts without
+fetching jWebGPU. Custom HTML only needs the TeaVM application startup.
 
-For shared memory, select a single jParser main such as jWebGPU's
-`wasm-shared` classifier in place of its standalone runtime. The Builder selects
-the native files when packaging the game. TeaVM starts normally. On first
-WebGPU use, the shared runtime reserves its own regions in the running
-game's memory. Direct buffers allocated before initialization remain valid.
-No extra game code or TeaVM property is needed. Standalone builds keep
-separate storage.
+For shared memory, select jWebGPU's `wasm-shared` classifier in place of
+its standalone runtime. On first WebGPU use, the shared runtime reserves
+its own regions in the running game's memory. Direct buffers allocated before
+initialization remain valid. No extra game code or TeaVM property is needed.
+Standalone builds keep separate storage.
 
 Use ordinary runtime dependencies when the game supplies its own native
 JARs. The libFDX WebGPU provider supplies `wasm-standalone` by default. To override
 that default or build both distributions in one project, a web target can call
 `replaceRuntime(original, selected, output)` with two file collections and
 a distinct output directory. Both targets reuse the same compiled game.
-Only the native runtime and startup code change. For local composites, keep
+Only the native runtime files change. For local composites, keep
 the classifier selector on the `webgpu-web` substitution. Gradle builds the
 selected native dependency from the included jWebGPU web binding.
 

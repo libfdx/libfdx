@@ -56,7 +56,7 @@ tasks.withType<WebGraphicsValidation>().configureEach {
     systemProperties(gradle.startParameter.systemPropertiesArgs.filterKeys { it.startsWith("libfdx.test.") })
     systemProperty("libfdx.test.autoPlatform", "web")
     doFirst {
-        webDirectory.set(tasks.named<io.github.libfdx.gradle.LibfdxRunWebTask>("libfdx_web_tests_webgl_run").get().webappDir)
+        webDirectory.convention(tasks.named<io.github.libfdx.gradle.LibfdxRunWebTask>("libfdx_web_tests_webgl_run").get().webappDir)
         val temporaryDirectory = layout.buildDirectory.dir("tmp/browser-runner").get().asFile
         temporaryDirectory.mkdirs()
         systemProperty("java.io.tmpdir", temporaryDirectory.absolutePath)
@@ -88,24 +88,33 @@ tasks.register<WebGraphicsValidation>("validate_web_instancing") {
     }
 }
 
-fun WebGraphicsValidation.webVisuals(software: Boolean) {
+fun WebGraphicsValidation.webVisuals(profile: String, software: Boolean = false) {
     dependsOn(":libfdx:framework:fdx:platform:web:generate_runtime_fdx_web_native")
     systemProperty("libfdx.test.autoTests", "GraphicsRegressionTest")
     systemProperty("libfdx.test.autoWebChannel", "chrome")
     systemProperty("libfdx.test.autoWebHeadless", "true")
     systemProperty("libfdx.test.autoWebSoftware", software)
-    val profile = if (software) "web-software" else "web"
     systemProperty("libfdx.test.autoReportDirectory", rootProject.layout.buildDirectory.dir("visual-regression/$profile").get().asFile)
 }
 
 tasks.register<WebGraphicsValidation>("validate_web_visuals") {
     description = "Compares Chrome WebGL and WebGPU canvases using the system GPU."
-    webVisuals(false)
+    webVisuals("web")
 }
 
 tasks.register<WebGraphicsValidation>("validate_web_visuals_software") {
     description = "Compares Chrome WebGL and WebGPU canvases with explicit software graphics for hosted CI."
-    webVisuals(true)
+    webVisuals("web-software", software = true)
+}
+
+val sharedWebDirectory = layout.buildDirectory.dir("dist/web-shared/webapp")
+
+tasks.register<WebGraphicsValidation>("validate_web_visuals_shared") {
+    description = "Compares the shared-memory WebGPU canvas in Chrome using the system GPU."
+    dependsOn("libfdx_web_tests_webgpu_shared_build")
+    webDirectory.set(sharedWebDirectory)
+    systemProperty("libfdx.test.autoGraphics", "webgpu")
+    webVisuals("web-shared")
 }
 
 tasks.register<JavaExec>("validate_web_bootstrap") {
@@ -179,7 +188,7 @@ libfdx {
             defaultPath.set("/?graphics=webgpu")
             buildDescription.set("Builds the WebGPU tests with shared memory.")
             runDescription.set("Serves the WebGPU tests with shared memory.")
-            replaceRuntime(standaloneWebGPU, sharedWebGPU, layout.buildDirectory.dir("dist/web-shared/webapp"))
+            replaceRuntime(standaloneWebGPU, sharedWebGPU, sharedWebDirectory)
         }
     }
 }

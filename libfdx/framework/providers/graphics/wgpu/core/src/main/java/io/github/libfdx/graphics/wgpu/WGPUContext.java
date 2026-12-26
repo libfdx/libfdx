@@ -10,8 +10,8 @@ import com.github.xpenatan.webgpu.WGPUBindGroupEntry;
 import com.github.xpenatan.webgpu.WGPUBindGroupLayout;
 import com.github.xpenatan.webgpu.WGPUBuffer;
 import com.github.xpenatan.webgpu.WGPUBufferDescriptor;
+import com.github.xpenatan.webgpu.WGPUBuffers;
 import com.github.xpenatan.webgpu.WGPUBufferMapCallbackRegistration;
-import com.github.xpenatan.webgpu.WGPUBufferUsage;
 import com.github.xpenatan.webgpu.WGPUCallbackMode;
 import com.github.xpenatan.webgpu.WGPUCommandBuffer;
 import com.github.xpenatan.webgpu.WGPUCommandBufferDescriptor;
@@ -71,6 +71,7 @@ import io.github.libfdx.graphics.GraphicsContext;
 import io.github.libfdx.graphics.GraphicsDevice;
 import io.github.libfdx.graphics.GraphicsFrame;
 import io.github.libfdx.graphics.attachment.NativeWindow;
+import io.github.libfdx.graphics.buffer.BufferUsage;
 import io.github.libfdx.graphics.internal.DrawProbe;
 import io.github.libfdx.graphics.texture.TextureDescriptor;
 import io.github.libfdx.graphics.texture.TextureFormat;
@@ -554,11 +555,9 @@ public final class WGPUContext implements GraphicsContext, Disposable {
         surfaceConfiguration.setWidth(width);
         surfaceConfiguration.setHeight(height);
         surfaceConfiguration.setFormat(surfaceFormat);
-        WGPUTextureUsage usage = WGPUTextureUsage.RenderAttachment;
-        if (surfaceCopySrc) {
-            usage = usage.or(WGPUTextureUsage.CopySrc);
-        }
-        surfaceConfiguration.setUsage(usage);
+        int flags = WGPUTextureUsage.RenderAttachment.getValue();
+        if (surfaceCopySrc) flags |= WGPUTextureUsage.CopySrc.getValue();
+        surfaceConfiguration.setUsage(WGPUTextureUsage.fromValue(flags));
         surfaceConfiguration.setDevice(device);
         surfaceConfiguration.setPresentMode(configuration.vSync() ? WGPUPresentMode.Fifo : WGPUPresentMode.Immediate);
         surfaceConfiguration.setAlphaMode(WGPUCompositeAlphaMode.Auto);
@@ -589,8 +588,8 @@ public final class WGPUContext implements GraphicsContext, Disposable {
     private void createOffscreenColorResources(int width, int height) {
         WGPUTextureDescriptor textureDescriptor = scratch.textureDescriptor;
         textureDescriptor.setLabel("libfdx offscreen color texture");
-        textureDescriptor.setUsage(WGPUTextureUsage.RenderAttachment
-                .or(WGPUTextureUsage.CopySrc));
+        textureDescriptor.setUsage(WGPUTextureUsage.fromValue(WGPUTextureUsage.RenderAttachment.getValue()
+                | WGPUTextureUsage.CopySrc.getValue()));
         textureDescriptor.setDimension(WGPUTextureDimension._2D);
         textureDescriptor.getSize().setWidth(width);
         textureDescriptor.getSize().setHeight(height);
@@ -1189,7 +1188,7 @@ public final class WGPUContext implements GraphicsContext, Disposable {
         WGPUBufferDescriptor descriptor = scratch.bufferDescriptor;
         descriptor.setLabel(label);
         descriptor.setSize(size);
-        descriptor.setUsage(WGPUBufferUsage.CopyDst.or(WGPUBufferUsage.MapRead));
+        WGPUGraphicsDevice.setBufferUsage(descriptor, BufferUsage.READBACK);
         descriptor.setMappedAtCreation(false);
 
         WGPUBuffer buffer = API.createWGPUBuffer();
@@ -1255,7 +1254,7 @@ public final class WGPUContext implements GraphicsContext, Disposable {
         }
         ByteBuffer pixels = ByteBuffer.allocateDirect(readbackSize).order(ByteOrder.nativeOrder());
         try {
-            scratch.read(readbackBuffer, offset, pixels);
+            WGPUBuffers.getConstMappedRange(readbackBuffer, offset, pixels, readbackSize);
         } finally {
             readbackBuffer.unmap();
         }

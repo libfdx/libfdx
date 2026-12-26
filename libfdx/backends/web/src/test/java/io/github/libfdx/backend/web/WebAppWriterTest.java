@@ -400,28 +400,28 @@ final class WebAppWriterTest {
     }
 
     @Test
-    void packsRegistrationsWithThePageAndRejectsDuplicateRuntimePaths() throws Exception {
-        byte[] module = {0, 97, 115, 109, 1, 0, 0, 0};
-        Path adapter = createJar("example-web.jar", Map.of(
-                "META-INF/jparser/web/loaders/wasm/example.loader.js", "globalThis.exampleReady = true;".getBytes()));
-        Path runtime = createJar("example-web-wasm-standalone.jar", Map.of(
-                "META-INF/MANIFEST.MF", "Manifest-Version: 1.0\r\nJParser-Classifier: example-web:wasm-standalone\r\n\r\n".getBytes(),
-                "example.js", new byte[] {1}, "example.wasm", module));
+    void runtimeVariantsShareTheSameApplicationPage() throws Exception {
+        byte[] factory = "function ExampleModule() {}".getBytes(StandardCharsets.UTF_8);
+        byte[] standalone = { 0, 97, 115, 109, 1, 0, 0, 0 };
+        byte[] shared = { 0, 97, 115, 109, 1, 0, 0, 0, 0, 1, 0 };
+        Path first = createJar("standalone.jar", Map.of("example.js", factory, "example.wasm", standalone));
+        Path second = createJar("shared.jar", Map.of("example.js", factory, "example.wasm", shared));
         Path webapp = temporaryDirectory.resolve("webapp");
-        writeWebApp(webapp, adapter, runtime);
+        writeWebApp(webapp);
         String html = Files.readString(webapp.resolve("index.html"));
-        assertTrue(html.contains("globalThis.exampleReady = true;"));
-        assertTrue(html.contains("globalThis.jpLoad"));
-        assertTrue(Files.exists(webapp.resolve("scripts/example.wasm")));
-        assertFalse(Files.exists(webapp.resolve("scripts/jparser.js")));
-        assertFalse(Files.exists(webapp.resolve("scripts/example.loader.js")));
-        WebAppWriter.write(WebApp.builder().webappDirectory(webapp)
-                .targetFileName("game.wasm").runtimeClasspath(adapter).runtimeClasspath(runtime).build());
-        String wasmPage = Files.readString(webapp.resolve("index.html"));
-        assertFalse(wasmPage.contains("jpLoadWasmGC(\"game.wasm\""));
-        assertTrue(wasmPage.contains("TeaVM.wasmGC.load(\"game.wasm\")"));
-        Path conflicting = createJar("other.jar", Map.of("example.wasm", module));
-        assertThrows(IOException.class, () -> writeWebApp(webapp, adapter, runtime, conflicting));
+
+        writeWebApp(webapp, first);
+        assertArrayEquals(factory, Files.readAllBytes(webapp.resolve("scripts/example.js")));
+        assertArrayEquals(standalone, Files.readAllBytes(webapp.resolve("scripts/example.wasm")));
+        assertEquals(html, Files.readString(webapp.resolve("index.html")));
+
+        writeWebApp(webapp, second);
+        assertArrayEquals(shared, Files.readAllBytes(webapp.resolve("scripts/example.wasm")));
+        assertEquals(html, Files.readString(webapp.resolve("index.html")));
+
+        IOException error = assertThrows(IOException.class, () -> writeWebApp(webapp, first, second));
+        assertTrue(error.getMessage().contains("Conflicting runtime script 'example.wasm'"));
+        assertArrayEquals(shared, Files.readAllBytes(webapp.resolve("scripts/example.wasm")));
     }
 
     private void writeWebApp(Path webapp, Path... runtimeClasspath) throws IOException {

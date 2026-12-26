@@ -5,8 +5,7 @@ libfdxRelease = "0.0.2"
 easyPublishing = "0.1.2"
 jnative = "bc0115e-SNAPSHOT"
 androidGradlePlugin = "9.1.0"
-jwebgpu = "5f261ea-SNAPSHOT"
-jparser = "a391447-SNAPSHOT"
+jwebgpu = "23ec0bf-SNAPSHOT"
 junit = "5.13.4"
 jmh = "1.37"
 lwjgl = "3.4.3"
@@ -20,7 +19,6 @@ easyPublishing = { id = "com.github.xpenatan.easy-publishing", version.ref = "ea
 [libraries]
 jnative-core = { module = "com.github.xpenatan.jNative:jnative-core", version.ref = "jnative" }
 jnative-interop = { module = "com.github.xpenatan.jNative:jnative-interop", version.ref = "jnative" }
-jparser-builder = { module = "com.github.xpenatan.jParser:gen-build-tool", version.ref = "jparser" }
 jwebgpu-core = { module = "com.github.xpenatan.jWebGPU:webgpu-core", version.ref = "jwebgpu" }
 jwebgpu-ffm = { module = "com.github.xpenatan.jWebGPU:webgpu-ffm", version.ref = "jwebgpu" }
 jwebgpu-jni = { module = "com.github.xpenatan.jWebGPU:webgpu-jni", version.ref = "jwebgpu" }

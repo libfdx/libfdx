@@ -3,7 +3,8 @@ package io.github.libfdx.tests;
 import io.github.libfdx.graphics.wgpu.*;
 import android.os.Handler;
 import android.os.Looper;
-import com.github.xpenatan.jparser.api.NativeObject;
+import com.github.xpenatan.webgpu.WGPUAndroidWindow;
+import com.github.xpenatan.webgpu.WGPUDeviceLostCallbackRegistration;
 import io.github.libfdx.Fdx;
 import io.github.libfdx.application.Application;
 import io.github.libfdx.application.ApplicationAdapter;
@@ -75,7 +76,7 @@ public final class WGPUAndroidLifecycleTest extends ApplicationAdapter {
     private final class Session {
         final GraphicsContext graphics;
         final WGPUContext context;
-        final NativeObject lossCallback;
+        final WGPUDeviceLostCallbackRegistration lossCallback;
         final Application application;
         final int id;
         final Thread applicationThread = Thread.currentThread();
@@ -271,7 +272,7 @@ public final class WGPUAndroidLifecycleTest extends ApplicationAdapter {
             owner.post(() -> {
                 require(context.isDisposed() && WGPUAndroidTestAccess.isResourceDomainClosed(context),
                         "Surface did not retire its context");
-                require(((NativeObject) context.surfaceOwner()).isDisposed(), "Android window owner leaked");
+                require(((WGPUAndroidWindow) context.surfaceOwner()).isDisposed(), "Android window owner leaked");
                 if (!mode.equals("surface")) {
                     require(context.nativeDevice().isDisposed(), "Completed session device did not retire");
                     require(lossCallback.isDisposed(), "Completed session loss callback did not retire");
@@ -318,11 +319,11 @@ public final class WGPUAndroidLifecycleTest extends ApplicationAdapter {
         }
     }
 
-    private static NativeObject lossCallback(WGPUContext context) {
+    private static WGPUDeviceLostCallbackRegistration lossCallback(WGPUContext context) {
         try {
             Field field = WGPUContext.class.getDeclaredField("deviceLostCallback");
             field.setAccessible(true);
-            return (NativeObject) field.get(context);
+            return (WGPUDeviceLostCallbackRegistration) field.get(context);
         } catch (ReflectiveOperationException error) { throw new AssertionError(error); }
     }
 

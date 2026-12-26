@@ -54,7 +54,7 @@ public final class WebBootstrapRunner {
                     page.waitForFunction("initial => window.bootstrapFrames > initial+10", readyFrames);
                     require(page, "() => window.libfdxBootstrapProbe.disposed===1 && window.libfdxBootstrapProbe.preload===0 && window.libfdxBootstrapProbe.created===0", "Late listener creation after disposal");
                 } else {
-                    page.waitForFunction("() => window.libfdxBootstrapProbe.created===1");
+                    waitForStartup(page, requests, graphics);
                     checkCompiledMetadata(page, root);
                     require(page, "() => window.libfdxBootstrapProbe.preload===1", "Preload listener count");
                     page.evaluate("window.libfdxBootstrapProbe.dispose()");
@@ -64,7 +64,7 @@ public final class WebBootstrapRunner {
                     throw new AssertionError("Native Wasm must be fetched exactly once");
                 if (!page.exceptions.isEmpty()) throw new AssertionError(page.exceptions.toString());
             } else if (scenario.startsWith("runtime-")) {
-                page.waitForFunction("() => window.libfdxBootstrapProbe?.created===1");
+                waitForStartup(page, requests, graphics);
                 if (mobile) {
                     page.waitForFunction("() => document.querySelector('canvas').width===618 && document.querySelector('canvas').height===1163");
                     verifyFullscreenRefusal(page);
@@ -114,6 +114,17 @@ public final class WebBootstrapRunner {
                 if (application < 0 || nativeRequest <= application) throw new AssertionError("Application must load before native runtime: " + requests);
             }
             System.out.println("BOOTSTRAP_PASS " + label);
+        }
+    }
+
+    private static void waitForStartup(ChromePage page, List<String> requests, String graphics) throws Exception {
+        // The listener is created only after the selected graphics provider has finished loading.
+        page.waitForFunction("() => window.libfdxBootstrapProbe?.created===1");
+        int expected = graphics.equals("webgpu") ? 1 : 0;
+        for (String file : List.of("jWebGPU.js", "jWebGPU.wasm")) {
+            long count = requests.stream().filter(url -> url.endsWith("/" + file)).count();
+            if (count != expected) throw new AssertionError(graphics + " expected " + expected
+                    + " requests for " + file + ", got " + count + ": " + requests);
         }
     }
 
