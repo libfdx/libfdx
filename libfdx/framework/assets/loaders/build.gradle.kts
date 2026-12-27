@@ -8,7 +8,8 @@ plugins {
 libfdxArtifact("asset_loaders")
 
 dependencies {
-    api(project(":libfdx:framework:assets:manager"))
+    api(project(":libfdx:framework:fdx:core"))
+    api(project(":libfdx:framework:files"))
     api(project(":libfdx:framework:json"))
     compileOnly(libs.teavm.jso)
     compileOnly(libs.teavm.jso.apis)

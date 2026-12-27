@@ -46,6 +46,11 @@ public interface AssetLoadContext {
      */
     <T> FdxFuture<T> dependency(AssetDescriptor<T> descriptor);
 
+    /** Declares a borrowed dependency with default options before finalization. */
+    default <T> FdxFuture<T> dependency(String path, Class<T> type) {
+        return dependency(AssetDescriptor.of(path, type));
+    }
+
     /**
      * Closes dependency discovery and queues application-thread finalization.
      * The task runs only after all declared dependencies succeed, within the

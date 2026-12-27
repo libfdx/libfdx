@@ -1,6 +1,6 @@
 package io.github.libfdx.graphics.g2d.asset;
 
-import io.github.libfdx.assets.AssetManager;
+import io.github.libfdx.assets.AssetLoaderRegistry;
 import io.github.libfdx.assets.loaders.image.ImageAssetLoader;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.graphics.GraphicsContext;
@@ -22,9 +22,9 @@ public final class G2DAssetLoaders {
      * @param assets the assets
      * @param graphics the graphics context
      */
-    public static void register(AssetManager assets, GraphicsContext graphics) {
+    public static void register(AssetLoaderRegistry assets, GraphicsContext graphics) {
         if (assets == null) {
-            throw new FdxException("AssetManager cannot be null");
+            throw new FdxException("AssetLoaderRegistry cannot be null");
         }
         if (graphics == null) {
             throw new FdxException("GraphicsContext cannot be null");

@@ -27,18 +27,42 @@ public final class PlatformerLevel {
      * gameplay classes, rotated collision shapes and invalid spawns fail before use.
      */
     public static PlatformerGame create(PlatformerInput input, TiledMap map) {
-        if (map == null || map.worldWidth() < VIEW_WIDTH || map.worldHeight() < VIEW_HEIGHT) {
-            throw new FdxException("Platformer maps must be at least 300 pixels wide and at least 180 pixels high");
+        Preparation preparation = new Preparation(input, map);
+        while (!preparation.advance()) {
+            // Synchronous callers build every layer at once.
         }
-        PlatformerGame game = new PlatformerGame(input);
-        game.levelBounds(-1, world(map.worldWidth()));
-        for (int i = 0; i < map.mapLayerCount(); i++) { objects(game, map, map.mapLayer(i), 0, 0, false); }
-        if (game.player() == null || game.solidCount() == 0 || game.goalCount() != 1) {
-            throw new FdxException("Platformer level needs one player, collision geometry and one goal");
-        }
-        if (game.gate() != null) game.gate().validate(game.goalAt(0).x());
-        return game;
+        return preparation.game;
     }
+
+    /** Each authored trail has separate layers for terrain and encounters. */
+    static final class Preparation {
+        final PlatformerGame game;
+        private final TiledMap map;
+        private int nextLayer;
+
+        Preparation(PlatformerInput input, TiledMap map) {
+            if (map == null || map.worldWidth() < VIEW_WIDTH || map.worldHeight() < VIEW_HEIGHT) {
+                throw new FdxException("Platformer maps must be at least 300 pixels wide and at least 180 pixels high");
+            }
+            this.map = map;
+            game = new PlatformerGame(input);
+            game.levelBounds(-1, world(map.worldWidth()));
+        }
+
+        boolean advance() {
+            if (nextLayer < map.mapLayerCount()) {
+                objects(game, map, map.mapLayer(nextLayer++), 0, 0, false);
+                if (nextLayer < map.mapLayerCount()) return false;
+            }
+            if (game.player() == null || game.solidCount() == 0 || game.goalCount() != 1) {
+                throw new FdxException("Platformer level needs one player, collision geometry and one goal");
+            }
+            if (game.gate() != null) game.gate().validate(game.goalAt(0).x());
+            return true;
+        }
+
+    }
+
     public static float world(float pixel) { return pixel / PIXELS_PER_UNIT - 1; }
     public static float pixel(float world) { return (world + 1) * PIXELS_PER_UNIT; }
     private static void objects(PlatformerGame game, TiledMap map, MapLayer layer, float x, float y, boolean parallax) {

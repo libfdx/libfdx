@@ -17,5 +17,5 @@ dependencies {
     implementation(project(":libfdx:framework:graphics"))
     implementation(project(":libfdx:framework:g2d"))
     implementation(project(":libfdx:extensions:tiled:core"))
-    implementation(project(":libfdx:extensions:audio:loaders"))
+    implementation(project(":libfdx:framework:assets:manager"))
 }

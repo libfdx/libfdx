@@ -3,7 +3,7 @@ package io.github.libfdx.assets.loaders;
 import io.github.libfdx.assets.AssetDescriptor;
 import io.github.libfdx.assets.AssetLoadContext;
 import io.github.libfdx.assets.AssetLoader;
-import io.github.libfdx.assets.AssetManager;
+import io.github.libfdx.assets.AssetLoaderRegistry;
 import io.github.libfdx.core.concurrent.FdxFuture;
 import io.github.libfdx.json.JsonReader;
 import io.github.libfdx.json.JsonValue;
@@ -19,7 +19,7 @@ public final class JsonAssetLoader implements AssetLoader<JsonValue> {
      *
      * @param assets the assets
      */
-    public static void register(AssetManager assets) {
+    public static void register(AssetLoaderRegistry assets) {
         assets.registerLoader(JsonValue.class, new JsonAssetLoader());
     }
 

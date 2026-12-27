@@ -40,6 +40,14 @@ public final class AuthoredPlatformerRenderer {
         particles.clear();
     }
 
+    /** Drop cached views of the outgoing world before its scope can close. */
+    public void detachLevel() {
+        ground.clear();
+        props = null;
+        wheel = cog = null;
+        particles.clear();
+    }
+
     public void render(GraphicsFrame frame, PlatformerLevelAsset level, PlatformerGame game, double time, double arrival) {
         RenderPass pass = frame.commandEncoder().beginRenderPass(descriptor.colorAttachment(frame.colorAttachment())
                 .colorLoadOp(CLEAR).colorStoreOp(StoreOp.store()));

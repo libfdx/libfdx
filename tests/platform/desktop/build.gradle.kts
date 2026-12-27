@@ -163,6 +163,15 @@ tasks.register<JavaExec>("verify_fog_of_war") {
     systemProperty("libfdx.test.capture", layout.buildDirectory.file("reports/fog-of-war/overlays.ppm").get().asFile.absolutePath)
 }
 
+tasks.register<JavaExec>("validate_desktop_assets") {
+    description = "Checks direct loading, independent batches, shared scopes and custom assets on desktop graphics providers."
+    dependsOn(":libfdx:framework:fdx:platform:desktop:generate_runtime_fdx_host_native")
+    desktopGraphicsCheck("AssetLoadingTest,AssetBatchTest,AssetScopeTest,AssetDependencyTest")
+    systemProperty("libfdx.test.maximized", "false")
+    systemProperty("libfdx.test.visible", "false")
+    systemProperty("libfdx.test.autoCaptureFrames", "true")
+}
+
 tasks.register<JavaExec>("validate_desktop_instancing") {
     description = "Checks rendered pixels for packed and instanced draws on desktop graphics providers."
     desktopGraphicsCheck("InstancingBasicTest")

@@ -27,6 +27,8 @@ public final class PlatformerHud {
     public Screen menuParent = Screen.TITLE;
     public final UiState<TextureRegion> panorama = Ui.state(null), emblem = Ui.state(null);
     public final UiState<Trail> trail = Ui.state(Trail.RAVINE);
+    public final UiState<Trail> loadingTrail = Ui.state(Trail.RAVINE);
+    public final UiState<String> loadingStage = Ui.state("Loading scenery…");
     public final UiBooleanState canReplay = Ui.state(false), audioAvailable = Ui.state(false);
     public final UiIntState volume = Ui.state(7);
 
@@ -74,9 +76,10 @@ public final class PlatformerHud {
     }
 
     private static void theme(UiRoot root) {
+        UiStyle bar = fill(0x30484eff).foreground(UiDrawable.color(UiColor.rgba8888(0xeabb73ff)));
         root.theme(Ui.darkTheme().text(UiStyle.style().text(type(15, 0xece8d6ff)))
                 .panel(fill(0x152c35f5)).button(button(0x30484eff, 0x426269ff, 0xf5efdcff))
-                .progressBar(fill(0x30484eff).foreground(UiDrawable.color(UiColor.rgba8888(0xeabb73ff))))
+                .progressBar(bar).style("loading", bar)
                 .style("primary", button(0xeabb73ff, 0xffd39aff, 0x262c31ff))
                 .style("control", button(0x172c32ce, 0x284952ed, 0xfffcf0ff))
                 .style("wordmark", UiStyle.style().text(type(54, 0xffedc3ff).align(UiTextAlign.CENTER)
@@ -268,7 +271,12 @@ public final class PlatformerHud {
         boolean failed = screen.get() == Screen.FAILED;
         float w = menuWidth();
         if (!failed) {
-            card(page, 84, box -> label(box, "Opening trail…", 0, 20, w, 44, "heading"));
+            card(page, 174, box -> {
+                label(box, loadingTrail.get().levelTitle, 0, 16, w, 23, "trail");
+                label(box, loadingStage.get(), 0, 38, w, 42, "heading");
+                box.loadingBar(at(24, 88, w - 48, 6).style("loading").semanticLabel("Opening trail"));
+                menuAction(box, "Main menu", 114, menu, MAIN_MENU, false);
+            });
             return;
         }
         boolean replay = canReplay.get();

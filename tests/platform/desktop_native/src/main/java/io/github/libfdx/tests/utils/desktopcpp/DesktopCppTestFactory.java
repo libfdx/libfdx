@@ -3,7 +3,10 @@ package io.github.libfdx.tests.utils.desktopcpp;
 import io.github.libfdx.application.ApplicationListener;
 import io.github.libfdx.backend.desktopcpp.DesktopCppAssetExecutor;
 import io.github.libfdx.graphics.meshoptimizer.PortableMeshLodSimplifier;
+import io.github.libfdx.tests.AssetBatchTest;
+import io.github.libfdx.tests.AssetDependencyTest;
 import io.github.libfdx.tests.AssetLoadingTest;
+import io.github.libfdx.tests.AssetScopeTest;
 import io.github.libfdx.tests.AudioPlaybackTest;
 import io.github.libfdx.tests.ConcurrentGltfLoadingTest;
 import io.github.libfdx.tests.FileStreamingTest;
@@ -25,6 +28,9 @@ public final class DesktopCppTestFactory {
     public static ApplicationListener create(String name, long frames) {
         return switch (TestSelector.normalize(name)) {
             case "AssetLoadingTest" -> new AssetLoadingTest(frames, workers());
+            case "AssetBatchTest" -> new AssetBatchTest(frames, workers());
+            case "AssetScopeTest" -> new AssetScopeTest(frames, workers());
+            case "AssetDependencyTest" -> new AssetDependencyTest(frames, workers());
             case "AudioPlaybackTest" -> new AudioPlaybackTest(frames, workers());
             case "MusicStreamingTest" -> new MusicStreamingTest(frames, workers());
             case "GltfLoadingTest" ->

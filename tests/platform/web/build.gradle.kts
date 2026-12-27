@@ -73,6 +73,15 @@ tasks.register<WebGraphicsValidation>("validate_web_graphics_chrome") {
     systemProperty("libfdx.test.autoWebHeadless", "true")
 }
 
+tasks.register<WebGraphicsValidation>("validate_web_assets") {
+    description = "Checks direct loading, independent batches, shared scopes and custom assets on WebGL and WebGPU."
+    dependsOn(":libfdx:framework:fdx:platform:web:generate_runtime_fdx_web_native")
+    systemProperty("libfdx.test.autoTests", "AssetLoadingTest,AssetBatchTest,AssetScopeTest,AssetDependencyTest")
+    systemProperty("libfdx.test.autoWebChannel", "chrome")
+    systemProperty("libfdx.test.autoWebHeadless", "true")
+    systemProperty("libfdx.test.autoCaptureSeconds", "0.25")
+}
+
 tasks.register<WebGraphicsValidation>("validate_web_loading") {
     description = "Checks concurrent glTF loading, input responsiveness and worker cleanup in Chrome on WebGL and WebGPU."
     systemProperty("libfdx.test.autoTests", "ConcurrentGltfLoadingTest")

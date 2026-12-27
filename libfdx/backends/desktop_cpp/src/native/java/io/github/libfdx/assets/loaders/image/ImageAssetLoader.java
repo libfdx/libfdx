@@ -3,7 +3,7 @@ package io.github.libfdx.assets.loaders.image;
 import io.github.libfdx.assets.AssetDescriptor;
 import io.github.libfdx.assets.AssetLoadContext;
 import io.github.libfdx.assets.AssetLoader;
-import io.github.libfdx.assets.AssetManager;
+import io.github.libfdx.assets.AssetLoaderRegistry;
 import io.github.libfdx.backend.desktopcpp.DesktopCppImageDecoder;
 import io.github.libfdx.core.concurrent.FdxFuture;
 import java.util.Objects;
@@ -20,7 +20,7 @@ public final class ImageAssetLoader implements AssetLoader<ImageData> {
         this.decoder = Objects.requireNonNull(decoder);
     }
 
-    public static void register(AssetManager assets) {
+    public static void register(AssetLoaderRegistry assets) {
         assets.registerLoader(ImageData.class, new ImageAssetLoader());
     }
 

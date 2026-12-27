@@ -12,8 +12,9 @@ dependencies {
     api(project(":libfdx:framework:camera"))
     api(project(":libfdx:framework:math"))
     api(project(":libfdx:framework:json"))
-    api(project(":libfdx:framework:assets:manager"))
     api(project(":libfdx:framework:assets:loaders"))
+    // Resolve the integration test dependency after the manager's production loaders.
+    testImplementation(provider { project(":libfdx:framework:assets:manager") })
     testImplementation(libs.junit)
     testRuntimeOnly(libs.junit.launcher)
 }

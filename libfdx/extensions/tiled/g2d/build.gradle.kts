@@ -8,6 +8,7 @@ libfdxArtifact("tiled_g2d")
 dependencies {
     api(project(":libfdx:extensions:tiled:core"))
     api(project(":libfdx:framework:g2d"))
+    testImplementation(project(":libfdx:framework:assets:manager"))
     testImplementation(libs.junit)
     testRuntimeOnly(libs.junit.launcher)
 }

@@ -37,7 +37,7 @@ dependencies {
     api(project(":libfdx:framework:fdx:core"))
     runtimeOnly(project(":libfdx:framework:fdx:platform:android"))
     implementation(project(":libfdx:framework:math"))
-    api(project(":libfdx:framework:assets:manager"))
+    api(project(":libfdx:framework:assets:loaders"))
     api(project(":libfdx:framework:application"))
     api(project(":libfdx:framework:display"))
     api(project(":libfdx:framework:files"))
@@ -45,6 +45,7 @@ dependencies {
     api(project(":libfdx:framework:graphics"))
     api(project(":libfdx:framework:providers:graphics:gl:core"))
     api(project(":libfdx:framework:providers:graphics:vulkan:core"))
+    testImplementation(project(":libfdx:framework:assets:manager"))
     testImplementation(libs.junit)
     testRuntimeOnly(libs.junit.launcher)
 }

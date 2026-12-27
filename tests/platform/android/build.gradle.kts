@@ -51,6 +51,13 @@ tasks.register<JavaExec>("validate_android_graphics") {
     androidGraphicsCheck()
 }
 
+tasks.register<JavaExec>("validate_android_assets") {
+    description = "Checks direct loading, independent batches, shared scopes and custom assets on Android GLES."
+    androidGraphicsCheck()
+    systemProperty("libfdx.test.autoTests", "AssetLoadingTest,AssetBatchTest,AssetScopeTest,AssetDependencyTest")
+    systemProperty("libfdx.test.autoGraphics", "gles")
+}
+
 fun JavaExec.androidVisuals() {
     androidGraphicsCheck()
     systemProperty("libfdx.test.autoTests", "GraphicsRegressionTest")

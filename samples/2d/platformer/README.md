@@ -56,6 +56,21 @@ The [six Tiled maps](assets/levels) define each trail’s cliffs, pass-through b
 
 The [packed atlases](assets/levels/atlases) store the sprite artwork. Each atlas has a PNG page and a JSON file that names the regions on that page. The game loads these files directly.
 
-`PlatformerLevel` reads each map into the fixed-step simulation. `PlatformerApplication` manages the trail’s asset scope, input router and audio mixer. `PlatformerHud` uses UI Kit for menus, touch controls and the results card. The illustrated assets and synthesized audio use the repository license.
+## Loading a trail
+
+[PlatformerApplication](core/src/main/java/io/github/libfdx/samples/g2d/platformer/PlatformerApplication.java) creates a single manager with `Assets.create(fdx, executor)`. It registers Tiled and the game's [world loader](core/src/main/java/io/github/libfdx/samples/g2d/platformer/PlatformerLevelAsset.java). The built-in G2D and audio loaders cover the rest. The sound effects share one startup wait. The menu sky and gear appear independently as soon as each is ready.
+
+[LevelSession](core/src/main/java/io/github/libfdx/samples/g2d/platformer/LevelSession.java) opens one scope each time you choose a trail. Two batches share that scope.
+
+| Batch | What happens when ready |
+| --- | --- |
+| World | The map, scenery and character artwork are ready. `PlatformerLevel` builds one map layer per frame. |
+| Soundtrack | The track is available for the next switch. Devices without music streaming skip this batch. |
+
+The UI Kit loading bar continues to animate while the simulation is paused. **Main menu** or **Escape** cancels the load. Play begins once the world, shared effects and any requested track are ready. If a load fails, you can retry or replay the previous level.
+
+[PlatformerAudio](core/src/main/java/io/github/libfdx/samples/g2d/platformer/PlatformerAudio.java) crossfades distinct tracks over 0.6 seconds. Once the mixer releases the old track the game closes the outgoing scope. Returning to the menu releases all levels and keeps the shared menu art and effects available.
+
+The illustrated assets and synthesized audio use the repository license.
 
 The desktop JAR includes the contents of [assets](assets/) as application resources. Android and web builds use the same folder.

@@ -3,6 +3,8 @@ package io.github.libfdx.assets;
 import io.github.libfdx.core.Disposable;
 import io.github.libfdx.core.concurrent.FdxFuture;
 
+import java.util.function.Consumer;
+
 /**
  * Application-owned asset loading driven by updates on the application thread.
  * Requests may remain pending across frames, including while downloading input.
@@ -11,7 +13,7 @@ import io.github.libfdx.core.concurrent.FdxFuture;
  *
  * @author xpenatan
  */
-public interface AssetManager extends Disposable {
+public interface AssetManager extends Disposable, AssetLoaderRegistry {
     /**
      * Creates an application-owned group of leases in this manager's resource
      * domain. Disposing the scope releases only its own ownership; disposing
@@ -45,8 +47,49 @@ public interface AssetManager extends Disposable {
      */
     <T> AssetHandle<T> load(AssetDescriptor<T> descriptor);
 
+    /** Requests a manager-owned asset with default options. The handle is borrowed. */
+    default <T> AssetHandle<T> load(String path, Class<T> type) {
+        return load(AssetDescriptor.of(path, type));
+    }
+
     /**
-     * Returns the load result with the same ownership as {@link #load}.
+     * Assigns the borrowed value once on the application thread during update, including
+     * cache hits. Keep the assignment short. Unloading the path or closing this manager
+     * suppresses pending assignments. Failures go to the covering wait or the error handler.
+     * Implementations without queued callbacks reject this operation.
+     */
+    default <T> AssetHandle<T> load(String path, Class<T> type, Consumer<? super T> assignment) {
+        throw new UnsupportedOperationException("This manager does not support queued assignments");
+    }
+
+    /** Waits for current direct requests. Failures go to the manager's error handler. */
+    default void whenReady(Runnable success) {
+        whenReady(success, null);
+    }
+
+    /**
+     * Snapshots the current direct loads and their assignments. Calls success once from an
+     * application-thread update when all succeed, or reports the first failure to failure
+     * (null uses the manager handler). Later loads, scopes and standalone leases are excluded.
+     * Unloading a member or disposing the manager suppresses a pending notification.
+     * If all covering waits are cancelled, an unreported assignment error for a
+     * still-owned request goes to the manager's error handler during update.
+     * Implementations without snapshot support reject this operation.
+     */
+    default void whenReady(Runnable success, Consumer<? super Throwable> failure) {
+        throw new UnsupportedOperationException("This manager does not support direct load snapshots");
+    }
+
+    /**
+     * Sets the fallback for queued assignments and completion callbacks. A null handler
+     * restores exception propagation from update. Existing handle futures are independent.
+     */
+    default void onError(Consumer<? super Throwable> handler) {
+        throw new UnsupportedOperationException("This manager does not support error callbacks");
+    }
+
+    /**
+     * Returns the load result with the same ownership as {@link #load(AssetDescriptor)}.
      * Background execution depends on the configured executor and loader;
      * the name alone does not make legacy synchronous loaders run on a worker.
      *
@@ -118,5 +161,7 @@ public interface AssetManager extends Disposable {
      * @param type the expected Java type
      * @param loader the loader to register
      */
+    @Override
     void registerLoader(Class<?> type, AssetLoader<?> loader);
+
 }

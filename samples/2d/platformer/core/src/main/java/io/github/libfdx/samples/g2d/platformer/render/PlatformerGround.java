@@ -32,6 +32,12 @@ final class PlatformerGround {
         }
     }
 
+    void clear() {
+        game = null;
+        banks = null;
+        material = null;
+    }
+
     /** Fit the full width between the supplied edges. A span that is too narrow has no placement. */
     static float fitLeft(float desired, float width, float left, float right) {
         if (right - left < width) return Float.NaN;

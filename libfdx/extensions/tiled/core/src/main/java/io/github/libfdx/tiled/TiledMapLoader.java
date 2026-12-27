@@ -23,9 +23,9 @@ public final class TiledMapLoader implements AssetLoader<TiledMap> {
     }
 
     /** Registers map and external atlas loaders, without replacing image/graphics loaders. */
-    public static void register(AssetManager assets) { register(assets, DEFAULT_MAX_CELLS); }
+    public static void register(AssetLoaderRegistry assets) { register(assets, DEFAULT_MAX_CELLS); }
 
-    public static void register(AssetManager assets, int maxCells) {
+    public static void register(AssetLoaderRegistry assets, int maxCells) {
         TiledMapLoader loader = new TiledMapLoader(maxCells);
         assets.registerLoader(TileAtlas.class, new AtlasLoader(maxCells));
         assets.registerLoader(io.github.libfdx.tiled.chunk.TileChunk.class, new TiledChunkLoader(maxCells));

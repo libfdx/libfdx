@@ -18,6 +18,35 @@ values select launcher modes. The chooser lists tests alphabetically, and
 search matches part of the class name, ignoring case. Click once to select a row and
 double-click (or double-tap) to open it. Clear restores the full list.
 
+## Asset loading examples
+
+Start with [AssetLoadingTest](core/src/main/java/io/github/libfdx/tests/AssetLoadingTest.java).
+It creates the [standard asset manager](../libfdx/framework/assets/manager/README.md),
+shows a logo as soon as it arrives and opens the menu once the logo and font
+are both ready. The preview keeps moving while the font is delayed.
+
+| Example | What to try |
+| --- | --- |
+| [AssetBatchTest](core/src/main/java/io/github/libfdx/tests/AssetBatchTest.java) | Watch artwork finish while the menu waits. Both batches belong to one scene scope, with separate progress and `whenReady` callbacks. |
+| [AssetScopeTest](core/src/main/java/io/github/libfdx/tests/AssetScopeTest.java) | Once both bays fill, press Space to close the first level. The second keeps its cards. Press Space again to release the shared resources. |
+| [AssetDependencyTest](core/src/main/java/io/github/libfdx/tests/AssetDependencyTest.java) | Follow [CardLoader](core/src/main/java/io/github/libfdx/tests/utils/assetdemo/CardLoader.java) from CPU preparation through the shared logo and font dependencies to each GPU upload. |
+
+Run a focused check from the repository root.
+
+```powershell
+.\gradlew.bat :tests:platform:desktop:validate_desktop_assets
+.\gradlew.bat :tests:platform:web:validate_web_assets
+.\gradlew.bat :tests:platform:android:validate_android_assets
+```
+
+The desktop task exercises the available platform matrix. The web task runs
+both WebGL and WebGPU in headless Chrome. The Android task runs GLES on an
+authorized device. Open the logged checklist directory for per-case logs
+and desktop or browser captures. Automated runs also check reversed
+batch completion, a failed dependency, cancellation during loading, shared
+reads and disposal after the last level closes. The two cargo examples
+record the update budget, upload frames and preparation thread in their logs.
+
 ## Adding a test
 
 Keep JUnit tests in the library module that owns the behavior. The chooser and

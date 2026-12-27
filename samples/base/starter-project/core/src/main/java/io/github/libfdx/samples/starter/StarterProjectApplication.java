@@ -3,15 +3,15 @@ package io.github.libfdx.samples.starter;
 import io.github.libfdx.Fdx;
 import io.github.libfdx.application.Application;
 import io.github.libfdx.application.ApplicationAdapter;
-import io.github.libfdx.assets.loaders.image.ImageAssetLoader;
-import io.github.libfdx.assets.loaders.image.ImageData;
+import io.github.libfdx.assets.AssetManager;
+import io.github.libfdx.assets.Assets;
 import io.github.libfdx.display.Display;
 import io.github.libfdx.graphics.GraphicsContext;
 import io.github.libfdx.graphics.g2d.Batch2D;
 import io.github.libfdx.graphics.g2d.sprite.SpriteBatch;
 import io.github.libfdx.graphics.pass.LoadOp;
 import io.github.libfdx.graphics.texture.Texture;
-import io.github.libfdx.graphics.texture.TextureDescriptor;
+
 /**
  * Clears the main display and draws the bundled libFDX logo.
  *
@@ -28,6 +28,7 @@ public final class StarterProjectApplication extends ApplicationAdapter {
     private final long exitAfterFrames;
     private Application application;
     private Display display;
+    private AssetManager assets;
     private Batch2D batch;
     private Texture logo;
     private long renderedFrames;
@@ -59,11 +60,8 @@ public final class StarterProjectApplication extends ApplicationAdapter {
         display = fdx.displays().main();
         GraphicsContext graphics = fdx.graphics().main();
 
-        ImageData image = ImageAssetLoader.decode(
-                LOGO_ASSET, fdx.files().internal(LOGO_ASSET).readBytes().get());
-        logo = graphics.device().createTexture(
-                TextureDescriptor.rgba8(LOGO_ASSET, image.width(), image.height()));
-        graphics.device().writeTexture(logo, image.rgba());
+        assets = Assets.create(fdx);
+        assets.load(LOGO_ASSET, Texture.class, texture -> logo = texture);
         batch = new SpriteBatch(graphics);
     }
 
@@ -72,14 +70,16 @@ public final class StarterProjectApplication extends ApplicationAdapter {
      */
     @Override
     public void render() {
-        float height = logoHeight();
-        float width = logoWidth(height);
-
+        assets.update(4, 1_000_000L);
         batch.begin(LoadOp.clear(0.035f, 0.047f, 0.075f, 1.0f));
-        batch.draw(logo, -width * 0.5f, -height * 0.5f, width, height);
+        if (logo != null) {
+            float height = logoHeight();
+            float width = logoWidth(height);
+            batch.draw(logo, -width * 0.5f, -height * 0.5f, width, height);
+            renderedFrames++;
+        }
         batch.end();
 
-        renderedFrames++;
         if (exitAfterFrames > 0L && renderedFrames >= exitAfterFrames) {
             application.requestExit();
         }
@@ -94,9 +94,10 @@ public final class StarterProjectApplication extends ApplicationAdapter {
             batch.dispose();
             batch = null;
         }
-        if (logo != null) {
-            logo.dispose();
+        if (assets != null) {
             logo = null;
+            assets.dispose();
+            assets = null;
         }
     }
 

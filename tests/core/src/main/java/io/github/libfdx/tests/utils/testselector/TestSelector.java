@@ -28,7 +28,10 @@ import io.github.libfdx.graphics.GraphicsCapabilities;
 import io.github.libfdx.graphics.GraphicsContext;
 import io.github.libfdx.graphics.GraphicsFeature;
 import io.github.libfdx.tests.Billboard3DTest;
+import io.github.libfdx.tests.AssetBatchTest;
+import io.github.libfdx.tests.AssetDependencyTest;
 import io.github.libfdx.tests.AssetLoadingTest;
+import io.github.libfdx.tests.AssetScopeTest;
 import io.github.libfdx.tests.GltfLoadingTest;
 import io.github.libfdx.tests.ConcurrentGltfLoadingTest;
 import io.github.libfdx.tests.TiledMapTest;
@@ -277,8 +280,17 @@ public final class TestSelector {
                 }
             }),
             descriptor(AssetLoadingTest.class,
-                    "Checks shared asset loading, upload budgets and scoped release.", "Runtime", 640, 480,
+                    "Shows a logo immediately and opens the menu when all assets are ready.", "Runtime", 960, 640,
                     AssetLoadingTest::new),
+            descriptor(AssetBatchTest.class,
+                    "Loads two groups independently within a single scene scope.", "Runtime", 960, 640,
+                    AssetBatchTest::new),
+            descriptor(AssetScopeTest.class,
+                    "Closes two levels in turn to show how they share and release assets.", "Runtime", 960, 640,
+                    AssetScopeTest::new),
+            descriptor(AssetDependencyTest.class,
+                    "Prepares custom assets and waits for their dependencies before GPU upload.", "Runtime", 960, 640,
+                    AssetDependencyTest::new),
             descriptor(GltfLoadingTest.class,
                     "Loads a glTF by path and waits for external buffers and images.", "Runtime", 960, 640,
                     GltfLoadingTest::new),

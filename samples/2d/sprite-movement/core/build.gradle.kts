@@ -13,7 +13,7 @@ base {
 
 dependencies {
     api(project(":libfdx:framework:application"))
-    implementation(project(":libfdx:framework:assets:loaders"))
+    implementation(project(":libfdx:framework:assets:manager"))
     implementation(project(":libfdx:framework:ui-kit"))
     implementation(project(":libfdx:framework:files"))
     implementation(project(":libfdx:framework:graphics"))

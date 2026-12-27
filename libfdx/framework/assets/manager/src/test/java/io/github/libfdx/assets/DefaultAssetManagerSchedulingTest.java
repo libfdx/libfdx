@@ -62,6 +62,30 @@ final class DefaultAssetManagerSchedulingTest {
     }
 
     @Test
+    void cancellationCanCloseTheManagerWhileAParentStillRetainsItsChild() {
+        Preparation resource = new Preparation();
+        register((context, descriptor) -> {
+            if (descriptor.path().equals("child")) {
+                return FdxFuture.completed(asset("child"));
+            }
+            context.preparationResource(Preparation.class, () -> resource);
+            context.dependency("child", Asset.class);
+            return context.completeOnUpdate(() -> asset("parent")).onFailure(error -> manager.dispose());
+        });
+        AssetScope scene = manager.createScope();
+        AssetBatch batch = scene.createBatch();
+        batch.load("parent", Asset.class);
+        batch.whenReady(() -> fail(), error -> fail());
+
+        scene.dispose();
+
+        assertTrue(manager.isDisposed());
+        assertFalse(batch.isLoading());
+        assertEquals(List.of("create:child", "dispose:child"), events);
+        assertEquals(1, resource.disposals);
+    }
+
+    @Test
     void preparationShutdownFollowsAssetCancellationAndContinuesAfterErrors() {
         Preparation resource = new Preparation(); resource.fail = true;
         Asset other = asset("other preparation");

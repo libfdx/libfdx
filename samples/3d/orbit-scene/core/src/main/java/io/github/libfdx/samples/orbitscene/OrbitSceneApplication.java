@@ -2,7 +2,8 @@ package io.github.libfdx.samples.orbitscene;
 
 import io.github.libfdx.Fdx;
 import io.github.libfdx.application.ApplicationAdapter;
-import io.github.libfdx.assets.loaders.image.ImageAssetLoader;
+import io.github.libfdx.assets.AssetManager;
+import io.github.libfdx.assets.Assets;
 import io.github.libfdx.assets.loaders.image.ImageData;
 import io.github.libfdx.core.Disposable;
 import io.github.libfdx.graphics.GraphicsContext;
@@ -51,6 +52,12 @@ import java.util.ArrayList;
 /** A rotating gas giant and its moons, viewed through a freely orbiting camera. */
 public final class OrbitSceneApplication extends ApplicationAdapter {
     private static final LoadOp SPACE = LoadOp.clear(.009f, .012f, .024f, 1);
+    private static final String SKY = "star-field.jpg";
+    private static final String STARS = "stars.bin";
+    private static final String CLOUDS = "cloud-belts.jpg";
+    private static final String RINGS = "ring-bands.png";
+    private static final String OPTICS = "saturn-optics.wgsl";
+    private static final String GLOW = "comet-glow.png";
     private static final long SURFACE = ModelVertexUsage.STANDARD_PBR;
     private static final float AXIAL_TILT = .35f;
     private static final Vector3 POLE = new Vector3(-(float) Math.sin(AXIAL_TILT), (float) Math.cos(AXIAL_TILT), 0);
@@ -95,6 +102,10 @@ public final class OrbitSceneApplication extends ApplicationAdapter {
     };
 
     private Fdx fdx;
+    private AssetManager inputs;
+    private boolean inputsReady;
+    private Model moonModel;
+    private int nextMoon;
     private OrbitCameraController3D orbit;
     private ModelBatch batch;
     private DirectionalLight sun;
@@ -127,29 +138,57 @@ public final class OrbitSceneApplication extends ApplicationAdapter {
                     .inputBindings(CameraInputBindings3D.defaults().lookButton(MouseButton.LEFT))
                     .radiusRange(4.3f, 16f).position(0, 3.14f, 8.96f, 0, 0, 0);
 
-            ModelBuilder builder = new ModelBuilder(graphics);
-            Material sky = surface("Milky Way", texture("star-field.jpg", TextureWrap.REPEAT), 1, 1, 1)
-                    .shadingModel(ShadingModel.UNLIT).doubleSided(true);
-            skyDome = new DefaultModelInstance(own(builder.material(sky).sphere("Sky", 1, 64, 32, SURFACE)));
-            starField = new StarField(fdx.files().internal("stars.bin").readBytes().get(), skyRotation);
-            Material clouds = surface("Cloud tops", texture("cloud-belts.jpg", TextureWrap.REPEAT), 1, 1, 1);
-            planet = new DefaultModelInstance(own(builder.material(clouds).sphere("Saturn", EQUATORIAL_RADIUS, 160, 96, SURFACE)));
-            Texture profile = texture("ring-bands.png", TextureWrap.CLAMP_TO_EDGE);
-            String scattering = fdx.files().internal("saturn-optics.wgsl").readString(StandardCharsets.UTF_8).get();
-            optics = own(new SaturnOptics(graphics, scattering, profile));
-            billboards = own(new BillboardRenderer3D(graphics, 1024));
-            glow = texture("comet-glow.png", TextureWrap.CLAMP_TO_EDGE);
-            casters[0] = planet;
-            Model moon = own(builder.material(new Material("Moon")).sphere("Moon", 1, 64, 40, SURFACE));
-            for (int i = 0; i < moons.length; i++) {
-                moons[i] = new DefaultModelInstance(moon);
-                moons[i].nodeMaterial("Moon", 0, surface(MOONS[i].map, texture(MOONS[i].map, TextureWrap.REPEAT), 1, 1, 1));
-                casters[1 + i] = moons[i];
-            }
+            loadInputs();
             fdx.input().addProcessor(playback);
         } catch (RuntimeException | Error failure) {
             dispose();
             throw failure;
+        }
+    }
+
+    private void loadInputs() {
+        inputs = own(Assets.create(fdx));
+        inputs.load(STARS, byte[].class);
+        inputs.load(OPTICS, byte[].class);
+        inputs.load(SKY, ImageData.class);
+        inputs.load(CLOUDS, ImageData.class);
+        inputs.load(RINGS, ImageData.class);
+        inputs.load(GLOW, ImageData.class);
+        for (Moon moon : MOONS) {
+            inputs.load(moon.map, ImageData.class);
+        }
+        inputs.whenReady(() -> inputsReady = true);
+    }
+
+    /** Build one part of the scene per frame. The renderer owns the custom mipmapped textures. */
+    private void prepareScene(GraphicsContext graphics) {
+        if (skyDome == null) {
+            Material sky = surface("Milky Way", texture(SKY, TextureWrap.REPEAT), 1, 1, 1)
+                    .shadingModel(ShadingModel.UNLIT).doubleSided(true);
+            skyDome = new DefaultModelInstance(own(new ModelBuilder(graphics).material(sky)
+                    .sphere("Sky", 1, 64, 32, SURFACE)));
+            starField = new StarField(inputs.get(STARS, byte[].class), skyRotation);
+            inputs.unload(STARS);
+        } else if (planet == null) {
+            Material clouds = surface("Cloud tops", texture(CLOUDS, TextureWrap.REPEAT), 1, 1, 1);
+            planet = new DefaultModelInstance(own(new ModelBuilder(graphics).material(clouds)
+                    .sphere("Saturn", EQUATORIAL_RADIUS, 160, 96, SURFACE)));
+            casters[0] = planet;
+        } else if (optics == null) {
+            String scattering = new String(inputs.get(OPTICS, byte[].class), StandardCharsets.UTF_8);
+            optics = own(new SaturnOptics(graphics, scattering, texture(RINGS, TextureWrap.CLAMP_TO_EDGE)));
+            inputs.unload(OPTICS);
+        } else if (moonModel == null) {
+            billboards = own(new BillboardRenderer3D(graphics, 1024));
+            glow = texture(GLOW, TextureWrap.CLAMP_TO_EDGE);
+            moonModel = own(new ModelBuilder(graphics).material(new Material("Moon")).sphere("Moon", 1, 64, 40, SURFACE));
+        } else {
+            String map = MOONS[nextMoon].map;
+            DefaultModelInstance moon = new DefaultModelInstance(moonModel);
+            moon.nodeMaterial("Moon", 0, surface(map, texture(map, TextureWrap.REPEAT), 1, 1, 1));
+            moons[nextMoon] = moon;
+            casters[1 + nextMoon] = moon;
+            nextMoon++;
         }
     }
 
@@ -159,7 +198,7 @@ public final class OrbitSceneApplication extends ApplicationAdapter {
     }
 
     private Texture texture(String path, TextureWrap longitude) {
-        ImageData map = ImageAssetLoader.decode(path, fdx.files().internal(path).readBytes().get());
+        ImageData map = inputs.get(path, ImageData.class);
         GraphicsDevice device = fdx.graphics().main().device();
         ByteBuffer[] levels = TextureMipmaps.rgba8(map.rgba(), map.width(), map.height(), true, false);
         TextureDescriptor desc = TextureDescriptor.rgba8(path, map.width(), map.height())
@@ -170,6 +209,7 @@ public final class OrbitSceneApplication extends ApplicationAdapter {
         }
         Texture result = own(device.createTexture(desc));
         device.writeTextureMipLevels(result, levels);
+        inputs.unload(path);
         return result;
     }
 
@@ -187,6 +227,13 @@ public final class OrbitSceneApplication extends ApplicationAdapter {
         int width = fdx.displays().main().framebufferWidth();
         int height = fdx.displays().main().framebufferHeight();
         if (width <= 0 || height <= 0) return;
+        if (nextMoon < moons.length) {
+            GraphicsContext graphics = fdx.graphics().main();
+            inputs.update(4, 1_000_000L);
+            if (inputsReady) prepareScene(graphics);
+            graphics.clear(.009f, .012f, .024f, 1);
+            return;
+        }
         float dt = Math.max(0, fdx.app().deltaTime());
         if (!frozen && !suspended) {
             elapsed += dt;

@@ -52,7 +52,10 @@ public final class DefaultAssetManager implements AssetManager {
     private final AssetExecutor executor;
     private final LongSupplier clock;
     private final Thread applicationThread = Thread.currentThread();
+    private Consumer<? super Throwable> errorHandler;
+    private long assignmentSequence;
     private volatile boolean disposed;
+    private boolean releasing;
     private boolean updating;
     private int lastUpdateTaskCount;
     private long lastUpdateNanos;
@@ -95,12 +98,18 @@ public final class DefaultAssetManager implements AssetManager {
     @Override
     public <T> AssetLease<T> acquire(AssetDescriptor<T> descriptor) {
         checkActive();
-        return acquire(descriptor, null);
+        return acquire(descriptor, null, null, null);
     }
 
-    private <T> Lease<T> acquire(AssetDescriptor<T> descriptor, Scope scope) {
+    private <T> Lease<T> acquire(AssetDescriptor<T> descriptor, Scope scope,
+            Consumer<? super T> assignment, DefaultAssetBatch batch) {
         Handle<T> handle = request(descriptor);
         Lease<T> lease = new Lease<T>(handle, scope);
+        lease.assignment = assignment;
+        lease.batch = batch;
+        if (batch != null) {
+            batch.added(lease);
+        }
         lease.managerIndex = leases.size();
         leases.add(lease);
         lease.handleIndex = handle.leases.size();
@@ -119,11 +128,65 @@ public final class DefaultAssetManager implements AssetManager {
     /** {@inheritDoc} */
     @Override
     public <T> AssetHandle<T> load(AssetDescriptor<T> descriptor) {
+        return directLoad(descriptor, null);
+    }
+
+    @Override
+    public <T> AssetHandle<T> load(String path, Class<T> type, Consumer<? super T> assignment) {
+        return directLoad(AssetDescriptor.of(path, type), Objects.requireNonNull(assignment, "assignment"));
+    }
+
+    private <T> AssetHandle<T> directLoad(AssetDescriptor<T> descriptor, Consumer<? super T> assignment) {
         checkActive();
         Handle<T> handle = request(descriptor);
-        handle.directOwner = true;
+        if (handle.direct == null) {
+            handle.direct = new Direct<>(handle);
+        }
+        if (assignment != null) {
+            handle.direct.assign(assignment);
+        }
         startLoad(handle);
         return handle;
+    }
+
+    @Override
+    public void whenReady(Runnable success, Consumer<? super Throwable> failure) {
+        checkActive();
+        Snapshot snapshot = new Snapshot(Objects.requireNonNull(success, "success"), failure);
+        for (int i = 0; i < handleValues.size(); i++) {
+            Direct<?> direct = handleValues.get(i).direct;
+            if (direct != null) {
+                direct.watch(snapshot);
+            }
+        }
+        snapshot.scheduleIfSettled();
+    }
+
+    @Override
+    public void onError(Consumer<? super Throwable> handler) {
+        checkActive();
+        errorHandler = handler;
+    }
+
+    private static FdxException loadFailure(String key, Throwable cause) {
+        return new FdxException("Asset request failed: " + key, cause);
+    }
+
+    private void report(Throwable failure) {
+        if (errorHandler != null) {
+            errorHandler.accept(failure);
+        } else if (failure instanceof FdxException exception) {
+            throw exception;
+        } else {
+            throw new FdxException("Asset request failed", failure);
+        }
+    }
+
+    private void schedule(Runnable notification) {
+        enqueue(() -> {
+            notification.run();
+            return true;
+        });
     }
 
     /** Returns the load result; background execution requires a preparation executor. */
@@ -235,7 +298,7 @@ public final class DefaultAssetManager implements AssetManager {
         for (int i = 0; i < handleValues.size(); i++) {
             Handle<?> handle = handleValues.get(i);
             if (handle.descriptor.path().equals(normalized)) {
-                handle.directOwner = false;
+                handle.releaseDirect();
                 released.add(handle);
             }
         }
@@ -267,8 +330,11 @@ public final class DefaultAssetManager implements AssetManager {
         loaders.put(type, loader);
     }
 
-    /** Releases parents before dependencies, then disposes manager-owned CPU preparation resources.
-     * Registered loaders and the executor remain borrowed. */
+    /**
+     * Releases parents before dependencies, then disposes manager-owned CPU preparation resources.
+     * When called from a release callback, invalidates ownership immediately and finishes cleanup
+     * as the outer release returns. Registered loaders and the executor remain borrowed.
+     */
     @Override
     public void dispose() {
         checkThread();
@@ -276,13 +342,22 @@ public final class DefaultAssetManager implements AssetManager {
             return;
         }
         disposed = true;
+        errorHandler = null;
         for (int i = 0; i < handleValues.size(); i++) {
-            handleValues.get(i).directOwner = false;
+            handleValues.get(i).releaseDirect();
         }
         for (int i = 0; i < scopes.size(); i++) {
-            scopes.get(i).closed = true;
+            scopes.get(i).invalidate();
         }
         scopes.clear();
+        // A cancellation callback can close the manager after its parent was removed
+        // from the cache but before its children were unlinked. Let that release finish.
+        if (!releasing) {
+            finishDisposal();
+        }
+    }
+
+    private void finishDisposal() {
         Throwable cleanupFailure = null;
         while (!leases.isEmpty()) {
             try {
@@ -461,7 +536,7 @@ public final class DefaultAssetManager implements AssetManager {
         handle.candidateReady = false;
         handle.status = AssetStatus.LOADED;
         notifyParents(handle);
-        notifyLeases(handle);
+        notifyOwners(handle);
         handle.future.complete(handle.asset);
     }
 
@@ -472,7 +547,7 @@ public final class DefaultAssetManager implements AssetManager {
         handle.failure = error != null ? error : new FdxException("Asset load failed: " + handle.key);
         handle.status = AssetStatus.FAILED;
         notifyParents(handle);
-        notifyLeases(handle);
+        notifyOwners(handle);
         try {
             disposeCandidate(handle);
         } catch (Throwable cleanupError) {
@@ -491,7 +566,10 @@ public final class DefaultAssetManager implements AssetManager {
         handle.future.completeExceptionally(handle.failure);
     }
 
-    private void notifyLeases(Handle<?> handle) {
+    private void notifyOwners(Handle<?> handle) {
+        if (handle.direct != null) {
+            handle.direct.published();
+        }
         for (int i = 0; i < handle.leases.size(); i++) {
             handle.leases.get(i).queueNotification();
         }
@@ -543,7 +621,7 @@ public final class DefaultAssetManager implements AssetManager {
     }
 
     private void releaseIfUnowned(Handle<?> handle) {
-        if (handle.directOwner || !handle.leases.isEmpty() || !handle.parents.isEmpty()
+        if (handle.direct != null || !handle.leases.isEmpty() || !handle.parents.isEmpty()
                 || handle.status == AssetStatus.UNLOADED) {
             return;
         }
@@ -551,6 +629,28 @@ public final class DefaultAssetManager implements AssetManager {
             handles.remove(handle.key);
             handleValues.removeValue(handle, true);
         }
+        if (releasing || disposed) {
+            rethrowCleanup(releaseContents(handle));
+            return;
+        }
+        releasing = true;
+        Throwable failure;
+        try {
+            failure = releaseContents(handle);
+        } finally {
+            releasing = false;
+        }
+        if (disposed) {
+            try {
+                finishDisposal();
+            } catch (Throwable error) {
+                failure = combine(failure, error);
+            }
+        }
+        rethrowCleanup(failure);
+    }
+
+    private Throwable releaseContents(Handle<?> handle) {
         Object asset = handle.asset;
         handle.asset = null;
         handle.status = AssetStatus.UNLOADED;
@@ -581,7 +681,7 @@ public final class DefaultAssetManager implements AssetManager {
         } catch (Throwable cleanupError) {
             cleanupFailure = combine(cleanupFailure, cleanupError);
         }
-        rethrowCleanup(cleanupFailure);
+        return cleanupFailure;
     }
 
     private void disposeCandidate(Handle<?> handle) {
@@ -1030,18 +1130,277 @@ public final class DefaultAssetManager implements AssetManager {
         }
     }
 
-    private final class Scope implements AssetScope {
+    /** A new direct owner is created after unload, even when another lease retains the handle. */
+    private final class Direct<T> {
+        final Handle<T> handle;
+        final Array<Snapshot> snapshots = new Array<>(false, 0);
+        final Array<Runnable> pending = new Array<>(0);
+        int outstanding;
+
+        Direct(Handle<T> handle) {
+            this.handle = handle;
+        }
+
+        void assign(Consumer<? super T> assignment) {
+            long number = ++assignmentSequence;
+            outstanding++;
+            afterPublication(() -> {
+                if (handle.direct != this) {
+                    return;
+                }
+                Throwable cause = handle.failure;
+                if (cause == null) {
+                    try {
+                        assignment.accept(handle.asset);
+                    } catch (RuntimeException | Error error) {
+                        if (handle.direct != this) {
+                            throw error;
+                        }
+                        cause = error;
+                    }
+                }
+                outstanding--;
+                if (cause != null && handle.direct == this) {
+                    Throwable failure = loadFailure(handle.key, cause);
+                    boolean covered = false;
+                    AssignmentFailure delivery = null;
+                    for (int i = 0; i < snapshots.size(); i++) {
+                        Snapshot snapshot = snapshots.get(i);
+                        if (number <= snapshot.through) {
+                            covered = true;
+                            if (snapshot.error == null) {
+                                if (delivery == null) delivery = new AssignmentFailure(this, failure);
+                                delivery.waiters++;
+                                snapshot.assignmentFailure = delivery;
+                                snapshot.record(failure);
+                            }
+                        }
+                    }
+                    if (!covered) {
+                        report(failure);
+                    }
+                }
+            });
+        }
+
+        void watch(Snapshot snapshot) {
+            snapshots.add(snapshot);
+            snapshot.members.add(this);
+            // This marker follows only the assignments already submitted for this owner.
+            if (handle.pending() || outstanding != 0) {
+                snapshot.remaining++;
+                afterPublication(() -> {
+                    if (snapshot.success != null) {
+                        snapshot.remaining--;
+                        if (handle.failure != null) {
+                            snapshot.record(loadFailure(handle.key, handle.failure));
+                        }
+                        snapshot.scheduleIfSettled();
+                    }
+                });
+            } else if (handle.failure != null) {
+                snapshot.record(loadFailure(handle.key, handle.failure));
+            }
+        }
+
+        void afterPublication(Runnable action) {
+            if (handle.pending()) {
+                pending.add(action);
+            } else {
+                schedule(action);
+            }
+        }
+
+        void published() {
+            for (int i = 0; i < pending.size(); i++) {
+                schedule(pending.get(i));
+            }
+            pending.clear();
+        }
+
+        void cancel() {
+            pending.clear();
+            while (!snapshots.isEmpty()) {
+                snapshots.get(snapshots.size() - 1).detach(false);
+            }
+        }
+
+    }
+
+    /** A surviving assignment still needs an error handler if all its waits were cancelled. */
+    private final class AssignmentFailure {
+        final Direct<?> source;
+        final Throwable error;
+        int waiters;
+        boolean reported;
+
+        AssignmentFailure(Direct<?> source, Throwable error) {
+            this.source = source;
+            this.error = error;
+        }
+
+        void finish(boolean delivered) {
+            reported |= delivered;
+            if (--waiters == 0 && !reported && !disposed) {
+                schedule(() -> {
+                    if (source.handle.direct == source) report(error);
+                });
+            }
+        }
+
+    }
+
+    /** A manager wait has no ownership of its own. A single member unload invalidates it. */
+    private final class Snapshot implements Runnable {
+        final long through = assignmentSequence;
+        final Array<Direct<?>> members = new Array<>(0);
+        Runnable success;
+        Consumer<? super Throwable> failure;
+        Throwable error;
+        AssignmentFailure assignmentFailure;
+        int remaining;
+        boolean queued;
+
+        Snapshot(Runnable success, Consumer<? super Throwable> failure) {
+            this.success = success;
+            this.failure = failure;
+        }
+
+        void record(Throwable cause) {
+            if (error == null) {
+                error = cause;
+            }
+        }
+
+        void scheduleIfSettled() {
+            if (!queued && (remaining == 0 || error != null)) {
+                queued = true;
+                schedule(this);
+            }
+        }
+
+        void detach(boolean delivered) {
+            if (assignmentFailure != null) {
+                assignmentFailure.finish(delivered);
+                assignmentFailure = null;
+            }
+            for (int i = 0; i < members.size(); i++) {
+                members.get(i).snapshots.removeValue(this, true);
+            }
+            members.clear();
+            success = null;
+            failure = null;
+            error = null;
+        }
+
+        @Override
+        public void run() {
+            if (success == null) {
+                return;
+            }
+            Runnable onReady = success;
+            Consumer<? super Throwable> onFailure = failure;
+            Throwable cause = error;
+            detach(true);
+            if (cause == null) {
+                onReady.run();
+            } else if (onFailure != null) {
+                onFailure.accept(cause);
+            } else {
+                report(cause);
+            }
+        }
+
+    }
+
+    private final class Scope implements DefaultAssetBatch.Owner {
         final Array<Lease<?>> leases = new Array<Lease<?>>(false, 0);
+        final Array<DefaultAssetBatch> batches = new Array<>(false, 0);
+        Consumer<? super Throwable> handler;
         volatile boolean closed;
         int managerIndex;
 
         @Override
-        public <T> AssetLease<T> load(AssetDescriptor<T> descriptor) {
+        public void checkOpen() {
             checkActive();
             if (closed) {
                 throw new FdxException("Asset scope is disposed");
             }
-            return acquire(descriptor, this);
+        }
+
+        @Override
+        public <T> AssetLease<T> load(AssetDescriptor<T> descriptor) {
+            return add(descriptor, null, null);
+        }
+
+        @Override
+        public <T> AssetLease<T> load(String path, Class<T> type, Consumer<? super T> assignment) {
+            return add(AssetDescriptor.of(path, type), Objects.requireNonNull(assignment, "assignment"), null);
+        }
+
+        @Override
+        public <T> AssetLease<T> add(AssetDescriptor<T> descriptor, Consumer<? super T> assignment,
+                DefaultAssetBatch batch) {
+            checkOpen();
+            return acquire(descriptor, this, assignment, batch);
+        }
+
+        @Override
+        public <T> T get(String path, Class<T> type) {
+            checkOpen();
+            Handle<?> handle = handles.get(key(path, type));
+            if (handle != null) {
+                for (int i = 0; i < handle.leases.size(); i++) {
+                    Lease<?> lease = handle.leases.get(i);
+                    if (lease.scope == this && lease.isLoaded()) {
+                        return type.cast(handle.asset);
+                    }
+                }
+            }
+            throw new FdxException("No loaded lease in this scope: " + key(path, type));
+        }
+
+        @Override
+        public AssetBatch createBatch() {
+            checkOpen();
+            // Unsealed batches may have no remaining leases when the scope closes.
+            DefaultAssetBatch batch = new DefaultAssetBatch(this);
+            batches.add(batch);
+            return batch;
+        }
+
+        @Override
+        public void onError(Consumer<? super Throwable> handler) {
+            checkOpen();
+            this.handler = handler;
+        }
+
+        @Override
+        public void report(Throwable error) {
+            if (handler != null) {
+                handler.accept(error);
+            } else {
+                DefaultAssetManager.this.report(error);
+            }
+        }
+
+        @Override
+        public void schedule(DefaultAssetBatch batch) {
+            DefaultAssetManager.this.schedule(() -> {
+                if (!closed) {
+                    batches.removeValue(batch, true);
+                    batch.deliver();
+                }
+            });
+        }
+
+        void invalidate() {
+            closed = true;
+            handler = null;
+            for (int i = 0; i < batches.size(); i++) {
+                batches.get(i).clear();
+            }
+            batches.clear();
         }
 
         @Override
@@ -1050,7 +1409,7 @@ public final class DefaultAssetManager implements AssetManager {
             if (closed) {
                 return;
             }
-            closed = true;
+            invalidate();
             Scope moved = scopes.get(scopes.size() - 1);
             scopes.removeIndex(managerIndex);
             moved.managerIndex = managerIndex;
@@ -1071,9 +1430,11 @@ public final class DefaultAssetManager implements AssetManager {
         }
     }
 
-    private final class Lease<T> implements AssetLease<T>, QueueStep {
+    private final class Lease<T> implements AssetLease<T>, QueueStep, DefaultAssetBatch.Member {
         final Handle<T> handle;
         final Scope scope;
+        Consumer<? super T> assignment;
+        DefaultAssetBatch batch;
         final FdxFuture<T> future = FdxFuture.pending();
         volatile boolean released;
         volatile AssetStatus status = AssetStatus.LOADING;
@@ -1097,15 +1458,55 @@ public final class DefaultAssetManager implements AssetManager {
         @Override
         public boolean runStep() {
             if (!isDisposed() && !future.isDone()) {
-                if (handle.status == AssetStatus.LOADED) {
-                    status = AssetStatus.LOADED;
-                    future.complete(handle.asset);
-                } else if (handle.status == AssetStatus.FAILED) {
-                    status = AssetStatus.FAILED;
-                    future.completeExceptionally(handle.failure);
+                status = handle.status;
+                try {
+                    if (status == AssetStatus.LOADED) {
+                        future.complete(handle.asset);
+                    } else {
+                        future.completeExceptionally(handle.failure);
+                    }
+                } finally {
+                    deliverAssignment();
                 }
             }
             return true;
+        }
+
+        @Override
+        public void detach() {
+            batch = null;
+            assignment = null;
+        }
+
+        private void deliverAssignment() {
+            Consumer<? super T> callback = assignment;
+            assignment = null;
+            if (isDisposed() || (batch == null && callback == null)
+                    || (batch != null && !batch.acceptsResults())) {
+                return;
+            }
+            Throwable failure = handle.failure;
+            if (failure == null && callback != null) {
+                try {
+                    callback.accept(handle.asset);
+                } catch (RuntimeException | Error error) {
+                    if (isDisposed()) {
+                        throw error;
+                    }
+                    failure = error;
+                }
+            }
+            if (isDisposed()) {
+                return;
+            }
+            if (failure != null) {
+                failure = loadFailure(handle.key, failure);
+            }
+            if (batch != null) {
+                batch.settled(failure);
+            } else if (failure != null) {
+                scope.report(failure);
+            }
         }
 
         @Override
@@ -1115,6 +1516,11 @@ public final class DefaultAssetManager implements AssetManager {
                 return;
             }
             released = true;
+            assignment = null;
+            if (batch != null) {
+                batch.released(handle.key);
+                batch = null;
+            }
             Lease<?> moved = leases.get(leases.size() - 1);
             leases.removeIndex(managerIndex);
             moved.managerIndex = managerIndex;
@@ -1168,7 +1574,7 @@ public final class DefaultAssetManager implements AssetManager {
         final Array<QueueStep> blocked = new Array<QueueStep>(0);
         volatile AssetStatus status = AssetStatus.QUEUED;
         volatile T asset;
-        boolean directOwner;
+        Direct<T> direct;
         boolean started;
         boolean starting;
         int pendingDependencies;
@@ -1181,6 +1587,13 @@ public final class DefaultAssetManager implements AssetManager {
             this.descriptor = descriptor;
             this.key = key;
             context = new Context(this);
+        }
+
+        void releaseDirect() {
+            if (direct != null) {
+                direct.cancel();
+                direct = null;
+            }
         }
 
         boolean pending() {

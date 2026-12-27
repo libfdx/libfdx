@@ -2,9 +2,8 @@ package io.github.libfdx.samples.shadergraph;
 
 import io.github.libfdx.Fdx;
 import io.github.libfdx.application.ApplicationAdapter;
-import io.github.libfdx.assets.AssetDescriptor;
-import io.github.libfdx.assets.AssetHandle;
-import io.github.libfdx.assets.DefaultAssetManager;
+import io.github.libfdx.assets.AssetManager;
+import io.github.libfdx.assets.Assets;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.core.concurrent.FdxFuture;
 import io.github.libfdx.display.Display;
@@ -55,8 +54,8 @@ public final class ShaderGraphSampleApplication extends ApplicationAdapter {
     private Fdx fdx;
     private GraphicsContext graphics;
     private Display display;
-    private DefaultAssetManager assets;
-    private AssetHandle<Model> crystal;
+    private AssetManager assets;
+    private Model crystal;
     private DefaultModelInstance instance;
     private final Camera camera = new Camera();
     private ModelBatch batch;
@@ -116,9 +115,9 @@ public final class ShaderGraphSampleApplication extends ApplicationAdapter {
         camera.projection(CameraProjection.PERSPECTIVE).fieldOfView(39).nearFar(0.1f, 30)
                 .position(0, 0.64f, 4.25f).lookAt(0, 0, 0);
         resize(display.framebufferWidth(), display.framebufferHeight());
-        assets = new DefaultAssetManager(fdx.files());
+        assets = Assets.create(fdx);
         G3DAssetLoaders.register(assets, graphics);
-        crystal = assets.load(AssetDescriptor.of("models/crystal.gltf", Model.class));
+        assets.load("models/crystal.gltf", Model.class, model -> crystal = model);
         fdx.input().addProcessor(controls);
     }
 
@@ -176,7 +175,7 @@ public final class ShaderGraphSampleApplication extends ApplicationAdapter {
         } else {
             provider.replace(technique.technique());
         }
-        instance.nodeMaterial(crystal.asset().nodes().get(0).id(), 0, next);
+        instance.nodeMaterial(crystal.nodes().get(0).id(), 0, next);
         if (effectScope != null) effectScope.dispose();
         effectScope = shaders.createScope(example.title);
         shaderPlan.include(effectScope, instance, ShaderPassId.FORWARD, shaderPlan.surfaceTarget(graphics.currentFrame()));
@@ -196,13 +195,12 @@ public final class ShaderGraphSampleApplication extends ApplicationAdapter {
     @Override
     public void render() {
         if (instance == null) {
-            assets.update();
-            if (crystal.future().isFailed()) crystal.future().get();
-            if (!crystal.isLoaded()) {
+            assets.update(4, 1_000_000L);
+            if (crystal == null) {
                 graphics.clear(0.024f, 0.031f, 0.047f, 1);
                 return;
             }
-            instance = new DefaultModelInstance(crystal.asset());
+            instance = new DefaultModelInstance(crystal);
         }
         if (active != requested) {
             try {

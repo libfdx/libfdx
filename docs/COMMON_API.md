@@ -163,8 +163,10 @@ Assets, 2D/3D renderers, UI, and scenario validation are optional
 application-owned features. Their composition remains explicit; libFDX does
 not turn them into process-global services.
 
-- Asset loading keeps decoded source data separate from GPU resources.
-- Batches and renderers expose explicit recording scopes and reuse prepared
+- [Asset loading](../libfdx/framework/assets/manager/README.md) separates
+  decoded data from GPU resources. An asset scope owns its leases. Each
+  loading batch tracks readiness independently within that lifetime.
+- Drawing batches and renderers expose explicit recording scopes and reuse prepared
   state.
 - Cameras are user-owned values passed to renderers rather than global runtime
   services.

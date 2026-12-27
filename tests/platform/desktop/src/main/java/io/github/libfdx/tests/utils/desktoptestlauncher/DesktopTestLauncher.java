@@ -17,7 +17,10 @@ import io.github.libfdx.graphics.shader.runtime.cache.ShaderCacheLayer;
 import io.github.libfdx.graphics.wgpu.WGPUBackend;
 import io.github.libfdx.graphics.wgpu.WGPULoaderBackend;
 import io.github.libfdx.graphics.wgpu.WGPUProvider;
+import io.github.libfdx.tests.AssetBatchTest;
+import io.github.libfdx.tests.AssetDependencyTest;
 import io.github.libfdx.tests.AssetLoadingTest;
+import io.github.libfdx.tests.AssetScopeTest;
 import io.github.libfdx.tests.AudioPlaybackTest;
 import io.github.libfdx.tests.ConcurrentGltfLoadingTest;
 import io.github.libfdx.tests.DesktopSharedContextTest;
@@ -220,6 +223,15 @@ public final class DesktopTestLauncher {
         }
         if (AssetLoadingTest.class.getSimpleName().equalsIgnoreCase(testName)) {
             return new AssetLoadingTest(exitAfterFrames(), new DesktopAssetExecutor(2, 8));
+        }
+        if (AssetBatchTest.class.getSimpleName().equalsIgnoreCase(testName)) {
+            return new AssetBatchTest(exitAfterFrames(), new DesktopAssetExecutor(2, 8));
+        }
+        if (AssetScopeTest.class.getSimpleName().equalsIgnoreCase(testName)) {
+            return new AssetScopeTest(exitAfterFrames(), new DesktopAssetExecutor(2, 8));
+        }
+        if (AssetDependencyTest.class.getSimpleName().equalsIgnoreCase(testName)) {
+            return new AssetDependencyTest(exitAfterFrames(), new DesktopAssetExecutor(2, 8));
         }
         if (TiledMapTest.class.getSimpleName().equalsIgnoreCase(testName)) {
             return new TiledMapTest(exitAfterFrames(), new DesktopAssetExecutor(2, 8));

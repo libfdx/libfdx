@@ -61,7 +61,9 @@ public final class GraphicsMatrixRunner {
                 Path capture = directory.resolve(stem + (platform.equals("web") ? "-actual.png" : ".ppm"));
                 if (visual) {
                     command.add("-Dlibfdx.test.visualFile=" + capture);
-                    if (platform.equals("desktop")) command.add("-Dlibfdx.test.capture=" + capture);
+                }
+                if (platform.equals("desktop") && (visual || Boolean.getBoolean("libfdx.test.autoCaptureFrames"))) {
+                    command.add("-Dlibfdx.test.capture=" + capture);
                 }
                 command.add("-XX:ErrorFile=" + directory.resolve(stem + "-hs_err_pid%p.log"));
                 command.add("-cp");

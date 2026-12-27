@@ -22,7 +22,7 @@ public final class TiledMapAssetLoader implements AssetLoader<TiledMapAsset> {
     }
 
     /** Register alongside TiledMapLoader and G2DAssetLoaders before loading renderable maps. */
-    public static void register(AssetManager assets) {
+    public static void register(AssetLoaderRegistry assets) {
         assets.registerLoader(TiledMapAsset.class, new TiledMapAssetLoader());
     }
 

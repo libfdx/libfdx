@@ -14,6 +14,7 @@ base {
 dependencies {
     api(project(":libfdx:framework:shader-graph:core"))
     api(project(":libfdx:framework:application"))
+    implementation(project(":libfdx:framework:assets:manager"))
     api(project(":libfdx:framework:g3d"))
     implementation(project(":libfdx:framework:input"))
 }

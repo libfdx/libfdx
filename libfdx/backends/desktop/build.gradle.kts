@@ -33,7 +33,7 @@ val localWebGpu = gradle.includedBuilds.find { it.name == "jWebGPU" }?.projectDi
 dependencies {
     api(project(":libfdx:framework:fdx:core"))
     implementation(project(":libfdx:framework:math"))
-    api(project(":libfdx:framework:assets:manager"))
+    api(project(":libfdx:framework:assets:loaders"))
     api(project(":libfdx:framework:application"))
     api(project(":libfdx:framework:display"))
     api(project(":libfdx:framework:files"))
@@ -50,6 +50,7 @@ dependencies {
     compileOnly(libs.lwjgl.opengl)
     compileOnly(libs.lwjgl.vulkan)
 
+    testImplementation(project(":libfdx:framework:assets:manager"))
     testImplementation(libs.junit)
     testImplementation(project(":libfdx:framework:providers:graphics:d3d12:core"))
     testImplementation(project(":libfdx:framework:providers:graphics:wgpu:core"))

@@ -2,7 +2,7 @@ package io.github.libfdx.graphics.g3d.asset;
 
 import io.github.libfdx.assets.AssetLoadContext;
 import io.github.libfdx.assets.AssetLoader;
-import io.github.libfdx.assets.AssetManager;
+import io.github.libfdx.assets.AssetLoaderRegistry;
 import io.github.libfdx.assets.loaders.BinaryAssetLoader;
 import io.github.libfdx.assets.loaders.image.ImageAssetLoader;
 import io.github.libfdx.assets.loaders.image.ImageData;
@@ -35,8 +35,8 @@ public final class G3DAssetLoaders {
      * @param assets the assets
      * @param graphics the graphics context
      */
-    public static void register(AssetManager assets, GraphicsContext graphics) {
-        if (assets == null || graphics == null) throw new FdxException("AssetManager and GraphicsContext are required");
+    public static void register(AssetLoaderRegistry assets, GraphicsContext graphics) {
+        if (assets == null || graphics == null) throw new FdxException("AssetLoaderRegistry and GraphicsContext are required");
         ImageAssetLoader.register(assets);
         BinaryAssetLoader.register(assets);
         assets.registerLoader(Model.class, new GltfModelLoader(graphics));
@@ -50,10 +50,10 @@ public final class G3DAssetLoaders {
 
     /** Overrides platform defaults with borrowed CPU strategies; null mipmaps uses the loading executor.
      * The application must keep strategies alive until its asset manager is disposed. */
-    public static void register(AssetManager assets, GraphicsContext graphics, ImageDecoder decoder,
+    public static void register(AssetLoaderRegistry assets, GraphicsContext graphics, ImageDecoder decoder,
             TextureMipmapPreparer mipmaps) {
         if (assets == null) {
-            throw new FdxException("AssetManager cannot be null");
+            throw new FdxException("AssetLoaderRegistry cannot be null");
         }
         if (graphics == null) {
             throw new FdxException("GraphicsContext cannot be null");

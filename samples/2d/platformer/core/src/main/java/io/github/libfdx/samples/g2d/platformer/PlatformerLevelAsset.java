@@ -1,7 +1,6 @@
 package io.github.libfdx.samples.g2d.platformer;
 
 import io.github.libfdx.assets.*;
-import io.github.libfdx.audio.music.Music;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.core.concurrent.FdxFuture;
 import io.github.libfdx.graphics.g2d.TextureRegion;
@@ -10,11 +9,12 @@ import io.github.libfdx.graphics.g2d.atlas.SpriteAtlas;
 import io.github.libfdx.graphics.texture.Texture;
 import io.github.libfdx.tiled.TiledMap;
 
-/** The level scope retains all of the borrowed artwork and the optional soundtrack. */
+/** A trail's map and borrowed artwork. The soundtrack loads independently. */
 public record PlatformerLevelAsset(Trail trail, TiledMap map, Texture panorama, Texture ground,
         SpriteAtlas sharedAtlas, TextureRegion[] props, TextureRegion[] instruments, TextureRegion[] places, TextureRegion landmark,
-        TextureRegion[] actors, TextureRegion[] shots, Music music) {
+        TextureRegion[] actors, TextureRegion[] shots) {
 
+    static final String SHARED_ATLAS = "levels/atlases/shared.atlas.json";
     private static final String[] ACTORS = {
             "idle-0", "idle-1", "idle-2", "idle-3",
             "run-0", "run-1", "run-2", "run-3", "run-4", "run-5", "run-6", "run-7",
@@ -30,31 +30,33 @@ public record PlatformerLevelAsset(Trail trail, TiledMap map, Texture panorama, 
     private static final String[] INSTRUMENTS = {"dial-1", "dial-2", "dial-3", "bell", "lamp-off", "lamp-on"};
     private static final String[] PLACES = {"site-1", "site-2", "site-3"};
 
-    public static void register(AssetManager assets, boolean musicAvailable) {
-        assets.registerLoader(PlatformerLevelAsset.class, new AssetLoader<PlatformerLevelAsset>() {
-            @Override
-            public Class<PlatformerLevelAsset> type() {
-                return PlatformerLevelAsset.class;
-            }
+    public static void register(AssetManager assets) {
+        assets.registerLoader(PlatformerLevelAsset.class, new Loader());
+    }
 
-            @Override
-            public FdxFuture<PlatformerLevelAsset> load(AssetLoadContext context, AssetDescriptor<PlatformerLevelAsset> descriptor) {
-                Trail trail = Trail.forMap(descriptor.path());
-                var map = context.dependency(AssetDescriptor.of(descriptor.path(), TiledMap.class));
-                String prefix = "levels/art/" + trail.id + "-";
-                var panorama = texture(context, prefix + "sky.jpg");
-                var ground = texture(context, prefix + "ground.png");
-                var shared = context.dependency(AssetDescriptor.of("levels/atlases/shared.atlas.json", SpriteAtlas.class));
-                var scenery = context.dependency(AssetDescriptor.of("levels/atlases/" + trail.id + ".atlas.json", SpriteAtlas.class));
-                var music = musicAvailable ? context.dependency(AssetDescriptor.of(
-                        "audio/" + (trail.ordinal() % 2 == 0 ? "meadow" : "moonrise") + ".wav", Music.class)) : null;
-                return context.completeOnUpdate(() -> new PlatformerLevelAsset(trail, map.get(), panorama.get(),
-                        ground.get(), shared.get(), regions(shared.get(), "props/", PROPS), regions(shared.get(), "instruments/", INSTRUMENTS),
-                        regions(scenery.get(), "", PLACES), region(scenery.get(), "landmark"),
-                        actors(shared.get(), trail), shots(shared.get()), music == null ? null : music.get()));
-            }
+    private static final class Loader implements AssetLoader<PlatformerLevelAsset> {
+        @Override
+        public Class<PlatformerLevelAsset> type() {
+            return PlatformerLevelAsset.class;
+        }
 
-        });
+        @Override
+        public FdxFuture<PlatformerLevelAsset> load(AssetLoadContext context, AssetDescriptor<PlatformerLevelAsset> descriptor) {
+            Trail trail = Trail.forMap(descriptor.path());
+            String art = "levels/art/" + trail.id + "-";
+            var map = context.dependency(descriptor.path(), TiledMap.class);
+            var sky = context.dependency(art + "sky.jpg", Texture.class);
+            var ground = context.dependency(art + "ground.png", Texture.class);
+            var shared = context.dependency(SHARED_ATLAS, SpriteAtlas.class);
+            var scenery = context.dependency("levels/atlases/" + trail.id + ".atlas.json", SpriteAtlas.class);
+
+            return context.completeOnUpdate(() -> new PlatformerLevelAsset(
+                    trail, map.get(), sky.get(), ground.get(), shared.get(),
+                    regions(shared.get(), "props/", PROPS), regions(shared.get(), "instruments/", INSTRUMENTS),
+                    regions(scenery.get(), "", PLACES), region(scenery.get(), "landmark"),
+                    actors(shared.get(), trail), shots(shared.get())));
+        }
+
     }
 
     private static TextureRegion[] actors(SpriteAtlas atlas, Trail trail) {
@@ -73,10 +75,6 @@ public record PlatformerLevelAsset(Trail trail, TiledMap map, Texture panorama, 
             frames[kind.ordinal()] = region(atlas, "shots/" + kind.name().toLowerCase(java.util.Locale.ROOT));
         }
         return frames;
-    }
-
-    private static FdxFuture<Texture> texture(AssetLoadContext context, String path) {
-        return context.dependency(AssetDescriptor.of(path, Texture.class));
     }
 
     private static TextureRegion[] regions(SpriteAtlas atlas, String prefix, String[] names) {

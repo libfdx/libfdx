@@ -13,7 +13,7 @@ dependencies {
     api(project(":libfdx:backends:cpp_shared"))
     api(project(":libfdx:framework:application"))
     api(project(":libfdx:framework:audio"))
-    api(project(":libfdx:framework:assets:manager"))
+    api(project(":libfdx:framework:assets:loaders"))
     api(project(":libfdx:framework:providers:graphics:gl:core"))
     api(project(":libfdx:framework:providers:graphics:vulkan:core"))
     api(project(":libfdx:framework:fdx:core"))
@@ -22,7 +22,6 @@ dependencies {
     runtimeOnly("org.lwjgl:lwjgl-openal:${libs.versions.lwjgl.get()}:natives-linux")
     runtimeOnly("org.lwjgl:lwjgl-openal:${libs.versions.lwjgl.get()}:natives-macos")
     runtimeOnly("org.lwjgl:lwjgl-openal:${libs.versions.lwjgl.get()}:natives-macos-arm64")
-    implementation(project(":libfdx:framework:assets:loaders"))
     testImplementation(libs.junit)
     testRuntimeOnly(libs.junit.launcher)
     add(nativeClasses.implementationConfigurationName,

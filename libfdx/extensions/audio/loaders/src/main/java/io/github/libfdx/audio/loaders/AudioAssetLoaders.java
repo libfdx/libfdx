@@ -4,7 +4,7 @@ import io.github.libfdx.assets.AssetDescriptor;
 import io.github.libfdx.assets.AssetExecutor;
 import io.github.libfdx.assets.AssetLoadContext;
 import io.github.libfdx.assets.AssetLoader;
-import io.github.libfdx.assets.AssetManager;
+import io.github.libfdx.assets.AssetLoaderRegistry;
 import io.github.libfdx.audio.Audio;
 import io.github.libfdx.audio.Sound;
 import io.github.libfdx.audio.music.Music;
@@ -25,7 +25,7 @@ public final class AudioAssetLoaders {
      * including position and controls; use createMusic with separate streams for
      * independent playback of the same track. It has no cached whole-track dependency.
      */
-    public static void registerMusic(AssetManager assets, Audio audio, MusicBuffering buffering, AssetExecutor executor) {
+    public static void registerMusic(AssetLoaderRegistry assets, Audio audio, MusicBuffering buffering, AssetExecutor executor) {
         if (assets == null || audio == null || audio.isDisposed() || buffering == null || audio.maxMusicStreams() == 0) {
             throw new IllegalArgumentException("Live manager and streaming audio provider required");
         }
@@ -51,13 +51,13 @@ public final class AudioAssetLoaders {
         });
     }
     /** Registers loaders. The manager borrows audio and must be disposed before it. */
-    public static void register(AssetManager assets, Audio audio) { register(assets, audio, DEFAULT_MAX_FRAMES); }
+    public static void register(AssetLoaderRegistry assets, Audio audio) { register(assets, audio, DEFAULT_MAX_FRAMES); }
     /**
      * Registers bounded PCM and sound loaders. One Audio domain per manager; registering
      * replacements while entries remain live is rejected by the manager. Encoded file
      * acquisition still uses readBytes; the frame bound limits decoded allocation only.
      */
-    public static void register(AssetManager assets, Audio audio, int maxFrames) {
+    public static void register(AssetLoaderRegistry assets, Audio audio, int maxFrames) {
         if (assets == null || audio == null || audio.isDisposed() || maxFrames < 1) {
             throw new IllegalArgumentException("Live assets/audio and positive maxFrames required");
         }

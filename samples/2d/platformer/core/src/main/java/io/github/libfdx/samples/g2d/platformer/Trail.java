@@ -24,6 +24,10 @@ public enum Trail {
         return "levels/" + id + ".tmj";
     }
 
+    public String musicPath() {
+        return ordinal() % 2 == 0 ? "audio/meadow.wav" : "audio/moonrise.wav";
+    }
+
     public boolean isLast() {
         return this == SOUND;
     }

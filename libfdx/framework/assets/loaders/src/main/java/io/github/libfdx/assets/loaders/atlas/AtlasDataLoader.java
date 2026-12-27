@@ -5,7 +5,7 @@ import io.github.libfdx.core.concurrent.FdxFuture;
 
 /** Reads JSON atlas metadata, then parses on the manager's preparation executor. No graphics access. */
 public final class AtlasDataLoader implements AssetLoader<AtlasData> {
-    public static void register(AssetManager manager) { manager.registerLoader(AtlasData.class,new AtlasDataLoader()); }
+    public static void register(AssetLoaderRegistry manager) { manager.registerLoader(AtlasData.class,new AtlasDataLoader()); }
     @Override
     public Class<AtlasData> type() { return AtlasData.class; }
     @Override

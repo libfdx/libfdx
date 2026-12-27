@@ -3,17 +3,21 @@ package io.github.libfdx.samples.g2d.spritemovement;
 import io.github.libfdx.Fdx;
 import io.github.libfdx.application.Application;
 import io.github.libfdx.application.ApplicationAdapter;
+import io.github.libfdx.assets.AssetManager;
+import io.github.libfdx.assets.Assets;
 import io.github.libfdx.core.Disposable;
 import io.github.libfdx.display.Display;
 import io.github.libfdx.graphics.GraphicsContext;
 import io.github.libfdx.graphics.GraphicsFrame;
 import io.github.libfdx.graphics.g2d.Batch2D;
 import io.github.libfdx.graphics.g2d.TextureRegion;
+import io.github.libfdx.graphics.g2d.atlas.SpriteAtlas;
 import io.github.libfdx.graphics.g2d.sprite.SpriteBatch;
 import io.github.libfdx.graphics.pass.LoadOp;
 import io.github.libfdx.graphics.pass.RenderPass;
 import io.github.libfdx.graphics.pass.RenderPassDescriptor;
 import io.github.libfdx.graphics.pass.StoreOp;
+import io.github.libfdx.graphics.texture.Texture;
 import io.github.libfdx.input.Input;
 import io.github.libfdx.samples.g2d.spritemovement.input.HarborControls;
 import io.github.libfdx.samples.g2d.spritemovement.render.SpriteMovementTextures;
@@ -32,6 +36,7 @@ public final class SpriteMovementApplication extends ApplicationAdapter {
     private Input input;
     private HarborControls controls;
     private SpriteBatch batch;
+    private AssetManager assets;
     private SpriteMovementTextures art;
     private UiRoot ui;
     private DispatchCard card;
@@ -55,12 +60,13 @@ public final class SpriteMovementApplication extends ApplicationAdapter {
         input = fdx.input();
         try {
             batch = new SpriteBatch(graphics);
-            art = new SpriteMovementTextures(fdx.files(), graphics);
+            assets = Assets.create(fdx);
+            assets.load(SpriteMovementTextures.CHART, Texture.class);
+            assets.load(SpriteMovementTextures.ATLAS, SpriteAtlas.class);
+            assets.whenReady(() -> art = new SpriteMovementTextures(assets));
             controls = new HarborControls(input);
-            card = new DispatchCard(art.mail, () -> startRequested = true);
             ui = new UiToolkit(fdx.files()).root(display, graphics).autoUiScale(false).input(input);
             DispatchCard.theme(ui);
-            ui.setContent(card::build);
             input.addProcessor(controls);
         } catch (RuntimeException | Error failed) {
             try { dispose(); } catch (RuntimeException | Error cleanup) { failed.addSuppressed(cleanup); }
@@ -73,6 +79,15 @@ public final class SpriteMovementApplication extends ApplicationAdapter {
         if (application == null) return;
         GraphicsFrame frame = graphics.currentFrame();
         if (frame == null || frame.width() <= 0 || frame.height() <= 0) return;
+        if (card == null) {
+            assets.update(4, 1_000_000L);
+            if (art == null) {
+                graphics.clear(.08f, .39f, .4f, 1);
+                return;
+            }
+            card = new DispatchCard(art.mail, () -> startRequested = true);
+            ui.setContent(card::build);
+        }
         card.layout(ui, display, frame.width(), frame.height());
         float dt = paused ? 0 : Math.max(0, Math.min(application.deltaTime(), .12f));
         controls.poll();
@@ -201,10 +216,12 @@ public final class SpriteMovementApplication extends ApplicationAdapter {
         application = null;
         Throwable failure = close(ui, null);
         ui = null;
-        failure = close(art, failure);
+        card = null;
         art = null;
         failure = close(batch, failure);
         batch = null;
+        failure = close(assets, failure);
+        assets = null;
         rethrowFailure(failure);
     }
 

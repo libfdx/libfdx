@@ -3,7 +3,7 @@ package io.github.libfdx.assets.loaders.image;
 import io.github.libfdx.assets.AssetDescriptor;
 import io.github.libfdx.assets.AssetLoadContext;
 import io.github.libfdx.assets.AssetLoader;
-import io.github.libfdx.assets.AssetManager;
+import io.github.libfdx.assets.AssetLoaderRegistry;
 import io.github.libfdx.core.FdxException;
 import io.github.libfdx.core.concurrent.FdxFuture;
 import org.teavm.classlib.PlatformDetector;
@@ -36,7 +36,7 @@ public final class ImageAssetLoader implements AssetLoader<ImageData> {
      *
      * @param assets the assets
      */
-    public static void register(AssetManager assets) {
+    public static void register(AssetLoaderRegistry assets) {
         assets.registerLoader(ImageData.class, new ImageAssetLoader());
     }
 

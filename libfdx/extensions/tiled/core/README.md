@@ -15,20 +15,19 @@ removed. Import `io.github.libfdx.tiled.TiledMapLoader` and
 
 For drawing, depend on [`tiled_g2d`](../g2d/build.gradle.kts). It includes
 `tiled` and G2D. Import the renderer and binding types from
-`io.github.libfdx.tiled.g2d`. Register the binding explicitly alongside the
-two loaders. To use nearest filtering, request
+`io.github.libfdx.tiled.g2d`. The [standard asset setup](../../../framework/assets/manager/README.md)
+uses the `asset_manager` artifact. Add the map and binding loaders
+explicitly. To use nearest filtering, request
 `TiledMapAssetLoader.descriptor(path, TextureLoadOptions.PIXEL_ART)`.
 
 ```java
-DefaultAssetManager assets = new DefaultAssetManager(fdx.files(), executor);
+AssetManager assets = Assets.create(fdx, executor);
 TiledMapLoader.register(assets);
-G2DAssetLoaders.register(assets, fdx.graphics().main());
 TiledMapAssetLoader.register(assets);
 TiledMapRenderer renderer = new TiledMapRenderer();
 
 AssetScope level = assets.createScope();
-AssetLease<TiledMapAsset> loaded = level.load(
-        AssetDescriptor.of("levels/level.tmj", TiledMapAsset.class));
+AssetLease<TiledMapAsset> loaded = level.load("levels/level.tmj", TiledMapAsset.class);
 
 // Application frame: process dependency/notification/finalization work.
 assets.update(4, 1_000_000L);
