@@ -23,6 +23,7 @@ import io.github.libfdx.graphics.buffer.BufferUsage;
 import io.github.libfdx.graphics.internal.DrawProbe;
 import io.github.libfdx.graphics.internal.DrawValidation;
 import io.github.libfdx.graphics.internal.ShaderRenderBindings;
+import io.github.libfdx.graphics.internal.TextureUploads;
 import io.github.libfdx.graphics.pass.CommandEncoder;
 import io.github.libfdx.graphics.pass.LoadOp;
 import io.github.libfdx.graphics.pass.RenderPass;
@@ -62,6 +63,7 @@ import io.github.libfdx.graphics.texture.Texture;
 import io.github.libfdx.graphics.texture.TextureDescriptor;
 import io.github.libfdx.graphics.texture.TextureFilter;
 import io.github.libfdx.graphics.texture.TextureFormat;
+import io.github.libfdx.graphics.texture.TextureMipmapFilter;
 import io.github.libfdx.graphics.texture.TextureOrigin;
 import io.github.libfdx.graphics.texture.TextureUsage;
 import io.github.libfdx.graphics.texture.TextureView;
@@ -98,7 +100,10 @@ public final class AndroidVulkanProvider implements GraphicsAttachmentProvider, 
             .profile(ShaderProfile.NATIVE)
             .feature(GraphicsFeature.INDEXED_DRAW)
             .feature(GraphicsFeature.INSTANCED_DRAW)
+            .feature(GraphicsFeature.TEXTURE_MIP_LEVELS)
+            .feature(GraphicsFeature.TEXTURE_MIN_MAG_FILTERS)
             .feature(GraphicsFeature.DEPTH_STENCIL_ATTACHMENTS)
+            .feature(GraphicsFeature.EXPLICIT_DEPTH_STENCIL_ATTACHMENTS)
             .feature(GraphicsFeature.ALPHA_BLEND_CONTROL)
             .colorFormats(TextureFormat.RGBA8_UNORM, TextureFormat.RGBA8_UNORM_SRGB,
                     TextureFormat.BGRA8_UNORM, TextureFormat.BGRA8_UNORM_SRGB)
@@ -578,47 +583,57 @@ public final class AndroidVulkanProvider implements GraphicsAttachmentProvider, 
          * @return the created value
          */
         @Override
-        public Texture createTexture(TextureDescriptor descriptor) {
+        public AndroidVulkanTextureHandle createTexture(TextureDescriptor descriptor) {
             attachment.ensureNotDisposed("create a texture");
-            if (descriptor == null) {
-                throw new FdxException("TextureDescriptor cannot be null");
-            }
-            descriptor.validate(capabilities());
-            if (descriptor.format() != TextureFormat.RGBA8_UNORM
-                    && descriptor.format() != TextureFormat.RGBA8_UNORM_SRGB) {
-                throw new FdxException("Android Vulkan currently supports RGBA8 textures only");
-            }
-            if (!descriptor.usage().sampled() && !descriptor.usage().renderAttachment()) {
-                throw new FdxException("Android Vulkan texture usage must allow sampling or render attachment binding");
-            }
+            int format = checkedTextureFormat(descriptor);
             return new AndroidVulkanTextureHandle(attachment, AndroidVulkanNative.createTexture(attachment.context,
-                    descriptor.width(), descriptor.height(), toNativeTextureFormat(descriptor.format()),
+                    descriptor.width(), descriptor.height(), format,
                     toNativeWrap(descriptor.wrapS()), toNativeWrap(descriptor.wrapT()),
-                    toNativeFilter(descriptor.filter()),
-                    descriptor.usage().sampled(), descriptor.usage().renderAttachment()),
-                    descriptor.width(), descriptor.height(), descriptor.format(), descriptor.usage());
+                    toNativeFilter(descriptor.minFilter()), descriptor.usage().sampled(),
+                    descriptor.usage().renderAttachment(), descriptor.mipLevelCount(),
+                    toNativeFilter(descriptor.magFilter()), toNativeMipmapFilter(descriptor.mipmapFilter())),
+                    descriptor);
         }
 
-        /**
-         * Runs the write texture step.
-         *
-         * @param texture the texture
-         * @param data the data
-         */
+        @Override
+        public boolean supportsTextureBaseInitialization() {
+            return true;
+        }
+
+        @Override
+        public Texture createTextureWithBaseLevel(TextureDescriptor descriptor, ByteBuffer data) {
+            int byteCount = TextureUploads.validateBase(descriptor, data);
+            AndroidVulkanTextureHandle texture = createTexture(descriptor);
+            try {
+                AndroidVulkanNative.writeTexture(texture.handle(), uploadRange(data, byteCount), byteCount);
+                return texture;
+            } catch (RuntimeException | Error failure) {
+                try {
+                    texture.dispose();
+                } catch (RuntimeException | Error cleanup) {
+                    failure.addSuppressed(cleanup);
+                }
+                throw failure;
+            }
+        }
+
         @Override
         public void writeTexture(Texture texture, ByteBuffer data) {
             attachment.ensureNotDisposed("write a texture");
-            if (data == null) {
-                throw new FdxException("Texture data cannot be null");
-            }
             AndroidVulkanTextureHandle vulkanTexture = AndroidVulkanResources.requireTexture(texture, attachment,
                     "Texture");
-            int byteCount = vulkanTexture.width() * vulkanTexture.height() * 4;
-            if (data.remaining() != byteCount) {
-                throw new FdxException("Android Vulkan texture upload expects " + byteCount + " RGBA bytes");
-            }
-            ByteBuffer source = data.position() == 0 ? data : data.slice();
+            ByteBuffer source = vulkanTexture.checkedSingleUpload(data);
             AndroidVulkanNative.writeTexture(vulkanTexture.handle(), source, source.remaining());
+            attachment.commandEncoder.invalidateTextureBindings();
+        }
+
+        @Override
+        public void writeTextureMipLevels(Texture texture, ByteBuffer... levels) {
+            attachment.ensureNotDisposed("write texture mip levels");
+            AndroidVulkanTextureHandle vulkanTexture = AndroidVulkanResources.requireTexture(texture, attachment,
+                    "Texture");
+            AndroidVulkanNative.writeTextureMipLevels(vulkanTexture.handle(), vulkanTexture.checkedMipUpload(levels));
+            attachment.commandEncoder.invalidateTextureBindings();
         }
 
         /**
@@ -667,7 +682,7 @@ public final class AndroidVulkanProvider implements GraphicsAttachmentProvider, 
                 throw new FdxException("Android Vulkan currently requires exactly one color attachment");
             }
             ShaderRenderBindings resourceBindings = ShaderRenderBindings.from(descriptor);
-            VulkanShaderLayoutValidator.requireRenderLayout(resourceBindings);
+            VulkanShaderLayoutValidator.requireRenderLayout(resourceBindings, true);
             boolean uniformBufferEnabled = resourceBindings.hasUniformBuffer();
             VertexLayout[] vertexLayouts = descriptor.vertexLayouts();
             return new AndroidVulkanRenderPipelineHandle(attachment,
@@ -678,7 +693,8 @@ public final class AndroidVulkanProvider implements GraphicsAttachmentProvider, 
                     attributeFormats(vertexLayouts), attributeOffsets(vertexLayouts),
                     descriptor.sampledTextureCount(), uniformBufferEnabled, descriptor.depthTestEnabled(),
                     descriptor.colorTargets()[0].blend() != null, descriptor.depthWriteEnabled(),
-                    descriptor.vertexEntryPoint(), descriptor.fragmentEntryPoint(), false),
+                    descriptor.vertexEntryPoint(), descriptor.fragmentEntryPoint(), false, resourceBindings.textureSetIndex(),
+                    descriptor.renderTargetLayout().hasDepthStencil()),
                     descriptor.primitiveTopology(), descriptor.sampledTextureCount(),
                     resourceBindings, resourceBindings.uniformSetIndex(),
                     descriptor.renderTargetLayout(), new DrawValidation(descriptor));
@@ -841,7 +857,7 @@ public final class AndroidVulkanProvider implements GraphicsAttachmentProvider, 
                     if (descriptor.renderTargetLayout().colorAttachmentCount() != 1)
                         throw new FdxException("Android Vulkan requires exactly one color attachment");
                     ShaderRenderBindings bindings = ShaderRenderBindings.from(descriptor);
-                    VulkanShaderLayoutValidator.requireRenderLayout(bindings);
+                    VulkanShaderLayoutValidator.requireRenderLayout(bindings, true);
                     requireActive(); trace.enter(ShaderPreparationPhase.COMPILATION);
                     module = AndroidVulkanNative.createShaderModule(nativeContext,
                             translated.spirvVertexWords(), translated.spirvFragmentWords());
@@ -853,7 +869,8 @@ public final class AndroidVulkanProvider implements GraphicsAttachmentProvider, 
                             vertexStrides(layouts), vertexStepModes(layouts), attributeBindings(layouts), attributeLocations(layouts),
                             attributeFormats(layouts), attributeOffsets(layouts), descriptor.sampledTextureCount(),
                             bindings.hasUniformBuffer(), descriptor.depthTestEnabled(), descriptor.colorTargets()[0].blend() != null,
-                            descriptor.depthWriteEnabled(), descriptor.vertexEntryPoint(), descriptor.fragmentEntryPoint(), true);
+                            descriptor.depthWriteEnabled(), descriptor.vertexEntryPoint(), descriptor.fragmentEntryPoint(), true,
+                            bindings.textureSetIndex(), descriptor.renderTargetLayout().hasDepthStencil());
                     prepared = new Prepared(pipeline, descriptor, bindings);
                 } catch (Throwable error) { nativeFailure = error; }
                 finally {
@@ -1025,7 +1042,7 @@ public final class AndroidVulkanProvider implements GraphicsAttachmentProvider, 
                 }
             } else {
                 requireOwner(handle.attachment, attachment, name);
-                attachment.ensureFrameStarted("use " + name.toLowerCase());
+                attachment.ensureFrameStarted("use a swapchain view");
             }
             return handle;
         }
@@ -1035,7 +1052,7 @@ public final class AndroidVulkanProvider implements GraphicsAttachmentProvider, 
             if (actual != expected) {
                 throw new FdxException(name + " belongs to another Android Vulkan context");
             }
-            expected.ensureNotDisposed("use " + name.toLowerCase());
+            expected.ensureNotDisposed("use a graphics resource");
         }
     }
 
@@ -1070,12 +1087,18 @@ public final class AndroidVulkanProvider implements GraphicsAttachmentProvider, 
                     attachment.device.capabilities());
             AndroidVulkanTextureViewHandle colorAttachment = AndroidVulkanResources.requireTextureView(
                     descriptor.colorAttachment(), attachment, "Color attachment");
+            var depth = descriptor.depthStencilAttachment();
+            long depthHandle = depth == null ? 0L : AndroidVulkanResources.requireTextureView(
+                    depth.view(), attachment, "Depth attachment").textureHandle();
+            boolean clearDepth = depth == null ? descriptor.depthClearEnabled() : depth.depthLoadOp().isClear();
             LoadOp loadOp = descriptor.colorLoadOp();
             StoreOp storeOp = descriptor.colorStoreOp();
             AndroidVulkanNative.beginRenderPass(attachment.context, colorAttachment.textureHandle(),
                     toNativeTextureFormat(colorAttachment.format()), colorAttachment.width(), colorAttachment.height(),
                     loadOp.isClear(), loadOp.red(), loadOp.green(), loadOp.blue(), loadOp.alpha(),
-                    storeOp.isStore(), descriptor.depthClearEnabled(), descriptor.depthClearValue());
+                    storeOp.isStore(), clearDepth, descriptor.depthClearValue(), depthHandle,
+                    depth == null || depth.depthStoreOp().isStore(), colorAttachment.mipLevel(),
+                    compatibility.targetLayout().hasDepthStencil());
             AndroidVulkanRenderPass renderPass = nextRenderPass();
             renderPass.begin(colorAttachment, colorAttachment.height(),
                     RenderPassCompatibility.of(compatibility.targetLayout(),
@@ -1087,6 +1110,13 @@ public final class AndroidVulkanProvider implements GraphicsAttachmentProvider, 
         void beginFrame() {
             ensurePassesEnded();
             renderPassCount = 0;
+        }
+
+        void invalidateTextureBindings() {
+            // A write inside a pass replaces the native view behind the same Java handle.
+            if (renderPassCount > 0) {
+                renderPasses[renderPassCount - 1].texturesDirty = true;
+            }
         }
 
         void ensurePassesEnded() {
@@ -1159,6 +1189,7 @@ public final class AndroidVulkanProvider implements GraphicsAttachmentProvider, 
         private final AndroidVulkanBufferHandle[] vertexBuffers = new AndroidVulkanBufferHandle[CAPABILITIES.limits().maxVertexBuffers()];
         private AndroidVulkanTextureHandle[] textures = new AndroidVulkanTextureHandle[0];
         private long[] textureHandles = new long[0];
+        private boolean texturesDirty;
         private boolean uniformDataDirty;
         private boolean hasUniformData;
         private boolean ended = true;
@@ -1286,7 +1317,14 @@ public final class AndroidVulkanProvider implements GraphicsAttachmentProvider, 
             if (!vulkanTexture.usage().sampled()) {
                 throw new FdxException("RenderPass.setTexture requires a sampled texture");
             }
-            textures[slot] = vulkanTexture;
+            if (colorAttachment.texture == vulkanTexture) {
+                throw new FdxException("Cannot sample the active Android Vulkan color attachment");
+            }
+            if (textures[slot] != vulkanTexture) {
+                textures[slot] = vulkanTexture;
+                textureHandles[slot] = vulkanTexture.handle();
+                texturesDirty = true;
+            }
         }
 
         @Override
@@ -1355,7 +1393,7 @@ public final class AndroidVulkanProvider implements GraphicsAttachmentProvider, 
             if (width <= 0 || height <= 0) {
                 throw new FdxException("Viewport size must be greater than zero");
             }
-            AndroidVulkanNative.setViewport(attachment.context, x, y, width, height);
+            AndroidVulkanNative.setViewport(attachment.context, x, renderTargetHeight - y - height, width, height);
         }
 
         /**
@@ -1539,7 +1577,9 @@ public final class AndroidVulkanProvider implements GraphicsAttachmentProvider, 
             if (ended) {
                 throw new FdxException("Render pass has already ended");
             }
-            AndroidVulkanResources.requireTextureView(colorAttachment, attachment, "Color attachment");
+            if (colorAttachment.texture != null && colorAttachment.texture.isDisposed()) {
+                throw new FdxException("Color attachment texture has been disposed");
+            }
         }
 
         private void validateBoundResources(boolean indexed) {
@@ -1559,13 +1599,18 @@ public final class AndroidVulkanProvider implements GraphicsAttachmentProvider, 
                     throw new FdxException("Texture slot " + i
                             + " must be set before drawing with Android Vulkan pipeline");
                 }
-                textureHandles[i] = AndroidVulkanResources.requireTexture(textures[i], attachment,
-                        "Texture at slot " + i).handle();
+                if (textures[i].isDisposed()) {
+                    throw new FdxException("Texture in slot " + i + " has been disposed");
+                }
             }
-            AndroidVulkanNative.bindTextures(attachment.context, pipeline.handle(), textureHandles, sampledTextureCount);
+            if (texturesDirty) {
+                AndroidVulkanNative.bindTextures(attachment.context, pipeline.handle(), textureHandles, sampledTextureCount);
+                texturesDirty = false;
+            }
         }
 
         private void prepareTextureSlots(int sampledTextureCount) {
+            texturesDirty = true;
             if (textures.length < sampledTextureCount) {
                 textures = new AndroidVulkanTextureHandle[sampledTextureCount];
                 textureHandles = new long[sampledTextureCount];
@@ -1746,25 +1791,45 @@ public final class AndroidVulkanProvider implements GraphicsAttachmentProvider, 
      *
      * @author xpenatan
      */
-    private static final class AndroidVulkanTextureHandle implements Texture {
+    static final class AndroidVulkanTextureHandle implements Texture {
         private final AndroidVulkanGraphicsAttachment attachment;
         private final long handle;
-        private final AndroidVulkanTextureViewHandle view;
+        private final AndroidVulkanTextureViewHandle[] views;
         private final int width;
         private final int height;
         private final TextureFormat format;
         private final TextureUsage usage;
         private boolean disposed;
 
-        AndroidVulkanTextureHandle(AndroidVulkanGraphicsAttachment attachment, long handle, int width, int height,
-                TextureFormat format, TextureUsage usage) {
+        AndroidVulkanTextureHandle(AndroidVulkanGraphicsAttachment attachment, long handle, TextureDescriptor descriptor) {
             this.attachment = attachment;
             this.handle = handle;
-            this.view = new AndroidVulkanTextureViewHandle(this);
-            this.width = width;
-            this.height = height;
-            this.format = format != null ? format : TextureFormat.RGBA8_UNORM;
-            this.usage = usage != null ? usage : TextureUsage.SAMPLED;
+            this.width = descriptor.width();
+            this.height = descriptor.height();
+            this.format = descriptor.format();
+            this.usage = descriptor.usage();
+            this.views = new AndroidVulkanTextureViewHandle[descriptor.mipLevelCount()];
+            for (int level = 0; level < views.length; level++) {
+                views[level] = new AndroidVulkanTextureViewHandle(this, level);
+            }
+        }
+
+        ByteBuffer checkedSingleUpload(ByteBuffer data) {
+            TextureUploads.validateSingle(this, data);
+            return uploadRange(data, TextureUploads.byteCount(this, 0));
+        }
+
+        ByteBuffer[] checkedMipUpload(ByteBuffer[] levels) {
+            TextureUploads.validate(this, levels);
+            ByteBuffer[] result = levels;
+            for (int level = 0; level < levels.length; level++) {
+                ByteBuffer range = uploadRange(levels[level], TextureUploads.byteCount(this, level));
+                if (range != levels[level]) {
+                    if (result == levels) result = levels.clone();
+                    result[level] = range;
+                }
+            }
+            return result;
         }
 
         long handle() {
@@ -1818,7 +1883,20 @@ public final class AndroidVulkanProvider implements GraphicsAttachmentProvider, 
          */
         @Override
         public TextureView view() {
-            return view;
+            return views[0];
+        }
+
+        @Override
+        public int mipLevelCount() {
+            return views.length;
+        }
+
+        @Override
+        public TextureView view(int mipLevel) {
+            if (mipLevel < 0 || mipLevel >= views.length) {
+                throw new FdxException("Texture mip level outside range");
+            }
+            return views[mipLevel];
         }
 
         /**
@@ -2055,15 +2133,18 @@ public final class AndroidVulkanProvider implements GraphicsAttachmentProvider, 
     private static final class AndroidVulkanTextureViewHandle implements TextureView {
         private final AndroidVulkanGraphicsAttachment attachment;
         private final AndroidVulkanTextureHandle texture;
+        private final int mipLevel;
 
         AndroidVulkanTextureViewHandle(AndroidVulkanGraphicsAttachment attachment) {
             this.attachment = attachment;
             this.texture = null;
+            this.mipLevel = 0;
         }
 
-        AndroidVulkanTextureViewHandle(AndroidVulkanTextureHandle texture) {
+        AndroidVulkanTextureViewHandle(AndroidVulkanTextureHandle texture, int mipLevel) {
             this.attachment = null;
             this.texture = texture;
+            this.mipLevel = mipLevel;
         }
 
         long textureHandle() {
@@ -2071,13 +2152,18 @@ public final class AndroidVulkanProvider implements GraphicsAttachmentProvider, 
         }
 
         @Override
+        public int mipLevel() {
+            return mipLevel;
+        }
+
+        @Override
         public int width() {
-            return texture != null ? texture.width() : attachment.width;
+            return texture != null ? texture.mipWidth(mipLevel) : attachment.width;
         }
 
         @Override
         public int height() {
-            return texture != null ? texture.height() : attachment.height;
+            return texture != null ? texture.mipHeight(mipLevel) : attachment.height;
         }
 
         /**
@@ -2428,7 +2514,40 @@ public final class AndroidVulkanProvider implements GraphicsAttachmentProvider, 
         }
     }
 
+    static int checkedTextureFormat(TextureDescriptor descriptor) {
+        if (descriptor == null) {
+            throw new FdxException("TextureDescriptor cannot be null");
+        }
+        descriptor.validate(CAPABILITIES);
+        if (descriptor.format() == TextureFormat.DEPTH32_FLOAT) {
+            if (descriptor.usage() != TextureUsage.RENDER_ATTACHMENT) {
+                throw new FdxException("Android Vulkan depth textures are render attachments only");
+            }
+        } else if (descriptor.format() != TextureFormat.RGBA8_UNORM
+                && descriptor.format() != TextureFormat.RGBA8_UNORM_SRGB) {
+            throw new FdxException("Android Vulkan requires RGBA8 color or DEPTH32_FLOAT depth textures");
+        }
+        if (!descriptor.usage().sampled() && !descriptor.usage().renderAttachment()) {
+            throw new FdxException("Android Vulkan texture usage must allow sampling or render attachment binding");
+        }
+        return toNativeTextureFormat(descriptor.format());
+    }
+
+    // JNI reads from the direct buffer's address and capacity, independent of its position and limit.
+    private static ByteBuffer uploadRange(ByteBuffer data, int byteCount) {
+        if (data.isDirect() && data.capacity() == byteCount) return data;
+        ByteBuffer source = data.duplicate();
+        source.limit(source.position() + byteCount);
+        if (source.isDirect()) return source.slice();
+        ByteBuffer direct = ByteBuffer.allocateDirect(byteCount);
+        direct.put(source).flip();
+        return direct;
+    }
+
     private static int toNativeTextureFormat(TextureFormat format) {
+        if (format == TextureFormat.DEPTH32_FLOAT) {
+            return 126;
+        }
         if (format == TextureFormat.RGBA8_UNORM) {
             return 37;
         }
@@ -2456,6 +2575,14 @@ public final class AndroidVulkanProvider implements GraphicsAttachmentProvider, 
 
     private static int toNativeFilter(TextureFilter filter) {
         return filter == TextureFilter.NEAREST ? 0 : 1;
+    }
+
+    static int toNativeMipmapFilter(TextureMipmapFilter filter) {
+        return switch (filter) {
+            case NONE -> 0;
+            case NEAREST -> 1;
+            case LINEAR -> 2;
+        };
     }
 
     private static TextureFormat toCommonFormat(int format) {

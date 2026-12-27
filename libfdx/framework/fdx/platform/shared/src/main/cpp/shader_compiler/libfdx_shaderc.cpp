@@ -1608,6 +1608,11 @@ bool CompileParsedProgram(const tint::Program& program,
 
     if (options.target == FDX_SHADERC_TARGET_VULKAN_SPIRV) {
         tint::spirv::writer::Options gen_options;
+#if defined(__ANDROID__)
+        // Mali-G710 can crash compiling textureDimensions on a sampled image
+        // passed to a helper. Specialize helpers to reference the bindings directly.
+        gen_options.workarounds.dva_transform_handle = true;
+#endif
         gen_options.entry_point_name = entry_point;
         gen_options.bindings = tint::GenerateBindings(ir.Get(), entry_point, false, false);
         if (!ConfigureVulkanCombinedSamplerBindings(gen_options, inspector, entry_point, result)) {

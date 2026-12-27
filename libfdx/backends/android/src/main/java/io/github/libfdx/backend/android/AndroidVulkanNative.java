@@ -72,9 +72,11 @@ final class AndroidVulkanNative {
     static native void writeBuffer(long buffer, ByteBuffer data, int size);
 
     static native long createTexture(long context, int width, int height, int format, int wrapS, int wrapT,
-            int filter, boolean sampled, boolean renderAttachment);
+            int minFilter, boolean sampled, boolean renderAttachment, int mipLevels, int magFilter, int mipmapFilter);
 
     static native void writeTexture(long texture, ByteBuffer data, int size);
+
+    static native void writeTextureMipLevels(long texture, ByteBuffer[] levels);
 
     static native long createShaderModule(long context, int[] vertexWords, int[] fragmentWords);
 
@@ -82,7 +84,8 @@ final class AndroidVulkanNative {
             int[] vertexStrides, int[] vertexStepModes, int[] attributeBindings, int[] attributeLocations,
             int[] attributeFormats, int[] attributeOffsets, int sampledTextureCount, boolean uniformBufferEnabled,
             boolean depthTestEnabled, boolean blendEnabled, boolean depthWriteEnabled,
-            String vertexEntryPoint, String fragmentEntryPoint, boolean isolatedPreparation);
+            String vertexEntryPoint, String fragmentEntryPoint, boolean isolatedPreparation, int textureSetIndex,
+            boolean hasDepth);
 
     static native void retainPreparationDevice(long context);
     static native void releasePreparationDevice(long context);
@@ -95,7 +98,7 @@ final class AndroidVulkanNative {
 
     static native void beginRenderPass(long context, long colorTexture, int colorFormat, int width, int height,
             boolean clear, float red, float green, float blue, float alpha, boolean store, boolean depthClear,
-            float depthClearValue);
+            float depthClearValue, long depthTexture, boolean depthStore, int colorMipLevel, boolean hasDepth);
 
     static native void setPipeline(long context, long pipeline);
 

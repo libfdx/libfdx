@@ -40,20 +40,23 @@ struct TransientBuffer {
     VkDeviceMemory memory = VK_NULL_HANDLE;
 };
 
+struct UniformBlock {
+    TransientBuffer allocation;
+    void* mapped = nullptr;
+    VkDeviceSize capacity = 0;
+};
+
 struct RetiredBuffer {
     VkBuffer buffer = VK_NULL_HANDLE;
     VkDeviceMemory memory = VK_NULL_HANDLE;
 };
 
-struct RetiredTexture {
-    VkImage image = VK_NULL_HANDLE;
-    VkDeviceMemory memory = VK_NULL_HANDLE;
-    VkImageView imageView = VK_NULL_HANDLE;
-    VkSampler sampler = VK_NULL_HANDLE;
-    VkImage depthImage = VK_NULL_HANDLE;
-    VkDeviceMemory depthMemory = VK_NULL_HANDLE;
-    VkImageView depthImageView = VK_NULL_HANDLE;
-    std::vector<std::pair<VkRenderPass, VkFramebuffer>> framebuffers;
+struct Texture;
+
+struct TextureFramebuffer {
+    VkImageView color;
+    VkImageView depth;
+    VkFramebuffer framebuffer;
 };
 
 struct RetiredPipeline {
@@ -65,13 +68,16 @@ struct RetiredPipeline {
 
 struct FrameSync {
     VkSemaphore imageAvailable = VK_NULL_HANDLE;
-    VkSemaphore renderFinished = VK_NULL_HANDLE;
     VkFence inFlight = VK_NULL_HANDLE;
     VkCommandBuffer commandBuffer = VK_NULL_HANDLE;
     VkDescriptorPool descriptorPool = VK_NULL_HANDLE;
+    std::vector<UniformBlock> uniformBlocks;
+    size_t uniformBlockIndex = 0;
+    VkDeviceSize uniformOffset = 0;
     std::vector<TransientBuffer> transientBuffers;
     std::vector<RetiredBuffer> retiredBuffers;
-    std::vector<RetiredTexture> retiredTextures;
+    std::vector<VkFramebuffer> retiredFramebuffers;
+    std::vector<Texture> retiredTextures;
     std::vector<RetiredPipeline> retiredPipelines;
 };
 
@@ -91,6 +97,7 @@ struct Pipeline {
     VkDescriptorSetLayout uniformDescriptorSetLayout = VK_NULL_HANDLE;
     int sampledTextureCount = 0;
     bool uniformBufferEnabled = false;
+    uint32_t textureDescriptorSetIndex = 0;
     int uniformDescriptorSetIndex = 0;
 };
 
@@ -106,6 +113,12 @@ struct DepthAttachment {
     VkImage image = VK_NULL_HANDLE;
     VkDeviceMemory memory = VK_NULL_HANDLE;
     VkImageView imageView = VK_NULL_HANDLE;
+    bool initialized = false;
+};
+
+struct MipAttachment {
+    VkImageView view = VK_NULL_HANDLE;
+    DepthAttachment depth;
 };
 
 struct Texture {
@@ -123,8 +136,15 @@ struct Texture {
     int wrapS = 0;
     int wrapT = 0;
     int filter = 0;
-    DepthAttachment depthAttachment;
-    std::vector<std::pair<VkRenderPass, VkFramebuffer>> framebuffers;
+    int magFilter = 0;
+    int mipmapFilter = 0;
+    uint32_t mipLevels = 1;
+    // Sampling uses the full chain. Rendering binds just one level.
+    std::vector<MipAttachment> attachments;
+
+    VkExtent2D extent(uint32_t level) const {
+        return {std::max(1u, width >> level), std::max(1u, height >> level)};
+    }
 };
 
 struct TextureRenderPass {
@@ -132,6 +152,8 @@ struct TextureRenderPass {
     VkAttachmentLoadOp colorLoadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
     VkAttachmentStoreOp colorStoreOp = VK_ATTACHMENT_STORE_OP_STORE;
     VkAttachmentLoadOp depthLoadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+    VkAttachmentStoreOp depthStoreOp = VK_ATTACHMENT_STORE_OP_STORE;
+    bool hasDepth = true;
     VkImageLayout initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
     VkImageLayout finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
     VkRenderPass renderPass = VK_NULL_HANDLE;
@@ -159,16 +181,20 @@ struct Context {
     uint32_t graphicsQueueFamily = UINT32_MAX;
     uint32_t presentQueueFamily = UINT32_MAX;
     VkDeviceSize maxUniformBufferRange = 0;
+    VkDeviceSize minUniformBufferOffsetAlignment = 1;
     VkFormat surfaceFormat = VK_FORMAT_R8G8B8A8_UNORM;
     VkColorSpaceKHR colorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
     VkExtent2D extent = {1, 1};
     VkSwapchainKHR swapchain = VK_NULL_HANDLE;
     std::vector<VkImage> swapchainImages;
+    // Reacquiring an image guarantees its previous presentation has consumed the semaphore.
+    std::vector<VkSemaphore> renderFinished;
     std::vector<VkImageView> imageViews;
     std::vector<DepthAttachment> depthAttachments;
     std::vector<VkFramebuffer> framebuffers;
     VkRenderPass renderPasses[2][2][2] = {};
     std::vector<TextureRenderPass> textureRenderPasses;
+    std::vector<TextureFramebuffer> textureFramebuffers;
     VkCommandPool commandPool = VK_NULL_HANDLE;
     std::vector<FrameSync> frames;
     uint32_t frameIndex = 0;
@@ -197,12 +223,14 @@ jlong handle(void* pointer) {
 constexpr int MAX_FRAME_DESCRIPTOR_SETS = 1024;
 constexpr int MAX_FRAME_SAMPLED_IMAGES = 4096;
 constexpr int MAX_FRAME_UNIFORM_BUFFERS = 1024;
+constexpr VkDeviceSize UNIFORM_BLOCK_BYTES = 256 * 1024;
 constexpr int MAX_TEXTURE_DESCRIPTOR_SLOTS = 16;
+constexpr int MAX_MIP_LEVELS = 31; // Positive, signed Java texture dimensions.
 constexpr VkFormat DEPTH_FORMAT = VK_FORMAT_D32_SFLOAT;
 constexpr uint64_t FRAME_FENCE_TIMEOUT_NS = 33000000ULL;
 constexpr uint64_t FRAME_ACQUIRE_TIMEOUT_NS = 33000000ULL;
-constexpr uint64_t READBACK_FENCE_TIMEOUT_NS = 250000000ULL;
-constexpr uint64_t SINGLE_COMMAND_TIMEOUT_NS = 250000000ULL;
+// Acquisition can skip a frame. Resource replacement and teardown must wait for submitted work.
+constexpr uint64_t RESOURCE_FENCE_TIMEOUT_NS = 1000000000ULL;
 
 uint32_t findMemoryType(Context* context, uint32_t typeFilter, VkMemoryPropertyFlags properties);
 void destroyRetiredResources(Context* context, FrameSync& frame);
@@ -273,7 +301,7 @@ void waitDeviceIdleBeforeDestroy(Context* context, const char* resourceName) {
         return;
     }
     try {
-        ensureNoActiveFramesOrThrow(context, FRAME_FENCE_TIMEOUT_NS, resourceName);
+        ensureNoActiveFramesOrThrow(context, UINT64_MAX, resourceName);
     } catch (const std::exception& error) {
         LOGW("Could not confirm Android Vulkan frame work completion before destroying %s",
                 resourceName);
@@ -621,7 +649,8 @@ VkSurfaceTransformFlagBitsKHR choosePreTransform(const VkSurfaceCapabilitiesKHR&
 
 VkRenderPass createRenderPass(Context* context, VkFormat colorFormat, VkAttachmentLoadOp colorLoadOp,
         VkAttachmentStoreOp colorStoreOp, VkAttachmentLoadOp depthLoadOp, VkImageLayout colorInitialLayout,
-        VkImageLayout colorFinalLayout) {
+        VkImageLayout colorFinalLayout, VkAttachmentStoreOp depthStoreOp = VK_ATTACHMENT_STORE_OP_STORE,
+        bool hasDepth = true) {
     VkAttachmentDescription attachments[2]{};
     attachments[0].format = colorFormat;
     attachments[0].samples = VK_SAMPLE_COUNT_1_BIT;
@@ -635,7 +664,7 @@ VkRenderPass createRenderPass(Context* context, VkFormat colorFormat, VkAttachme
     attachments[1].format = DEPTH_FORMAT;
     attachments[1].samples = VK_SAMPLE_COUNT_1_BIT;
     attachments[1].loadOp = depthLoadOp;
-    attachments[1].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+    attachments[1].storeOp = depthStoreOp;
     attachments[1].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
     attachments[1].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
     attachments[1].initialLayout = depthLoadOp == VK_ATTACHMENT_LOAD_OP_LOAD
@@ -655,16 +684,18 @@ VkRenderPass createRenderPass(Context* context, VkFormat colorFormat, VkAttachme
     subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
     subpass.colorAttachmentCount = 1;
     subpass.pColorAttachments = &colorAttachmentRef;
-    subpass.pDepthStencilAttachment = &depthAttachmentRef;
+    subpass.pDepthStencilAttachment = hasDepth ? &depthAttachmentRef : nullptr;
 
+    // Offscreen colors can be sampled at arbitrary UVs across different target sizes.
+    // Keep both external dependencies framebuffer-global.
     VkSubpassDependency dependencies[2]{};
     dependencies[0].srcSubpass = VK_SUBPASS_EXTERNAL;
     dependencies[0].dstSubpass = 0;
     dependencies[0].srcStageMask = VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT
             | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT
-            | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+            | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
     dependencies[0].dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT
-            | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
+            | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
     dependencies[0].srcAccessMask = VK_ACCESS_SHADER_READ_BIT
             | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT
             | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
@@ -672,14 +703,13 @@ VkRenderPass createRenderPass(Context* context, VkFormat colorFormat, VkAttachme
             | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT
             | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT
             | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
-    dependencies[0].dependencyFlags = VK_DEPENDENCY_BY_REGION_BIT;
     dependencies[1].srcSubpass = 0;
     dependencies[1].dstSubpass = VK_SUBPASS_EXTERNAL;
     dependencies[1].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT
-            | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+            | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
     dependencies[1].dstStageMask = VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT
             | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT
-            | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
+            | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
     dependencies[1].srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT
             | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
     dependencies[1].dstAccessMask = VK_ACCESS_SHADER_READ_BIT
@@ -687,11 +717,10 @@ VkRenderPass createRenderPass(Context* context, VkFormat colorFormat, VkAttachme
             | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT
             | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT
             | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
-    dependencies[1].dependencyFlags = VK_DEPENDENCY_BY_REGION_BIT;
 
     VkRenderPassCreateInfo renderPassInfo{};
     renderPassInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
-    renderPassInfo.attachmentCount = 2;
+    renderPassInfo.attachmentCount = hasDepth ? 2 : 1;
     renderPassInfo.pAttachments = attachments;
     renderPassInfo.subpassCount = 1;
     renderPassInfo.pSubpasses = &subpass;
@@ -728,10 +757,9 @@ DepthAttachment createDepthAttachment(Context* context, uint32_t width, uint32_t
     VkMemoryAllocateInfo allocationInfo{};
     allocationInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
     allocationInfo.allocationSize = memoryRequirements.size;
-    allocationInfo.memoryTypeIndex = findMemoryType(context, memoryRequirements.memoryTypeBits,
-            VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-
     try {
+        allocationInfo.memoryTypeIndex = findMemoryType(context, memoryRequirements.memoryTypeBits,
+                VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
         check(context, vkAllocateMemory(context->device, &allocationInfo, nullptr, &depth.memory),
                 "Could not allocate Android Vulkan depth memory");
         check(context, vkBindImageMemory(context->device, depth.image, depth.memory, 0),
@@ -754,11 +782,11 @@ DepthAttachment createDepthAttachment(Context* context, uint32_t width, uint32_t
         if (depth.imageView != VK_NULL_HANDLE) {
             vkDestroyImageView(context->device, depth.imageView, nullptr);
         }
-        if (depth.memory != VK_NULL_HANDLE) {
-            vkFreeMemory(context->device, depth.memory, nullptr);
-        }
         if (depth.image != VK_NULL_HANDLE) {
             vkDestroyImage(context->device, depth.image, nullptr);
+        }
+        if (depth.memory != VK_NULL_HANDLE) {
+            vkFreeMemory(context->device, depth.memory, nullptr);
         }
         throw;
     }
@@ -782,10 +810,24 @@ void destroyDepthAttachment(Context* context, DepthAttachment* depth) {
     }
 }
 
+void destroyRetiredFramebuffers(Context* context, FrameSync& frame) {
+    for (VkFramebuffer framebuffer : frame.retiredFramebuffers) {
+        vkDestroyFramebuffer(context->device, framebuffer, nullptr);
+    }
+    frame.retiredFramebuffers.clear();
+}
+
 void destroySwapchainResources(Context* context) {
     if (context->device == VK_NULL_HANDLE) {
         return;
     }
+    // Pairs can contain a swapchain color view and an application-owned depth view.
+    // This path runs after the graphics queue has finished with all frame slots.
+    for (FrameSync& frame : context->frames) destroyRetiredFramebuffers(context, frame);
+    for (const auto& entry : context->textureFramebuffers) {
+        vkDestroyFramebuffer(context->device, entry.framebuffer, nullptr);
+    }
+    context->textureFramebuffers.clear();
     for (VkFramebuffer framebuffer : context->framebuffers) {
         vkDestroyFramebuffer(context->device, framebuffer, nullptr);
     }
@@ -801,6 +843,10 @@ void destroySwapchainResources(Context* context) {
     }
     context->depthAttachments.clear();
     context->swapchainImages.clear();
+    for (VkSemaphore semaphore : context->renderFinished) {
+        if (semaphore) vkDestroySemaphore(context->device, semaphore, nullptr);
+    }
+    context->renderFinished.clear();
 
     for (int clear = 0; clear < 2; clear++) {
         for (int store = 0; store < 2; store++) {
@@ -821,7 +867,10 @@ void destroySwapchainResources(Context* context) {
 
 void createSwapchain(Context* context) {
     requireDevice(context);
-    ensureNoActiveFramesOrThrow(context, FRAME_FENCE_TIMEOUT_NS, "Android Vulkan swapchain recreation");
+    ensureNoActiveFramesOrThrow(context, RESOURCE_FENCE_TIMEOUT_NS, "Android Vulkan swapchain recreation");
+    if (context->swapchain != VK_NULL_HANDLE) {
+        check(context, vkQueueWaitIdle(context->presentQueue), "Could not finish Android Vulkan presentation");
+    }
     destroySwapchainResources(context);
 
     VkSurfaceCapabilitiesKHR capabilities{};
@@ -898,7 +947,12 @@ void createSwapchain(Context* context) {
             context->swapchainImages.data()), "Could not get Android Vulkan swapchain images");
 
     context->imageViews.resize(context->swapchainImages.size());
+    context->renderFinished.resize(swapchainImageCount, VK_NULL_HANDLE);
+    VkSemaphoreCreateInfo semaphoreInfo{};
+    semaphoreInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
     for (size_t i = 0; i < context->swapchainImages.size(); i++) {
+        check(context, vkCreateSemaphore(context->device, &semaphoreInfo, nullptr, &context->renderFinished[i]),
+                "Could not create Android Vulkan render-finished semaphore");
         VkImageViewCreateInfo imageViewInfo{};
         imageViewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
         imageViewInfo.image = context->swapchainImages[i];
@@ -961,7 +1015,7 @@ void recoverFailedFrame(Context* context, const char* operation) {
         return;
     }
     try {
-        ensureNoActiveFramesOrThrow(context, FRAME_FENCE_TIMEOUT_NS, "Android Vulkan frame recovery");
+        ensureNoActiveFramesOrThrow(context, RESOURCE_FENCE_TIMEOUT_NS, "Android Vulkan frame recovery");
     } catch (const std::exception& error) {
         LOGW("Could not confirm Android Vulkan frame work completion after failed %s: %s",
                 operation, error.what());
@@ -1103,6 +1157,7 @@ void createDevice(Context* context) {
     VkPhysicalDeviceProperties properties;
     vkGetPhysicalDeviceProperties(context->physicalDevice, &properties);
     context->maxUniformBufferRange = properties.limits.maxUniformBufferRange;
+    context->minUniformBufferOffsetAlignment = properties.limits.minUniformBufferOffsetAlignment;
     bool deviceIsVulkan11 = VK_VERSION_MAJOR(properties.apiVersion) > 1
             || (VK_VERSION_MAJOR(properties.apiVersion) == 1 && VK_VERSION_MINOR(properties.apiVersion) >= 1);
     if (!deviceIsVulkan11) {
@@ -1164,6 +1219,19 @@ void destroyTransientBuffers(Context* context, FrameSync& frame) {
     frame.transientBuffers.clear();
 }
 
+void destroyTextureStorage(Texture& texture) {
+    Context* context = texture.context;
+    VkDevice device = context->device;
+    for (MipAttachment& attachment : texture.attachments) {
+        destroyDepthAttachment(context, &attachment.depth);
+        if (attachment.view) vkDestroyImageView(device, attachment.view, nullptr);
+    }
+    if (texture.sampler) vkDestroySampler(device, texture.sampler, nullptr);
+    if (texture.imageView) vkDestroyImageView(device, texture.imageView, nullptr);
+    if (texture.image) vkDestroyImage(device, texture.image, nullptr);
+    if (texture.memory) vkFreeMemory(device, texture.memory, nullptr);
+}
+
 void destroyRetiredResources(Context* context, FrameSync& frame) {
     for (RetiredBuffer& allocation : frame.retiredBuffers) {
         if (allocation.buffer != VK_NULL_HANDLE) {
@@ -1175,35 +1243,8 @@ void destroyRetiredResources(Context* context, FrameSync& frame) {
     }
     frame.retiredBuffers.clear();
 
-    for (RetiredTexture& allocation : frame.retiredTextures) {
-        for (const auto& entry : allocation.framebuffers) {
-            if (entry.second != VK_NULL_HANDLE) {
-                vkDestroyFramebuffer(context->device, entry.second, nullptr);
-            }
-        }
-        allocation.framebuffers.clear();
-        if (allocation.depthImageView != VK_NULL_HANDLE) {
-            vkDestroyImageView(context->device, allocation.depthImageView, nullptr);
-        }
-        if (allocation.depthImage != VK_NULL_HANDLE) {
-            vkDestroyImage(context->device, allocation.depthImage, nullptr);
-        }
-        if (allocation.depthMemory != VK_NULL_HANDLE) {
-            vkFreeMemory(context->device, allocation.depthMemory, nullptr);
-        }
-        if (allocation.sampler != VK_NULL_HANDLE) {
-            vkDestroySampler(context->device, allocation.sampler, nullptr);
-        }
-        if (allocation.imageView != VK_NULL_HANDLE) {
-            vkDestroyImageView(context->device, allocation.imageView, nullptr);
-        }
-        if (allocation.image != VK_NULL_HANDLE) {
-            vkDestroyImage(context->device, allocation.image, nullptr);
-        }
-        if (allocation.memory != VK_NULL_HANDLE) {
-            vkFreeMemory(context->device, allocation.memory, nullptr);
-        }
-    }
+    destroyRetiredFramebuffers(context, frame);
+    for (Texture& texture : frame.retiredTextures) destroyTextureStorage(texture);
     frame.retiredTextures.clear();
 
     for (RetiredPipeline& allocation : frame.retiredPipelines) {
@@ -1253,8 +1294,6 @@ void createCommandResources(Context* context, int framesInFlight) {
         context->frames[i].commandBuffer = commandBuffers[i];
         check(context, vkCreateSemaphore(context->device, &semaphoreInfo, nullptr, &context->frames[i].imageAvailable),
                 "Could not create Android Vulkan image-available semaphore");
-        check(context, vkCreateSemaphore(context->device, &semaphoreInfo, nullptr, &context->frames[i].renderFinished),
-                "Could not create Android Vulkan render-finished semaphore");
         check(context, vkCreateFence(context->device, &fenceInfo, nullptr, &context->frames[i].inFlight),
                 "Could not create Android Vulkan in-flight fence");
         context->frames[i].descriptorPool = createFrameDescriptorPool(context);
@@ -1262,6 +1301,7 @@ void createCommandResources(Context* context, int framesInFlight) {
 }
 
 void destroyTextureRenderPasses(Context* context);
+void destroyUniformBlocks(Context* context, FrameSync& frame);
 
 void releasePreparationDevice(Context* context) {
     if (context->deviceReferences.fetch_sub(1, std::memory_order_acq_rel) != 1) return;
@@ -1277,7 +1317,12 @@ void destroyContext(Context* context) {
         return;
     }
     if (context->device != VK_NULL_HANDLE) {
-        try { ensureNoActiveFramesOrThrow(context, FRAME_FENCE_TIMEOUT_NS, "Android Vulkan context destroy"); }
+        try {
+            ensureNoActiveFramesOrThrow(context, UINT64_MAX, "Android Vulkan context destroy");
+            if (context->swapchain != VK_NULL_HANDLE && !context->deviceLost.load(std::memory_order_acquire)) {
+                check(context, vkQueueWaitIdle(context->presentQueue), "Could not finish Android Vulkan presentation");
+            }
+        }
         catch (const DeviceLost&) { /* Loss ends GPU use; child objects still require destruction. */ }
         destroySwapchainResources(context);
         destroyTextureRenderPasses(context);
@@ -1287,11 +1332,9 @@ void destroyContext(Context* context) {
             if (frame.descriptorPool != VK_NULL_HANDLE) {
                 vkDestroyDescriptorPool(context->device, frame.descriptorPool, nullptr);
             }
+            destroyUniformBlocks(context, frame);
             if (frame.imageAvailable != VK_NULL_HANDLE) {
                 vkDestroySemaphore(context->device, frame.imageAvailable, nullptr);
-            }
-            if (frame.renderFinished != VK_NULL_HANDLE) {
-                vkDestroySemaphore(context->device, frame.renderFinished, nullptr);
             }
             if (frame.inFlight != VK_NULL_HANDLE) {
                 vkDestroyFence(context->device, frame.inFlight, nullptr);
@@ -1316,12 +1359,14 @@ VkRenderPass selectRenderPass(Context* context, bool clear, bool store, bool dep
 
 VkRenderPass textureRenderPass(Context* context, VkFormat colorFormat, VkAttachmentLoadOp colorLoadOp,
         VkAttachmentStoreOp colorStoreOp, VkAttachmentLoadOp depthLoadOp, VkImageLayout initialLayout,
-        VkImageLayout finalLayout) {
+        VkImageLayout finalLayout, VkAttachmentStoreOp depthStoreOp, bool hasDepth) {
     for (TextureRenderPass& candidate : context->textureRenderPasses) {
         if (candidate.colorFormat == colorFormat
                 && candidate.colorLoadOp == colorLoadOp
                 && candidate.colorStoreOp == colorStoreOp
                 && candidate.depthLoadOp == depthLoadOp
+                && candidate.depthStoreOp == depthStoreOp
+                && candidate.hasDepth == hasDepth
                 && candidate.initialLayout == initialLayout
                 && candidate.finalLayout == finalLayout) {
             return candidate.renderPass;
@@ -1333,60 +1378,80 @@ VkRenderPass textureRenderPass(Context* context, VkFormat colorFormat, VkAttachm
     created.colorLoadOp = colorLoadOp;
     created.colorStoreOp = colorStoreOp;
     created.depthLoadOp = depthLoadOp;
+    created.depthStoreOp = depthStoreOp;
+    created.hasDepth = hasDepth;
     created.initialLayout = initialLayout;
     created.finalLayout = finalLayout;
     created.renderPass = createRenderPass(context, colorFormat, colorLoadOp, colorStoreOp, depthLoadOp,
-            initialLayout, finalLayout);
+            initialLayout, finalLayout, depthStoreOp, hasDepth);
     context->textureRenderPasses.push_back(created);
     return created.renderPass;
 }
 
 VkRenderPass selectTextureRenderPass(Context* context, Texture* texture, bool clear, bool store, bool depthClear,
-        VkImageLayout finalLayout) {
-    VkAttachmentLoadOp colorLoadOp = clear ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;
+        bool depthStore, VkImageLayout finalLayout, bool hasDepth) {
+    VkImageLayout initialLayout = clear ? VK_IMAGE_LAYOUT_UNDEFINED
+            : texture ? texture->layout : VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+    VkAttachmentLoadOp colorLoadOp = clear ? VK_ATTACHMENT_LOAD_OP_CLEAR
+            : initialLayout == VK_IMAGE_LAYOUT_UNDEFINED ? VK_ATTACHMENT_LOAD_OP_DONT_CARE : VK_ATTACHMENT_LOAD_OP_LOAD;
     VkAttachmentStoreOp colorStoreOp = store ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE;
     VkAttachmentLoadOp depthLoadOp = depthClear ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;
-    VkImageLayout initialLayout = clear ? VK_IMAGE_LAYOUT_UNDEFINED : texture->layout;
-    return textureRenderPass(context, texture->format, colorLoadOp, colorStoreOp, depthLoadOp, initialLayout,
-            finalLayout);
+    return textureRenderPass(context, texture ? texture->format : context->surfaceFormat,
+            colorLoadOp, colorStoreOp, depthLoadOp, initialLayout, finalLayout,
+            depthStore ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE, hasDepth);
 }
 
-VkRenderPass pipelineRenderPass(Context* context, VkFormat colorFormat) {
-    if (colorFormat == context->surfaceFormat) {
+VkRenderPass pipelineRenderPass(Context* context, VkFormat colorFormat, bool hasDepth) {
+    if (hasDepth && colorFormat == context->surfaceFormat) {
         return context->renderPasses[1][1][1];
     }
     return textureRenderPass(context, colorFormat, VK_ATTACHMENT_LOAD_OP_CLEAR, VK_ATTACHMENT_STORE_OP_STORE,
             VK_ATTACHMENT_LOAD_OP_CLEAR, VK_IMAGE_LAYOUT_UNDEFINED,
-            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ATTACHMENT_STORE_OP_STORE, hasDepth);
 }
 
-VkFramebuffer textureFramebuffer(Context* context, Texture* texture, VkRenderPass renderPass) {
-    if (texture == nullptr || !texture->renderAttachment) {
-        throw std::runtime_error("Android Vulkan texture is not a render attachment");
+VkFramebuffer textureFramebuffer(Context* context, VkRenderPass renderPass, VkExtent2D extent,
+        VkImageView color, VkImageView depth) {
+    // Load, store and layout variants use compatible render passes. Either view
+    // may be shared across multiple pairs and the two views have independent owners.
+    for (const auto& entry : context->textureFramebuffers) {
+        if (entry.color == color && entry.depth == depth) return entry.framebuffer;
     }
-    for (const auto& entry : texture->framebuffers) {
-        if (entry.first == renderPass) {
-            return entry.second;
-        }
-    }
-    if (texture->depthAttachment.imageView == VK_NULL_HANDLE) {
-        texture->depthAttachment = createDepthAttachment(context, texture->width, texture->height);
-    }
-    VkImageView attachments[] = {texture->imageView, texture->depthAttachment.imageView};
+    VkImageView attachments[] = {color, depth};
     VkFramebufferCreateInfo framebufferInfo{};
     framebufferInfo.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
     framebufferInfo.renderPass = renderPass;
-    framebufferInfo.attachmentCount = 2;
+    framebufferInfo.attachmentCount = depth ? 2 : 1;
     framebufferInfo.pAttachments = attachments;
-    framebufferInfo.width = texture->width;
-    framebufferInfo.height = texture->height;
+    framebufferInfo.width = extent.width;
+    framebufferInfo.height = extent.height;
     framebufferInfo.layers = 1;
 
     VkFramebuffer framebuffer = VK_NULL_HANDLE;
     check(context, vkCreateFramebuffer(context->device, &framebufferInfo, nullptr, &framebuffer),
             "Could not create Android Vulkan texture framebuffer");
-    texture->framebuffers.push_back(std::make_pair(renderPass, framebuffer));
+    try {
+        context->textureFramebuffers.push_back({color, depth, framebuffer});
+    } catch (...) {
+        vkDestroyFramebuffer(context->device, framebuffer, nullptr);
+        throw;
+    }
     return framebuffer;
+}
+
+void detachTextureFramebuffers(Context* context, VkImageView view, FrameSync* retirement) {
+    auto& pairs = context->textureFramebuffers;
+    for (size_t i = 0; i < pairs.size();) {
+        const auto& entry = pairs[i];
+        if (entry.color != view && entry.depth != view) {
+            ++i;
+            continue;
+        }
+        if (retirement) retirement->retiredFramebuffers.push_back(entry.framebuffer);
+        else vkDestroyFramebuffer(context->device, entry.framebuffer, nullptr);
+        pairs[i] = pairs.back();
+        pairs.pop_back();
+    }
 }
 
 void destroyTextureRenderPasses(Context* context) {
@@ -1547,7 +1612,7 @@ void submitAndPresentFrame(Context* context, bool waitForCompletion) {
 
     VkSemaphore waitSemaphores[] = {frame.imageAvailable};
     VkPipelineStageFlags waitStages[] = {VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT};
-    VkSemaphore signalSemaphores[] = {frame.renderFinished};
+    VkSemaphore signalSemaphores[] = {context->renderFinished[context->imageIndex]};
 
     VkSubmitInfo submitInfo{};
     submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
@@ -1569,7 +1634,7 @@ void submitAndPresentFrame(Context* context, bool waitForCompletion) {
                 + std::to_string(submitResult));
     }
     if (waitForCompletion) {
-        if (!waitForFenceOrTimeout(context, frame.inFlight, READBACK_FENCE_TIMEOUT_NS,
+        if (!waitForFenceOrTimeout(context, frame.inFlight, UINT64_MAX,
                 "Android Vulkan readback fence")) {
             throw std::runtime_error("Could not wait for Android Vulkan readback fence");
         }
@@ -1774,10 +1839,9 @@ TransientBuffer createHostVisibleBuffer(Context* context, VkDeviceSize size, VkB
     VkMemoryAllocateInfo allocationInfo{};
     allocationInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
     allocationInfo.allocationSize = memoryRequirements.size;
-    allocationInfo.memoryTypeIndex = findMemoryType(context, memoryRequirements.memoryTypeBits,
-            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-
     try {
+        allocationInfo.memoryTypeIndex = findMemoryType(context, memoryRequirements.memoryTypeBits,
+                VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
         check(context, vkAllocateMemory(context->device, &allocationInfo, nullptr, &allocation.memory),
                 "Could not allocate Android Vulkan host-visible buffer memory");
         check(context, vkBindBufferMemory(context->device, allocation.buffer, allocation.memory, 0),
@@ -1805,14 +1869,6 @@ void destroyHostVisibleBuffer(Context* context, TransientBuffer* allocation) {
     }
 }
 
-void copyToHostVisibleBuffer(Context* context, TransientBuffer* allocation, const void* source,
-        VkDeviceSize size) {
-    void* mapped = nullptr;
-    check(context, vkMapMemory(context->device, allocation->memory, 0, size, 0, &mapped),
-            "Could not map Android Vulkan host-visible buffer memory");
-    std::memcpy(mapped, source, static_cast<size_t>(size));
-    vkUnmapMemory(context->device, allocation->memory);
-}
 
 VkCommandBuffer beginSingleTimeCommands(Context* context) {
     VkCommandBufferAllocateInfo allocateInfo{};
@@ -1848,7 +1904,7 @@ void endSingleTimeCommands(Context* context, VkCommandBuffer commandBuffer) {
     try {
         check(context, vkQueueSubmit(context->graphicsQueue, 1, &submitInfo, fence),
                 "Could not submit Android Vulkan one-time command buffer");
-        if (!waitForFenceOrTimeout(context, fence, SINGLE_COMMAND_TIMEOUT_NS,
+        if (!waitForFenceOrTimeout(context, fence, UINT64_MAX,
                 "Android Vulkan one-time command fence")) {
             throw std::runtime_error("Could not wait for Android Vulkan one-time command fence");
         }
@@ -1861,15 +1917,16 @@ void endSingleTimeCommands(Context* context, VkCommandBuffer commandBuffer) {
     vkFreeCommandBuffers(context->device, context->commandPool, 1, &commandBuffer);
 }
 
-VkImageView createTextureImageView(Context* context, VkImage image, VkFormat format) {
+VkImageView createTextureImageView(Context* context, VkImage image, VkFormat format,
+        uint32_t firstLevel, uint32_t levelCount) {
     VkImageViewCreateInfo viewInfo{};
     viewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
     viewInfo.image = image;
     viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
     viewInfo.format = format;
     viewInfo.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-    viewInfo.subresourceRange.baseMipLevel = 0;
-    viewInfo.subresourceRange.levelCount = 1;
+    viewInfo.subresourceRange.baseMipLevel = firstLevel;
+    viewInfo.subresourceRange.levelCount = levelCount;
     viewInfo.subresourceRange.baseArrayLayer = 0;
     viewInfo.subresourceRange.layerCount = 1;
 
@@ -1893,28 +1950,24 @@ VkFilter toFilter(int filter) {
     return filter == 0 ? VK_FILTER_NEAREST : VK_FILTER_LINEAR;
 }
 
-VkSamplerMipmapMode toMipmapFilter(int filter) {
-    return filter == 0 ? VK_SAMPLER_MIPMAP_MODE_NEAREST : VK_SAMPLER_MIPMAP_MODE_LINEAR;
-}
-
-VkSampler createTextureSampler(Context* context, int wrapS, int wrapT, int filter) {
-    VkFilter nativeFilter = toFilter(filter);
+VkSampler createTextureSampler(Context* context, const Texture& texture) {
     VkSamplerCreateInfo samplerInfo{};
     samplerInfo.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
-    samplerInfo.magFilter = nativeFilter;
-    samplerInfo.minFilter = nativeFilter;
-    samplerInfo.addressModeU = toAddressMode(wrapS);
-    samplerInfo.addressModeV = toAddressMode(wrapT);
+    samplerInfo.magFilter = toFilter(texture.magFilter);
+    samplerInfo.minFilter = toFilter(texture.filter);
+    samplerInfo.addressModeU = toAddressMode(texture.wrapS);
+    samplerInfo.addressModeV = toAddressMode(texture.wrapT);
     samplerInfo.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
     samplerInfo.anisotropyEnable = VK_FALSE;
     samplerInfo.maxAnisotropy = 1.0f;
     samplerInfo.borderColor = VK_BORDER_COLOR_FLOAT_OPAQUE_BLACK;
     samplerInfo.unnormalizedCoordinates = VK_FALSE;
     samplerInfo.compareEnable = VK_FALSE;
-    samplerInfo.mipmapMode = toMipmapFilter(filter);
+    samplerInfo.mipmapMode = texture.mipmapFilter == 2 ? VK_SAMPLER_MIPMAP_MODE_LINEAR
+                                                       : VK_SAMPLER_MIPMAP_MODE_NEAREST;
     samplerInfo.mipLodBias = 0.0f;
     samplerInfo.minLod = 0.0f;
-    samplerInfo.maxLod = 0.0f;
+    samplerInfo.maxLod = texture.mipmapFilter == 0 ? 0.0f : static_cast<float>(texture.mipLevels - 1);
 
     VkSampler sampler = VK_NULL_HANDLE;
     check(context, vkCreateSampler(context->device, &samplerInfo, nullptr, &sampler),
@@ -1923,13 +1976,19 @@ VkSampler createTextureSampler(Context* context, int wrapS, int wrapT, int filte
 }
 
 Texture* createTextureResource(Context* context, int width, int height, VkFormat format, int wrapS, int wrapT,
-        int filter,
-        bool sampled, bool renderAttachment) {
+        int filter, bool sampled, bool renderAttachment, int mipLevels, int magFilter, int mipmapFilter) {
     if (width <= 0 || height <= 0) {
         throw std::runtime_error("Android Vulkan texture size must be greater than zero");
     }
-    if (format != VK_FORMAT_R8G8B8A8_UNORM && format != VK_FORMAT_R8G8B8A8_SRGB) {
-        throw std::runtime_error("Android Vulkan currently supports RGBA8 textures only");
+    if (mipLevels < 1 || mipLevels > MAX_MIP_LEVELS || (std::max(width, height) >> (mipLevels - 1)) == 0) {
+        throw std::runtime_error("Invalid Android Vulkan mip level count");
+    }
+    if (format == DEPTH_FORMAT) {
+        if (sampled || !renderAttachment || mipLevels != 1 || mipmapFilter != 0) {
+            throw std::runtime_error("Android Vulkan D32 textures are render attachments only");
+        }
+    } else if (format != VK_FORMAT_R8G8B8A8_UNORM && format != VK_FORMAT_R8G8B8A8_SRGB) {
+        throw std::runtime_error("Android Vulkan requires an RGBA8 texture or D32 depth attachment");
     }
     if (!sampled && !renderAttachment) {
         throw std::runtime_error("Android Vulkan texture usage must allow sampling or render attachment binding");
@@ -1945,13 +2004,24 @@ Texture* createTextureResource(Context* context, int width, int height, VkFormat
     texture->wrapS = wrapS;
     texture->wrapT = wrapT;
     texture->filter = filter;
+    texture->magFilter = magFilter;
+    texture->mipmapFilter = mipmapFilter;
+    texture->mipLevels = static_cast<uint32_t>(mipLevels);
 
     try {
+        if (format == DEPTH_FORMAT) {
+            DepthAttachment depth = createDepthAttachment(context, texture->width, texture->height);
+            texture->image = depth.image;
+            texture->memory = depth.memory;
+            texture->imageView = depth.imageView;
+            return texture;
+        }
+        if (renderAttachment) texture->attachments.resize(texture->mipLevels);
         VkImageCreateInfo imageInfo{};
         imageInfo.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
         imageInfo.imageType = VK_IMAGE_TYPE_2D;
         imageInfo.extent = {texture->width, texture->height, 1};
-        imageInfo.mipLevels = 1;
+        imageInfo.mipLevels = texture->mipLevels;
         imageInfo.arrayLayers = 1;
         imageInfo.format = format;
         imageInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
@@ -1981,27 +2051,34 @@ Texture* createTextureResource(Context* context, int width, int height, VkFormat
         check(context, vkBindImageMemory(context->device, texture->image, texture->memory, 0),
                 "Could not bind Android Vulkan texture memory");
 
-        texture->imageView = createTextureImageView(context, texture->image, format);
+        texture->imageView = createTextureImageView(context, texture->image, format, 0, texture->mipLevels);
         if (sampled) {
-            texture->sampler = createTextureSampler(context, wrapS, wrapT, filter);
+            texture->sampler = createTextureSampler(context, *texture);
         }
         return texture;
     } catch (...) {
-        if (texture->sampler != VK_NULL_HANDLE) {
-            vkDestroySampler(context->device, texture->sampler, nullptr);
-        }
-        if (texture->imageView != VK_NULL_HANDLE) {
-            vkDestroyImageView(context->device, texture->imageView, nullptr);
-        }
-        if (texture->image != VK_NULL_HANDLE) {
-            vkDestroyImage(context->device, texture->image, nullptr);
-        }
-        if (texture->memory != VK_NULL_HANDLE) {
-            vkFreeMemory(context->device, texture->memory, nullptr);
-        }
+        destroyTextureStorage(*texture);
         delete texture;
         throw;
     }
+}
+
+void detachTextureViews(Texture* texture, FrameSync* frame) {
+    if (!texture->renderAttachment) return;
+    detachTextureFramebuffers(texture->context, texture->imageView, frame);
+    for (const MipAttachment& attachment : texture->attachments) {
+        if (attachment.view) detachTextureFramebuffers(texture->context, attachment.view, frame);
+    }
+}
+
+void retireTexture(Texture* texture, FrameSync& frame) {
+    // Reserve before detaching views so an allocation failure cannot orphan a framebuffer.
+    if (texture->renderAttachment) {
+        frame.retiredFramebuffers.reserve(frame.retiredFramebuffers.size() + texture->context->textureFramebuffers.size());
+    }
+    frame.retiredTextures.emplace_back();
+    detachTextureViews(texture, &frame);
+    frame.retiredTextures.back() = std::move(*texture);
 }
 
 void replaceTextureForRecordedWrite(Texture* texture) {
@@ -2011,149 +2088,126 @@ void replaceTextureForRecordedWrite(Texture* texture) {
     }
     Texture* replacement = createTextureResource(context, static_cast<int>(texture->width),
             static_cast<int>(texture->height), texture->format, texture->wrapS, texture->wrapT, texture->filter,
-            texture->sampled, texture->renderAttachment);
+            texture->sampled, texture->renderAttachment, texture->mipLevels, texture->magFilter, texture->mipmapFilter);
 
     try {
-        currentFrame(context).retiredTextures.emplace_back();
+        retireTexture(texture, currentFrame(context));
     } catch (...) {
-        if (replacement->sampler != VK_NULL_HANDLE) {
-            vkDestroySampler(context->device, replacement->sampler, nullptr);
-        }
-        if (replacement->imageView != VK_NULL_HANDLE) {
-            vkDestroyImageView(context->device, replacement->imageView, nullptr);
-        }
-        if (replacement->image != VK_NULL_HANDLE) {
-            vkDestroyImage(context->device, replacement->image, nullptr);
-        }
-        if (replacement->memory != VK_NULL_HANDLE) {
-            vkFreeMemory(context->device, replacement->memory, nullptr);
-        }
+        destroyTextureStorage(*replacement);
         delete replacement;
         throw;
     }
 
-    RetiredTexture& retired = currentFrame(context).retiredTextures.back();
-    retired.image = texture->image;
-    retired.memory = texture->memory;
-    retired.imageView = texture->imageView;
-    retired.sampler = texture->sampler;
-    retired.depthImage = texture->depthAttachment.image;
-    retired.depthMemory = texture->depthAttachment.memory;
-    retired.depthImageView = texture->depthAttachment.imageView;
-    retired.framebuffers = std::move(texture->framebuffers);
-
-    texture->image = replacement->image;
-    texture->memory = replacement->memory;
-    texture->imageView = replacement->imageView;
-    texture->sampler = replacement->sampler;
-    texture->layout = replacement->layout;
-    texture->depthAttachment = replacement->depthAttachment;
-    texture->framebuffers = std::move(replacement->framebuffers);
-    replacement->image = VK_NULL_HANDLE;
-    replacement->memory = VK_NULL_HANDLE;
-    replacement->imageView = VK_NULL_HANDLE;
-    replacement->sampler = VK_NULL_HANDLE;
-    replacement->depthAttachment = {};
+    *texture = std::move(*replacement);
     delete replacement;
 }
 
-void transitionTextureLayout(VkCommandBuffer commandBuffer, Texture* texture,
-        VkImageLayout oldLayout, VkImageLayout newLayout) {
+// Between passes every level in the sampled view has the same layout. A render
+// pass transitions only its attachment level and restores it before sampling.
+void transitionTextureLayout(VkCommandBuffer commandBuffer, Texture* texture, VkImageLayout newLayout) {
     VkImageMemoryBarrier barrier{};
     barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-    barrier.oldLayout = oldLayout;
+    barrier.oldLayout = texture->layout;
     barrier.newLayout = newLayout;
     barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
     barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
     barrier.image = texture->image;
-    barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-    barrier.subresourceRange.baseMipLevel = 0;
-    barrier.subresourceRange.levelCount = 1;
-    barrier.subresourceRange.baseArrayLayer = 0;
-    barrier.subresourceRange.layerCount = 1;
+    barrier.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, texture->mipLevels, 0, 1};
 
-    VkPipelineStageFlags sourceStage;
-    VkPipelineStageFlags destinationStage;
-    if (oldLayout == VK_IMAGE_LAYOUT_UNDEFINED
-            && newLayout == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL) {
-        barrier.srcAccessMask = 0;
-        barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-        sourceStage = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
-        destinationStage = VK_PIPELINE_STAGE_TRANSFER_BIT;
-    } else if (oldLayout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
-            && newLayout == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL) {
-        barrier.srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
-        barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-        sourceStage = VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
-        destinationStage = VK_PIPELINE_STAGE_TRANSFER_BIT;
-    } else if (oldLayout == VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL
-            && newLayout == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL) {
-        barrier.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-        barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-        sourceStage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-        destinationStage = VK_PIPELINE_STAGE_TRANSFER_BIT;
-    } else if (oldLayout == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL
-             && newLayout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL) {
-        barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-        barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+    VkPipelineStageFlags sourceStage = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
+    if (texture->layout == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL) {
         sourceStage = VK_PIPELINE_STAGE_TRANSFER_BIT;
-        destinationStage = VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
-    } else if (oldLayout == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL
-            && newLayout == VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL) {
         barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-        barrier.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-        sourceStage = VK_PIPELINE_STAGE_TRANSFER_BIT;
-        destinationStage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-    } else {
-        throw std::runtime_error("Unsupported Android Vulkan texture layout transition");
+    } else if (texture->layout != VK_IMAGE_LAYOUT_UNDEFINED) {
+        // A sampled level may have been written by a previous render pass.
+        sourceStage = VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT
+                | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT;
+        barrier.srcAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT
+                | VK_ACCESS_TRANSFER_WRITE_BIT;
     }
-
+    VkPipelineStageFlags destinationStage = 0;
+    if (newLayout == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL) {
+        destinationStage = VK_PIPELINE_STAGE_TRANSFER_BIT;
+        barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    } else {
+        if (texture->sampled) {
+            destinationStage |= VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+            barrier.dstAccessMask |= VK_ACCESS_SHADER_READ_BIT;
+        }
+        if (texture->renderAttachment) {
+            destinationStage |= VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+            barrier.dstAccessMask |= VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+        }
+    }
     vkCmdPipelineBarrier(commandBuffer, sourceStage, destinationStage, 0,
             0, nullptr, 0, nullptr, 1, &barrier);
     texture->layout = newLayout;
 }
 
-void copyBufferToTexture(VkCommandBuffer commandBuffer, VkBuffer source, Texture* texture) {
-    VkBufferImageCopy region{};
-    region.bufferOffset = 0;
-    region.bufferRowLength = 0;
-    region.bufferImageHeight = 0;
-    region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-    region.imageSubresource.mipLevel = 0;
-    region.imageSubresource.baseArrayLayer = 0;
-    region.imageSubresource.layerCount = 1;
-    region.imageOffset = {0, 0, 0};
-    region.imageExtent = {texture->width, texture->height, 1};
-    vkCmdCopyBufferToImage(commandBuffer, source, texture->image,
-            VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
-}
+struct TexturePixels {
+    const void* bytes;
+    VkDeviceSize size;
+};
 
-void writeTextureData(Texture* texture, const void* source, int size) {
-    if (texture == nullptr || texture->context == nullptr) {
-        throw std::runtime_error("Android Vulkan texture is not valid");
+void writeTextureData(Texture* texture, const TexturePixels* levels, uint32_t count) {
+    if (!texture || !texture->context || texture->format == DEPTH_FORMAT
+            || (count != 1 && count != texture->mipLevels)) {
+        throw std::runtime_error("Invalid Android Vulkan color texture upload");
     }
     Context* context = texture->context;
-    int byteCount = static_cast<int>(texture->width * texture->height * 4u);
-    if (size != byteCount) {
-        throw std::runtime_error("Android Vulkan texture upload expects "
-                + std::to_string(byteCount) + " RGBA bytes");
+    VkBufferImageCopy regions[MAX_MIP_LEVELS];
+    VkDeviceSize byteCount = 0;
+    for (uint32_t i = 0; i < count; ++i) {
+        VkExtent2D extent = texture->extent(i);
+        VkDeviceSize size = static_cast<VkDeviceSize>(extent.width) * extent.height * 4;
+        if (!levels[i].bytes || levels[i].size != size || size > SIZE_MAX - byteCount) {
+            throw std::runtime_error("Invalid RGBA8 data for Android Vulkan mip level " + std::to_string(i));
+        }
+        VkBufferImageCopy& region = regions[i];
+        region = {};
+        region.bufferOffset = byteCount;
+        region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, i, 0, 1};
+        region.imageExtent = {extent.width, extent.height, 1};
+        byteCount += size;
     }
-    if (context->frameStarted) {
+    // Copies between passes are ordered by image barriers in the frame command buffer.
+    // Within a pass we need a replacement image to preserve draws already recorded.
+    const bool recordInFrame = context->frameStarted && !context->renderPassStarted;
+    if (context->renderPassStarted) {
         replaceTextureForRecordedWrite(texture);
     }
 
     TransientBuffer staging = createHostVisibleBuffer(context, static_cast<VkDeviceSize>(byteCount),
             VK_BUFFER_USAGE_TRANSFER_SRC_BIT, "Could not create Android Vulkan texture staging buffer");
     try {
-        copyToHostVisibleBuffer(context, &staging, source, static_cast<VkDeviceSize>(byteCount));
-        VkCommandBuffer commandBuffer = beginSingleTimeCommands(context);
-        transitionTextureLayout(commandBuffer, texture, texture->layout, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
-        copyBufferToTexture(commandBuffer, staging.buffer, texture);
-        transitionTextureLayout(commandBuffer, texture, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+        void* mapped = nullptr;
+        check(context, vkMapMemory(context->device, staging.memory, 0, byteCount, 0, &mapped),
+                "Could not map Android Vulkan texture staging buffer");
+        for (uint32_t i = 0; i < count; ++i) {
+            std::memcpy(static_cast<uint8_t*>(mapped) + regions[i].bufferOffset,
+                    levels[i].bytes, static_cast<size_t>(levels[i].size));
+        }
+        vkUnmapMemory(context->device, staging.memory);
+        VkCommandBuffer commandBuffer;
+        if (recordInFrame) {
+            FrameSync& frame = currentFrame(context);
+            commandBuffer = frame.commandBuffer;
+            frame.transientBuffers.push_back(staging);
+        } else {
+            commandBuffer = beginSingleTimeCommands(context);
+        }
+        VkBuffer sourceBuffer = staging.buffer;
+        if (recordInFrame) staging = {};
+        transitionTextureLayout(commandBuffer, texture, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+        vkCmdCopyBufferToImage(commandBuffer, sourceBuffer, texture->image,
+                VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, count, regions);
+        transitionTextureLayout(commandBuffer, texture,
                 texture->sampled ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
                         : VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
-        endSingleTimeCommands(context, commandBuffer);
-        destroyHostVisibleBuffer(context, &staging);
+        if (!recordInFrame) {
+            endSingleTimeCommands(context, commandBuffer);
+            destroyHostVisibleBuffer(context, &staging);
+        }
     } catch (...) {
         destroyHostVisibleBuffer(context, &staging);
         throw;
@@ -2220,8 +2274,8 @@ void bindTextureDescriptors(Context* context, Pipeline* pipeline, Texture** text
         throw std::runtime_error("Android Vulkan texture count does not match the active pipeline");
     }
     VkDescriptorSet descriptorSet = allocateDescriptorSet(context, pipeline->textureDescriptorSetLayout);
-    std::vector<VkDescriptorImageInfo> imageInfos(static_cast<size_t>(count));
-    std::vector<VkWriteDescriptorSet> descriptorWrites(static_cast<size_t>(count));
+    VkDescriptorImageInfo imageInfos[MAX_TEXTURE_DESCRIPTOR_SLOTS]{};
+    VkWriteDescriptorSet descriptorWrites[MAX_TEXTURE_DESCRIPTOR_SLOTS]{};
     for (int i = 0; i < count; i++) {
         Texture* texture = textures[i];
         if (texture == nullptr) {
@@ -2240,10 +2294,49 @@ void bindTextureDescriptors(Context* context, Pipeline* pipeline, Texture** text
         write.descriptorCount = 1;
         write.pImageInfo = &imageInfos[static_cast<size_t>(i)];
     }
-    vkUpdateDescriptorSets(context->device, static_cast<uint32_t>(descriptorWrites.size()),
-            descriptorWrites.data(), 0, nullptr);
+    vkUpdateDescriptorSets(context->device, static_cast<uint32_t>(count), descriptorWrites, 0, nullptr);
     vkCmdBindDescriptorSets(currentFrame(context).commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
-            pipeline->layout, 0, 1, &descriptorSet, 0, nullptr);
+            pipeline->layout, pipeline->textureDescriptorSetIndex, 1, &descriptorSet, 0, nullptr);
+}
+
+void destroyUniformBlocks(Context* context, FrameSync& frame) {
+    for (UniformBlock& block : frame.uniformBlocks) {
+        vkUnmapMemory(context->device, block.allocation.memory);
+        destroyHostVisibleBuffer(context, &block.allocation);
+    }
+    frame.uniformBlocks.clear();
+}
+
+VkDescriptorBufferInfo writeFrameUniforms(Context* context, FrameSync& frame,
+        const void* source, VkDeviceSize byteCount) {
+    // Each descriptor keeps its own slice until this frame's fence signals.
+    while (frame.uniformBlockIndex < frame.uniformBlocks.size()
+            && frame.uniformOffset + byteCount > frame.uniformBlocks[frame.uniformBlockIndex].capacity) {
+        ++frame.uniformBlockIndex;
+        frame.uniformOffset = 0;
+    }
+    if (frame.uniformBlockIndex == frame.uniformBlocks.size()) {
+        frame.uniformBlocks.emplace_back();
+        UniformBlock& block = frame.uniformBlocks.back();
+        block.capacity = std::max(UNIFORM_BLOCK_BYTES, byteCount);
+        try {
+            block.allocation = createHostVisibleBuffer(context, block.capacity,
+                    VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, "Could not create Android Vulkan uniform buffer");
+            check(context, vkMapMemory(context->device, block.allocation.memory, 0, block.capacity, 0, &block.mapped),
+                    "Could not map Android Vulkan uniform buffer");
+        } catch (...) {
+            destroyHostVisibleBuffer(context, &block.allocation);
+            frame.uniformBlocks.pop_back();
+            throw;
+        }
+    }
+
+    const UniformBlock& block = frame.uniformBlocks[frame.uniformBlockIndex];
+    VkDeviceSize offset = frame.uniformOffset;
+    std::memcpy(static_cast<uint8_t*>(block.mapped) + offset, source, static_cast<size_t>(byteCount));
+    VkDeviceSize mask = context->minUniformBufferOffsetAlignment - 1;
+    frame.uniformOffset = (offset + byteCount + mask) & ~mask;
+    return {block.allocation.buffer, offset, byteCount};
 }
 
 void bindUniformDescriptor(Context* context, Pipeline* pipeline, const void* source, int size) {
@@ -2257,36 +2350,22 @@ void bindUniformDescriptor(Context* context, Pipeline* pipeline, const void* sou
             && static_cast<uint64_t>(size) > context->maxUniformBufferRange) {
         throw std::runtime_error("Android Vulkan uniform upload exceeds maxUniformBufferRange");
     }
-    VkDeviceSize byteCount = static_cast<VkDeviceSize>(size);
-    TransientBuffer uniformBuffer = createHostVisibleBuffer(context, byteCount,
-            VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, "Could not create Android Vulkan uniform buffer");
-    try {
-        copyToHostVisibleBuffer(context, &uniformBuffer, source, byteCount);
-        VkDescriptorSet descriptorSet = allocateDescriptorSet(context, pipeline->uniformDescriptorSetLayout);
+    FrameSync& frame = currentFrame(context);
+    VkDescriptorSet descriptorSet = allocateDescriptorSet(context, pipeline->uniformDescriptorSetLayout);
+    VkDescriptorBufferInfo bufferInfo = writeFrameUniforms(context, frame, source, static_cast<VkDeviceSize>(size));
 
-        VkDescriptorBufferInfo bufferInfo{};
-        bufferInfo.buffer = uniformBuffer.buffer;
-        bufferInfo.offset = 0;
-        bufferInfo.range = byteCount;
-
-        VkWriteDescriptorSet descriptorWrite{};
-        descriptorWrite.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-        descriptorWrite.dstSet = descriptorSet;
-        descriptorWrite.dstBinding = 0;
-        descriptorWrite.dstArrayElement = 0;
-        descriptorWrite.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-        descriptorWrite.descriptorCount = 1;
-        descriptorWrite.pBufferInfo = &bufferInfo;
-        vkUpdateDescriptorSets(context->device, 1, &descriptorWrite, 0, nullptr);
-
-        currentFrame(context).transientBuffers.push_back(uniformBuffer);
-        vkCmdBindDescriptorSets(currentFrame(context).commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
-                pipeline->layout, static_cast<uint32_t>(pipeline->uniformDescriptorSetIndex),
-                1, &descriptorSet, 0, nullptr);
-    } catch (...) {
-        destroyHostVisibleBuffer(context, &uniformBuffer);
-        throw;
-    }
+    VkWriteDescriptorSet descriptorWrite{};
+    descriptorWrite.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+    descriptorWrite.dstSet = descriptorSet;
+    descriptorWrite.dstBinding = 0;
+    descriptorWrite.dstArrayElement = 0;
+    descriptorWrite.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+    descriptorWrite.descriptorCount = 1;
+    descriptorWrite.pBufferInfo = &bufferInfo;
+    vkUpdateDescriptorSets(context->device, 1, &descriptorWrite, 0, nullptr);
+    vkCmdBindDescriptorSets(frame.commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
+            pipeline->layout, static_cast<uint32_t>(pipeline->uniformDescriptorSetIndex),
+            1, &descriptorSet, 0, nullptr);
 }
 
 } // namespace
@@ -2369,6 +2448,8 @@ Java_io_github_libfdx_backend_android_AndroidVulkanNative_beginFrame(JNIEnv* env
                 "Android Vulkan in-flight fence")) {
             return JNI_FALSE;
         }
+        frame.uniformBlockIndex = 0;
+        frame.uniformOffset = 0;
         destroyTransientBuffers(context, frame);
         destroyRetiredResources(context, frame);
         if (frame.descriptorPool != VK_NULL_HANDLE) {
@@ -2492,6 +2573,7 @@ Java_io_github_libfdx_backend_android_AndroidVulkanNative_clear(JNIEnv* env, jcl
 
         vkCmdBeginRenderPass(currentFrame(context).commandBuffer, &renderPassInfo, VK_SUBPASS_CONTENTS_INLINE);
         vkCmdEndRenderPass(currentFrame(context).commandBuffer);
+        context->depthAttachments[context->imageIndex].initialized = true;
     } catch (const std::exception& error) {
         throwFdx(env, error);
     }
@@ -2527,7 +2609,7 @@ Java_io_github_libfdx_backend_android_AndroidVulkanNative_writeBuffer(JNIEnv* en
         if (buffer->context->frameStarted) {
             replaceBufferForRecordedWrite(buffer);
         } else {
-            ensureNoActiveFramesOrThrow(buffer->context, FRAME_FENCE_TIMEOUT_NS,
+            ensureNoActiveFramesOrThrow(buffer->context, RESOURCE_FENCE_TIMEOUT_NS,
                     "Android Vulkan buffer write");
         }
         void* mapped = nullptr;
@@ -2543,13 +2625,13 @@ Java_io_github_libfdx_backend_android_AndroidVulkanNative_writeBuffer(JNIEnv* en
 extern "C" JNIEXPORT jlong JNICALL
 Java_io_github_libfdx_backend_android_AndroidVulkanNative_createTexture(JNIEnv* env, jclass,
         jlong contextHandle, jint width, jint height, jint format, jint wrapS, jint wrapT,
-        jint filter, jboolean sampled, jboolean renderAttachment) {
+        jint filter, jboolean sampled, jboolean renderAttachment, jint mipLevels, jint magFilter, jint mipmapFilter) {
     Context* context = ptr<Context>(contextHandle);
     try {
         return handle(createTextureResource(context, static_cast<int>(width), static_cast<int>(height),
                 static_cast<VkFormat>(format), static_cast<int>(wrapS), static_cast<int>(wrapT),
                 static_cast<int>(filter),
-                sampled == JNI_TRUE, renderAttachment == JNI_TRUE));
+                sampled == JNI_TRUE, renderAttachment == JNI_TRUE, mipLevels, magFilter, mipmapFilter));
     } catch (const std::exception& error) {
         throwFdx(env, error);
         return 0;
@@ -2565,7 +2647,32 @@ Java_io_github_libfdx_backend_android_AndroidVulkanNative_writeTexture(JNIEnv* e
         if (source == nullptr) {
             throw std::runtime_error("Android Vulkan texture writes require a direct ByteBuffer");
         }
-        writeTextureData(texture, source, static_cast<int>(size));
+        TexturePixels level{source, static_cast<VkDeviceSize>(size)};
+        writeTextureData(texture, &level, 1);
+    } catch (const std::exception& error) {
+        throwFdx(env, error);
+    }
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_io_github_libfdx_backend_android_AndroidVulkanNative_writeTextureMipLevels(JNIEnv* env, jclass,
+        jlong textureHandle, jobjectArray levels) {
+    Texture* texture = ptr<Texture>(textureHandle);
+    try {
+        if (!levels || !texture || env->GetArrayLength(levels) != static_cast<jsize>(texture->mipLevels)) {
+            throw std::runtime_error("Android Vulkan requires the complete mip chain");
+        }
+        TexturePixels pixels[MAX_MIP_LEVELS];
+        for (uint32_t i = 0; i < texture->mipLevels; ++i) {
+            jobject level = env->GetObjectArrayElement(levels, static_cast<jsize>(i));
+            if (env->ExceptionCheck()) return;
+            if (!level) throw std::runtime_error("Missing Android Vulkan mip level");
+            pixels[i] = {env->GetDirectBufferAddress(level),
+                    static_cast<VkDeviceSize>(env->GetDirectBufferCapacity(level))};
+            // The borrowed array keeps every direct buffer reachable for this call.
+            env->DeleteLocalRef(level);
+        }
+        writeTextureData(texture, pixels, texture->mipLevels);
     } catch (const std::exception& error) {
         throwFdx(env, error);
     }
@@ -2601,14 +2708,15 @@ Java_io_github_libfdx_backend_android_AndroidVulkanNative_createRenderPipeline(J
         jintArray attributeLocationsArray, jintArray attributeFormatsArray, jintArray attributeOffsetsArray,
         jint sampledTextureCountValue, jboolean uniformBufferEnabled, jboolean depthTestEnabled,
         jboolean blendEnabled, jboolean depthWriteEnabled, jstring vertexEntry, jstring fragmentEntry,
-        jboolean isolatedPreparation) {
+        jboolean isolatedPreparation, jint textureSetIndex, jboolean hasDepth) {
     Context* context = ptr<Context>(contextHandle);
     ShaderModule* shaderModule = ptr<ShaderModule>(shaderModuleHandle);
     Pipeline* pipeline = new Pipeline();
     pipeline->context = context;
     pipeline->sampledTextureCount = static_cast<int>(sampledTextureCountValue);
     pipeline->uniformBufferEnabled = uniformBufferEnabled == JNI_TRUE;
-    pipeline->uniformDescriptorSetIndex = pipeline->sampledTextureCount > 0 ? 1 : 0;
+    pipeline->textureDescriptorSetIndex = pipeline->sampledTextureCount > 0 ? textureSetIndex : 0;
+    pipeline->uniformDescriptorSetIndex = pipeline->sampledTextureCount > 0 && textureSetIndex == 0 ? 1 : 0;
     VkRenderPass ownedRenderPass = VK_NULL_HANDLE;
 
     try {
@@ -2624,6 +2732,9 @@ Java_io_github_libfdx_backend_android_AndroidVulkanNative_createRenderPipeline(J
         std::string vertexName = entryName(vertexEntry), fragmentName = entryName(fragmentEntry);
         if (pipeline->sampledTextureCount < 0 || pipeline->sampledTextureCount > MAX_TEXTURE_DESCRIPTOR_SLOTS) {
             throw std::runtime_error("Android Vulkan sampled texture count exceeds the descriptor slot limit");
+        }
+        if (pipeline->textureDescriptorSetIndex > (pipeline->uniformBufferEnabled ? 1u : 0u)) {
+            throw std::runtime_error("Android Vulkan texture descriptor set index is invalid");
         }
         VkPipelineShaderStageCreateInfo shaderStages[2]{};
         shaderStages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
@@ -2748,21 +2859,24 @@ Java_io_github_libfdx_backend_android_AndroidVulkanNative_createRenderPipeline(J
         depthStencil.minDepthBounds = 0.0f;
         depthStencil.maxDepthBounds = 1.0f;
 
-        std::vector<VkDescriptorSetLayout> setLayouts;
+        VkDescriptorSetLayout setLayouts[2]{};
+        uint32_t setCount = 0;
         if (pipeline->sampledTextureCount > 0) {
             pipeline->textureDescriptorSetLayout = createTextureDescriptorSetLayout(context,
                     pipeline->sampledTextureCount);
-            setLayouts.push_back(pipeline->textureDescriptorSetLayout);
+            setLayouts[pipeline->textureDescriptorSetIndex] = pipeline->textureDescriptorSetLayout;
+            ++setCount;
         }
         if (pipeline->uniformBufferEnabled) {
             pipeline->uniformDescriptorSetLayout = createUniformDescriptorSetLayout(context);
-            setLayouts.push_back(pipeline->uniformDescriptorSetLayout);
+            setLayouts[pipeline->uniformDescriptorSetIndex] = pipeline->uniformDescriptorSetLayout;
+            ++setCount;
         }
 
         VkPipelineLayoutCreateInfo layoutInfo{};
         layoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
-        layoutInfo.setLayoutCount = static_cast<uint32_t>(setLayouts.size());
-        layoutInfo.pSetLayouts = setLayouts.empty() ? nullptr : setLayouts.data();
+        layoutInfo.setLayoutCount = setCount;
+        layoutInfo.pSetLayouts = setLayouts;
         check(context, vkCreatePipelineLayout(context->device, &layoutInfo, nullptr, &pipeline->layout),
                 "Could not create Android Vulkan pipeline layout");
 
@@ -2783,9 +2897,12 @@ Java_io_github_libfdx_backend_android_AndroidVulkanNative_createRenderPipeline(J
             // Never access the owner's swapchain passes or mutable render-pass cache.
             ownedRenderPass = createRenderPass(context, static_cast<VkFormat>(colorFormat),
                     VK_ATTACHMENT_LOAD_OP_LOAD, VK_ATTACHMENT_STORE_OP_STORE, VK_ATTACHMENT_LOAD_OP_LOAD,
-                    VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+                    VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                    VK_ATTACHMENT_STORE_OP_STORE, hasDepth == JNI_TRUE);
             pipelineInfo.renderPass = ownedRenderPass;
-        } else pipelineInfo.renderPass = pipelineRenderPass(context, static_cast<VkFormat>(colorFormat));
+        } else {
+            pipelineInfo.renderPass = pipelineRenderPass(context, static_cast<VkFormat>(colorFormat), hasDepth == JNI_TRUE);
+        }
         pipelineInfo.subpass = 0;
 
         VkPipelineCache preparationCache = isolatedPreparation == JNI_TRUE
@@ -2839,7 +2956,7 @@ extern "C" JNIEXPORT void JNICALL
 Java_io_github_libfdx_backend_android_AndroidVulkanNative_beginRenderPass(JNIEnv* env, jclass,
         jlong contextHandle, jlong colorTextureHandle, jint, jint, jint, jboolean clear,
         jfloat red, jfloat green, jfloat blue, jfloat alpha, jboolean store, jboolean depthClear,
-        jfloat depthClearValue) {
+        jfloat depthClearValue, jlong depthTextureHandle, jboolean depthStore, jint colorMipLevel, jboolean depthEnabled) {
     Context* context = ptr<Context>(contextHandle);
     try {
         if (!context->frameStarted) {
@@ -2857,25 +2974,67 @@ Java_io_github_libfdx_backend_android_AndroidVulkanNative_beginRenderPass(JNIEnv
         clearValues[1].depthStencil.stencil = 0;
 
         Texture* colorTexture = ptr<Texture>(colorTextureHandle);
-        bool textureBacked = colorTexture != nullptr;
-        VkExtent2D passExtent = context->extent;
-        VkFramebuffer framebuffer = context->framebuffers[context->imageIndex];
-        VkRenderPass renderPass = selectRenderPass(context, clear == JNI_TRUE, store == JNI_TRUE,
-                depthClear == JNI_TRUE);
-        context->activeRenderTarget = nullptr;
-        context->activeRenderTargetFinalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        if (textureBacked) {
-            VkImageLayout finalLayout = colorTexture->sampled
-                    ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
-                    : VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-            renderPass = selectTextureRenderPass(context, colorTexture, clear == JNI_TRUE, store == JNI_TRUE,
-                    depthClear == JNI_TRUE, finalLayout);
-            framebuffer = textureFramebuffer(context, colorTexture, renderPass);
-            passExtent = {colorTexture->width, colorTexture->height};
-            context->activeRenderTarget = colorTexture;
-            context->activeRenderTargetFinalLayout = finalLayout;
-            colorTexture->layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        Texture* depthTexture = ptr<Texture>(depthTextureHandle);
+        if (colorTexture && (colorTexture->context != context || !colorTexture->renderAttachment
+                || colorTexture->format == DEPTH_FORMAT)) {
+            throw std::runtime_error("Invalid Android Vulkan color attachment");
         }
+        bool hasDepth = depthEnabled == JNI_TRUE;
+        if (colorMipLevel < 0 || static_cast<uint32_t>(colorMipLevel) >= (colorTexture ? colorTexture->mipLevels : 1)) {
+            throw std::runtime_error("Android Vulkan attachment mip level is out of range");
+        }
+        VkExtent2D passExtent = colorTexture ? colorTexture->extent(colorMipLevel) : context->extent;
+        if (depthTexture && (depthTexture->context != context || !depthTexture->renderAttachment
+                || depthTexture->format != DEPTH_FORMAT || depthTexture->width != passExtent.width
+                || depthTexture->height != passExtent.height)) {
+            throw std::runtime_error("Android Vulkan requires a matching D32 depth attachment");
+        }
+        VkImageLayout finalLayout = !colorTexture ? VK_IMAGE_LAYOUT_PRESENT_SRC_KHR
+                : colorTexture->sampled ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        VkImageView color = context->imageViews[context->imageIndex];
+        DepthAttachment* implicitDepth = &context->depthAttachments[context->imageIndex];
+        if (colorTexture) {
+            MipAttachment& attachment = colorTexture->attachments[colorMipLevel];
+            implicitDepth = &attachment.depth;
+            color = colorTexture->imageView;
+            if (colorTexture->mipLevels > 1) {
+                if (!attachment.view) {
+                    attachment.view = createTextureImageView(context, colorTexture->image, colorTexture->format,
+                            colorMipLevel, 1);
+                }
+                color = attachment.view;
+                // The filter samples earlier levels through the full-chain view while
+                // building the next ones. Even untouched levels need a valid layout.
+                if (colorTexture->layout == VK_IMAGE_LAYOUT_UNDEFINED) {
+                    transitionTextureLayout(currentFrame(context).commandBuffer, colorTexture, finalLayout);
+                }
+            }
+        }
+
+        VkImageView depth = VK_NULL_HANDLE;
+        bool clearDepth = depthClear == JNI_TRUE;
+        if (depthTexture) {
+            depth = depthTexture->imageView;
+            clearDepth |= depthTexture->layout == VK_IMAGE_LAYOUT_UNDEFINED;
+        } else if (hasDepth) {
+            if (!implicitDepth->imageView) {
+                *implicitDepth = createDepthAttachment(context, passExtent.width, passExtent.height);
+            }
+            depth = implicitDepth->imageView;
+            clearDepth |= !implicitDepth->initialized;
+        }
+        bool useSwapchainPair = !colorTexture && !depthTexture && hasDepth;
+        VkRenderPass renderPass = useSwapchainPair
+                ? selectRenderPass(context, clear == JNI_TRUE, store == JNI_TRUE, clearDepth)
+                : selectTextureRenderPass(context, colorTexture, clear == JNI_TRUE, store == JNI_TRUE,
+                        clearDepth, depthStore == JNI_TRUE, finalLayout, hasDepth);
+        VkFramebuffer framebuffer = useSwapchainPair ? context->framebuffers[context->imageIndex]
+                : textureFramebuffer(context, renderPass, passExtent, color, depth);
+        context->activeRenderTarget = colorTexture;
+        context->activeRenderTargetFinalLayout = finalLayout;
+        if (colorTexture) colorTexture->layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        if (depthTexture) depthTexture->layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+        else if (hasDepth) implicitDepth->initialized = true;
 
         VkRenderPassBeginInfo renderPassInfo{};
         renderPassInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
@@ -2883,7 +3042,7 @@ Java_io_github_libfdx_backend_android_AndroidVulkanNative_beginRenderPass(JNIEnv
         renderPassInfo.framebuffer = framebuffer;
         renderPassInfo.renderArea.offset = {0, 0};
         renderPassInfo.renderArea.extent = passExtent;
-        renderPassInfo.clearValueCount = 2;
+        renderPassInfo.clearValueCount = hasDepth ? 2 : 1;
         renderPassInfo.pClearValues = clearValues;
 
         VkCommandBuffer commandBuffer = currentFrame(context).commandBuffer;
@@ -3014,13 +3173,16 @@ Java_io_github_libfdx_backend_android_AndroidVulkanNative_bindTextures(JNIEnv* e
         if (textureHandles == nullptr) {
             throw std::runtime_error("Android Vulkan texture handles cannot be null");
         }
-        std::vector<jlong> handles(static_cast<size_t>(count));
-        env->GetLongArrayRegion(textureHandles, 0, count, handles.data());
-        std::vector<Texture*> textures(static_cast<size_t>(count));
+        if (count < 0 || count > MAX_TEXTURE_DESCRIPTOR_SLOTS || count > env->GetArrayLength(textureHandles)) {
+            throw std::runtime_error("Invalid Android Vulkan texture handle count");
+        }
+        jlong handles[MAX_TEXTURE_DESCRIPTOR_SLOTS];
+        env->GetLongArrayRegion(textureHandles, 0, count, handles);
+        Texture* textures[MAX_TEXTURE_DESCRIPTOR_SLOTS];
         for (int i = 0; i < count; i++) {
             textures[static_cast<size_t>(i)] = ptr<Texture>(handles[static_cast<size_t>(i)]);
         }
-        bindTextureDescriptors(context, pipeline, textures.data(), static_cast<int>(count));
+        bindTextureDescriptors(context, pipeline, textures, static_cast<int>(count));
     } catch (const std::exception& error) {
         throwFdx(env, error);
     }
@@ -3404,39 +3566,14 @@ Java_io_github_libfdx_backend_android_AndroidVulkanNative_destroyTexture(JNIEnv*
     try {
         if (texture->context != nullptr && texture->context->device != VK_NULL_HANDLE) {
             if (texture->context->frameStarted) {
-                texture->context->activeRenderTarget = texture->context->activeRenderTarget == texture
-                        ? nullptr : texture->context->activeRenderTarget;
-                currentFrame(texture->context).retiredTextures.emplace_back();
-                RetiredTexture& retired = currentFrame(texture->context).retiredTextures.back();
-                retired.image = texture->image;
-                retired.memory = texture->memory;
-                retired.imageView = texture->imageView;
-                retired.sampler = texture->sampler;
-                retired.depthImage = texture->depthAttachment.image;
-                retired.depthMemory = texture->depthAttachment.memory;
-                retired.depthImageView = texture->depthAttachment.imageView;
-                retired.framebuffers = std::move(texture->framebuffers);
+                retireTexture(texture, currentFrame(texture->context));
+                if (texture->context->activeRenderTarget == texture) {
+                    texture->context->activeRenderTarget = nullptr;
+                }
             } else {
                 waitDeviceIdleBeforeDestroy(texture->context, "texture");
-                for (const auto& entry : texture->framebuffers) {
-                    if (entry.second != VK_NULL_HANDLE) {
-                        vkDestroyFramebuffer(texture->context->device, entry.second, nullptr);
-                    }
-                }
-                texture->framebuffers.clear();
-                destroyDepthAttachment(texture->context, &texture->depthAttachment);
-                if (texture->sampler != VK_NULL_HANDLE) {
-                    vkDestroySampler(texture->context->device, texture->sampler, nullptr);
-                }
-                if (texture->imageView != VK_NULL_HANDLE) {
-                    vkDestroyImageView(texture->context->device, texture->imageView, nullptr);
-                }
-                if (texture->image != VK_NULL_HANDLE) {
-                    vkDestroyImage(texture->context->device, texture->image, nullptr);
-                }
-                if (texture->memory != VK_NULL_HANDLE) {
-                    vkFreeMemory(texture->context->device, texture->memory, nullptr);
-                }
+                detachTextureViews(texture, nullptr);
+                destroyTextureStorage(*texture);
             }
         }
         delete texture;
