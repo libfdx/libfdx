@@ -1465,7 +1465,7 @@ final class DesktopGLApi implements GLApi {
     public ByteBuffer readPixelsRgba8(int width, int height) {
         ByteBuffer pixels = ByteBuffer.allocateDirect(width * height * 4);
         GL11.glPixelStorei(GL11.GL_PACK_ALIGNMENT, 1);
-        GL11.glReadBuffer(GL11.GL_BACK);
+        // Use the bound framebuffer's read buffer. GL_BACK is invalid for offscreen attachments.
         GL11.glReadPixels(0, 0, width, height, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, pixels);
         pixels.position(0);
         pixels.limit(width * height * 4);

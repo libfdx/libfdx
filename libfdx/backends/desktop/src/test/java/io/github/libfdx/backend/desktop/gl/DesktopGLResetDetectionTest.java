@@ -53,8 +53,20 @@ class DesktopGLResetDetectionTest {
                             + " KHR=" + caps.GL_KHR_robustness + " ARB=" + caps.GL_ARB_robustness);
                     api.closeShaderPreparation();
                 }
+
                 @Override
-                public void render() { fdx.app().requestExit(); }
+                public void render() {
+                    assertEquals(GL11.GL_NO_ERROR, GL11.glGetError(), "Offscreen startup draw probe");
+                    var graphics = fdx.graphics().main();
+                    graphics.clear(0, 1, 0, 1);
+                    var pixels = graphics.currentFrame().frameBuffer().readPixelsRgba8();
+                    assertEquals(GL11.GL_NO_ERROR, GL11.glGetError(), "Window framebuffer readback");
+                    assertEquals(0, pixels.get(0) & 255);
+                    assertEquals(255, pixels.get(1) & 255);
+                    assertEquals(0, pixels.get(2) & 255);
+                    fdx.app().requestExit();
+                }
+
             });
         }
     }

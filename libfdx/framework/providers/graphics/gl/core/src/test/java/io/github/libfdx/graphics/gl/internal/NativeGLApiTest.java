@@ -41,6 +41,19 @@ class NativeGLApiTest {
     }
 
     @Test
+    void readbackKeepsTheCurrentReadBuffer() {
+        List<String> calls = new ArrayList<>();
+        TestApi gl = new TestApi((proxy, method, args) -> {
+            calls.add(method.getName());
+            return null;
+        });
+        gl.bindFramebuffer(7);
+        ByteBuffer pixels = gl.readPixelsRgba8(3, 2);
+        assertEquals(24, pixels.remaining());
+        assertEquals(List.of("glBindFramebuffer", "glPixelStorei", "glReadPixels"), calls);
+    }
+
+    @Test
     void shaderLogUsesOnlyWrittenBytesAndStripsTrailingNuls() {
         TestApi gl = new TestApi((proxy, method, args) -> {
             assertEquals(42, args[0]);

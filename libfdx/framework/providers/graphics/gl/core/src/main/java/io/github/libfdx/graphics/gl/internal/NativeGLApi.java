@@ -58,7 +58,6 @@ public abstract class NativeGLApi implements GLApi {
     private static final int ONE = 1;
     private static final int SRC_ALPHA = 0x0302;
     private static final int ONE_MINUS_SRC_ALPHA = 0x0303;
-    private static final int BACK = 0x0405;
     private static final int PACK_ALIGNMENT = 0x0D05;
     private static final int DEPTH_COMPONENT24 = 0x81A6;
     private static final int FRAMEBUFFER = 0x8D40;
@@ -869,7 +868,7 @@ public abstract class NativeGLApi implements GLApi {
         int byteCount = Math.multiplyExact(Math.multiplyExact(width, height), 4);
         ByteBuffer pixels = ByteBuffer.allocateDirect(byteCount);
         gl.glPixelStorei(PACK_ALIGNMENT, 1);
-        gl.glReadBuffer(BACK);
+        // Use the bound framebuffer's read buffer. GL_BACK is invalid for offscreen attachments.
         gl.glReadPixels(
                 0, 0, width, height, RGBA, UNSIGNED_BYTE, pixels);
         pixels.position(0);
