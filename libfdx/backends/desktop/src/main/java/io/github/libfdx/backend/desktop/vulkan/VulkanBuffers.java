@@ -34,6 +34,7 @@ import static org.lwjgl.vulkan.VK10.VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
 import static org.lwjgl.vulkan.VK10.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT;
 import static org.lwjgl.vulkan.VK10.VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
 import static org.lwjgl.vulkan.VK10.VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+import static org.lwjgl.vulkan.VK10.VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
 import static org.lwjgl.vulkan.VK10.VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
 import static org.lwjgl.vulkan.VK10.VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT;
 import static org.lwjgl.vulkan.VK10.VK_SHARING_MODE_EXCLUSIVE;
@@ -56,6 +57,7 @@ final class VulkanBuffers {
     private enum Memory {
         DEVICE_LOCAL(VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT),
         HOST_VISIBLE(VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT),
+        READBACK(VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT),
         MAPPED(VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
 
         final int properties;
@@ -140,7 +142,7 @@ final class VulkanBuffers {
     }
 
     Allocation readback(int size) {
-        return allocate(size, VK_BUFFER_USAGE_TRANSFER_DST_BIT, Memory.HOST_VISIBLE);
+        return allocate(size, VK_BUFFER_USAGE_TRANSFER_DST_BIT, Memory.READBACK);
     }
 
     Allocation uniform(int size) {
@@ -170,10 +172,12 @@ final class VulkanBuffers {
             try {
                 VkMemoryRequirements requirements = VkMemoryRequirements.malloc(stack);
                 vkGetBufferMemoryRequirements(device, nativeBuffer, requirements);
+                // Write-combined upload memory can be very slow for CPU reads.
+                int preferred = kind == Memory.READBACK ? VK_MEMORY_PROPERTY_HOST_CACHED_BIT : 0;
                 VkMemoryAllocateInfo allocationInfo = VkMemoryAllocateInfo.calloc(stack)
                         .sType(VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO)
                         .allocationSize(requirements.size())
-                        .memoryTypeIndex(context.findMemoryType(requirements.memoryTypeBits(), kind.properties));
+                        .memoryTypeIndex(context.findMemoryType(requirements.memoryTypeBits(), kind.properties, preferred));
 
                 LongBuffer pMemory = stack.mallocLong(1);
                 context.check(vkAllocateMemory(device, allocationInfo, null, pMemory),

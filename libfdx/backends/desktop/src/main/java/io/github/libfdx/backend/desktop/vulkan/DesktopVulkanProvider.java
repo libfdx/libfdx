@@ -2002,13 +2002,16 @@ public final class DesktopVulkanProvider implements GraphicsAttachmentProvider {
             }
             int readWidth = width;
             int readHeight = height;
+            // Submitting the frame may also recreate the swapchain.
+            boolean bgra = swapchainImageFormat == VK_FORMAT_B8G8R8A8_UNORM
+                    || swapchainImageFormat == VK_FORMAT_B8G8R8A8_SRGB;
             int byteCount = readWidth * readHeight * 4;
             VulkanBuffers.Allocation readback = buffers.readback(byteCount);
             try {
                 recordReadbackCopy(commandBuffers[currentFrameSlot], swapchainImages[currentImageIndex],
                         readback.buffer(), readWidth, readHeight);
                 submitCurrentFrame(true);
-                return readMappedRgba8(readback, readWidth, readHeight);
+                return readMappedRgba8(readback, readWidth, readHeight, bgra);
             } finally {
                 readback.dispose(device);
             }
@@ -2077,38 +2080,33 @@ public final class DesktopVulkanProvider implements GraphicsAttachmentProvider {
             }
         }
 
-        private ByteBuffer readMappedRgba8(VulkanBuffers.Allocation readback, int readWidth, int readHeight) {
-            int byteCount = readWidth * readHeight * 4;
+        private ByteBuffer readMappedRgba8(VulkanBuffers.Allocation readback, int readWidth, int readHeight,
+                boolean bgra) {
+            int stride = readWidth * 4;
+            int byteCount = stride * readHeight;
+            ByteBuffer pixels = ByteBuffer.allocateDirect(byteCount).order(ByteOrder.LITTLE_ENDIAN);
             try (MemoryStack stack = stackPush()) {
                 PointerBuffer mappedPointer = stack.mallocPointer(1);
                 check(vkMapMemory(device, readback.memory(), 0L, byteCount, 0, mappedPointer),
                         "Could not map Vulkan readback buffer");
                 try {
                     ByteBuffer source = memByteBuffer(mappedPointer.get(0), byteCount);
-                    ByteBuffer pixels = ByteBuffer.allocateDirect(byteCount).order(ByteOrder.nativeOrder());
-                    boolean bgra = swapchainImageFormat == VK_FORMAT_B8G8R8A8_UNORM
-                            || swapchainImageFormat == VK_FORMAT_B8G8R8A8_SRGB;
-                    for (int y = readHeight - 1; y >= 0; y--) {
-                        int rowOffset = y * readWidth * 4;
-                        for (int x = 0; x < readWidth; x++) {
-                            int pixelOffset = rowOffset + x * 4;
-                            byte first = source.get(pixelOffset);
-                            byte second = source.get(pixelOffset + 1);
-                            byte third = source.get(pixelOffset + 2);
-                            byte alpha = source.get(pixelOffset + 3);
-                            if (bgra) {
-                                pixels.put(third).put(second).put(first).put(alpha);
-                            } else {
-                                pixels.put(first).put(second).put(third).put(alpha);
-                            }
-                        }
+                    // Copy bottom-up in bulk, even when the mapped memory is uncached.
+                    for (int y = 0; y < readHeight; y++) {
+                        pixels.put(y * stride, source, (readHeight - 1 - y) * stride, stride);
                     }
-                    pixels.flip();
-                    return pixels;
                 } finally {
                     vkUnmapMemory(device, readback.memory());
                 }
             }
+            if (bgra) {
+                // Swap red and blue in the CPU-owned copy, preserving green and alpha.
+                for (int offset = 0; offset < byteCount; offset += 4) {
+                    int color = pixels.getInt(offset);
+                    pixels.putInt(offset, (color & 0xff00ff00) | Integer.rotateLeft(color & 0x00ff00ff, 16));
+                }
+            }
+            return pixels.order(ByteOrder.nativeOrder());
         }
 
         private void submitCurrentFrame(boolean waitForCompletion) {
@@ -2654,15 +2652,22 @@ public final class DesktopVulkanProvider implements GraphicsAttachmentProvider {
         }
 
         int findMemoryType(int typeFilter, int properties) {
+            return findMemoryType(typeFilter, properties, 0);
+        }
+
+        int findMemoryType(int typeFilter, int properties, int preferred) {
             try (MemoryStack stack = stackPush()) {
                 VkPhysicalDeviceMemoryProperties memoryProperties = VkPhysicalDeviceMemoryProperties.malloc(stack);
                 vkGetPhysicalDeviceMemoryProperties(physicalDevice, memoryProperties);
+                int fallback = -1;
                 for (int i = 0; i < memoryProperties.memoryTypeCount(); i++) {
-                    if ((typeFilter & (1 << i)) != 0
-                            && (memoryProperties.memoryTypes(i).propertyFlags() & properties) == properties) {
-                        return i;
-                    }
+                    if ((typeFilter & (1 << i)) == 0) continue;
+                    int flags = memoryProperties.memoryTypes(i).propertyFlags();
+                    if ((flags & properties) != properties) continue;
+                    if ((flags & preferred) == preferred) return i;
+                    if (fallback < 0) fallback = i;
                 }
+                if (fallback >= 0) return fallback;
             }
             throw new FdxException("Could not find suitable Vulkan memory type");
         }
