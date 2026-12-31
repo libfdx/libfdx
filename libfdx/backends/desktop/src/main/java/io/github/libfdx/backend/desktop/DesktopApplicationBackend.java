@@ -581,8 +581,11 @@ public final class DesktopApplicationBackend implements ApplicationBackend, Appl
             // VSync is enabled. Sleeping as well adds an entire second frame
             // interval and lowers a nominal 60 FPS loop to roughly 53 FPS.
             long syncStart = System.nanoTime();
-            sync.sync(displayConfig.vSync() ? 0
-                    : displayConfig.foregroundFps(), frameStart);
+            // A suspended surface cannot pace the loop through presentation. Count
+            // time already spent servicing the application against the idle interval.
+            boolean idle = !frameBegan && (display.framebufferWidth() <= 0 || display.framebufferHeight() <= 0);
+            int targetFps = displayConfig.vSync() ? 0 : displayConfig.foregroundFps();
+            sync.sync(idle && (targetFps <= 0 || targetFps > 20) ? 20 : targetFps, frameStart);
             long frameComplete = System.nanoTime();
             frameProfiler.record(display, displayConfig,
                     graphics != null ? graphics.frameMetrics()

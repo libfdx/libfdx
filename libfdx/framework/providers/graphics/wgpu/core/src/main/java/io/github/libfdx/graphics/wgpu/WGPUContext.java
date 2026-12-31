@@ -71,6 +71,7 @@ import io.github.libfdx.graphics.GraphicsContext;
 import io.github.libfdx.graphics.GraphicsDevice;
 import io.github.libfdx.graphics.GraphicsFrame;
 import io.github.libfdx.graphics.attachment.NativeWindow;
+import io.github.libfdx.graphics.attachment.NativeWindowPlatform;
 import io.github.libfdx.graphics.buffer.BufferUsage;
 import io.github.libfdx.graphics.internal.DrawProbe;
 import io.github.libfdx.graphics.texture.TextureDescriptor;
@@ -100,7 +101,7 @@ public final class WGPUContext implements GraphicsContext, Disposable {
     private final WGPUInstance instance;
     private WGPUSurface surface;
     private Object surfaceOwner;
-    private NativeWindow pendingWindow;
+    private final NativeWindow nativeWindow;
     private final boolean surfaceCopySrc;
     private final boolean ownsDevice;
     private final WGPUResourceDomain resourceDomain;
@@ -138,6 +139,7 @@ public final class WGPUContext implements GraphicsContext, Disposable {
     private boolean drawChecked;
     private boolean frameTextureAcquired;
     private boolean pendingResize;
+    private boolean pendingSurfaceRetirement;
     private boolean disposed;
     private boolean initializationStarted;
     private boolean ready;
@@ -193,34 +195,29 @@ public final class WGPUContext implements GraphicsContext, Disposable {
      */
     WGPUContext(WGPUConfiguration configuration, WGPUInstance instance, WGPUSurface surface,
             Object surfaceOwner, boolean surfaceCopySrc) {
-        this(configuration, instance, surface, surfaceOwner, surfaceCopySrc, null);
-    }
-
-    WGPUContext(WGPUConfiguration configuration, WGPUInstance instance, WGPUSurface surface,
-            Object surfaceOwner, boolean surfaceCopySrc, WGPUContext sharedContext) {
-        this(configuration, instance, surface, surfaceOwner, surfaceCopySrc, sharedContext, null);
+        this(configuration, instance, surface, surfaceOwner, surfaceCopySrc, null, null);
     }
 
     WGPUContext(WGPUConfiguration configuration, WGPUInstance instance, NativeWindow window, boolean surfaceCopySrc) {
         this(configuration, instance, null, null, surfaceCopySrc, null, window);
     }
 
-    private WGPUContext(WGPUConfiguration configuration, WGPUInstance instance, WGPUSurface surface,
-            Object surfaceOwner, boolean surfaceCopySrc, WGPUContext sharedContext, NativeWindow pendingWindow) {
+    WGPUContext(WGPUConfiguration configuration, WGPUInstance instance, WGPUSurface surface,
+            Object surfaceOwner, boolean surfaceCopySrc, WGPUContext sharedContext, NativeWindow nativeWindow) {
         if (configuration == null) {
             throw new FdxException("WGPUConfiguration cannot be null");
         }
         if (instance == null || !instance.isValid()) {
             throw new FdxException("WGPU instance is not valid");
         }
-        if (surface == null && pendingWindow == null) {
+        if (surface == null && nativeWindow == null) {
             throw new FdxException("WGPU surface is not valid");
         }
         this.configuration = configuration;
         this.instance = instance;
         this.surface = surface;
         this.surfaceOwner = surfaceOwner;
-        this.pendingWindow = pendingWindow;
+        this.nativeWindow = nativeWindow;
         this.surfaceCopySrc = surfaceCopySrc;
         ownsDevice = sharedContext == null;
         resourceDomain = sharedContext != null ? sharedContext.resourceDomain : new WGPUResourceDomain();
@@ -331,12 +328,7 @@ public final class WGPUContext implements GraphicsContext, Disposable {
         if (initState != null && initState.error != null) {
             throw new FdxException(initState.error);
         }
-        if (pendingWindow != null) {
-            WGPUNativeSurface.SurfaceHandle created = WGPUNativeSurface.create(instance, pendingWindow);
-            surface = created.surface();
-            surfaceOwner = created.owner();
-            pendingWindow = null;
-        }
+        ensureSurface();
         selectSurfaceFormat();
         frameEncoder = API.createWGPUCommandEncoder();
         frameCommandBuffer = API.createWGPUCommandBuffer();
@@ -515,23 +507,33 @@ public final class WGPUContext implements GraphicsContext, Disposable {
         return fallback;
     }
 
+    private void ensureSurface() {
+        if (surface != null) return;
+        WGPUNativeSurface.SurfaceHandle created = WGPUNativeSurface.create(instance, nativeWindow);
+        surface = created.surface();
+        surfaceOwner = created.owner();
+    }
+
     /**
-     * Handles a size change.
+     * Handles a framebuffer size change on the graphics thread. On Windows a zero
+     * extent retires the window surface after the active frame. The device remains
+     * ready, but beginFrame returns false until a positive size restores the surface.
      *
      * @param width the width in pixels
      * @param height the height in pixels
      */
     public void resize(int width, int height) {
-        if (disposed || width <= 0 || height <= 0) {
+        if (disposed) {
             return;
         }
-        if (!ready) {
-            pendingResize = true;
-            pendingResizeWidth = width;
-            pendingResizeHeight = height;
+        if ((width <= 0 || height <= 0)
+                && (nativeWindow == null || nativeWindow.platform() != NativeWindowPlatform.WINDOWS)) {
             return;
         }
-        if (frameStarted) {
+        if (!ready || frameStarted) {
+            // A restore in the same frame can replace the target size, but it
+            // must not cancel retirement of the previous swapchain.
+            if (width <= 0 || height <= 0) pendingSurfaceRetirement = true;
             pendingResize = true;
             pendingResizeWidth = width;
             pendingResizeHeight = height;
@@ -541,6 +543,10 @@ public final class WGPUContext implements GraphicsContext, Disposable {
     }
 
     private void configureSurface(int width, int height) {
+        boolean suspend = width <= 0 || height <= 0;
+        boolean retire = suspend || pendingSurfaceRetirement;
+        pendingSurfaceRetirement = false;
+        if (suspend && surface == null) return;
         WGPUCleanup cleanup = new WGPUCleanup();
         if (surfaceConfigured) {
             surfaceConfigured = false;
@@ -549,8 +555,19 @@ public final class WGPUContext implements GraphicsContext, Disposable {
         cleanup.run(this::releaseDepthResources);
         cleanup.run(this::releaseOffscreenDepthResources);
         cleanup.run(this::releaseOffscreenColorResources);
+        if (retire && surface != null) {
+            // wgpu-native unconfigure alone can retain the Win32 swapchain. Drop
+            // the surface so a restore at the same size cannot reuse it.
+            this.width = 0;
+            this.height = 0;
+            cleanup.run(surface::release);
+            cleanup.run(surface::dispose);
+            surface = null;
+        }
         cleanup.throwIfFailed();
+        if (suspend) return;
 
+        ensureSurface();
         WGPUSurfaceConfiguration surfaceConfiguration = scratch.surfaceConfiguration;
         surfaceConfiguration.setWidth(width);
         surfaceConfiguration.setHeight(height);
@@ -1557,11 +1574,10 @@ public final class WGPUContext implements GraphicsContext, Disposable {
     }
 
     private void reconfigureSurfaceAfterAcquireFailure() {
-        int resizeWidth = pendingResize ? pendingResizeWidth : width;
-        int resizeHeight = pendingResize ? pendingResizeHeight : height;
-        pendingResize = false;
-        if (resizeWidth > 0 && resizeHeight > 0) {
-            configureSurface(resizeWidth, resizeHeight);
+        if (pendingResize) {
+            applyPendingResize();
+        } else if (width > 0 && height > 0) {
+            configureSurface(width, height);
         }
     }
 
@@ -1659,9 +1675,9 @@ public final class WGPUContext implements GraphicsContext, Disposable {
     }
 
     /**
-     * Returns the surface.
+     * Returns the borrowed surface. Do not retain it across window size changes.
      *
-     * @return the surface
+     * @return the surface, or null before creation or while suspended on Windows
      */
     public WGPUSurface surface() {
         return surface;

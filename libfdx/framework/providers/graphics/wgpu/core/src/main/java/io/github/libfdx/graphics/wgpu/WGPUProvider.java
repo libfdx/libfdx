@@ -115,7 +115,7 @@ public final class WGPUProvider implements GraphicsAttachmentProvider {
                 // Desktop adapter selection must retain its surface-compatibility constraint.
                 createdSurface = WGPUNativeSurface.create(instance, nativeWindow);
                 context = new WGPUContext(actualConfiguration, instance, createdSurface.surface(), createdSurface.owner(), surfaceCopySrc,
-                        sharedContext);
+                        sharedContext, nativeWindow);
             } else {
                 // Check the adapter/device before connecting the window to a native graphics API.
                 context = new WGPUContext(actualConfiguration, instance, nativeWindow, surfaceCopySrc);
